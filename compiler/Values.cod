@@ -6,7 +6,7 @@ using "bytes" { ByteOffset, ByteLength }
 using "pcl" { ByteSpan, SourceBytes }
 using "string/Builder.cod" StringBuilder
 using "./Message.cod" literal
-using "./GroupCalls.cod" { supplier_roles, call_width, captured_layout, initial_handler, invoked_site, supply_position, shares_supply }
+using "./GroupCalls.cod" { supplier_roles, uses_receipt, call_width, captured_layout, initial_handler, invoked_site, supply_position, shares_supply }
 using "./ResultSlots.cod" { ComponentIndex, component_index, AlternativeIndex, Part, position, variant_index }
 using "./Spelling.cod" { text_bytes, copy_bytes }
 using "./Syntax.cod" { CallbackLiteral, BlockForm, Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
@@ -873,6 +873,30 @@ func return_loans(step:Step in G, graph:Functions in G, facts:const Computation 
     return false
 }
 
+# The producer can read its captured parameters, but cannot yet
+# use a document layout or another local view.
+func captured_inputs(facts:const Computation in N, inputs:const CallInputs in N)
+    -> bool ∀[const owner N] {
+    case facts.supply of {
+        null -> { return false }
+        ref supply:const CallInput in N -> {
+            ptr cursor:const CallInput in N = inputs.first
+            while (true) {
+                case cursor of {
+                    null -> { return true }
+                    ref arg:const CallInput in N -> {
+                        if (arg.form == (LexicalView:InputForm) || arg.form == (SuppliedBody:InputForm)) return false
+                        case arg.record of { null -> {}; _ -> { return false } }
+                        if (!captured_layout(supply, arg.forwarded)) return false
+                        cursor = arg.next
+                    }
+                }
+            }
+        }
+    }
+    return false
+}
+
 # Reserve the private result by its declared components. The producer
 # still evaluates its operands in written order and publishes on return.
 func receive_view(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
@@ -885,6 +909,7 @@ func receive_view(graph:Functions in G, entry:const ReachedText in N, source:con
         ref result:const MethodType in N -> {
             case result of {
                 ViewResult { const ref key = schema } -> {
+                    if (captured && !captured_inputs(facts, call.inputs)) return null in G
                     case reached_file(entry, key.package, key.filename) of {
                         null -> { return null in G }
                         ref file:const ReachedText in N -> {
@@ -984,6 +1009,10 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                     null -> { return false }
                     ref receipt:const ViewReceipt in N -> {
                         if (item is not receipt.declaration) return false
+                        case item.binding of {
+                            null -> { return false }
+                            ref binder:const ByteSpan in N -> { step.binder <- binder.first }
+                        }
                         step.value = receive_view(graph, entry, source, facts, edge, receipt.source, result == (GroupResult:ResultForm))
                         return case step.value of { null -> false; _ -> true }
                     }
@@ -1218,7 +1247,17 @@ func full_group(graph:Functions in G, entry:const ReachedText in N, site:const B
                                 null -> { return null in G }
                                 ref head:const Statement in N -> { if (head is not receipt.declaration) return null in G }
                             }
-                            case receipt.declaration.next of { null -> {}; _ -> { return null in G } }
+                            case receipt.declaration.next of {
+                                null -> {}
+                                ref following:const Statement in N -> {
+                                    if (following.kind != (ExpressionStatement:StatementKind)) return null in G
+                                    case following.value of {
+                                        null -> { return null in G }
+                                        ref expr:const Expression in N -> { if (expr.kind != (Call:ExpressionKind)) return null in G }
+                                    }
+                                    case following.next of { null -> {}; _ -> { return null in G } }
+                                }
+                            }
                         }
                     }
                     val span <- make ByteSpan { first <- group.expression.first; past <- group.expression.past }
@@ -1953,6 +1992,21 @@ func loan_input(graph:Functions in G, facts:const Computation in N, arg:const Ca
 
 # Populate only fixed loan positions. The reader of the environment
 # uses the same declaration identities and input numbering.
+func save_fixed(graph:Functions in G, result:Term in G, item:const Statement in N, position:ComponentIndex)
+    -> bool ∀[owner G, const owner N] {
+    if (position == 0:ComponentIndex) return false
+    case fixed_read(graph, item) of {
+        null -> { return false }
+        ref read:Term in G -> {
+            read.component <- position - 1:ComponentIndex
+            read.next = result.first
+            result.first = read
+            result.magnitude <- position:UInt64
+            return true
+        }
+    }
+}
+
 func supply_record(graph:Functions in G, facts:const Computation in N, supply:const CallInput in N)
     -> ptr Term in G ∀[owner G, const owner N] {
     const ref result = operation(graph, BuildSupply:ValueAction)
@@ -1966,7 +2020,7 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
         case inputs of {
             null -> { more <- false }
             ref arg:const CallInput in N -> {
-                val position <- supply_position(supply, arg, null in N)
+                val position <- supply_position(supply, arg, null in N, null in N)
                 if (position != 0:ComponentIndex) {
                     case formal(facts, arg) of {
                         null -> { return null in G }
@@ -1985,22 +2039,21 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
     case supply.captured of {
         null -> { return null in G }
         ref saved:const CapturedSlots in N -> {
+            case saved.records of {
+                null -> {}
+                ref record:const RecordBuild in N -> {
+                    case record.previous of { null -> {}; _ -> { return null in G } }
+                    val position <- supply_position(supply, null in N, null in N, record)
+                    if (!save_fixed(graph, result, record.declaration, position)) return null in G
+                }
+            }
             case saved.loan of {
                 null -> { return null in G }
                 ref token:const RequiredLoan in N -> {
                     case token.prior of { null -> {}; _ -> { return null in G } }
-                    val position <- supply_position(supply, null in N, token)
-                    if (position == 0:ComponentIndex) return null in G
-                    case fixed_read(graph, token.declaration) of {
-                        null -> { return null in G }
-                        ref read:Term in G -> {
-                            read.component <- position - 1:ComponentIndex
-                            read.next = result.first
-                            result.first = read
-                            result.magnitude <- position:UInt64
-                            return result
-                        }
-                    }
+                    val position <- supply_position(supply, null in N, token, null in N)
+                    if (!save_fixed(graph, result, token.declaration, position)) return null in G
+                    return result
                 }
             }
         }
@@ -2010,12 +2063,26 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
 func actual_term(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, arg:const CallInput in N, edge:ByteLength, captured:bool)
     -> ptr Term in G ∀[owner G, const owner N] {
-    if (captured) {
+    if (captured && arg.form != (SuppliedBody:InputForm)) {
+        if (arg.form == (LexicalView:InputForm)) {
+            case arg.view_argument of {
+                null -> { return null in G }
+                ref receipt:const ViewReceipt in N -> {
+                    case receipt.declaration.binding of {
+                        null -> { return null in G }
+                        ref name:const ByteSpan in N -> {
+                            const ref pass = operation(graph, RelayView:ValueAction)
+                            pass.binder <- name.first
+                            return pass
+                        }
+                    }
+                }
+            }
+        }
         case facts.supply of {
             null -> { return null in G }
             ref supply:const CallInput in N -> {
-                if (!captured_layout(supply, arg.forwarded)) return null in G
-                val position <- supply_position(supply, arg.forwarded, arg.loan)
+                val position <- supply_position(supply, arg.forwarded, arg.loan, arg.record)
                 if (position == 0:ComponentIndex) return null in G
                 const ref read = operation(graph, ReadCapture:ValueAction)
                 read.component <- position - 1:ComponentIndex
@@ -2138,6 +2205,14 @@ func statement_call(graph:Functions in G, entry:const ReachedText in N, source:c
             ref call:const Application in N -> {
                 if (call.expression is expr) {
                     const ref invoke = operation(graph, Invoke:ValueAction)
+                    val captured <- false
+                    case actions.borrowed of {
+                        null -> {}
+                        ref receipt:const ViewReceipt in N -> {
+                            if (!uses_receipt(actions, call, receipt)) return null in G
+                            captured <- true
+                        }
+                    }
                     if (forwarding) { invoke.called = lexical_result(graph, entry, call, edge) }
                     else {
                         val width <- edge
@@ -2152,7 +2227,7 @@ func statement_call(graph:Functions in G, entry:const ReachedText in N, source:c
                         }
                         invoke.called = prepare_update(graph, entry, call, width, available(actions.facts))
                     }
-                    return operands(invoke, graph, entry, source, actions.facts, edge, call.inputs, false)
+                    return operands(invoke, graph, entry, source, actions.facts, edge, call.inputs, captured)
                 }
                 cursor = call.next
             }

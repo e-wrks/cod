@@ -898,7 +898,10 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                                 }
                             }
                             PointerBinding -> { store(out, value.id, step.binder) }
-                            ViewBinding -> {}
+                            ViewBinding -> {
+                                numbered(out, "  %view", step.binder)
+                                out.append(" = getelementptr i8, ptr %destination, i64 0\n")
+                            }
                             ExpressionStatement -> {}
                             FixedReference -> {
                                 numbered(out, "  %data", step.binder)

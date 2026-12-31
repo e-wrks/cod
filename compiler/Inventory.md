@@ -13,6 +13,51 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Run the declaration loop on the delivered Reader
+
+At [5a5d15af](https://github.com/e-wrks/cod/tree/5a5d15af5ac4a197622386058b4b7a7a2bf1b51e)
+the [loop](Parser.cod#L4849) runs inside the full body invoked by
+`delivered`. The first look delivers a Reader to that invocation.
+The call to `declarations` passes that same record. Each test sees the
+current token, including after [`advance`](TokenReader.cod) has replaced
+its contents. [The supplier](GroupCalls.cod) also keeps the fixed
+Pending loan beside the incoming loans and scratch token. All retain
+their controllers and offsets. See CoD v0.12.1
+[Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access)
+and [Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#borrowing-a-lexical-record).
+
+A private 128-unit observer exercised emitted [collect](#supply-the-reader-from-collect)
+with three temporary edits in the compiler input.
+
+- Replace the `starts_statement` branch and its alternative by
+  `r.advance()`. Keep the initial flag, semicolon test, second advance
+  and [end-of-input call](#merge-only-the-missing-expectations).
+- Omit the `note_syntax` call immediately after `item`.
+- Replace the walk after `during` with `return null in N`.
+
+Empty input yielded EmptySuccess. Trivia or a word advanced the
+cursor and yielded ConsumedSuccess. Adding `assert initial` before
+the replacement advance let `a;` pass and failed on the second visit
+for `a;;`. Selecting comma in place of semicolon exchanged the results
+for `a;` and `a,`. Checking only the final cursor would miss a skipped
+second advance. All three versions ran at packaged `-O0` and `-O2`
+across 15 ranges, both widths of N and P independently, with source
+in N or separate, movement on growth and each allocation failure.
+On release the scratch still held the expected token and the wide
+cut count was already restored. Failure withheld the returned link.
+
+The committed group remains uninvoked. This bound checks the
+callee’s local uses and excludes uses of the document inputs, nested
+groups and additional placements that need another layout. Clearing
+`unit.last` directly or through a helper and clearing `pending.latest`
+each withheld emission. The actual declaration dispatch, notification
+and remaining walk still need work.
+
+Both `-O2` commands built with
+[the verified seed](../translator/README.md#store-target-access-in-a-method-result)
+read 137 sources including 24 pcl to EOF, 2,063,627 bytes for `cfe`
+and 2,063,609 for `cod`. Both returned 1 at preparation without a successor.
+
 ### Merge only the missing expectations
 
 At [176eb903](https://github.com/e-wrks/cod/tree/176eb903ea5d7367d5fd540a20c605d95c15fcc2)

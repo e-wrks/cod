@@ -6,9 +6,9 @@ using "bytes" ByteLength
 using "pcl" ByteSpan
 using "./ResultSlots.cod" ComponentIndex
 using "./formation" { FormalInput, MethodType { ProductType, ArrayType, HereType } }
-using "./Syntax.cod" { Statement, StatementKind, Expression, ExpressionKind }
-using "./Formation.cod" ExitInstallation
-using "./checking/Calls.cod" { Actions, RecordBuild, Application, CallInputs, CallInput, RequiredLoan, CapturedSlots, BodyInvocation, ExitHandler, ExitUse, CheckedValue, ValueAction }
+using "./Syntax.cod" { Routine, Parameter, Statement, StatementKind, Expression, ExpressionKind }
+using "./Formation.cod" { MethodBody, EntryNames, LocalUse, ExitInstallation }
+using "./checking/Calls.cod" { ViewReceipt, InputForm, Actions, RecordBuild, Application, CallInputs, CallInput, RequiredLoan, CapturedSlots, BodyInvocation, ExitHandler, ExitUse, CheckedValue, ValueAction }
 
 # The installed literal has no preparation effects. Its return is
 # available only after the installation in the selected block.
@@ -75,7 +75,7 @@ export func invoked_site(ptr routine:const Actions in N, item:const Statement in
 # The full body keeps the supplier's input positions, followed by the
 # fixed loans visible when it was written. Each relay passes that same
 # record. Zero is a miss here, before selecting a component.
-export func supply_position(supply:const CallInput in N, ptr input:const CallInput in N, ptr fixed:const RequiredLoan in N)
+export func supply_position(supply:const CallInput in N, ptr input:const CallInput in N, ptr fixed:const RequiredLoan in N, ptr record:const RecordBuild in N)
     -> ComponentIndex ∀[const owner N] {
     ptr cursor:const CallInput in N = null
     case supply.supplier of {
@@ -114,7 +114,16 @@ export func supply_position(supply:const CallInput in N, ptr input:const CallInp
     ptr locals:const RequiredLoan in N = null
     case supply.captured of {
         null -> { return 0:ComponentIndex }
-        ref saved:const CapturedSlots in N -> { locals = saved.loan }
+        ref saved:const CapturedSlots in N -> {
+            case saved.records of {
+                null -> {}
+                ref item:const RecordBuild in N -> {
+                    position <- position + 1:ComponentIndex
+                    if (item is record && item.declaration.kind == (FixedReference:StatementKind)) return position
+                }
+            }
+            locals = saved.loan
+        }
     }
     while (true) {
         case locals of {
@@ -153,6 +162,7 @@ export func shares_supply(outer:const CallInput in N, inner:const CallInput in N
             case inner.captured of {
                 null -> { return false }
                 ref b:const CapturedSlots in N -> {
+                    if (a.records is not b.records) return false
                     case a.loan of {
                         null -> { return case b.loan of { null -> true; _ -> false } }
                         ref first:const RequiredLoan in N -> {
@@ -160,6 +170,92 @@ export func shares_supply(outer:const CallInput in N, inner:const CallInput in N
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+# A call after reception can use the lexical record while other
+# formals remain idle. Until their layout and callback destinations
+# are available, reject even forwarding one of those parameters.
+func unused(names:const EntryNames in N, parameter:const Parameter in N) -> bool ∀[const owner N] {
+    ptr cursor:const LocalUse in N = names.locals
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref use:const LocalUse in N -> {
+                if (use.binder.first == parameter.name.first) return false
+                cursor = use.next
+            }
+        }
+    }
+    return false
+}
+
+func view_only(body:const MethodBody in N, names:const EntryNames in N, inputs:const CallInputs in N,
+    receipt:const ViewReceipt in N) -> bool ∀[const owner N] {
+    case names.groups of { null -> {}; _ -> { return false } }
+    case names.allocated of { null -> {}; _ -> { return false } }
+    case names.records of { null -> {}; _ -> { return false } }
+    ptr parameters:const Parameter in N = body.routine.parameters
+    ptr cursor:const CallInput in N = inputs.first
+    val received <- false
+    while (true) {
+        case cursor of {
+            null -> { return received }
+            ref arg:const CallInput in N -> {
+                case parameters of {
+                    null -> { return false }
+                    ref parameter:const Parameter in N -> {
+                        if (arg.form == (LexicalView:InputForm)) {
+                            if (arg.view_argument is not receipt) return false
+                            received <- true
+                        } else {
+                            if (arg.form == (SuppliedBody:InputForm)) {
+                                case arg.forwarded of { null -> {}; _ -> { return false } }
+                                case arg.captured of {
+                                    null -> { return false }
+                                    ref capture:const CapturedSlots in N -> {
+                                        if (capture.invocation is not receipt.invocation) return false
+                                    }
+                                }
+                            }
+                            if (!unused(names, parameter)) return false
+                        }
+                        parameters = parameter.next
+                    }
+                }
+                cursor = arg.next
+            }
+        }
+    }
+    return false
+}
+
+export func uses_receipt(actions:const Actions in N, call:const Application in N,
+    receipt:const ViewReceipt in N) -> bool ∀[const owner N] {
+    case receipt.invocation of {
+        null -> { return false }
+        ref site:const BodyInvocation in N -> { if (site.scope is not actions) return false }
+    }
+    case receipt.declaration.next of {
+        null -> { return false }
+        ref following:const Statement in N -> { if (call.expression is not following.value) return false }
+    }
+    case call.actions of {
+        null -> { return false }
+        ref checked:const Actions in N -> {
+            case checked.loan of { null -> {}; _ -> { return false } }
+            case checked.buffer of { null -> {}; _ -> { return false } }
+            case checked.invocations of { null -> {}; _ -> { return false } }
+        }
+    }
+    case call.body of {
+        null -> { return false }
+        ref body:const MethodBody in N -> {
+            case body.names of {
+                null -> { return false }
+                ref names:const EntryNames in N -> { return view_only(body, names, call.inputs, receipt) }
             }
         }
     }
