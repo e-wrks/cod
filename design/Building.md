@@ -284,7 +284,7 @@ without producing a successor.
 ## Return through tree release
 
 At [13534a7d](https://github.com/e-wrks/cod/tree/13534a7d51868f45311c0ff60b1dd204661369d5)
-the [launch comparison](../workloads/launch/commands.py) saved both
+the [launch comparison](https://github.com/e-wrks/cod/blob/13534a7d51868f45311c0ff60b1dd204661369d5/workloads/launch/commands.py) saved both
 entries through the seed-built `cfe`. It kept `save`, `run`, the tree
 constructor and the short-circuit source-root guard in `compile`. In
 the input copy `return 37` replaced the remainder of `compile` from the
@@ -318,7 +318,7 @@ without a successor.
 ## Run the entry name check
 
 At [45064e68](https://github.com/e-wrks/cod/tree/45064e683a16431c587c17f116801d10aa0246b6),
-the [launch comparison](../workloads/launch/commands.py) saved both
+the [launch comparison](https://github.com/e-wrks/cod/blob/45064e683a16431c587c17f116801d10aa0246b6/workloads/launch/commands.py) saved both
 entries with the actual `!command_entry(entry)` guard. In a private
 input it replaced the remainder of [compile](../compiler/Command.cod)
 from the diagnostic builder onward with `return 37`. The resulting
@@ -357,6 +357,59 @@ The [same verified seed](#run-the-output-guard) built the full readers
 at `-O2`. Both self-input traces matched all 114 sources including 24 pcl
 through EOF, 1,493,251 bytes for `cfe` and 1,493,233 for `cod`. Both
 returned 1 at preparation with no successor.
+
+## Run the protected project read
+
+At [6e4ac592](https://github.com/e-wrks/cod/tree/6e4ac592977f1bd08d73d4f091734dfd6e60a661)
+the seed-built `cfe` saved both entries through the first project read.
+The [launch comparison](https://github.com/e-wrks/cod/blob/3e1aee629011df9c8aa960f675006bb355b99112/workloads/launch/commands.py)
+uses a private copy of the compiler as input. It keeps the entry guard,
+the protected call and both reports. Only these continuations change.
+
+* In [load](../compiler/Project.cod), return false for absence and true
+  for presence. This omits both `note_source` calls and `analyze`.
+* In `read_project`, return the received `clean` directly.
+* In [compile](../compiler/Command.cod), replace the final match on
+  `project.texts` with `return 37`.
+
+For both commands with either document width, a present empty file
+and a file containing every octet reached 37 even with stderr closed.
+Neither result establishes that the contents parse. A missing local
+file with the same path installed returned 1 with an empty report.
+A directory gave `error: cannot read project` and LF, also with 1.
+Both reports returned 74 with stderr closed. A separate comparison
+also exercised a dangling final link and a non-directory parent.
+
+[Filename preparation](../compiler/Filename.cod) follows the actual
+arguments through the selected calls. The two enum decisions use the
+[scalar operations](../compiler/Values.cod) with their own parameter
+slots. Only the selected arm runs. Changing the supplied role, the
+demand or the selected `project_request` comparison changed which
+root was read. Changing the separator to `x/` selected the sibling
+directory whose name ended in x. In the earlier guard, a nested
+conditional in place of the initial segment skipped a read at
+`source[past]` on the selected success arm. Selecting that read
+aborted. Conditional values here are limited to the checked scalar
+types, including enums.
+
+[The prepared call](../compiler/ProjectInput.cod) places `Sources`
+in the lexical owner of `read_project`. The four links of `Reached`
+follow the document root in the existing owner, giving 40 or 72
+bytes before file storage. [Emission](../compiler/ReadEmission.cod)
+keeps the completed builder immutable through the path copy.
+The [file operation](../compiler/InputOperation.cod) disposes an
+acquired handle before control reaches either report. The builder
+then ends with `load`, followed by the lexical allocation. The
+enclosing release uses the current document base after growth or
+the prior base on allocation failure. See CoD v0.12.1
+[Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement)
+and [Native handles](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/NativeInterop.md#native-handles).
+
+With the [same verified seed](#run-the-output-guard) and packaged
+`-O2` build, the intact commands each read 122 files including 24 pcl
+files. The traces matched each source through EOF, 1,612,206 bytes
+for `cfe` and 1,612,188 for `cod`. Both returned 1 at preparation
+without producing a successor.
 
 ## What establishes readiness
 

@@ -21,8 +21,14 @@ a private 110-unit client followed the actual `cfe` call to
 before adding the [file operation](InputEmission.cod) to a small LLVM
 observer. It used the production verifier, linker and [image adapter](../tools/README.md).
 The observer supplied the path and storage and inspected the answer.
-The saved compiler entry still needs to connect that operation to its
-own control flow.
+The [later saved caller](../design/Building.md#run-the-protected-project-read)
+connects that operation to the compiler's control flow.
+
+The isolated seed client accepted `from` as a formal name in two
+private helpers. Those helpers were outside the 117-source closure.
+Selecting `file_input` through the production reader exposed the first
+use at `InputOperation.cod:40:70`. The helpers now use `origin` in
+accord with CoD v0.12.1 [Reserved words](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#reserved-words).
 
 The preparation checks the selected [provider](../bundled/os/file/Input.cod)
 and the order and reachability of its calls. Making finish conditional
