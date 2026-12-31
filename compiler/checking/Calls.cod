@@ -7,7 +7,7 @@ using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, Operation, Argument, Statement }
 using "./../Formation.cod" { Facility, ProductSlot, ByteSlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
-using "./../formation" { FreeMethods, FreeMethod, MemberMethod, BuilderMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereVoid, HandleType, ByteArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
+using "./../formation" { FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereVoid, HandleType, ByteArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
@@ -30,7 +30,7 @@ export data CallInputs { ptr first:CallInput, ptr last:CallInput }
 # the operations, including conditional evaluation of a right operand.
 export enum ValueAction:UInt8 {
     Number, Choice, Truth, Complement, TextLiteral, ReadSlot, LoadByte, Grouping, Conversion,
-    Add, Subtract, AtMost, Less, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadField, PendingCall,
+    Add, Subtract, AtMost, Less, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadField, PendingCall, ElementCount, Accessor,
 }
 export data ValueSlot {
     binder:ByteSpan, const ref target:const MethodType, ptr input:const CallInput,
@@ -38,7 +38,7 @@ export data ValueSlot {
 }
 export data CheckedValue {
     const ref expression:const Expression, operation_kind:ValueAction, const ref target:const MethodType,
-    ptr projection:const Projection, magnitude:UInt64, ptr slot:const ValueSlot, ptr call:const Application, ptr next:const CheckedValue,
+    ptr member:const MemberCall, ptr projection:const Projection, magnitude:UInt64, ptr slot:const ValueSlot, ptr call:const Application, ptr next:const CheckedValue,
 }
 export data Computation { ptr slots:const ValueSlot, ptr values:const CheckedValue }
 
@@ -109,7 +109,7 @@ export data Actions {
 }
 export data MemberCall {
     const ref expression:const Expression, const ref inputs:CallInputs,
-    ptr method:const MemberMethod, ptr body:const MethodBody, ptr primitive:const FreeUse, ptr next:MemberCall,
+    ptr method:const MemberMethod, ptr body:const MethodBody, ptr computation:const Computation, ptr primitive:const FreeUse, ptr next:MemberCall,
 }
 export enum CallCheck:UInt8 { Accepted, NoApplicableMember, OutsideSubset, UnsupportedHeader, NoApplicableMethod, NeedsRanking, MissingDefinition, MissingInitializerCheck, InvalidStatus, InvalidCondition, HandleMismatch, UnhandledDeparture }
 
@@ -783,8 +783,8 @@ export func free_call(call:Application in N, methods:const FreeMethods in N) -> 
 
 # Examine every declaration of the requested member in the effective
 # view. Check the result and departure only after input selection.
-export func select_member(call:MemberCall in N, methods:const BuilderMethods in N,
-    source:const SourceBytes in N, name:ByteSpan) -> CallCheck ∀[owner N] {
+export func select_member(call:MemberCall in N, methods:const ReceiverMethods in N,
+    source:const SourceBytes in N, name:ByteSpan, accessor:bool) -> CallCheck ∀[owner N] {
     ptr cursor:const MemberMethod in N = methods.first
     ptr winner:const MemberMethod in N = null
     val multiple <- false
@@ -793,7 +793,7 @@ export func select_member(call:MemberCall in N, methods:const BuilderMethods in 
         case cursor of {
             null -> { more <- false }
             ref method:const MemberMethod in N -> {
-                if (matches(method.spelling, source, name.first, name.past)) {
+                if (method.accessor == accessor && matches(method.spelling, source, name.first, name.past)) {
                     case method.header of {
                         null -> { return UnsupportedHeader:CallCheck }
                         ref header:const MethodHeader in N -> {
@@ -817,6 +817,10 @@ export func select_member(call:MemberCall in N, methods:const BuilderMethods in 
                     receive(call.inputs, header)
                     call.method = chosen
                     case header.departure of { null -> {}; _ -> { return UnhandledDeparture:CallCheck } }
+                    if (accessor) {
+                        if (header.procedure) return OutsideSubset:CallCheck
+                        case header.result of { UInt64Brand -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
+                    }
                     case header.result of { VoidType -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
                 }
             }

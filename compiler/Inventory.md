@@ -13,6 +13,53 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Compare publication paths
+
+[Discovery.find](Discovery.cod) calls [same](Spelling.cod) only after
+the package matches. Its two paths have independent byte counts.
+`matches(a, b, 0:ByteOffset, b.size)` takes the upper endpoint from
+`b`. It compares the length of `a` with the distance between the
+endpoints and reads the arrays only when those lengths agree.
+
+At [cb3ba957](https://github.com/e-wrks/cod/tree/cb3ba957cf48b69b2121d0cb7ec61ccfb97fd701),
+[formation](Formation.cod) carries the selected receiver methods through
+the array alias. [Checking](checking/Scalars.cod) follows both uses of
+`a.byte_length` to [Bytes.@byte_length](../bundled/bytes/Storage.cod)
+and its call to `byte_distance`. The readonly receiver's `self.size` is
+a `ByteOffset`. The accessor returns a `ByteLength`. See CoD v0.12.1
+[Member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#member-selection-and-receiver-access)
+and [Moving between endpoints](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Bytes.md#moving-between-endpoints).
+A private 109-unit observer followed the two notifications on the cfe
+input through both calls (96). Adding a sibling accessor kept 96.
+Exchanging the forwarded arrays gave 52. Substituting a constant zero
+for `self.size` removed the count read (174).
+
+At [9f745b4d](https://github.com/e-wrks/cod/tree/9f745b4d2304e58456365651e7bd43f67eabe13a),
+[preparation](Values.cod) uses the same function builder for the selected
+accessor and the free calls. The invocation takes the receiver's data and
+count together. The size operation yields only its count. A private
+115-unit observer took the checked `same` and `matches` calls from this
+walk, ran `function` on each and emitted their [LLVM definitions](ValueEmission.cod).
+A separate test entry linked with packaged `tools/llvm cc -O1` saw true
+for `a界` against `?a界!` at [1,5) and false at [0,4) and [1,4).
+Equal empty paths matched. The equal-length paths `a界` and `a畍` differed.
+Comparing `aaa` with `aaa` at [1,4) reached a failed bounds check.
+An earlier mismatch skipped that read.
+
+In a private [saved command](../design/Building.md#run-the-protected-project-read)
+comparison, replace the suffix of `compile` starting at `const ref messages`
+with `return 37`. Insert `if (!same(source, source)) return false` before
+`val segment` in `logical_file`. Both `__main__.cod` and `界/__main__.cod`
+reached 37. Changing just the accessor's upper endpoint to zero made
+both fail the entry check with status 1 or 74 with closed standard error.
+
+Using the [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2`, both intact commands read their own 123 files,
+including 24 pcl, through EOF. The traces accounted for 1,643,530 bytes
+for `cfe` and 1,643,512 for `cod`. Each returned 1 at preparation without
+a successor. The saved comparison exercises the byte operation separately.
+Executing the publication walk and inserting a new publication remain open.
+
 ### Follow the publication cursor
 
 At [b36c9d99](https://github.com/e-wrks/cod/tree/b36c9d999856ddd531d52991f50f993e4e79d07f),
@@ -31,8 +78,8 @@ A private 109-unit observer on the cfe input followed both calls from
 links (96), also with renamed locals or owner. Substituting `||` changed
 the guard observation (161), resetting to `sources.first` lost the next
 edge (163), and `same(path, path)` lost the projected argument (156).
-The selected call retains `PendingCall` until the checker follows the actual byte
-comparison and its length accessor. Preparation stops before executing it.
+At that pin the call retained `PendingCall`. The [next comparison](#compare-publication-paths)
+follows the selected body.
 
 The same change admitted a scalar `while` that the emitter did not
 handle. Inserting `val again <- entry` and

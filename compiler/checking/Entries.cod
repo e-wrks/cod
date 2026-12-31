@@ -5,9 +5,9 @@ using "bytes" ByteOffset
 using "cod/operators" { (==), (<), (>), (-), (*), (+), (/), (%) }
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, matches, same_word }
-using "./../formation" { BuilderMethods, FormalInput, MethodType { EnumType, ArrayPointer, ArrayReference, VoidType } }
+using "./../formation" { ReceiverMethods, FormalInput, MethodType { EnumType, ArrayPointer, ArrayReference, VoidType } }
 using "./../Syntax.cod" { Unit, Parameter, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, CallClause, Operation }
-using "./../Formation.cod" { MethodBody, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, BuilderParameter, Facility, CatchBinding, DefinitionKey, same_key }
+using "./../Formation.cod" { MethodBody, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, ReceiverParameter, Facility, CatchBinding, DefinitionKey, same_key }
 using "./../Entry.cod" EntryNames
 using "./../Revision.cod" Revision
 using "./Locals.cod" { Environment, anchor, local_input }
@@ -360,18 +360,18 @@ func positional_inputs(check:Checking in N, inputs:CallInputs in N, facility:Fac
 # The resolved local supplies the receiver. Only the selected nominal
 # view can supply a member, including when two locals share a spelling.
 func receiver_members(source:const SourceBytes in N, names:const EntryNames in N,
-    loan:const CallInput in N, builder:const Workspace in N) -> ptr const BuilderMethods in N ∀[const owner N] {
+    loan:const CallInput in N, builder:const Workspace in N) -> ptr const ReceiverMethods in N ∀[const owner N] {
     case loan.forwarded of {
         null -> { return builder.local.members }
         ref prior:const CallInput in N -> {
             case prior.formal of {
                 null -> { return null in N }
                 ref slot:const FormalInput in N -> {
-                    ptr cursor:const BuilderParameter in N = names.parameters
+                    ptr cursor:const ReceiverParameter in N = names.parameters
                     while (true) {
                         case cursor of {
                             null -> { return null in N }
-                            ref param:const BuilderParameter in N -> {
+                            ref param:const ReceiverParameter in N -> {
                                 val site <- param.declaration.name
                                 if (matches(slot.label, source, site.first, site.past)) return param.members
                                 cursor = param.next
@@ -423,12 +423,12 @@ func receiver_call(check:Checking in N, names:const EntryNames in N, env:Environ
                 ref builder:const Workspace in N -> {
                     if (!positional_inputs(check, inputs, Ordinary:Facility, expression, null in N)) return false
                     const ref call = make MemberCall in N {
-                        expression = expression; inputs = inputs; method = null; body = null; primitive = null; next = null
+                        expression = expression; inputs = inputs; method = null; body = null; computation = null; primitive = null; next = null
                     }
                     case receiver_members(check.source, names, loan, builder) of {
                         null -> { return stop(check, field) }
-                        ref methods:const BuilderMethods in N -> {
-                            check.result.outcome <- select_member(call, methods, check.source, name)
+                        ref methods:const ReceiverMethods in N -> {
+                            check.result.outcome <- select_member(call, methods, check.source, name, false)
                         }
                     }
                     if (check.result.outcome != (Accepted:CallCheck)) {

@@ -420,7 +420,7 @@ export func actions(entry:const ReachedText in N, source:const SourceBytes in N,
     case selected_result(caller) of {
         null -> { return null in N }
         ref result:const MethodType in N -> {
-            case value_context(entry, caller, path, names, source, result) of {
+            case value_context(entry, caller.inputs, path, names, source, result) of {
                 null -> { return null in N }
                 ref ctx:Context in N -> {
                     case path.body.routine.block of {
