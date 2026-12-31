@@ -13,8 +13,9 @@ using "./Views.cod" { view_return, forwarded_view, installation_site }
 using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
+using "./Patterns.cod" match_subject
 using "./Initialization.cod" { construct_local, assign_record }
-using "./Calls.cod" { CapturedSlots, BodyInvocation, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
+using "./Calls.cod" { PendingMatch, CapturedSlots, BodyInvocation, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Locals.cod" { Environment, actual, environment, materialize, bound_value }
 using "./Scalars.cod" { Context, value_context, delayed_write, scalar_statement, bind_call, computed, checked_operand, cell_literal }
@@ -229,6 +230,7 @@ func absent(ctx:Context in N, caller:const Application in N, expr:const Expressi
 # which of its effects occur. Keep local declarations in the outer block.
 func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
     ptr group:const Block in N, terminal:bool) -> bool ∀[owner N] {
+    case env.decision of { null -> {}; _ -> { return true } }
     ptr cursor:const Statement in N = null
     case group of {
         null -> { return !terminal }
@@ -270,6 +272,7 @@ func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:cons
                             _ -> { return false }
                         }
                         if (!step(ctx, check, env, names, item, expr, false)) return false
+                        case env.decision of { null -> {}; _ -> { return true } }
                     }
                 }
                 cursor = item.next
@@ -450,6 +453,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         }
         OwnedHandle -> { return own_resource(ctx, check, env, names, item, expr) }
         Match -> {
+            if (expr.kind == (Call:ExpressionKind)) return match_subject(ctx, check, env, item)
             case names.presence of {
                 null -> { return false }
                 ref binding:const PresenceBinding in N -> {
@@ -700,19 +704,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                 val matches <- item.kind == (Match:StatementKind)
                 val open_match <- matches && case env.received of { null -> true; _ -> false }
                 if (open_match && (case env.link of { null -> true; _ -> false })) {
-                    # Check a call subject once at the match. Keep its
-                    # statement pending until the arms can be checked.
-                    case item.value of {
-                        null -> { return null in N }
-                        ref subject:const Expression in N -> {
-                            if (subject.kind == (Call:ExpressionKind)) {
-                                case checked_operand(ctx, check, env, subject) of {
-                                    null -> { return null in N }
-                                    _ -> {}
-                                }
-                            }
-                        }
-                    }
+                    if (!match_subject(ctx, check, env, item)) return null in N
                     more <- false
                 } else {
                     case item.value of {
@@ -822,7 +814,10 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                     }
                     # Only the absent arm of the product match continues.
                     if ((matches && !open_match) || item.kind == (Return:StatementKind)) { returned = item }
-                    cursor = item.next
+                    case env.decision of {
+                        null -> { cursor = item.next }
+                        ref pending:const PendingMatch in N -> { cursor = pending.statement; more <- false }
+                    }
                 }
             }
         }
@@ -832,6 +827,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
     val active <- case initialization of { null -> false; _ -> true }
     case installed of { null -> {}; _ -> { active <- true } }
     case handler of { null -> {}; _ -> { active <- true } }
+    case env.decision of { null -> {}; _ -> { active <- false } }
     while (active) {
         case cursor of {
             null -> {
@@ -871,6 +867,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
         }
     }
     return make Actions in N {
+        decision = env.decision;
         components = components; borrowed = borrowed; installed = installed; delayed = delayed; result_fields = result_fields; initialization = initialization; invocations = first_call; handler = handler;
         acquired = env.acquired; records = env.records;
         present = env.present; link = env.link; facts = ctx.facts; calls = nested.calls; members = nested.first_member

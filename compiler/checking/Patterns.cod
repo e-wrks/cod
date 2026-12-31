@@ -1,0 +1,168 @@
+"""Select visible cases of a checked sum and the fields received by each pattern."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" { SourceBytes, ByteSpan }
+using "./../Spelling.cod" { named, matches }
+using "./../Syntax.cod" { CaseItems, CaseArm, Receipt, Receiver, Statement, Expression, ExpressionKind }
+using "./../Formation.cod" { SumSchema, SumCase, ProductField, EntryNames, CaseCandidate, same_key }
+using "./Calls.cod" { PendingMatch, ArmPattern, ReceivedField, CheckedValue }
+using "./Construction.cod" named_field
+using "./Entries.cod" Checking
+using "./Locals.cod" Environment
+using "./Scalars.cod" { Context, checked_operand }
+
+func visible(names:const EntryNames in N, schema:const SumSchema in N, arm:const CaseArm in N)
+    -> bool ∀[const owner N] {
+    ptr cursor:const CaseCandidate in N = names.candidates
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref candidate:const CaseCandidate in N -> {
+                if (candidate.arm is arm && same_key(candidate.domain, schema.key)) return true
+                cursor = candidate.next
+            }
+        }
+    }
+    return false
+}
+
+func selected(source:const SourceBytes in N, schema:const SumSchema in N, name:ByteSpan)
+    -> ptr const SumCase in N ∀[const owner N] {
+    ptr cursor:const SumCase in N = schema.first
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref part:const SumCase in N -> {
+                if (matches(part.name, source, name.first, name.past)) return part
+                cursor = part.next
+            }
+        }
+    }
+    return null in N
+}
+
+# In val next <- past the binder is next. Only an omitted label
+# takes its spelling from the new binder.
+func received(source:const SourceBytes in N, part:const SumCase in N, item:const Receiver in N)
+    -> ptr const ProductField in N ∀[const owner N] {
+    case item.qualifier of { null -> {}; _ -> { return null in N } }
+    case item.type_name of { null -> {}; _ -> { return null in N } }
+    case item.mode of {
+        null -> { return null in N }
+        ref mode:const ByteSpan in N -> { if (!named(source, mode.first, mode.past, "val")) return null in N }
+    }
+    case item.marker of {
+        null -> { return null in N }
+        ref marker:const ByteSpan in N -> { if (!named(source, marker.first, marker.past, "<-")) return null in N }
+    }
+    case item.label of {
+        null -> { return named_field(source, part.first, item.name) }
+        ref label:const ByteSpan in N -> { return named_field(source, part.first, label) }
+    }
+}
+
+func fields(source:const SourceBytes in N, pattern:ArmPattern in N, part:const SumCase in N,
+    receipt:const Receipt in N) -> bool ∀[owner N] {
+    ptr cursor:const Receiver in N = receipt.items
+    ptr last:ReceivedField in N = null
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref item:const Receiver in N -> {
+                case received(source, part, item) of {
+                    null -> { return false }
+                    ref field:const ProductField in N -> {
+                        const ref binding = make ReceivedField in N { site = item; field = field; next = null }
+                        case last of {
+                            null -> { pattern.first = binding }
+                            ref previous:ReceivedField in N -> { previous.next = binding }
+                        }
+                        last = binding
+                    }
+                }
+                cursor = item.next
+            }
+        }
+    }
+    return false
+}
+
+func pattern_at(source:const SourceBytes in N, names:const EntryNames in N, schema:const SumSchema in N,
+    arm:const CaseArm in N) -> ptr ArmPattern in N ∀[owner N] {
+    case arm.guard of { null -> {}; _ -> { return null in N } }
+    case arm.raw of { null -> {}; _ -> { return null in N } }
+    case arm.binding of { null -> {}; _ -> { return null in N } }
+    const ref pattern = make ArmPattern in N { arm = arm; selected = null; first = null; next = null }
+    if (named(source, arm.head.first, arm.head.past, "_")) {
+        case arm.receipt of { null -> { return pattern }; _ -> { return null in N } }
+    }
+    if (!visible(names, schema, arm)) return null in N
+    case selected(source, schema, arm.head) of {
+        null -> { return null in N }
+        ref part:const SumCase in N -> {
+            pattern.selected = part
+            case arm.receipt of {
+                null -> {}
+                ref receipt:const Receipt in N -> { if (!fields(source, pattern, part, receipt)) return null in N }
+            }
+            return pattern
+        }
+    }
+}
+
+func patterns(source:const SourceBytes in N, names:const EntryNames in N, schema:const SumSchema in N,
+    decision:PendingMatch in N, arms:const CaseItems in N) -> bool ∀[owner N] {
+    ptr cursor:const CaseArm in N = arms.first
+    ptr last:ArmPattern in N = null
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref arm:const CaseArm in N -> {
+                case pattern_at(source, names, schema, arm) of {
+                    null -> { return false }
+                    ref pattern:ArmPattern in N -> {
+                        case last of {
+                            null -> { decision.first = pattern }
+                            ref previous:ArmPattern in N -> { previous.next = pattern }
+                        }
+                        last = pattern
+                    }
+                }
+                cursor = arm.next
+            }
+        }
+    }
+    return false
+}
+
+# A checked subject is retained even when its patterns are incomplete.
+# No receipt enters the scope containing the match.
+export func match_subject(ctx:Context in N, check:Checking in N, env:Environment in N,
+    item:const Statement in N) -> bool ∀[owner N] {
+    case item.value of {
+        null -> { return false }
+        ref expr:const Expression in N -> {
+            if (expr.kind != (Call:ExpressionKind)) return true
+            case checked_operand(ctx, check, env, expr) of {
+                null -> { return false }
+                ref value:const CheckedValue in N -> {
+                    const ref decision = make PendingMatch in N { statement = item; subject = value; first = null }
+                    env.decision = decision
+                    case value.alternatives of {
+                        null -> { return true }
+                        ref schema:const SumSchema in N -> {
+                            case item.arms of {
+                                null -> { return false }
+                                ref arms:const CaseItems in N -> {
+                                    if (!patterns(ctx.source, env.names, schema, decision, arms)) { decision.first = null }
+                                }
+                            }
+                        }
+                    }
+                    return true
+                }
+            }
+        }
+    }
+}

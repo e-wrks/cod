@@ -3,7 +3,7 @@ default {}
 
 using "bytes" { ByteOffset, ByteLength, (+) }
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, DelayedTransfer, resolve_installation, resolve_exit, resolve_view, resolve_read, SuppliedGroup, arm_binding, PresenceBinding, RecordLocal, pointer_slot, array_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members }
+using "./Formation.cod" { Bindings, EntryNames, case_candidates, DelayedTransfer, resolve_installation, resolve_exit, resolve_view, resolve_read, SuppliedGroup, arm_binding, PresenceBinding, RecordLocal, pointer_slot, array_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members }
 using "./ByteCopy.cod" array_inputs
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
@@ -432,7 +432,6 @@ func presence(names:EntryNames in N, scope:const Bindings in W, source:const Sou
 # out of the subject and out of the null arm's lexical environment.
 func nullable_arms(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr locals:const Local in N, absent:const CaseArm in N) -> bool ∀[owner N, const owner W] {
-    if (!named(source, absent.head.first, absent.head.past, "null")) return false
     case absent.guard of { null -> {}; _ -> { return false } }
     case absent.receipt of { null -> {}; _ -> { return false } }
     case absent.body of {
@@ -484,6 +483,20 @@ func nullable_match(names:EntryNames in N, scope:const Bindings in W, source:con
             case arms.first of {
                 null -> { return stop(names, item.first, item.past) }
                 ref absent:const CaseArm in N -> {
+                    if (!named(source, absent.head.first, absent.head.past, "null")) {
+                        ptr cursor:const CaseArm in N = absent
+                        while (true) {
+                            case cursor of {
+                                null -> { return stop(names, item.first, item.past) }
+                                ref arm:const CaseArm in N -> {
+                                    if (!named(source, arm.head.first, arm.head.past, "_")) {
+                                        case_candidates(names, scope, source, arm)
+                                    }
+                                    cursor = arm.next
+                                }
+                            }
+                        }
+                    }
                     if (!nullable_arms(names, scope, source, locals, absent)) {
                         case names.gap of { null -> { return stop(names, item.first, item.past) }; _ -> { return false } }
                     }

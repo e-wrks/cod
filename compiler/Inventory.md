@@ -13,6 +13,38 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Select the scanner patterns
+
+At [654b70a0](https://github.com/e-wrks/cod/tree/654b70a0bca06906b7b1426ae1c5c951ae43f00a)
+[scan and skip](Lexer.cod) each retain one checked call at their own
+match subject. The [pending statement](checking/Sequence.cod) in
+`skip` is inside `while (at < limit)`. An empty range bypasses that
+match. Each entered iteration needs a new result. The pending match
+keeps the enclosing body incomplete.
+
+[Formation](Formation.cod) exposes locally declared alternatives
+and records selected names on admission in a receiving world.
+[Pattern checking](checking/Patterns.cod) uses the subject’s sum
+key to choose among visible candidates. It keeps `AtEnd`,
+`InvalidUtf8`, `Decoded` in scanner order and `Decoded`, `_` in the
+loop. Each receipt pairs the written binder with its selected
+field. No binder enters the enclosing scope. Checking the arm
+bodies, the decoder and execution remain open. See CoD v0.12.1
+[Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#matching-and-control)
+and [Structural results and receiving lists](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#structural-results-and-receiving-lists).
+
+A private 123-source observer saw the same choices after renaming
+the parent and reversing the selection list. Exchanging the empty
+arms or the field receipts changed their respective orders.
+`val next <- past` in production input still selected `past`.
+Removing `Decoded` from the selection withheld the pattern list.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each read 132
+sources including 24 pcl files through EOF, 1,880,986 bytes for
+`cfe` and 1,880,968 for `cod`. Both returned 1 at preparation
+without publishing a successor.
+
 ### Check the rune read subject
 
 At [06d64a3c](https://github.com/e-wrks/cod/tree/06d64a3c7309e7dda0020dc2daf0fefc3c667a2d)
