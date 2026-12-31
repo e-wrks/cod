@@ -537,13 +537,34 @@ func text_term(graph:Functions in G, source:const SourceBytes in N, expr:const E
     return result
 }
 
+# Both forms evaluate the subject once and choose one scalar answer.
+# A nonzero result offset supplies the present slot inside that arm.
+func answers(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
+    facts:const Computation in N, edge:ByteLength, subject:Term in G,
+    ptr yes:const Expression in N, ptr no:const Expression in N) -> bool ∀[owner G, const owner N] {
+    case yes of {
+        null -> { return false }
+        ref first:const Expression in N -> { subject.next = term(graph, entry, source, facts, edge, first) }
+    }
+    case subject.next of {
+        null -> { return false }
+        ref present:Term in G -> {
+            case no of {
+                null -> { return false }
+                ref other:const Expression in N -> { present.next = term(graph, entry, source, facts, edge, other) }
+            }
+            return case present.next of { null -> false; _ -> true }
+        }
+    }
+}
+
 func term(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, edge:ByteLength, expr:const Expression in N)
     -> ptr Term in G ∀[owner G, const owner N] {
     case fact(facts, expr) of {
         null -> { return null in G }
         ref value:const CheckedValue in N -> {
-            if (value.operation_kind == (CaseAnswer:ValueAction) || value.operation_kind == (BuildBits:ValueAction) ||
+            if (value.operation_kind == (BuildBits:ValueAction) ||
                 value.operation_kind == (BuildSum:ValueAction) || value.operation_kind == (ClearLink:ValueAction) ||
                 value.operation_kind == (ElementPlace:ValueAction)) return null in G
             case value.target of {
@@ -581,6 +602,18 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                         }
                         case value.target of {
                             VoidType -> { invoke.called = prepare_update(graph, entry, call, edge, available(facts)) }
+                            NullableProduct { const ref role = role } -> {
+                                case result_input(call, role) of {
+                                    null -> { return null in G }
+                                    ref arg:const CallInput in N -> {
+                                        case owner_parameter(facts, arg) of {
+                                            null -> { return null in G }
+                                            ref owner_slot:const ValueSlot in N -> { invoke.binder <- owner_slot.binder.first }
+                                        }
+                                    }
+                                }
+                                invoke.called = walk(graph, entry, call, edge)
+                            }
                             ProductType -> { invoke.called = plain_result(graph, entry, call, edge) }
                             _ -> { invoke.called = active_result(graph, entry, call, edge, available(facts)) }
                         }
@@ -675,14 +708,17 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                                 case expr.alternatives of {
                                     null -> { return null in G }
                                     ref arms:const Alternatives in N -> {
-                                        base.next = term(graph, entry, source, facts, edge, arms.yes)
-                                        case base.next of {
-                                            null -> { return null in G }
-                                            ref yes:Term in G -> {
-                                                yes.next = term(graph, entry, source, facts, edge, arms.no)
-                                                case yes.next of { null -> { return null in G }; _ -> {} }
-                                            }
-                                        }
+                                        if (!answers(graph, entry, source, facts, edge, base, arms.yes, arms.no)) return null in G
+                                    }
+                                }
+                            }
+                            if (value.operation_kind == (CaseAnswer:ValueAction)) {
+                                if (base.operation_kind != (Invoke:ValueAction)) return null in G
+                                case value.presence of {
+                                    null -> { return null in G }
+                                    ref binding:const PresenceBinding in N -> {
+                                        result.binder <- binding.name.first
+                                        if (!answers(graph, entry, source, facts, edge, base, binding.arm.value, binding.absent.value)) return null in G
                                     }
                                 }
                             }

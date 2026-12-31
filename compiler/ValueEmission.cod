@@ -241,6 +241,12 @@ func logical(out:StringBuilder in O, expr:const Term in G, left:ValueId, right:c
     tag(out, ":\n  br label %join", id)
     tag(out, "\nrhs", id)
     out.append(":\n")
+    if (expr.operation_kind == (CaseAnswer:ValueAction)) {
+        case expr.first of {
+            null -> { assert false }
+            ref subject:const Term in G -> { bind_target(out, expr.binder, subject.binder, left) }
+        }
+    }
     evaluate(out, right)
     # The right input can have internal branches. Its final block
     # hands the result to a known predecessor of the join.
@@ -272,7 +278,7 @@ func binary(out:StringBuilder in O, expr:const Term in G, left:ValueId, right:co
     -> void ∀[owner O, const owner G] {
     val id <- expr.id
     val kind <- expr.operation_kind
-    if (kind == (Both:ValueAction) || kind == (Either:ValueAction) || kind == (Choice:ValueAction)) {
+    if (kind == (Both:ValueAction) || kind == (Either:ValueAction) || kind == (Choice:ValueAction) || kind == (CaseAnswer:ValueAction)) {
         logical(out, expr, left, right)
         return
     }
@@ -638,6 +644,13 @@ func arm(out:StringBuilder in O, id:ValueId, ptr body:const Step in G, repeat:bo
     return false
 }
 
+func bind_target(out:StringBuilder in O, binder:ByteOffset, origin:ByteOffset, value:ValueId) -> void ∀[owner O] {
+    numbered(out, "  %data", binder)
+    numbered(out, " = getelementptr i8, ptr %data", origin)
+    out.append(", i64 0\n")
+    store(out, value, binder)
+}
+
 func branch(out:StringBuilder in O, step:const Step in G, condition:ValueId, hold:bool) -> bool ∀[owner O, const owner G] {
     val id <- step.id
     tag(out, "  %ok", id)
@@ -660,13 +673,12 @@ func branch(out:StringBuilder in O, step:const Step in G, condition:ValueId, hol
             null -> { assert false }
             ref subject:const Term in G -> {
                 if (subject.operation_kind == (ReadField:ValueAction)) {
-                    numbered(out, "  %data", step.binder)
-                    numbered(out, " = getelementptr i8, ptr %data", subject.binder)
-                    out.append(", i64 0\n")
+                    bind_target(out, step.binder, subject.binder, condition)
+                } else {
+                    store(out, condition, step.binder)
                 }
             }
         }
-        store(out, condition, step.binder)
         terminal <- steps(out, step.group, hold)
         if (!terminal) {
             tag(out, "  br label %after", id)
