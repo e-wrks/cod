@@ -13,6 +13,33 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Register the cut restoration
+
+At [f7fabe4f](https://github.com/e-wrks/cod/tree/f7fabe4f86e3d7d496edb1f0f11cfb1d5d5dc3fd)
+the checker follows [during](../bundled/pcl/Parsing.cod) through
+`val previous <- run.cuts` and `defer { (run.cuts <- previous):void }`.
+The first statement reads the session through input four and saves a
+`UInt64`. [Name resolution](Entry.cod) associates the second statement
+with the transfer in its group. [Checking](checking/Sequence.cod)
+retains a separate destination projection and a read of the local
+slot. Both operands must be evaluated when the enclosing `during`
+invocation drains, after the parser body has left. See CoD v0.12.1
+[Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+A private 121-source observer followed the registration in the checked
+`cfe` input. Renaming the local preserved the binding. A second
+`UInt64` field in the session let the observer distinguish redirecting
+just the initial read from redirecting just the final write. Replacing
+`previous` with a literal removed the slot read. A second transfer in
+the group left the body unsupported. This covers one discarded grouped
+transfer. The next view binding and actual cleanup execution remain open.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Traced self-reads
+matched all 130 sources including 24 pcl files through EOF, 1,801,689
+bytes for `cfe` and 1,801,671 for `cod`. Both intact commands returned
+1 at preparation without producing a successor.
+
 ### Keep the token in collect
 
 At [3d06e270](https://github.com/e-wrks/cod/tree/3d06e270dc0888980f4205535eb807437db3e87d)
