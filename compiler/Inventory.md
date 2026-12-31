@@ -13,6 +13,53 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Return and match the decoded scalar
+
+At [5d7df994](https://github.com/e-wrks/cod/tree/5d7df994aab0fab91f485a253ca32c07de8ffd76)
+the [trivia loop](Lexer.cod) consumes the selected
+[`read_rune`](../bundled/pcl/RuneDecode.cod) once per entered
+iteration. [Preparation](Values.cod) keeps the argument loans,
+the checked sum and each arm's own field bindings. The
+[declaration](ResultSlots.cod) determines the alternative index and
+the two field positions. The caller's selection order and the order
+of the initializer expressions cannot assign those positions.
+[Emission](ValueEmission.cod) evaluates the written expressions in
+order. The immediate result carries success separately from the
+tag and up to two scalar words. This also carries the returned
+`ByteSpan`. Larger payloads remain outside this path.
+
+Only the selected arm receives fields. Normal completion rejoins
+the loop body and reaches its next test. An explicit return leaves
+`skip`. See CoD v0.12.1 [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#matching-and-control)
+and [Bounded input](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Parser.md#bounded-input).
+
+Two private 126-source observers followed the actual command entry
+through checking. Each emitted the selected function and its callees.
+A test entry called the resulting LLVM with an array in a controller.
+Packaged `-O0` and `-O2` gave these results.
+
+- `read_rune` distinguished equality within bounds, malformed or
+  cut scalars, and complete scalars from NUL to U+10FFFF. Reversed
+  bounds and equality past the end failed. Moving `Decoded` first
+  changed its tag to zero. Reversing the two field declarations
+  exchanged the words. Reversing just the writes exchanged their
+  order in the generated body. With sparse storage a scalar starting
+  at 4,294,967,297 returned 4,294,967,301. A separate run put the
+  array header itself at 4,294,967,336 and returned 5 from 1.
+- `skip` on `23 78 FF 79 0A` returned [2,4) from zero but [2,2)
+  from two. On `20 09 23 E7 95 8C 78 0A 20 41` from one, the
+  limits 5, 6 and 10 gave [3,5), [6,6) and [9,9). The loop
+  also crossed 16,384 spaces. Changing the tag and payload order,
+  the `ByteSpan` declaration, and the field receipt and write order
+  preserved the answers by field.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each read 135
+sources including 24 pcl through EOF, 1,930,861 bytes for `cfe` and
+1,930,843 for `cod`. Both returned 1 before publication. The
+isolated loop still needs its caller to receive the span and update
+a token. Neither command built a successor.
+
 ### Decode one bounded scalar
 
 At [59948552](https://github.com/e-wrks/cod/tree/599485528de3cecaf84372a6458db5a10625d00d)
