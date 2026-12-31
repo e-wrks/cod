@@ -19,6 +19,8 @@ export data CallInput {
     ptr read:const LaunchRead, ptr nested:const Application,
     ptr loan:const RequiredLoan, ptr record:const RecordBuild, ptr forwarded:const CallInput, ptr acquisition:const Acquisition, ptr root:const RegionField, ptr workspace:const Workspace, ptr text:const TextCopy,
     ptr matched:const ArrayMatch, ptr buffer:const ArrayAllocation, ptr bytes:const ArrayLoan, ptr borrow:const HandleBorrow, ptr supplier:const Application, ptr relay:const Application, ptr group:const SuppliedGroup,
+    # The live slots visible when the body was supplied, before its call can return.
+    ptr captured:const ProductReceipt,
     ptr presence:const PresenceTest, ptr returned:const ResultLoan, ptr formal:const FormalInput, ptr next:CallInput,
 }
 
@@ -115,6 +117,7 @@ export data ArrayMatch {
 # An ordinary nullable receipt records the actual input that lent
 # the result owner. Absence does not change it.
 export data ProductReceipt {
+    ptr prior:const ProductReceipt,
     const ref slot:const ProductSlot, ptr call:const Application, const ref owner_input:const CallInput,
 }
 export data ProductMatch {
@@ -297,7 +300,7 @@ export func supply(inputs:CallInputs in N, value:const Expression in N, form:Inp
     -> ref CallInput in N ∀[owner N] {
     const ref item = make CallInput in N {
         expression = value; form <- form; magnitude <- 0; flag <- false; slot = null; computed = null; annotation = null; read = null; nested = null; loan = null; forwarded = null; record = null; acquisition = null; root = null; workspace = null; text = null
-        matched = null; buffer = null; bytes = null; borrow = null; supplier = null; relay = null; group = null; presence = null; returned = null; formal = null; next = null
+        matched = null; buffer = null; bytes = null; borrow = null; supplier = null; relay = null; captured = null; group = null; presence = null; returned = null; formal = null; next = null
     }
     case inputs.last of {
         null -> { inputs.first = item }

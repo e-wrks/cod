@@ -8,7 +8,7 @@ using "./../Formation.cod" { links_to, same_key, ProductSlot, ProductField, Pres
 using "./../formation" MethodType { NullableProduct, ProductType }
 using "./Calls.cod" { ProductReceipt, ProductMatch, Projection, Computation, ValueSlot, ValueAction, Application, CallInput, CheckedValue, selected_result }
 using "./Entries.cod" { Checking, invocation }
-using "./Locals.cod" { Environment, bound_slot, matches_owner, bound_value }
+using "./Locals.cod" { Environment, borrow_owner, bound_slot, matches_owner, bound_value }
 using "./Regions.cod" result_input
 using "./Scalars.cod" { Context, checked_operand, slot as local_slot, record }
 
@@ -68,11 +68,19 @@ export func bind_target(ctx:Context in N, subject:const ProductReceipt in N, bin
 # binder to find the corresponding loan in this activation.
 export func receive_product(ctx:Context in N, env:Environment in N, check:Checking in N, slot:const ProductSlot in N, expr:const Expression in N)
     -> ptr const ProductReceipt in N ∀[owner N] {
+    if (expr.kind == (NullLiteral:ExpressionKind)) {
+        case borrow_owner(ctx.source, env.caller, slot.owner_name) of {
+            null -> { return null in N }
+            ref input:const CallInput in N -> {
+                return make ProductReceipt in N { slot = slot; call = null; owner_input = input; prior = env.link }
+            }
+        }
+    }
     if (expr.kind == (Field:ExpressionKind)) {
         case field_link(ctx, check, env, slot, expr) of {
             null -> { return null in N }
             ref link:const Projection in N -> {
-                return make ProductReceipt in N { slot = slot; call = null; owner_input = link.owner_input }
+                return make ProductReceipt in N { slot = slot; call = null; owner_input = link.owner_input; prior = env.link }
             }
         }
     }
@@ -95,7 +103,7 @@ export func receive_product(ctx:Context in N, env:Environment in N, check:Checki
                                             if (!matches_owner(check.source, prior, slot.owner_name)) return null in N
                                         }
                                     }
-                                    return make ProductReceipt in N { slot = slot; call = call; owner_input = input }
+                                    return make ProductReceipt in N { slot = slot; call = call; owner_input = input; prior = env.link }
                                 }
                             }
                         }

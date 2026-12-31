@@ -13,6 +13,39 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Follow the call to collect
+
+At [075973a6](https://github.com/e-wrks/cod/tree/075973a60e12ac249260f0da2a389745183bf083)
+[parse_source](Revision.cod) passes its eleventh input to `text_bytes`
+and places the result in W through input thirteen. The checker keeps
+the declared `failed` pointer, initially null in N, available to both
+groups supplied to [collect](Parser.cod). The `cursor` binding only
+enters scope after that call. [The result](checking/Links.cod) is a
+writable nullable `Chain` through the third input, `unit`. Both
+`bodies` and `unit` witness N in the caller.
+
+[The first group](checking/Entries.cod) receives a writable `Request`
+and names `discover`. The second receives a readonly `Statement`.
+Each has its own parameter binding under the same supplier. The
+capture identifies the earlier live slot, so a later invocation can
+observe its updated target. See CoD v0.12.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access)
+and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement).
+
+A private 121-source observer followed the selected inputs and both
+slots. Renaming locals or owner binders kept the result. A literal
+path displaced the forwarded argument. Passing `scratch` instead of
+`issue` changed the last input. Exchanging both groups and their
+corresponding formals moved the `discover` use. This checks the call
+through its receipt. The following `form` binding and callback effects
+remain pending. [Preparation](Values.cod) still limits a field walk
+to a single slot initialized from a field.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each read 130 files
+through EOF including 24 pcl sources. Totals were 1,793,938 bytes for
+`cfe` and 1,793,920 for `cod`. Both intact entries returned 1 at
+preparation without producing a successor.
+
 ### Check the reader initializers
 
 At [7ae03bb7](https://github.com/e-wrks/cod/tree/7ae03bb7c6886fae50f67dc467bc0addebe5bc9f)

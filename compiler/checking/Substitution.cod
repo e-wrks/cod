@@ -7,32 +7,16 @@ using "./../Formation.cod" EntryNames
 using "./../formation" { DefinitionKey, MethodType { RequiredProduct } }
 using "./../Spelling.cod" matches
 using "./Definitions.cod" selected_key
-using "./Locals.cod" matches_owner
+using "./Locals.cod" borrow_owner
 using "./Calls.cod" { Substitution, Application, CallInputs, CallInput }
-
-# Borrow the actual role. A grant held by the supplier stays with it.
-func borrow(source:const SourceBytes in N, caller:const Application in N, item:const Argument in N)
-    -> ptr const CallInput in N ∀[const owner N] {
-    val word <- make ByteSpan { first <- item.value.first; past <- item.value.past }
-    ptr cursor:const CallInput in N = caller.inputs.first
-    while (true) {
-        case cursor of {
-            null -> { return null in N }
-            ref input:const CallInput in N -> {
-                if (matches_owner(source, input, word)) return input
-                cursor = input.next
-            }
-        }
-    }
-    return null in N
-}
 
 func apply(call:Application in N, source:const SourceBytes in N, caller:const Application in N, names:const EntryNames in N,
     ty:const Argument in N, owner_arg:const Argument in N, label:const SourceBytes in N, role:const ByteSpan in N) -> bool ∀[owner N] {
     case selected_key(names, ty.value) of {
         null -> { return false }
         ref key:const DefinitionKey in N -> {
-            case borrow(source, caller, owner_arg) of {
+            val word <- make ByteSpan { first <- owner_arg.value.first; past <- owner_arg.value.past }
+            case borrow_owner(source, caller, word) of {
                 null -> { return false }
                 ref input:const CallInput in N -> {
                     call.substitution = make Substitution in N {

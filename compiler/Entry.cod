@@ -90,7 +90,7 @@ func callback(names:EntryNames in N, scope:const Bindings in W, source:const Sou
                             const ref local = make Local in N { receiver <- false; name <- param.name; previous = outer }
                             const ref body = empty_names() where [N -> N]
                             names.groups = make SuppliedGroup in N { expression = value; names = body; next = names.groups }
-                            statements(body, scope, source, local, false, supplied.body.body):void
+                            statements(body, scope, source, local, true, supplied.body.body):void
                             return true
                         }
                     }
@@ -589,7 +589,10 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                         if (item.kind == (FixedReference:StatementKind) || item.kind == (ReferenceBinding:StatementKind)) {
                             if (!construction(names, scope, source, locals, item, value)) return stop(names, value.first, value.past)
                         } else {
-                            if (!operand(names, scope, source, locals, value)) return false
+                            # A bare null takes its target and owner from the slot.
+                            if (item.kind != (PointerBinding:StatementKind) || value.kind != (NullLiteral:ExpressionKind)) {
+                                if (!operand(names, scope, source, locals, value)) return false
+                            }
                         }
                     }
                 }

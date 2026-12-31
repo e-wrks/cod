@@ -371,6 +371,21 @@ func return_record(env:Environment in N, item:const Statement in N, expr:const E
     }
 }
 
+func product_slot(names:const EntryNames in N, item:const Statement in N)
+    -> ptr const ProductSlot in N ∀[const owner N] {
+    ptr cursor:const ProductSlot in N = names.link
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref slot:const ProductSlot in N -> {
+                if (slot.declaration is item) return slot
+                cursor = slot.prior
+            }
+        }
+    }
+    return null in N
+}
+
 func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
     item:const Statement in N, expr:const Expression in N, outer:bool) -> bool ∀[owner N] {
     if (item.kind == (Loop:StatementKind) || item.kind == (Iteration:StatementKind)) {
@@ -445,10 +460,10 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             return fixed(check, env, names, item)
         }
         PointerBinding -> {
-            case names.link of {
+            case product_slot(names, item) of {
                 null -> {}
                 ref slot:const ProductSlot in N -> {
-                    if (slot.declaration is not item) return false
+                    # Build the RHS with just the earlier slots in scope.
                     env.link = receive_product(ctx, env, check, slot, expr)
                     return case env.link of { null -> false; _ -> true }
                 }
@@ -586,6 +601,14 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
                                     }
                                 }
                             }
+                        }
+                    }
+                    # Keep the following consumer pending when a call
+                    # receives a second pointer alongside a captured slot.
+                    case env.link of {
+                        null -> {}
+                        ref link:const ProductReceipt in N -> {
+                            case link.prior of { null -> {}; _ -> { more <- false } }
                         }
                     }
                     # Only the absent arm of the product match continues.
