@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, copy_bytes, copy_span, matches, same, named, indexed_family, same_word }
-using "./formation" { Package, DefinitionKey, ArrayShape, octets, copy_array, RegionField, copy_type, copy_identity, copy_field, MethodType { UInt8Type, UInt64Type, UInt64Brand, EnumType, Int32Type, BoolType, VoidType, HandleType, ArrayType, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, merge_methods, record_method, ReceiverMethods, copy_members, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./formation" { Package, DefinitionKey, ArrayShape, octets, copy_array, RegionField, copy_type, copy_identity, copy_field, MethodType { UInt8Type, UInt64Type, UInt64Brand, EnumType, Int32Type, BoolType, VoidType, HandleType, ArrayType, StringType, CStringType, RegionType, ViewHead, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, merge_methods, record_method, ReceiverMethods, copy_members, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { Operation, output_head, InstallationInputs, MethodGroup, Statement, CaseArm, Block, CatchClause, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -7385,6 +7385,12 @@ func method_type(scope:Bindings in W, aliases:Synonyms in W, source:const Source
             if (item.kind != (Nominal:Head)) return make UnsupportedType in W {}
             case item.argument of { null -> {}; _ -> { return make UnsupportedType in W {} } }
             case item.declaring of { null -> {}; _ -> { return make UnsupportedType in W {} } }
+            if (item.nominal_form == (ViewFamily:NominalForm)) {
+                case item.type_slots of {
+                    null -> { return make ViewHead in W { schema = identity(item) } }
+                    _ -> { return make UnsupportedType in W {} }
+                }
+            }
             if (item.enumeration) return make EnumType in W { domain = identity(item) }
             if (item.nominal_form == (UnsignedForm:NominalForm)) return make UInt64Brand in W { brand = identity(item) }
             if (item.nominal_form == (HandleForm:NominalForm)) return make HandleType in W { resource = identity(item) }
