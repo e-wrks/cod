@@ -9,7 +9,7 @@ using "./../Entry.cod" grouped_write
 using "./Runes.cod" { scalar_literal, decode_inputs }
 using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
 using "./../Formation.cod" { MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
-using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
+using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { NullableProduct, RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" { view_input, formal_component }
@@ -409,6 +409,18 @@ export func argument(ctx:Context in N, inputs:CallInputs in N, value:const Check
         return true
     }
     case value.target of {
+        NullableProduct -> {
+            case value.slot of {
+                null -> { return false }
+                ref slot:const ValueSlot in N -> {
+                    case slot.input of { null -> { return false }; _ -> {} }
+                    const ref arg = supply(inputs, value.expression, LinkInput:InputForm)
+                    arg.link_owner = slot.input
+                    arg.computed = value
+                    return true
+                }
+            }
+        }
         RunePredicate -> { return relay_slot(null in N, inputs, value) }
         ProductType -> {
             case value.projection of {

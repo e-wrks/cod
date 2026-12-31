@@ -13,6 +13,41 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Build and return the expression chain
+
+At [9cf8f2a4](https://github.com/e-wrks/cod/tree/9cf8f2a407864642a071b4261199d17b56c18421)
+the production checker followed the intact [expression](Parser.cod#L1671)
+through both matches. Only the first present arm binds `atom`.
+On fallthrough, [begin_chain](Parser.cod#L1628) receives the current
+`initial` slot with the draft’s owner even on absence. The second
+match calls `operand` on absence and guards `require` by the
+invocation edge. Its wildcard binds nothing. The [finishing call](Parser.cod#L1694)
+uses the chain loan to carry the document role back to the draft.
+It still receives the saved `past`, original site, host and nullable
+statement. A 128-unit observer distinguished replacing each of these
+four arguments separately. Renaming the initial slot and arm binder
+preserved their selections.
+
+An isolated execution of the selected `begin_chain` body tested
+both document widths. The first allocation initializes an ungrouped
+expression with both bounds at `first`. The second links that result,
+the initial expression and the previous chain into separate fields.
+Only then does the draft publish the returned chain. Moving on each
+reservation preserved all three links. Failure of either reservation
+left the draft and result destination unchanged. On second failure
+the initialized expression remained in the document. Changing the
+value link to the fresh result, changing write order and changing
+field layout separately gave the expected bytes across 2,304 checks
+at packaged `-O0` and `-O2`. See [CoD v0.12.2, Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Storage.md#owner-qualified-construction)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Regions.md#graph-edges-and-backing-movement).
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read 137 files including 24 pcl
+through EOF, 2,125,283 bytes for `cfe` and 2,125,265 for `cod`.
+Both stopped at preparation with status 1. Passing the nullable
+slots in the surrounding expression still awaits preparation.
+Neither command built a successor.
+
 ### Follow the first atom of a deferred call
 
 At [62d88e37](https://github.com/e-wrks/cod/tree/62d88e37a1397a009b465eb7b0722ca879136d86)
