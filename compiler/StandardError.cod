@@ -8,7 +8,7 @@ using "./Spelling.cod" named
 using "./Syntax.cod" { Statement, StatementKind, Block, NativeHead, Routine }
 using "./Formation.cod" { FreeUse, DefinitionKey, Package, MethodBody }
 using "./checking" { CallInputs, CallInput, Application, CallCheck, StatusBody,
-    ArrayLoan, OwnerArgument, Delivery, ProviderCheck, ProviderReturn,
+    ArrayLoan, array_loan_input, OwnerArgument, Delivery, ProviderCheck, ProviderReturn,
     InstalledHandle, HereInvocation }
 
 func native(call:const Application in N, name:const String in T, constructor:bool)
@@ -82,7 +82,7 @@ func sends(delivery:const Delivery in N, bytes:const ArrayLoan in N) -> bool ∀
         null -> { return false }
         ref input:const CallInput in N -> {
             case input.next of { null -> {}; _ -> { return false } }
-            case input.bytes of {
+            case array_loan_input(input) of {
                 null -> { return false }
                 ref sent:const ArrayLoan in N -> { return sent is bytes }
             }

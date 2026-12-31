@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, copy_bytes, copy_span, matches, same, named, indexed_family, same_word }
-using "./formation" { Package, DefinitionKey, RegionField, copy_identity, copy_field, MethodType { UInt64Type, Int32Type, BoolType, VoidType, HandleType, ByteArrayType, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, record_method, BuilderMethods, copy_builder, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./formation" { Package, DefinitionKey, RegionField, copy_identity, copy_field, MethodType { UInt64Type, UInt64Brand, Int32Type, BoolType, VoidType, HandleType, ByteArrayType, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, record_method, BuilderMethods, copy_builder, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { output_head, Statement, CaseArm, Block, CatchClause, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -105,7 +105,7 @@ data Requirement {
 
 # Only a local handle can accept one native constructor.
 enum HandleConstructor:UInt8 { NotLocalHandle, Available, Declared }
-enum NominalForm:UInt8 { OrdinaryForm, HandleForm, PlainAbstract, AbstractFamily, PlainView, ViewFamily }
+enum NominalForm:UInt8 { OrdinaryForm, UnsignedForm, HandleForm, PlainAbstract, AbstractFamily, PlainView, ViewFamily }
 
 # A flat application needs both nominal keys. Its argument supplies
 # neither a local spelling nor permission to extend the family.
@@ -309,7 +309,14 @@ export data ByteCopy {
     const ref array:const DefinitionKey, const ref axis:const DefinitionKey,
     owner_name:ByteSpan, const ref size_call:const FreeUse, const ref byte_call:const FreeUse,
 }
+# Resolve each written conversion in its receiving world. An operand
+# and its enclosing annotation may have different nominal integer types.
+export data ScalarAnnotation {
+    const ref expression:const Expression, const ref target:const MethodType,
+    ptr next:const ScalarAnnotation,
+}
 export data EntryNames {
+    ptr annotations:const ScalarAnnotation,
     ptr byte_copy:const ByteCopy,
     ptr presence:PresenceBinding, ptr last_presence:PresenceBinding,
     ptr handler:const CatchBinding, ptr text:const Statement,
@@ -322,7 +329,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -449,6 +456,32 @@ export func builtin_name(scope:const Bindings in W, source:const SourceBytes in 
     case lookup(scope, source, site.first, site.past) of {
         null -> { return named(source, site.first, site.past, name) }
         _ -> { return false }
+    }
+}
+
+export func annotate(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    value:const Expression in N, site:ByteSpan) -> bool ∀[owner N, const owner W] {
+    ptr resolved:const MethodType in N = null
+    case lookup(scope, source, site.first, site.past) of {
+        null -> {
+            if (!named(source, site.first, site.past, "UInt64")) return false
+            resolved = make UInt64Type in N {}
+        }
+        ref head:const Binding in W -> {
+            if (head.kind != (Nominal:Head) || head.nominal_form != (UnsignedForm:NominalForm)) return false
+            case head.argument of { null -> {}; _ -> { return false } }
+            case head.declaring of { null -> {}; _ -> { return false } }
+            resolved = make UInt64Brand in N { brand = retained_key(head) where [N -> D] }
+        }
+    }
+    case resolved of {
+        null -> { return false }
+        ref target:const MethodType in N -> {
+            names.annotations = make ScalarAnnotation in N {
+                expression = value; target = target; next = names.annotations
+            }
+            return true
+        }
     }
 }
 
@@ -6886,6 +6919,7 @@ func method_type(scope:Bindings in W, aliases:Synonyms in W, source:const Source
             if (item.kind != (Nominal:Head)) return make UnsupportedType in W {}
             case item.argument of { null -> {}; _ -> { return make UnsupportedType in W {} } }
             case item.declaring of { null -> {}; _ -> { return make UnsupportedType in W {} } }
+            if (item.nominal_form == (UnsignedForm:NominalForm)) return make UInt64Brand in W { brand = identity(item) }
             if (item.nominal_form == (HandleForm:NominalForm)) return make HandleType in W { resource = identity(item) }
             if (item.facility == (IoException:Facility)) return make CheckedType in W { exception = identity(item) }
             case item.byte_axis of {
@@ -6930,6 +6964,24 @@ func region_field(scope:Bindings in W, aliases:Synonyms in W, source:const Sourc
                 }
             }
         }
+    }
+}
+
+func unsigned_brand(scope:Bindings in W, aliases:Synonyms in W, source:const SourceBytes in I, decl:const TypeDeclaration in N)
+    -> void ∀[owner W, const owner I, const owner N] {
+    case decl.binders of { null -> {}; _ -> { return } }
+    case decl.arguments of { null -> {}; _ -> { return } }
+    case decl.quantity of { null -> {}; _ -> { return } }
+    case decl.base of {
+        null -> { return }
+        ref base:const ByteSpan in N -> {
+            if (!builtin_name(scope, source, base, "UInt64")) return;
+            case synonym_named(aliases, source, base.first, base.past) of { null -> {}; _ -> { return } }
+        }
+    }
+    case local_entry(scope, source, decl.name.first, decl.name.past) of {
+        null -> {}
+        ref head:Binding in W -> { head.nominal_form <- UnsignedForm:NominalForm }
     }
 }
 
@@ -7311,6 +7363,7 @@ export func form(here from_file(ref dest:Bindings in W, ref request:Request in N
             null -> { more <- false };
             ref decl:const TypeDeclaration in N -> {
                 if (decl.form == (RegionSchema:TypeForm)) { region_field(scope, aliases, source, decl) }
+                if (decl.form == (Brand:TypeForm)) { unsigned_brand(scope, aliases, source, decl) }
                 if (decl.form == (NamedArray:TypeForm)) { byte_axis(scope, aliases, source, decl) }
                 if (decl.form == (Product:TypeForm)) { builder_storage(scope, source, decl) }
                 if (decl.form == (Abstract:TypeForm) || decl.form == (Product:TypeForm)) {

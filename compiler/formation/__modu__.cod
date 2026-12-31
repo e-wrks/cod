@@ -4,7 +4,7 @@ default {}
 using "./contracts" { unsupported_cap_input, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Paths.cod" { Package, DefinitionKey, append, append_filename }
 using "./Requests.cod" { resource_request, FailedRequest, blocked_name, blocked_type, blocked_import }
-using "./Methods.cod" { BodyOrdinal, FreeMethod, FreeMethods, MethodHeader, FormalInput, RegionField, copy_identity, copy_field, MethodType { UInt64Type, Int32Type, BoolType, VoidType, HereVoid, HandleType, ByteArrayType, ArrayReference, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, copy_methods, record_method, MemberMethod, BuilderMethods, copy_builder, record_member, merge_members, unsupported_method }
+using "./Methods.cod" { BodyOrdinal, FreeMethod, FreeMethods, MethodHeader, FormalInput, RegionField, copy_identity, copy_field, MethodType { UInt64Type, UInt64Brand, Int32Type, BoolType, VoidType, HereVoid, HandleType, ByteArrayType, ArrayReference, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, copy_methods, record_method, MemberMethod, BuilderMethods, copy_builder, record_member, merge_members, unsupported_method }
 export Package
 export DefinitionKey
 export append

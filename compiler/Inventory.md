@@ -13,6 +13,49 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Select the entry predicate
+
+After the [root check](../design/Building.md#return-through-tree-release),
+`compile` tests [command_entry](Discovery.cod). Its `text_bytes` call
+places a copy in that invocation's lexical owner. It then calls
+`logical_file(source, 0:ByteOffset, source.size, true)`.
+
+[Formation](Formation.cod) records a plain brand of the builtin
+`UInt64` with its own declaring key. [Header copies](formation/Methods.cod)
+keep that key and [resolution](Entry.cod) records the annotation on the
+actual expression. A length and an offset can both be zero. Only the
+offset matches the selected first bound here. The other bound uses the
+array's declared index type. See CoD v0.12.1 [Numeric brands](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#numeric-brands)
+and [Array size and index type](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Collections.md#array-size-and-index-type).
+
+At [4114aadd](https://github.com/e-wrks/cod/tree/4114aadd3caeb567df09deece90ff430ae9a7622),
+adding a valid overload taking a second array in place of the upper
+bound lost the selected predicate in either declaration order. Both a
+loan and its size record the measured array. [Applicability](checking/Calls.cod)
+now requires an actual array input before using that record as a loan
+or as evidence of its owner.
+
+At [4a6106ab](https://github.com/e-wrks/cod/tree/4a6106abeaf31d3cc087b576a75d6076cb4110a6),
+a private 101-unit observer built at `-O2` read the real `cfe` entry.
+After `check_calls` it followed the region return, then the second early
+condition through negation to the selected application. Its
+[checked predicate](checking/Regions.cod) retained the placement in that
+activation, the indexed byte copy and the returned call with a linked
+definition. The size referred to the first input’s array. Zero had the
+copy's axis key. Changing the final Boolean alone changed the observer's
+status from 81 to 82. Both orders of the competing array overload
+again gave 81. Renaming both brands and competing on a `ByteLength`
+first bound also preserved selection. Fixing the copy's source index at zero left the call linked
+without copy evidence.
+
+Using the [same verified seed](../design/Building.md#run-the-output-guard)
+and [reader recipe](../design/Building.md#run-the-seed-built-readers),
+both full reads matched their seed inventories through EOF. Each had
+110 sources including 24 pcl. Per-file byte counts matched the archive,
+1,424,911 for `cfe` and 1,424,893 for `cod`. Both returned 1 at
+preparation without output. Linking the call establishes neither the
+meaning of the path loop nor its execution.
+
 ### Return through the owned tree
 
 In the [current call](Command.cod), `tree.root` is fourth. The last
