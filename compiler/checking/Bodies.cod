@@ -11,7 +11,7 @@ using "./Scalars.cod" check_values
 using "./Regions.cod" { status_body, predicate_body }
 using "./Append.cod" append_effect
 using "./Resources.cod" check_provider
-using "./Construction.cod" check_construction
+using "./RegionResults.cod" check_construction
 using "./../Formation.cod" { MethodBody, EntryNames, ByteCopy, same_key, FreeUse, DefinitionKey }
 using "./../formation" { FreeMethod, MemberMethod, MethodHeader, RegionField, MethodType { BoolType, RegionType, ArrayReference, StringType }, FormalInput }
 using "./../Revision.cod" { Revision, ReachedText }

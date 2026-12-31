@@ -157,6 +157,30 @@ func annotation(ctx:Context in N, expr:const Expression in N, child:const Expres
     }
 }
 
+# A literal initializing a stored cell takes its type from the field
+# unless the source supplies an annotation. Preserve the latter's key.
+export func cell_literal(ctx:Context in N, expr:const Expression in N, target:const MethodType in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    if (expr.kind == (Integer:ExpressionKind)) return number(ctx, expr, target)
+    if (expr.kind != (Annotation:ExpressionKind)) return null in N
+    case expr.child of {
+        null -> { return null in N }
+        ref value:const Expression in N -> {
+            if (value.kind != (Integer:ExpressionKind)) {
+                if (value.kind != (Name:ExpressionKind)) return null in N
+                case target of { EnumType -> {}; _ -> { return null in N } }
+            }
+            case annotation(ctx, expr, value) of {
+                null -> { return null in N }
+                ref literal:const CheckedValue in N -> {
+                    if (!same_scalar(literal.target, target)) return null in N
+                    return literal
+                }
+            }
+        }
+    }
+}
+
 func computed(inputs:CallInputs in N, value:const CheckedValue in N) -> void ∀[owner N] {
     const ref arg = supply(inputs, value.expression, Computed:InputForm)
     arg.computed = value

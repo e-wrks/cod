@@ -1,0 +1,243 @@
+"""Check the returned region before handing its owner to the acquisition site."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" { SourceBytes, ByteSpan }
+using "./../Spelling.cod" { named, matches }
+using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Routine, Parameter, Member, FieldMode }
+using "./../Formation.cod" { EntryNames, LocalUse, MethodBody, ProductField, RootProduct, RegionSource, same_key, DefinitionKey }
+using "./../formation" { RegionField, FormalInput, MethodType { UInt64Type, ProductType } }
+using "./Definitions.cod" { Active, selected_product }
+using "./../Revision.cod" ReachedText
+using "./Construction.cod" { field_writes, marked, plain }
+using "./Scalars.cod" { Context, value_context, cell_literal }
+using "./Calls.cod" { Application, CallInput, CallInputs, InputForm, GraphFormat, RegionStart, RegionBuild, selected_result, Initializers, FieldWrite }
+
+# Keep the supplied argument. Do not interpret a byte offset in the
+# caller as a location in the provider or evaluate the input again.
+func width_input(call:const Application in N, body:const MethodBody in N,
+    names:const EntryNames in N, option:const Argument in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    case names.locals of {
+        null -> { return null in N }
+        ref use:const LocalUse in N -> {
+            if (use.site.first != option.value.first || use.site.past != option.value.past) return null in N
+            case body.routine.parameters of {
+                null -> { return null in N }
+                ref param:const Parameter in N -> {
+                    if (param.name.first != use.binder.first || param.name.past != use.binder.past) return null in N
+                }
+            }
+        }
+    }
+    case call.inputs.first of {
+        null -> { return null in N }
+        ref arg:const CallInput in N -> {
+            case arg.next of { null -> {}; _ -> { return null in N } }
+            if (arg.form != (StatusLiteral:InputForm) && arg.form != (WideLiteral:InputForm)) return null in N
+            case arg.formal of {
+                null -> { return null in N }
+                ref slot:const FormalInput in N -> {
+                    case slot.target of { UInt64Type -> { return arg }; _ -> { return null in N } }
+                }
+            }
+        }
+    }
+}
+
+func graph_format(bits:UInt64) -> GraphFormat {
+    if (bits == 32) return Offset32:GraphFormat
+    if (bits == 64) return Offset64:GraphFormat
+    return WidthFailure:GraphFormat
+}
+
+func start_region(ctx:Context in N, call:const Application in N, body:const MethodBody in N,
+    names:const EntryNames in N, arg:const Argument in N, field:const RegionField in N)
+    -> ptr const RegionStart in N ∀[owner N] {
+    case arg.label of {
+        null -> { return null in N }
+        ref site:const ByteSpan in N -> {
+            if (!named(ctx.source, site.first, site.past, "ptr_bits") || !marked(ctx.source, arg, "->")) return null in N
+        }
+    }
+    case width_input(call, body, names, arg) of {
+        null -> { return null in N }
+        ref input:const CallInput in N -> {
+            return make RegionStart in N {
+                option = arg; width = input; format <- graph_format(input.magnitude); field = field; facts = ctx.facts
+            }
+        }
+    }
+}
+
+# The product head comes from the constructor's scope. Field types
+# come from that product's declaration. An inline make has no placement.
+func contents(ctx:Context in N, names:const EntryNames in N, expr:const Expression in N,
+    key:const DefinitionKey in N) -> ptr const Initializers in N ∀[owner N] {
+    case expr.placement of { null -> {}; _ -> { return null in N } }
+    case selected_product(ctx.entry, names, expr) of {
+        null -> { return null in N }
+        ref product:const RootProduct in N -> {
+            if (!same_key(key, product.key)) return null in N
+            case field_writes(ctx.source, product, expr) of {
+                null -> { return null in N }
+                ref fields:Initializers in N -> {
+                    ptr cursor:FieldWrite in N = fields.first
+                    while (true) {
+                        case cursor of {
+                            null -> { return fields }
+                            ref write:FieldWrite in N -> {
+                                if (!cell(ctx, names, write)) return null in N
+                                cursor = write.next
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+func cell(ctx:Context in N, names:const EntryNames in N, write:FieldWrite in N) -> bool ∀[owner N] {
+    const ref expr = write.input.value
+    # field_writes already checked the mode and target for null.
+    if (expr.kind == (NullLiteral:ExpressionKind)) return true
+    if (write.field.declaration.mode != (Plain:FieldMode)) return false
+    case write.field.target of {
+        ProductType { const ref key = product } -> {
+            write.nested = contents(ctx, names, expr, key)
+            return case write.nested of { null -> false; _ -> true }
+        }
+        _ -> {
+            write.value = cell_literal(ctx, expr, write.field.target)
+            return case write.value of { null -> false; _ -> true }
+        }
+    }
+}
+
+func destination(source:const SourceBytes in N, root:const Argument in N, first:const RegionField in N)
+    -> ptr const RegionField in N ∀[const owner N] {
+    if (!marked(source, root, "=")) return null in N
+    case root.label of {
+        null -> { return null in N }
+        ref site:const ByteSpan in N -> {
+            ptr cursor:const RegionField in N = first
+            while (true) {
+                case cursor of {
+                    null -> { return null in N }
+                    ref field:const RegionField in N -> {
+                        if (matches(field.name, source, site.first, site.past)) return field
+                        cursor = field.next
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+func filled(ptr cursor:const RegionBuild in N, field:const RegionField in N) -> bool ∀[const owner N] {
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref prior:const RegionBuild in N -> {
+                if (prior.field is field) return true
+                cursor = prior.next
+            }
+        }
+    }
+    return false
+}
+
+# Preserve the order of evaluations. The matching field, not the
+# position in this list, selects the root slot.
+func roots(ctx:Context in N, names:const EntryNames in N, start:const RegionStart in N,
+    ptr cursor:const Argument in N) -> ptr const RegionBuild in N ∀[owner N] {
+    ptr first:RegionBuild in N = null
+    ptr last:RegionBuild in N = null
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref arg:const Argument in N -> {
+                case destination(ctx.source, arg, start.field) of {
+                    null -> { return null in N }
+                    ref field:const RegionField in N -> {
+                        if (filled(first, field)) return null in N
+                        case contents(ctx, names, arg.value, field.target) of {
+                            null -> { return null in N }
+                            ref fields:const Initializers in N -> {
+                                const ref item = make RegionBuild in N {
+                                    start = start; field = field; root = arg; fields = fields; next = null
+                                }
+                                case last of {
+                                    null -> { first = item }
+                                    ref prior:RegionBuild in N -> { prior.next = item }
+                                }
+                                last = item
+                            }
+                        }
+                    }
+                }
+                cursor = arg.next
+            }
+        }
+    }
+    ptr required:const RegionField in N = start.field
+    while (true) {
+        case required of {
+            null -> { return first }
+            ref field:const RegionField in N -> {
+                if (!filled(first, field)) return null in N
+                required = field.next
+            }
+        }
+    }
+    return null in N
+}
+
+func construction(entry:const ReachedText in N, source:const SourceBytes in N, call:Application in N,
+    body:const MethodBody in N, names:const EntryNames in N, field:const RegionField in N, written:const RegionSource in N)
+    -> ptr const RegionBuild in N ∀[owner N] {
+    if (!plain(written.expression)) return null in N
+    case written.expression.placement of { null -> {}; _ -> { return null in N } }
+    case written.expression.label of {
+        null -> { return null in N }
+        ref site:const ByteSpan in N -> { if (!named(source, site.first, site.past, "region")) return null in N }
+    }
+    # Only closed cells are checked here. Their facts belong to this
+    # construction, independently of ordinary scalar-returning calls.
+    const ref path = make Active in N { body = body; parent = null }
+    case selected_result(call) of {
+        null -> { return null in N }
+        ref result:const MethodType in N -> {
+            case value_context(entry, call.inputs, path, names, source, result) of {
+                null -> { return null in N }
+                ref ctx:Context in N -> {
+                    case start_region(ctx, call, body, names, written.option, field) of {
+                        null -> { return null in N }
+                        ref start:const RegionStart in N -> { return roots(ctx, names, start, written.expression.arguments) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export func check_construction(entry:const ReachedText in N, source:const SourceBytes in N, call:Application in N,
+    body:const MethodBody in N, field:const RegionField in N) -> bool ∀[owner N] {
+    case body.names of {
+        null -> { return false }
+        ref names:const EntryNames in N -> {
+            case names.gap of { null -> {}; _ -> { return false } }
+            case names.constructed of {
+                null -> { return false }
+                ref written:const RegionSource in N -> {
+                    call.construction = construction(entry, source, call, body, names, field, written)
+                    return case call.construction of { null -> false; _ -> true }
+                }
+            }
+        }
+    }
+}

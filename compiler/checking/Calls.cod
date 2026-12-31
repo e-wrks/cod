@@ -100,6 +100,7 @@ export data Projection {
     const ref field:const ProductField, readonly:bool,
 }
 export data Actions {
+    ptr acquired:const Acquisition,
     ptr records:const RecordBuild,
     ptr present:const ProductMatch,
     ptr link:const ProductReceipt,
@@ -120,7 +121,7 @@ export enum CallCheck:UInt8 { Accepted, NoApplicableMember, OutsideSubset, Unsup
 export enum GraphFormat:UInt8 { Offset32, Offset64, WidthFailure }
 export data RegionStart {
     const ref option:const Argument, const ref width:const CallInput, format:GraphFormat,
-    const ref field:const RegionField,
+    const ref field:const RegionField, const ref facts:const Computation,
 }
 export data FieldWrite {
     const ref field:const ProductField,
@@ -131,7 +132,8 @@ export data Initializers {
     const ref product:const RootProduct, ptr first:FieldWrite, ptr last:FieldWrite,
 }
 export data RegionBuild {
-    const ref start:const RegionStart, const ref root:const Argument, const ref fields:const Initializers,
+    const ref start:const RegionStart, const ref field:const RegionField, const ref root:const Argument,
+    const ref fields:const Initializers, ptr next:RegionBuild,
 }
 
 # The default owner is the current invocation. Explicit placement

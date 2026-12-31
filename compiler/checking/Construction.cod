@@ -1,78 +1,19 @@
-"""Check the returned region before handing its owner to the acquisition site."""
+"""Match record initializers to fields in the declaring product."""
 default {}
 
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Spelling.cod" { named, matches }
-using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Routine, Parameter, Member, FieldMode }
-using "./../Formation.cod" { EntryNames, LocalUse, MethodBody, ProductField, RootProduct, RegionSource, same_key, DefinitionKey }
-using "./../formation" { RegionField, FormalInput, MethodType { UInt64Type, ProductType } }
-using "./Definitions.cod" selected_product
-using "./../Revision.cod" ReachedText
-using "./Calls.cod" { Application, CallInput, CallInputs, InputForm, GraphFormat, RegionStart, RegionBuild, Initializers, FieldWrite }
+using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Member, FieldMode }
+using "./../Formation.cod" { ProductField, RootProduct }
+using "./../formation" MethodType { ProductType }
+using "./Calls.cod" { Initializers, FieldWrite }
 
-func marked(source:const SourceBytes in N, arg:const Argument in N, spelling:const String in T)
+export func marked(source:const SourceBytes in N, arg:const Argument in N, spelling:const String in T)
     -> bool ∀[const owner N, const owner T] {
     case arg.marker of {
         null -> { return false }
         ref site:const ByteSpan in N -> { return named(source, site.first, site.past, spelling) }
-    }
-}
-
-# Keep the supplied argument. Do not interpret a byte offset in the
-# caller as a location in the provider or evaluate the input again.
-func width_input(call:const Application in N, body:const MethodBody in N,
-    names:const EntryNames in N, option:const Argument in N)
-    -> ptr const CallInput in N ∀[const owner N] {
-    case names.locals of {
-        null -> { return null in N }
-        ref use:const LocalUse in N -> {
-            if (use.site.first != option.value.first || use.site.past != option.value.past) return null in N
-            case body.routine.parameters of {
-                null -> { return null in N }
-                ref param:const Parameter in N -> {
-                    if (param.name.first != use.binder.first || param.name.past != use.binder.past) return null in N
-                }
-            }
-        }
-    }
-    case call.inputs.first of {
-        null -> { return null in N }
-        ref arg:const CallInput in N -> {
-            case arg.next of { null -> {}; _ -> { return null in N } }
-            if (arg.form != (StatusLiteral:InputForm) && arg.form != (WideLiteral:InputForm)) return null in N
-            case arg.formal of {
-                null -> { return null in N }
-                ref slot:const FormalInput in N -> {
-                    case slot.target of { UInt64Type -> { return arg }; _ -> { return null in N } }
-                }
-            }
-        }
-    }
-}
-
-func graph_format(bits:UInt64) -> GraphFormat {
-    if (bits == 32) return Offset32:GraphFormat
-    if (bits == 64) return Offset64:GraphFormat
-    return WidthFailure:GraphFormat
-}
-
-func start_region(source:const SourceBytes in N, call:const Application in N, body:const MethodBody in N,
-    names:const EntryNames in N, arg:const Argument in N, field:const RegionField in N)
-    -> ptr const RegionStart in N ∀[owner N] {
-    case arg.label of {
-        null -> { return null in N }
-        ref site:const ByteSpan in N -> {
-            if (!named(source, site.first, site.past, "ptr_bits") || !marked(source, arg, "->")) return null in N
-        }
-    }
-    case width_input(call, body, names, arg) of {
-        null -> { return null in N }
-        ref input:const CallInput in N -> {
-            return make RegionStart in N {
-                option = arg; width = input; format <- graph_format(input.magnitude); field = field
-            }
-        }
     }
 }
 
@@ -169,7 +110,7 @@ func writes(source:const SourceBytes in N, build:Initializers in N, value:const 
     return false
 }
 
-func plain(value:const Expression in N) -> bool ∀[const owner N] {
+export func plain(value:const Expression in N) -> bool ∀[const owner N] {
     if (value.kind != (Construction:ExpressionKind) && value.kind != (FieldWrites:ExpressionKind)) return false
     case value.manager of { null -> {}; _ -> { return false } }
     case value.type_arguments of { null -> {}; _ -> { return false } }
@@ -205,64 +146,4 @@ export func initializers(source:const SourceBytes in N, product:const RootProduc
         }
     }
     return null in N
-}
-
-func build_root(source:const SourceBytes in N, start:const RegionStart in N,
-    root:const Argument in N, product:const RootProduct in N) -> ptr const RegionBuild in N ∀[owner N] {
-    if (!marked(source, root, "=") || !same_key(start.field.target, product.key)) return null in N
-    case root.value.placement of { null -> {}; _ -> { return null in N } }
-    case root.label of {
-        null -> { return null in N }
-        ref site:const ByteSpan in N -> {
-            if (!matches(start.field.name, source, site.first, site.past)) return null in N
-        }
-    }
-    case initializers(source, product, root.value) of {
-        null -> { return null in N }
-        ref fields:const Initializers in N -> { return make RegionBuild in N { start = start; root = root; fields = fields } }
-    }
-}
-
-func construction(entry:const ReachedText in N, source:const SourceBytes in N, call:const Application in N, body:const MethodBody in N,
-    names:const EntryNames in N, field:const RegionField in N, written:const RegionSource in N)
-    -> ptr const RegionBuild in N ∀[owner N] {
-    case field.next of { null -> {}; _ -> { return null in N } }
-    if (!plain(written.expression)) return null in N
-    case written.expression.placement of { null -> {}; _ -> { return null in N } }
-    case written.expression.label of {
-        null -> { return null in N }
-        ref site:const ByteSpan in N -> { if (!named(source, site.first, site.past, "region")) return null in N }
-    }
-    case start_region(source, call, body, names, written.option, field) of {
-        null -> { return null in N }
-        ref start:const RegionStart in N -> {
-            case written.expression.arguments of {
-                null -> { return null in N }
-                ref root:const Argument in N -> {
-                    case root.next of { null -> {}; _ -> { return null in N } }
-                    case selected_product(entry, names, root.value) of {
-                        null -> { return null in N }
-                        ref product:const RootProduct in N -> { return build_root(source, start, root, product) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-export func check_construction(entry:const ReachedText in N, source:const SourceBytes in N, call:Application in N,
-    body:const MethodBody in N, field:const RegionField in N) -> bool ∀[owner N] {
-    case body.names of {
-        null -> { return false }
-        ref names:const EntryNames in N -> {
-            case names.gap of { null -> {}; _ -> { return false } }
-            case names.constructed of {
-                null -> { return false }
-                ref written:const RegionSource in N -> {
-                    call.construction = construction(entry, source, call, body, names, field, written)
-                    return case call.construction of { null -> false; _ -> true }
-                }
-            }
-        }
-    }
 }
