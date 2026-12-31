@@ -483,6 +483,19 @@ func check_group(entry:const ReachedText in N, path:const Active in N, site:Body
 
 # Each invocation has a separate full scope. Its dynamic provider stays
 # active even when the lexical supplier is several calls further out.
+func invocation_effects(scope:Actions in N, group:const Actions in N) -> bool ∀[owner N] {
+    if (!needs_view(scope, group.facts.installation)) return false
+    case group.outward of {
+        null -> { return true }
+        ref target:const ExitHandler in N -> {
+            case scope.handler of {
+                null -> { return destination(scope, target) }
+                ref installed:const ExitHandler in N -> { return installed is target }
+            }
+        }
+    }
+}
+
 func follow_groups(entry:const ReachedText in N, path:const Active in N, actions:Actions in N)
     -> void ∀[owner N] {
     const ref live = make Active in N {
@@ -503,7 +516,7 @@ func follow_groups(entry:const ReachedText in N, path:const Active in N, actions
                                 case site.scope of {
                                     null -> {}
                                     ref checked:const Actions in N -> {
-                                        if (!needs_view(actions, checked.facts.installation)) { site.scope = null in N }
+                                        if (!invocation_effects(actions, checked)) { site.scope = null in N }
                                     }
                                 }
                             }
