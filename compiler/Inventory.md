@@ -13,6 +13,52 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Merge only the missing expectations
+
+At [176eb903](https://github.com/e-wrks/cod/tree/176eb903ea5d7367d5fd540a20c605d95c15fcc2)
+a private 128-unit observer followed the unedited compiler input to
+[`end_of_input`](../bundled/pcl/Choice.cod#L130) and emitted that entire
+operation. [`merge_items`](../bundled/pcl/WorkingDiagnostics.cod#L111)
+walks the incoming list. Each invocation starts with a fresh membership
+flag. [`contains`](../bundled/pcl/WorkingDiagnostics.cod#L100) searches
+the current list, comparing spellings only for equal kinds. The first
+walk advances its second argument, the search advances its first.
+Reusing the earlier arguments would repeat the same comparison.
+
+[Body checking](checking/Bodies.cod) recognizes a direct call back to
+the same selected body on the current path. The supported calls have
+matching closed product parameters under one owner role and return
+Boolean or void. Each edge keeps its own actuals, access and grants.
+[Preparation](Values.cod) lays out the formals before preparing the
+steps. A recursive statement or return can then target that function.
+Only a completed body joins the prepared list. Other cycles and
+unsupported dependencies stay pending. This adapts the order of
+[earlier body demands](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/booter/cod/semantics/DeclarationDemand.cod#L100-L111)
+without importing the historical tables or tools. See CoD v0.12.1
+[Method definition keys](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#method-definition-keys)
+and [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#matching-and-control).
+
+The terminal case in the search returns from either arm.
+[`compare_bytes`](../bundled/pcl/DiagnosticByteOrder.cod#L10) uses
+unsigned octets and returns the selected ByteOrder member. With packaged
+`-O0` and `-O2`, both P widths and shared or separate source storage,
+an eleven-item continuation included EndOfInput, repeated spellings at
+different offsets, unequal kinds, prefixes, NUL, FF and UTF-8. The
+emitted operation inserted each missing pair once. Every successful
+reservation moved P. Failure at each reservation preserved earlier
+writes and skipped the final clear. Reversing both functions' parameter
+orders and corresponding arguments kept the results. Selecting Before
+or After in place of Equal changed them according to byte order, and a
+search limited to the head admitted duplicates. The [single-item ranges and hint states](#borrow-the-matched-continuation)
+also passed with the full merge.
+
+The [bounded collect](#supply-the-reader-from-collect) and three write
+variants passed separately. Both `-O2` commands built with
+[the verified seed](../translator/README.md#store-target-access-in-a-method-result)
+read 137 sources including 24 pcl to EOF, 2,055,836 bytes for `cfe`
+and 2,055,818 for `cod`. Both returned 1 at preparation. The full
+declaration loop and successor build remain open.
+
 ### Borrow the matched continuation
 
 At [25347e82](https://github.com/e-wrks/cod/tree/25347e82b03aeb24ee2d7f3b8638f75cbe755663)

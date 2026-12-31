@@ -110,6 +110,8 @@ export data Substitution {
     const ref owner_input:const CallInput, const ref result:const MethodType,
 }
 export data Application {
+    # Direct recursion shares the checked body, never the actuals.
+    ptr reentry:const Actions,
     ptr function_slot:const ValueSlot,
     ptr substitution:const Substitution,
     const ref expression:const Expression, const ref callee:const FreeUse,
@@ -120,7 +122,7 @@ export data Application {
 export func application(value:const Expression in N, use:const FreeUse in N)
     -> ref Application in N ∀[owner N] {
     return make Application in N {
-        function_slot = null; substitution = null; expression = value; callee = use; form <- FreeInvocation:CallForm
+        reentry = null; function_slot = null; substitution = null; expression = value; callee = use; form <- FreeInvocation:CallForm
         method = null; body = null; handler = null; destination = null; actions = null; prefix = null; computation = null; predicate = null; placement = null; status_body = null; construction = null; byte_copy = null; inputs = make CallInputs in N { first = null; last = null }; next = null
     }
 }
@@ -754,10 +756,6 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
         case arg.slot of {
             null -> {}
             ref local:const ValueSlot in N -> {
-                case arg.forwarded of {
-                    null -> {}
-                    ref prior:const CallInput in N -> { if (!grants(prior, slot)) return false }
-                }
                 return case local.matched_field of {
                     null -> false
                     ref match:const FieldMatch in N -> same_key(match.binding.target, target) &&

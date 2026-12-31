@@ -7,7 +7,7 @@ using "./../Syntax.cod" { Argument, CallbackLiteral, BlockForm, Block, CaseItems
 using "./../Spelling.cod" { named, same_word }
 using "./../Entry.cod" grouped_write
 using "./../Formation.cod" { ProductField, Facility, LocalUse, ViewInstallation, DelayedTransfer, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
-using "./../formation" { ViewRole, ArrayShape, octets, MethodType { ProductType, SumType, ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType } }
+using "./../formation" { ViewRole, ArrayShape, octets, MethodType { BoolType, ProductType, SumType, ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType } }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
 using "./Effects.cod" departure
@@ -563,6 +563,15 @@ func product_slot(names:const EntryNames in N, item:const Statement in N)
     return null in N
 }
 
+# In a Boolean body the final field match can supply both returns.
+# Each arm must then finish the function on its own.
+func returns_from_match(ctx:const Context in N, item:const Statement in N, expr:const Expression in N)
+    -> bool ∀[const owner N] {
+    if (expr.kind != (Field:ExpressionKind)) return false
+    case item.next of { null -> {}; _ -> { return false } }
+    return case ctx.result of { BoolType -> true; _ -> false }
+}
+
 func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
     item:const Statement in N, expr:const Expression in N, outer:bool) -> bool ∀[owner N] {
     if (item.kind == (Loop:StatementKind) || item.kind == (Iteration:StatementKind)) {
@@ -601,9 +610,10 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                 null -> { return false }
                 ref binding:const PresenceBinding in N -> {
                     if (expr.kind == (Field:ExpressionKind)) {
+                        val terminal <- outer && returns_from_match(ctx, item, expr)
                         return bind_field(ctx, check, env, expr, binding) &&
-                            arm(ctx, check, env, names, binding.absent, false) &&
-                            arm(ctx, check, env, names, binding.arm.body, false)
+                            arm(ctx, check, env, names, binding.absent, terminal) &&
+                            arm(ctx, check, env, names, binding.arm.body, terminal)
                     }
                     case env.link of {
                         null -> {}
@@ -873,6 +883,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                         ref subject:const Expression in N -> {
                             if (subject.kind == (Call:ExpressionKind) || subject.kind == (Field:ExpressionKind)) {
                                 if (!step(ctx, check, env, names, item, subject, true)) return null in N
+                                if (returns_from_match(ctx, item, subject)) { returned = item }
                                 case env.pending of {
                                     null -> { cursor = item.next }
                                     ref pending:const Statement in N -> { cursor = pending; more <- false }

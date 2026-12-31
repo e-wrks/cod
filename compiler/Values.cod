@@ -721,7 +721,7 @@ func receive_fields(arm:ChoiceArm in G, graph:Functions in G, selected:const Sum
 
 func alternatives(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N,
-    result:ResultForm, schema:const SumSchema in N, ptr cursor:const ArmPattern in N)
+    fn:const Function in G, schema:const SumSchema in N, ptr cursor:const ArmPattern in N)
     -> bool ∀[owner G, const owner N] {
     ptr last:ChoiceArm in G = null
     while (true) {
@@ -744,7 +744,7 @@ func alternatives(step:Step in G, graph:Functions in G, entry:const ReachedText 
                 case pattern.arm.body of {
                     null -> { return false }
                     ref block:const Block in N -> {
-                        arm.body = steps(graph, entry, source, facts, edge, edge, routine, result, block)
+                        arm.body = steps(graph, entry, source, facts, edge, edge, routine, fn, block)
                     }
                 }
                 case last of {
@@ -761,7 +761,7 @@ func alternatives(step:Step in G, graph:Functions in G, entry:const ReachedText 
 
 func match_call(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N,
-    result:ResultForm, item:const Statement in N, subject:const CheckedValue in N, schema:const SumSchema in N)
+    fn:const Function in G, item:const Statement in N, subject:const CheckedValue in N, schema:const SumSchema in N)
     -> bool ∀[owner G, const owner N] {
     case subject.call of {
         null -> { return false }
@@ -780,7 +780,7 @@ func match_call(step:Step in G, graph:Functions in G, entry:const ReachedText in
             ref decision:const SumMatch in N -> {
                 if (decision.statement is item) {
                     if (decision.subject is not subject) return false
-                    return alternatives(step, graph, entry, source, facts, edge, routine, result, schema, decision.first)
+                    return alternatives(step, graph, entry, source, facts, edge, routine, fn, schema, decision.first)
                 }
                 cursor = decision.previous
             }
@@ -934,9 +934,29 @@ func matched_binding(facts:const Computation in N, value:const CheckedValue in N
     return null in N
 }
 
+# A direct recursive statement or return uses the formals already
+# laid out for this body. Keep the function private until every
+# operation and all other demands have succeeded.
+func recursive_call(actions:const Actions in N, item:const Statement in N)
+    -> ptr const Application in N ∀[const owner N] {
+    if (item.kind != (Return:StatementKind) && item.kind != (ExpressionStatement:StatementKind)) return null in N
+    ptr cursor:const Application in N = actions.calls
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref call:const Application in N -> {
+                if (call.expression is item.value && call.reentry is actions) return call
+                cursor = call.next
+            }
+        }
+    }
+    return null in N
+}
+
 func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
-    source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, storage_edge:ByteLength, ptr routine:const Actions in N, result:ResultForm, item:const Statement in N)
+    source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, storage_edge:ByteLength, ptr routine:const Actions in N, fn:const Function in G, item:const Statement in N)
     -> bool ∀[owner G, const owner N] {
+    val result <- fn.result
     if (item.kind == (Installation:StatementKind) || item.kind == (Deferred:StatementKind)) {
         if (result != (VoidResult:ResultForm)) return false
         case routine of {
@@ -1044,6 +1064,22 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                     }
                 }
             }
+            case recursive_call(actions, item) of {
+                null -> {}
+                ref call:const Application in N -> {
+                    if (fn.installed || edge != storage_edge) return false
+                    case actions.installed of { null -> {}; _ -> { return false } }
+                    case actions.handler of { null -> {}; _ -> { return false } }
+                    case actions.loan of { null -> {}; _ -> { return false } }
+                    if (item.kind == (Return:StatementKind)) {
+                        if (result != (ScalarResult:ResultForm)) return false
+                    } else { if (result != (VoidResult:ResultForm)) return false }
+                    const ref invoke = operation(graph, Invoke:ValueAction)
+                    invoke.called = fn
+                    step.value = operands(invoke, graph, entry, source, facts, edge, call.inputs, false)
+                    return case step.value of { null -> false; _ -> true }
+                }
+            }
             if (item.kind == (ExpressionStatement:StatementKind)) {
                 case item.value of {
                     null -> { return false }
@@ -1127,17 +1163,17 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                         case value.alternatives of {
                             null -> {}
                             ref schema:const SumSchema in N -> {
-                                return match_call(step, graph, entry, source, facts, edge, routine, result, item, value, schema)
+                                return match_call(step, graph, entry, source, facts, edge, routine, fn, item, value, schema)
                             }
                         }
                         case matched_binding(facts, value) of {
                             null -> { return false }
                             ref binding:const PresenceBinding in N -> {
                                 step.binder <- binding.name.first
-                                step.alternative = steps(graph, entry, source, facts, edge, edge, routine, result, binding.absent)
+                                step.alternative = steps(graph, entry, source, facts, edge, edge, routine, fn, binding.absent)
                                 case binding.arm.body of {
                                     null -> {}
-                                    ref block:const Block in N -> { step.group = steps(graph, entry, source, facts, edge, edge, routine, result, block) }
+                                    ref block:const Block in N -> { step.group = steps(graph, entry, source, facts, edge, edge, routine, fn, block) }
                                 }
                             }
                         }
@@ -1247,7 +1283,7 @@ func under_installation(actions:const Actions in N, site:const BodyInvocation in
 }
 
 func steps(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
-    facts:const Computation in N, edge:ByteLength, storage_edge:ByteLength, ptr routine:const Actions in N, result:ResultForm, block:const Block in N)
+    facts:const Computation in N, edge:ByteLength, storage_edge:ByteLength, ptr routine:const Actions in N, fn:const Function in G, block:const Block in N)
     -> ptr Step in G ∀[owner G, const owner N] {
     ptr cursor:const Statement in N = block.body
     ptr target:const Handler in G = null
@@ -1272,7 +1308,7 @@ func steps(graph:Functions in G, entry:const ReachedText in N, source:const Sour
                 case invoked_site(routine, item) of {
                     null -> {
                         val use_edge <- if (item.kind == (FixedReference:StatementKind)) { storage_edge } else { edge }
-                        if (!operand(step, graph, entry, source, facts, use_edge, storage_edge, routine, result, item)) {
+                        if (!operand(step, graph, entry, source, facts, use_edge, storage_edge, routine, fn, item)) {
                             graph.failed <- true
                             return null in G
                         }
@@ -1296,11 +1332,11 @@ func steps(graph:Functions in G, entry:const ReachedText in N, source:const Sour
                 if (item.kind != (Match:StatementKind)) {
                     case item.group of {
                         null -> {}
-                        ref body:const Block in N -> { step.group = steps(graph, entry, source, facts, edge, edge, routine, result, body) }
+                        ref body:const Block in N -> { step.group = steps(graph, entry, source, facts, edge, edge, routine, fn, body) }
                     }
                     case item.alternative of {
                         null -> {}
-                        ref other:const Block in N -> { step.alternative = steps(graph, entry, source, facts, edge, edge, routine, result, other) }
+                        ref other:const Block in N -> { step.alternative = steps(graph, entry, source, facts, edge, edge, routine, fn, other) }
                     }
                 }
                 case last of {
@@ -1423,7 +1459,7 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     if (!slots(graph, fn, facts, edge, provider)) return null in G
     # An installed record can be needed only by the next call.
     case facts.installation of { null -> {}; _ -> { fn.installed <- true } }
-    fn.body = steps(graph, entry, source, facts, edge, storage_edge, routine, result, block)
+    fn.body = steps(graph, entry, source, facts, edge, storage_edge, routine, fn, block)
     if (graph.failed) return null in G
     case routine of {
         null -> {}
@@ -2238,7 +2274,10 @@ func routine_body(graph:Functions in G, entry:const ReachedText in N, call:const
             if (result != (PlacedResult:ResultForm) && result != (VoidResult:ResultForm)) {
                 case actions.returned of {
                     null -> { return null in G }
-                    ref last:const Statement in N -> { if (last.kind != (Return:StatementKind)) return null in G }
+                    ref last:const Statement in N -> {
+                        if (last.kind != (Return:StatementKind) &&
+                            !(result == (ScalarResult:ResultForm) && last.kind == (Match:StatementKind))) return null in G
+                    }
                 }
             }
             case actions.buffer of {

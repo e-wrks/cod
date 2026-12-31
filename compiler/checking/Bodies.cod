@@ -14,7 +14,7 @@ using "./Append.cod" append_effect
 using "./Resources.cod" check_provider
 using "./RegionResults.cod" check_construction
 using "./../Formation.cod" { SuppliedGroup, MethodBody, EntryNames, ByteCopy, same_key, FreeUse, DefinitionKey }
-using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, RegionField, MethodType { BoolType, RegionType, ArrayReference, StringType }, FormalInput }
+using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, RegionField, MethodType { ProductType, VoidType, BoolType, RegionType, ArrayReference, StringType }, FormalInput }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
@@ -228,6 +228,85 @@ func link_members(entry:const ReachedText in N, checks:EntryChecks in N, ptr pat
     }
 }
 
+# These closed self calls have a single owner role and product
+# parameters only. Compare the selected declarations in this read.
+# Every call still needs its own checked argument list.
+func product_role(slot:const FormalInput in N, role:ByteSpan) -> ptr const DefinitionKey in N ∀[const owner N] {
+    case slot.binder of {
+        null -> { return null in N }
+        ref binder:const ByteSpan in N -> { if (binder.first != role.first) return null in N }
+    }
+    case slot.target of { ProductType { const ref key = product } -> { return key }; _ -> { return null in N } }
+}
+
+func same_inputs(ptr first:const FormalInput in N, ptr second:const FormalInput in N, role:ByteSpan)
+    -> bool ∀[const owner N] {
+    case first of {
+        null -> { return case second of { null -> true; _ -> false } }
+        ref left:const FormalInput in N -> {
+            case second of {
+                null -> { return false }
+                ref right:const FormalInput in N -> {
+                    if (left.readonly != right.readonly || left.requires_allocation != right.requires_allocation) return false
+                    case product_role(left, role) of {
+                        null -> { return false }
+                        ref a:const DefinitionKey in N -> {
+                            case product_role(right, role) of {
+                                null -> { return false }
+                                ref b:const DefinitionKey in N -> { if (!same_key(a, b)) return false }
+                            }
+                        }
+                    }
+                    return same_inputs(left.next, right.next, role)
+                }
+            }
+        }
+    }
+}
+
+func ordinary_header(call:const Application in N) -> ptr const MethodHeader in N ∀[const owner N] {
+    case call.function_slot of { null -> {}; _ -> { return null in N } }
+    case call.substitution of { null -> {}; _ -> { return null in N } }
+    case call.method of {
+        null -> { return null in N }
+        ref method:const FreeMethod in N -> { return method.header }
+    }
+}
+
+func reentry(parent:const Application in N, call:const Application in N)
+    -> ptr const Actions in N ∀[const owner N] {
+    case ordinary_header(parent) of {
+        null -> { return null in N }
+        ref left:const MethodHeader in N -> {
+            case left.departure of { null -> {}; _ -> { return null in N } }
+            case ordinary_header(call) of {
+                null -> { return null in N }
+                ref right:const MethodHeader in N -> {
+                    if (left.procedure != right.procedure) return null in N
+                    case right.departure of { null -> {}; _ -> { return null in N } }
+                    case left.result of {
+                        BoolType -> { case right.result of { BoolType -> {}; _ -> { return null in N } } }
+                        VoidType -> { case right.result of { VoidType -> {}; _ -> { return null in N } } }
+                        _ -> { return null in N }
+                    }
+                    case left.first of {
+                        null -> { return null in N }
+                        ref head:const FormalInput in N -> {
+                            case head.binder of {
+                                null -> { return null in N }
+                                ref role:const ByteSpan in N -> {
+                                    if (!same_inputs(left.first, right.first, role)) return null in N
+                                }
+                            }
+                        }
+                    }
+                    return parent.actions
+                }
+            }
+        }
+    }
+}
+
 func check_actions(entry:const ReachedText in N, ptr first:Application in N,
     ptr parent:const Active in N) -> void ∀[owner N] {
     ptr cursor:Application in N = first
@@ -241,6 +320,18 @@ func check_actions(entry:const ReachedText in N, ptr first:Application in N,
                         if (!entered(parent, body)) {
                             const ref path = make Active in N { caller = call; installed = null; body = body; parent = parent }
                             follow_actions(entry, call, path)
+                        } else {
+                            case parent of {
+                                null -> {}
+                                ref frame:const Active in N -> {
+                                    if (frame.body is body) {
+                                        case frame.caller of {
+                                            null -> {}
+                                            ref caller:const Application in N -> { call.reentry = reentry(caller, call) }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

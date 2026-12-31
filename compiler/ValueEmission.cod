@@ -617,28 +617,29 @@ func loop(out:StringBuilder in O, step:const Step in G, first:ValueId) -> void �
     }
 }
 
-func arm(out:StringBuilder in O, id:ValueId, ptr body:const Step in G, repeat:bool) -> void ∀[owner O, const owner G] {
+func arm(out:StringBuilder in O, id:ValueId, ptr body:const Step in G, repeat:bool) -> bool ∀[owner O, const owner G] {
     out.append(":\n")
-    if (!steps(out, body, false)) {
-        if (repeat) { tag(out, "  br label %test", id) }
-        else { tag(out, "  br label %after", id) }
-        out.append("\n")
-    }
+    if (steps(out, body, false)) return true
+    if (repeat) { tag(out, "  br label %test", id) }
+    else { tag(out, "  br label %after", id) }
+    out.append("\n")
+    return false
 }
 
-func branch(out:StringBuilder in O, step:const Step in G, condition:ValueId) -> void ∀[owner O, const owner G] {
+func branch(out:StringBuilder in O, step:const Step in G, condition:ValueId) -> bool ∀[owner O, const owner G] {
     val id <- step.id
     tag(out, "  %ok", id)
     tag(out, " = icmp ne i64 %v", condition)
     out.append(", 0\n")
     if (step.kind == (Assertion:StatementKind)) {
         succeed(out, id)
-        return
+        return false
     }
     tag(out, "  br i1 %ok", id)
     tag(out, ", label %yes", id)
     tag(out, ", label %no", id)
     tag(out, "\nyes", id)
+    val terminal <- false
     if (step.kind == (Match:StatementKind)) {
         out.append(":\n")
         # A present field supplies a fixed offset under the original
@@ -654,17 +655,19 @@ func branch(out:StringBuilder in O, step:const Step in G, condition:ValueId) -> 
             }
         }
         store(out, condition, step.binder)
-        if (!steps(out, step.group, false)) {
+        terminal <- steps(out, step.group, false)
+        if (!terminal) {
             tag(out, "  br label %after", id)
             out.append("\n")
         }
     } else {
-        arm(out, id, step.group, step.kind == (Loop:StatementKind))
+        arm(out, id, step.group, step.kind == (Loop:StatementKind)):void
     }
     tag(out, "no", id)
-    arm(out, id, step.alternative, false)
+    if (arm(out, id, step.alternative, false) && terminal) return true
     tag(out, "after", id)
     out.append(":\n")
+    return false
 }
 
 # Check the index before evaluating the RHS. A reserve can move the
@@ -876,7 +879,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                             ref dest:const Term in G -> { assign(out, dest, value) }
                         }
                         case step.kind of {
-                            Loop -> { branch(out, step, value.id) }
+                            Loop -> { branch(out, step, value.id):void }
                             Return -> {
                                 if (hold) { out.append("  %held") }
                                 else { tag(out, "  %result", step.id) }
@@ -887,10 +890,10 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                                 return true
                             }
                             Iteration -> { loop(out, step, value.id) }
-                            Branch -> { branch(out, step, value.id) }
+                            Branch -> { branch(out, step, value.id):void }
                             Match -> {
                                 case step.arms of {
-                                    null -> { branch(out, step, value.id) }
+                                    null -> { if (branch(out, step, value.id)) return true }
                                     ref cases:const ChoiceArm in G -> { dispatch(out, step.id, value.id, cases) }
                                 }
                             }
@@ -912,7 +915,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                             ReferenceAssignment -> {
                                 case step.destination of { null -> { store(out, value.id, step.binder) }; _ -> {} }
                             }
-                            Assertion -> { branch(out, step, value.id) }
+                            Assertion -> { branch(out, step, value.id):void }
                             ValueBinding -> {
                                 val pair <- case value.called of {
                                     null -> false
