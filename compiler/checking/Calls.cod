@@ -6,19 +6,19 @@ using "./../Spelling.cod" matches
 using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, Operation, Argument, Statement }
-using "./../Formation.cod" { Facility, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, PointerField, same_key }
+using "./../Formation.cod" { Facility, ByteSlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, PointerField, same_key }
 using "./../formation" { FreeMethods, FreeMethod, MemberMethod, BuilderMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereVoid, HandleType, ByteArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
-export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, ReturnedLoan, ArrayInput, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, LocalValue, RecordLoan, ArraySize, Computed }
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, ReturnedLoan, ArrayInput, ArrayStorage, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, LocalValue, RecordLoan, ArraySize, Computed }
 export data CallInput {
     const ref expression:const Expression, form:InputForm, magnitude:UInt64,
     flag:bool, ptr slot:const ValueSlot, ptr computed:const CheckedValue, ptr annotation:const ScalarAnnotation,
     ptr read:const LaunchRead, ptr nested:const Application,
     ptr record:const RecordBuild, ptr forwarded:const CallInput, ptr acquisition:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy,
-    ptr bytes:const ArrayLoan, ptr borrow:const HandleBorrow, ptr supplier:const Application,
+    ptr buffer:const ByteAllocation, ptr bytes:const ArrayLoan, ptr borrow:const HandleBorrow, ptr supplier:const Application,
     ptr presence:const PresenceTest, ptr returned:const ResultLoan, ptr formal:const FormalInput, ptr next:CallInput,
 }
 
@@ -29,7 +29,7 @@ export data CallInputs { ptr first:CallInput, ptr last:CallInput }
 # These decisions belong to one application. The tree still orders
 # the operations, including conditional evaluation of a right operand.
 export enum ValueAction:UInt8 {
-    Number, Choice, Truth, TextLiteral, ReadSlot, LoadByte, Grouping, Conversion,
+    Number, Choice, Truth, Complement, TextLiteral, ReadSlot, LoadByte, Grouping, Conversion,
     Add, Subtract, AtMost, Less, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt,
 }
 export data ValueSlot {
@@ -75,7 +75,13 @@ export data PredicateBody { const ref bytes:const ArrayLoan, const ref result:co
 export data ArrayLoan { const ref declaration:const Statement, const ref source:const Application }
 # Statement and expression links in the selected body determine order.
 # A present continuation is the first statement still to check.
+# A zero fill creates a writable target in the selected result owner.
+export data ByteAllocation {
+    const ref site:const ByteSlot, const ref extent:const CheckedValue, const ref destination:const ResultOwner,
+}
+export data LocalHandle { const ref declaration:const Statement, const ref acquisition:const Application }
 export data Actions {
+    ptr handle:const LocalHandle, ptr buffer:const ByteAllocation,
     const ref facts:const Computation, ptr calls:const Application, ptr members:const MemberCall,
     ptr workspace:const Workspace, ptr text:const TextCopy, ptr path:const ArrayLoan,
     ptr received:const ArrayLoan, ptr returned:const Statement, ptr continuation:const Statement,
@@ -196,8 +202,9 @@ export data Delivery {
 export data InstalledHandle {
     const ref statement:const Statement, const ref symbol:const FreeUse, const ref acquisition:const Application,
 }
-# A read through an alias still uses the one installed instance.
-export data HandleBorrow { const ref occurrence:const FreeUse, const ref installed:const InstalledHandle }
+# Local names and reads of installed symbols borrow the acquisition.
+# Only symbolic reads also carry a free occurrence.
+export data HandleBorrow { ptr occurrence:const FreeUse, const ref acquisition:const Application }
 
 # A local occurrence selects the formal. Its input keeps the supplier's
 # activation. Only the invocation has the current resource binding.
@@ -234,7 +241,7 @@ export func supply(inputs:CallInputs in N, value:const Expression in N, form:Inp
     -> ref CallInput in N ∀[owner N] {
     const ref item = make CallInput in N {
         expression = value; form <- form; magnitude <- 0; flag <- false; slot = null; computed = null; annotation = null; read = null; nested = null; forwarded = null; record = null; acquisition = null; workspace = null; text = null
-        bytes = null; borrow = null; supplier = null; presence = null; returned = null; formal = null; next = null
+        buffer = null; bytes = null; borrow = null; supplier = null; presence = null; returned = null; formal = null; next = null
     }
     case inputs.last of {
         null -> { inputs.first = item }
@@ -318,12 +325,20 @@ export func permits_owner(inputs:const CallInputs in N, binder:const ByteSpan in
 }
 
 func corresponds(left:const CallInput in N, right:const CallInput in N) -> bool ∀[const owner N] {
+    case left.buffer of {
+        null -> {}
+        ref buffer:const ByteAllocation in N -> { return corresponds(buffer.destination.allocator, right) }
+    }
+    case right.buffer of {
+        null -> {}
+        ref buffer:const ByteAllocation in N -> { return corresponds(left, buffer.destination.allocator) }
+    }
     case left.borrow of {
         null -> {}
         ref a:const HandleBorrow in N -> {
             case right.borrow of {
                 null -> { return false }
-                ref b:const HandleBorrow in N -> { return a.installed is b.installed }
+                ref b:const HandleBorrow in N -> { return a.acquisition is b.acquisition }
             }
         }
     }
@@ -455,7 +470,14 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
 }
 
 func array_input(arg:const CallInput in N, target:const DefinitionKey in N,
-    index:const MethodType in N) -> bool ∀[const owner N] {
+    index:const MethodType in N, readonly:bool) -> bool ∀[const owner N] {
+    case arg.buffer of {
+        null -> {}
+        ref allocated:const ByteAllocation in N -> {
+            return same_key(allocated.site.vector, target) && same_scalar(allocated.site.axis, index)
+        }
+    }
+    if (!readonly) return false
     case array_loan_input(arg) of {
         null -> { return false }
         ref loan:const ArrayLoan in N -> {
@@ -512,15 +534,22 @@ func branded_input(arg:const CallInput in N, expected:const DefinitionKey in N) 
     }
 }
 
+export func provides_handle(call:const Application in N, target:const DefinitionKey in N) -> bool ∀[const owner N] {
+    case selected_result(call) of {
+        null -> { return false }
+        ref ty:const MethodType in N -> {
+            case ty of {
+                HandleType { const ref key = resource } -> { return same_key(target, key) }
+                _ -> { return false }
+            }
+        }
+    }
+}
+
 func handle_input(arg:const CallInput in N, target:const DefinitionKey in N) -> bool ∀[const owner N] {
     case arg.borrow of {
         null -> { return false }
-        ref loan:const HandleBorrow in N -> {
-            case loan.installed.symbol.owned_handle of {
-                null -> { return false }
-                ref key:const DefinitionKey in N -> { return same_key(key, target) }
-            }
-        }
+        ref loan:const HandleBorrow in N -> { return provides_handle(loan.acquisition, target) }
     }
 }
 
@@ -577,7 +606,7 @@ func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:
             if (!loan_owner(header, inputs, slot, arg)) return false
         }
         ByteArrayType { const ref vector = head, const ref position = axis } -> {
-            if (!slot.readonly || slot.requires_allocation || !array_input(arg, vector, position)) return false
+            if (slot.requires_allocation || !array_input(arg, vector, position, slot.readonly)) return false
             if (!loan_owner(header, inputs, slot, arg)) return false
         }
         ProductType { const ref target = product } -> {

@@ -6,60 +6,12 @@ using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" named
 using "./../Syntax.cod" { Routine, Parameter, Block, Statement, StatementKind, InstallationSite, Expression, ExpressionKind }
-using "./../Formation.cod" { FreeUse, LocalUse, FreeRole, MethodBody, EntryNames, DefinitionKey, same_key }
-using "./../formation" { FreeMethod, MethodType { HandleType } }
+using "./../Formation.cod" { FreeUse, LocalUse, FreeRole, MethodBody, EntryNames, DefinitionKey }
 using "./../Revision.cod" { ReachedText, Revision }
 using "./../Project.cod" reached_file
-using "./Calls.cod" { Application, Delivery, CallInputs, CallInput, InputForm, ProviderCheck, ProviderReturn, ProviderGap, HereInvocation, InstalledHandle, CallCheck, application, select_call, selected_result, covered }
-using "./Definitions.cod" declared_body
+using "./Calls.cod" { Application, Delivery, CallInputs, CallInput, InputForm, ProviderCheck, ProviderReturn, ProviderGap, HereInvocation, InstalledHandle, CallCheck, application }
 using "./Locals.cod" environment
-using "./NativeCalls.cod" terminal
-
-func compatible(call:const Application in N, target:const DefinitionKey in N) -> bool ∀[const owner N] {
-    case selected_result(call) of {
-        null -> { return false }
-        ref ty:const MethodType in N -> {
-            case ty of {
-                HandleType { const ref key = resource } -> { return same_key(target, key) }
-                _ -> { return false }
-            }
-        }
-    }
-}
-
-func acquire(entry:const ReachedText in N, result:ProviderCheck in N, creation:const FreeUse in N,
-    value:const Expression in N, target:const DefinitionKey in N) -> ptr const Application in N ∀[owner N] {
-    if (value.kind != (HandleAcquisition:ExpressionKind) || creation.role != (HandleCreation:FreeRole)) return null in N
-    case value.label of {
-        null -> { return null in N }
-        ref name:const ByteSpan in N -> {
-            if (name.first != creation.site.first || name.past != creation.site.past) return null in N
-        }
-    }
-    case value.arguments of { null -> {}; _ -> { return null in N } }
-    const ref call = application(value, creation)
-    val selected <- select_call(call)
-    if (selected != (Accepted:CallCheck)) {
-        result.outcome <- selected
-        return null in N
-    }
-    if (!covered(result.invocation, call)) {
-        result.outcome <- UnhandledDeparture:CallCheck
-        return null in N
-    }
-    if (!compatible(call, target)) {
-        result.outcome <- HandleMismatch:CallCheck
-        return null in N
-    }
-    case call.method of {
-        null -> { return null in N }
-        ref method:const FreeMethod in N -> { call.body = declared_body(entry, method) }
-    }
-    case call.body of {
-        null -> { result.outcome <- MissingDefinition:CallCheck; return null in N }
-        _ -> { return call }
-    }
-}
+using "./NativeCalls.cod" { acquire, terminal }
 
 func pending(call:const Application in N, first:ByteOffset, past:ByteOffset)
     -> ref const ProviderGap in N ∀[owner N] {
@@ -75,13 +27,11 @@ func install(entry:const ReachedText in N, result:ProviderCheck in N, symbol:con
             case symbol.next of {
                 null -> { return }
                 ref creation:const FreeUse in N -> {
-                    case acquire(entry, result, creation, value, target) of {
-                        null -> { return }
-                        ref call:const Application in N -> {
-                            result.installed = make InstalledHandle in N {
-                                statement = item; symbol = symbol; acquisition = call
-                            }
-                        }
+                    const ref call = application(value, creation)
+                    result.outcome <- acquire(entry, result.invocation, call, target)
+                    if (result.outcome != (Accepted:CallCheck)) { return }
+                    result.installed = make InstalledHandle in N {
+                        statement = item; symbol = symbol; acquisition = call
                     }
                 }
             }

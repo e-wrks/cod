@@ -3,7 +3,8 @@ default {}
 
 using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, PresenceBinding, RecordLocal, byte_slot, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members, resolve_product }
+using "./Formation.cod" { Bindings, EntryNames, PresenceBinding, RecordLocal, byte_slot, byte_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members, resolve_product }
+using "./ByteCopy.cod" zero_filled_size
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
 using "./Syntax.cod" { Unit, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Transfer, Block, CaseItems, CaseArm, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Alternatives, Argument, Operation, CallClause }
@@ -130,6 +131,7 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
                 }
             }
         }
+        PlacedNull -> { return true }
         HandleAcquisition -> {
             case value.type_arguments of { null -> {}; _ -> { return stop(names, value.first, value.past) } }
             case value.label of {
@@ -196,6 +198,25 @@ func owner_clause(clause:const CallClause in N) -> bool ∀[const owner N] {
 }
 
 # Resolve the source before the new text binding enters scope.
+# For a zero-filled byte array the extent is the only evaluated input
+# that can refer to a binding. Keep its actual scalar annotation.
+func byte_array(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    ptr locals:const Local in N, item:const Statement in N, value:const Expression in N,
+    role:const ByteSpan in N) -> bool ∀[owner N, const owner W] {
+    case names.allocated of { null -> {}; _ -> { return false } }
+    case value.label of {
+        null -> { return false }
+        ref site:const ByteSpan in N -> {
+            names.allocated = byte_target(scope, source, item, site, role)
+            case names.allocated of { null -> { return false }; _ -> {} }
+        }
+    }
+    case zero_filled_size(source, value) of {
+        null -> { return false }
+        ref count:const Expression in N -> { return operand(names, scope, source, locals, count) }
+    }
+}
+
 func construction(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr locals:const Local in N, item:const Statement in N, value:const Expression in N) -> bool ∀[owner N, const owner W] {
     case item.target of { null -> {}; _ -> { return false } }
@@ -219,7 +240,10 @@ func construction(names:EntryNames in N, scope:const Bindings in W, source:const
     case value.manager of { null -> {}; _ -> { return false } }
     case value.clause of { null -> {}; _ -> { return false } }
     case value.literal of { null -> {}; _ -> { return false } }
-    case value.placement of { null -> {}; _ -> { return false } }
+    case value.placement of {
+        null -> {}
+        ref role:const ByteSpan in N -> { return byte_array(names, scope, source, locals, item, value, role) }
+    }
     case value.label of {
         null -> { return false }
         ref site:const ByteSpan in N -> {
@@ -412,6 +436,17 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                     }
                     Assertion -> { if (!body_scope) return stop(names, item.first, item.past) }
                     Return -> { if (!body_scope) return stop(names, item.first, item.past) }
+                    OwnedHandle -> {
+                        if (!body_scope) return stop(names, item.first, item.past)
+                        case names.handle of { null -> {}; _ -> { return stop(names, item.first, item.past) } }
+                        case item.target of {
+                            null -> { return stop(names, item.first, item.past) }
+                            ref ty:const TypeUse in N -> {
+                                names.handle = handle_key(scope, source, ty.type_name)
+                                case names.handle of { null -> { return stop(names, ty.type_name.first, ty.past) }; _ -> {} }
+                            }
+                        }
+                    }
                     OwnedRegion -> { if (!body_scope) return stop(names, item.first, item.past) }
                     Installation -> {
                         if (!body_scope) return stop(names, item.first, item.past)
@@ -480,7 +515,7 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                     }
                 }
                 if (item.kind == (OwnedRegion:StatementKind) || item.kind == (FixedReference:StatementKind) ||
-                    item.kind == (PointerBinding:StatementKind) ||
+                    item.kind == (PointerBinding:StatementKind) || item.kind == (OwnedHandle:StatementKind) ||
                     item.kind == (ValueBinding:StatementKind)) {
                     case item.binding of {
                         null -> { return stop(names, item.first, item.past) }

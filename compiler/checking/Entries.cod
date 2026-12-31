@@ -164,7 +164,7 @@ func borrow_handle(check:Checking in N, inputs:CallInputs in N, value:const Expr
                     if (use.role != (ResourceBinding:FreeRole) || !same_key(use.key, live.symbol.key)) return false
                     if (!take(check, value.first, value.past, use.facility)) return false
                     const ref input = supply(inputs, value, HandleLoan:InputForm)
-                    input.borrow = make HandleBorrow in N { occurrence = use; installed = live }
+                    input.borrow = make HandleBorrow in N { occurrence = use; acquisition = live.acquisition }
                     return true
                 }
             }

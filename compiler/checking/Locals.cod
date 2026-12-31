@@ -5,11 +5,12 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Spelling.cod" { named, matches, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statement }
-using "./../Formation.cod" { RegionLocal, BuilderLocal, PresenceBinding, LocalUse, same_key }
+using "./../Formation.cod" { RegionLocal, ByteSlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
-using "./Calls.cod" { Application, ValueSlot, RecordBuild, Acquisition, Workspace, ArrayLoan, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply }
+using "./Calls.cod" { Application, ValueSlot, RecordBuild, Acquisition, Workspace, ArrayLoan, ByteAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply }
 
 export data Environment {
+    ptr handle:const LocalHandle, ptr buffer:const ByteAllocation,
     const ref caller:const Application, const ref routine:const Routine,
     ptr received:const ArrayLoan, ptr slots:const ValueSlot, ptr records:const RecordBuild, ptr current:const LocalUse, ptr acquired:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy, ptr bytes:const ArrayLoan, ptr presence:const PresenceTest, ptr returned:const ResultLoan,
 }
@@ -17,6 +18,7 @@ export data Environment {
 export func environment(caller:const Application in N, routine:const Routine in N, ptr first:const LocalUse in N)
     -> ref Environment in N ∀[owner N] {
     return make Environment in N {
+        handle = null; buffer = null;
         caller = caller; routine = routine; current = first; received = null; slots = null; records = null; acquired = null; workspace = null; text = null; bytes = null; presence = null; returned = null
     }
 }
@@ -108,6 +110,16 @@ func forward(env:Environment in N, actuals:CallInputs in N, value:const Expressi
                     return true
                 }
                 records = record.previous
+            }
+        }
+    }
+    case env.buffer of {
+        null -> {}
+        ref buffer:const ByteAllocation in N -> {
+            if (bound_by(buffer.site.declaration, site)) {
+                const ref input = supply(actuals, value, ArrayStorage:InputForm)
+                input.buffer = buffer
+                return true
             }
         }
     }
@@ -304,8 +316,18 @@ export func local_input(env:Environment in N, source:const SourceBytes in N,
         ref use:const LocalUse in N -> {
             env.current = use.next
             if (value.kind == (Name:ExpressionKind)) {
-                return value.first == use.site.first && value.past == use.site.past &&
-                    forward(env, actuals, value, use.binder)
+                if (value.first != use.site.first || value.past != use.site.past) return false
+                case env.handle of {
+                    null -> {}
+                    ref local:const LocalHandle in N -> {
+                        if (bound_by(local.declaration, use.binder)) {
+                            const ref input = supply(actuals, value, HandleLoan:InputForm)
+                            input.borrow = make HandleBorrow in N { occurrence = null; acquisition = local.acquisition }
+                            return true
+                        }
+                    }
+                }
+                return forward(env, actuals, value, use.binder)
             }
             case value.child of {
                 null -> { return false }

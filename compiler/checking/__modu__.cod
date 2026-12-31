@@ -2,7 +2,7 @@
 default {}
 
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { Application, Actions, PredicateBody, ArrayLoan, array_loan_input, OwnerArgument, ResultOwner, MemberCall, CallInputs, Initializers, RecordBuild, CallPrefix, RegionBuild, RegionStart, GraphFormat, NullWrite, Acquisition, Condition, EarlyReturn, RegionReturn, Workspace, TextCopy, TextReturn, ProtectedTest, PresenceTest, ResultLoan, MatchReturn, InstalledHandle, HandleBorrow, ProviderReturn, HereInvocation, ProviderGap, ProviderCheck, Delivery, LiteralReturn, StatusTest, StatusBody, CallInput, InputForm, CallForm, CallCheck }
+using "./Calls.cod" { Application, Actions, PredicateBody, ArrayLoan, array_loan_input, OwnerArgument, ResultOwner, MemberCall, CallInputs, Initializers, RecordBuild, CallPrefix, RegionBuild, RegionStart, GraphFormat, NullWrite, Acquisition, Condition, EarlyReturn, RegionReturn, Workspace, TextCopy, TextReturn, ProtectedTest, PresenceTest, ResultLoan, MatchReturn, InstalledHandle, ByteAllocation, LocalHandle, HandleBorrow, ProviderReturn, HereInvocation, ProviderGap, ProviderCheck, Delivery, LiteralReturn, StatusTest, StatusBody, CallInput, InputForm, CallForm, CallCheck }
 using "./Entries.cod" EntryChecks
 using "./Bodies.cod" check_calls
 using "./Definitions.cod" { declared_body, member_body }
@@ -34,6 +34,8 @@ export ProtectedTest
 export PresenceTest
 export ResultLoan
 export MatchReturn
+export ByteAllocation
+export LocalHandle
 export InstalledHandle
 export HandleBorrow
 export ProviderReturn

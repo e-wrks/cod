@@ -218,12 +218,9 @@ func allocation(scope:const Bindings in W, source:const SourceBytes in N,
     }
 }
 
-func initialized(scope:const Bindings in W, source:const SourceBytes in N, text:ByteSpan,
-    array:ByteSpan, value:const Expression in N, loop:const Statement in N)
-    -> ptr const ByteCopy in N ∀[const owner W, owner N] {
-    if (value.kind != (Positional:ExpressionKind)) return null in N
-    case value.manager of { null -> {}; _ -> { return null in N } }
-    case value.type_arguments of { null -> {}; _ -> { return null in N } }
+# Both checked copies and direct byte buffers use this initializer.
+export func zero_filled_size(source:const SourceBytes in N, value:const Expression in N)
+    -> ptr const Expression in N ∀[const owner N] {
     case value.arguments of {
         null -> { return null in N }
         ref count:const Argument in N -> {
@@ -235,13 +232,27 @@ func initialized(scope:const Bindings in W, source:const SourceBytes in N, text:
                     case fill.next of { null -> {}; _ -> { return null in N } }
                 }
             }
+            return count.value
+        }
+    }
+}
+
+func initialized(scope:const Bindings in W, source:const SourceBytes in N, text:ByteSpan,
+    array:ByteSpan, value:const Expression in N, loop:const Statement in N)
+    -> ptr const ByteCopy in N ∀[const owner W, owner N] {
+    if (value.kind != (Positional:ExpressionKind)) return null in N
+    case value.manager of { null -> {}; _ -> { return null in N } }
+    case value.type_arguments of { null -> {}; _ -> { return null in N } }
+    case zero_filled_size(source, value) of {
+        null -> { return null in N }
+        ref length:const Expression in N -> {
             case value.placement of {
                 null -> { return null in N }
                 ref owner_name:const ByteSpan in N -> {
                     case value.label of {
                         null -> { return null in N }
                         ref head:const ByteSpan in N -> {
-                            return allocation(scope, source, text, array, head, owner_name, count.value, loop)
+                            return allocation(scope, source, text, array, head, owner_name, length, loop)
                         }
                     }
                 }
