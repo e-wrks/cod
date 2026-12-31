@@ -13,6 +13,38 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Save the span before advancing
+
+At [4858f792](https://github.com/e-wrks/cod/tree/4858f7922431c048fa11acc2401165b086ed972e)
+a 128-unit observer followed [read_statement](Parser.cod#L3051) to
+[take](TokenReader.cod#L43) in the unedited compiler input. It emitted
+the selected `take` with its call to `advance`. On `"  defer # x\n  try"`
+the result was `[2,7)`, the token became `[14,17)` and the cursor
+moved to 14. A separate 34-unit seed client agreed.
+
+The local initializer uses the same checked field writes as a direct
+return. Each expression contributes its value when evaluated. The
+field declaration selects its position in the two-word slot. A return
+reads the selected local after the intervening call succeeds. See
+[CoD v0.12.2, Bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Storage.md#bits-payloads)
+and [Scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/ResultsAndCleanup.md#scalar-result-reception).
+
+At packaged `-O0` and `-O2`, 24 comparisons per level used both
+session widths and shared or separate source, session and token
+controllers. A past-end bound, including 4,294,967,301, left the
+caller’s destination unchanged while retaining the cursor and token
+bounds already written. Five more versions passed the same comparisons.
+Reversing the writes preserved the pair. Reversing the declarations
+exchanged its positions. Reading `token.past` for both fields repeated
+the old end. With a second local constructed after advance, returning
+the earlier or later local selected the corresponding token.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read 137 files including 24 pcl
+through EOF, 2,108,004 bytes for `cfe` and 2,107,986 for `cod`.
+Both stopped at preparation with status 1. The following conditional
+construction of `Statement` and the independent successor remain open.
+
 ### Classify a statement after the option guard
 
 At [13c90077](https://github.com/e-wrks/cod/tree/13c90077b90b7acf24de20f9852cbe75e3d1e5e3)
