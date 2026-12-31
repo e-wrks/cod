@@ -6,7 +6,7 @@ using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, Member, FieldMode }
 using "./../Formation.cod" { ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, LocalUse, links_to, same_key }
-using "./../formation" { ArrayShape, octets, MethodType { ArrayReference, ArrayType, NullableProduct, RequiredProduct, ProductType } }
+using "./../formation" { FormalInput, ArrayShape, octets, MethodType { ArrayReference, ArrayType, NullableProduct, RequiredProduct, ProductType } }
 using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
 using "./Locals.cod" { Environment, owner_role, matches_owner, anchor, loan_anchor, bound_value, fixed_input }
 using "./Entries.cod" Checking
@@ -34,17 +34,20 @@ func placed_bytes(path:const ArrayLoan in N, expected:const ArrayShape in N, own
 
 # A parameter contributes its offset. The declaration must tie it to
 # the product's role, even if the caller passed two identical owners.
-func same_role(source:const SourceBytes in N, value:const CheckedValue in N,
-    owner_input:const CallInput in N) -> bool ∀[const owner N] {
+func matching_formal(source:const SourceBytes in N, value:const CheckedValue in N,
+    owner_input:const CallInput in N) -> ptr const FormalInput in N ∀[const owner N] {
     case value.slot of {
-        null -> { return false }
+        null -> { return null in N }
         ref slot:const ValueSlot in N -> {
             case slot.input of {
-                null -> { return false }
+                null -> { return null in N }
                 ref arg:const CallInput in N -> {
-                    return case owner_role(owner_input) of {
-                        null -> false
-                        ref role:const ByteSpan in N -> matches_owner(source, arg, role)
+                    case owner_role(owner_input) of {
+                        null -> { return null in N }
+                        ref role:const ByteSpan in N -> {
+                            if (!matches_owner(source, arg, role)) return null in N
+                            return arg.formal
+                        }
                     }
                 }
             }
@@ -129,7 +132,7 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
                     return case write.value of {
                         null -> false
                         ref value:const CheckedValue in N -> case value.target of {
-                            ArrayType { const ref vector = shape } -> same_array(expected, vector) && same_role(ctx.source, value, owner_input)
+                            ArrayType { const ref vector = shape } -> same_array(expected, vector) && (case matching_formal(ctx.source, value, owner_input) of { null -> false; _ -> true })
                             _ -> false
                         }
                     }
@@ -163,7 +166,23 @@ func product_link(ctx:Context in N, check:Checking in N, env:Environment in N,
                 NullableProduct { const ref target = product, val readonly <-, } -> {
                     if (field.declaration.mode != (Nullable:FieldMode) || !links_to(field, target)) return null in N
                     if (readonly) { case field.declaration.readonly of { null -> { return null in N }; _ -> {} } }
-                    if (!same_role(ctx.source, value, owner_input)) return null in N
+                    case matching_formal(ctx.source, value, owner_input) of { null -> { return null in N }; _ -> {} }
+                }
+                ProductType { const ref target = product } -> {
+                    case value.projection of {
+                        null -> {
+                            if (!links_to(field, target)) return null in N
+                            case matching_formal(ctx.source, value, owner_input) of {
+                                null -> { return null in N }
+                                ref formal:const FormalInput in N -> {
+                                    if (formal.readonly) {
+                                        case field.declaration.readonly of { null -> { return null in N }; _ -> {} }
+                                    }
+                                }
+                            }
+                        }
+                        _ -> { if (!prior_link(field, value, owner_input)) return null in N }
+                    }
                 }
                 _ -> { if (!prior_link(field, value, owner_input)) return null in N }
             }
@@ -469,18 +488,22 @@ export func local_bits(ctx:Context in N, check:Checking in N, env:Environment in
 export func bits_return(ctx:Context in N, check:Checking in N, env:Environment in N,
     expr:const Expression in N) -> bool ∀[owner N] {
     ptr result:const CheckedValue in N = null
-    if (expr.kind == (Name:ExpressionKind)) {
-        result = checked_operand(ctx, check, env, expr)
-        case result of {
-            null -> { return false }
-            ref value:const CheckedValue in N -> {
-                case value.slot of {
-                    null -> { return false }
-                    ref saved:const ValueSlot in N -> { case saved.initializer of { null -> { return false }; _ -> {} } }
+    case expr.kind of {
+        Call -> { result = checked_operand(ctx, check, env, expr) }
+        Name -> {
+            result = checked_operand(ctx, check, env, expr)
+            case result of {
+                null -> { return false }
+                ref value:const CheckedValue in N -> {
+                    case value.slot of {
+                        null -> { return false }
+                        ref saved:const ValueSlot in N -> { case saved.initializer of { null -> { return false }; _ -> {} } }
+                    }
                 }
             }
         }
-    } else { result = plain_value(ctx, check, env, expr) }
+        _ -> { result = plain_value(ctx, check, env, expr) }
+    }
     case result of {
         null -> { return false }
         ref read:const CheckedValue in N -> {

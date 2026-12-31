@@ -830,6 +830,19 @@ func answer(graph:Functions in G, entry:const ReachedText in N, source:const Sou
                     return result
                 }
             }
+            if (value.operation_kind == (PendingCall:ValueAction)) {
+                case term(graph, entry, source, facts, edge, expr) of {
+                    null -> { return null in G }
+                    ref invoke:const Term in G -> {
+                        case invoke.called of {
+                            null -> { return null in G }
+                            ref fn:const Function in G -> { if (fn.result != (ImmediateResult:ResultForm)) return null in G }
+                        }
+                        result.saved = invoke
+                        return result
+                    }
+                }
+            }
             case value.bits of {
                 null -> {}
                 ref fields:const Initializers in N -> {
@@ -2462,7 +2475,7 @@ func loan_input(graph:Functions in G, facts:const Computation in N, arg:const Ca
             }
         }
     }
-    case arg.loan of { null -> {}; _ -> { return lexical_read(graph, facts, arg) } }
+    case arg.loan of { null -> {}; _ -> { return received_input(graph, facts, arg) } }
     case arg.bytes of {
         null -> { return null in G }
         ref bytes:const ArrayLoan in N -> {
