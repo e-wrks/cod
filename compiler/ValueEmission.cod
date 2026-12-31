@@ -9,7 +9,7 @@ using "./ProductStorage.cod" FieldLocation
 using "pcl" SourceBytes
 using "string/Builder.cod" StringBuilder
 using "./TreeEmission.cod" { decimal, numbered }
-using "./Values.cod" { Functions, Function, Slot, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
+using "./Values.cod" { Functions, Function, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
 using "./Predicate.cod" Predicate
 using "./Launch.cod" ArgumentLoad
 
@@ -68,6 +68,9 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
             null -> { more <- false }
             ref item:const Term in G -> {
                 if (item.counted) { tag(out, "ptr %p", item.id) out.append(", ") }
+                else {
+                    if (item.managed) { numbered(out, "ptr %data", item.binder) out.append(", ") }
+                }
                 tag(out, "i64 %v", item.id)
                 case item.next of { null -> {}; _ -> { out.append(", ") } }
                 cursor = item.next
@@ -221,9 +224,108 @@ func field_read(out:StringBuilder in O, expr:const Term in G, source:ValueId, ce
     if (expr.counted) { array_value(out, id) }
 }
 
+# Save the receiver offset before the operand. A nested reservation
+# can move the containing object, so take the base only after it.
+func put(out:StringBuilder in O, owner_slot:ByteOffset, receiver:ValueId, cell:const FieldLocation in G,
+    value:const Term in G) -> void ∀[owner O, const owner G] {
+    evaluate(out, value)
+    val id <- value.id
+    tag(out, "  %live", id)
+    numbered(out, " = load ptr, ptr %data", owner_slot)
+    tag(out, "\n  %row", id)
+    tag(out, " = getelementptr i8, ptr %live", id)
+    tag(out, ", i64 %v", receiver)
+    tag(out, "\n  %dest", id)
+    tag(out, " = getelementptr i8, ptr %row", id)
+    out.append(", i64 ")
+    decimal(out, cell.at:UInt64)
+    if (cell.width == 8:ByteLength) { tag(out, "\n  store i64 %v", id) }
+    else {
+        tag(out, "\n  %small", id)
+        tag(out, " = trunc i64 %v", id)
+        if (cell.width == 1:ByteLength) { tag(out, " to i8\n  store i8 %small", id) }
+        else { tag(out, " to i32\n  store i32 %small", id) }
+    }
+    tag(out, ", ptr %dest", id)
+    out.append("\n")
+}
+
+func allocated(out:StringBuilder in O, id:ValueId) -> void ∀[owner O] {
+    tag(out, "  %ok", id)
+    tag(out, " = icmp ne i64 %v", id)
+    out.append(", 0\n")
+    succeed(out, id)
+}
+
+func limit(out:StringBuilder in O, edge:ByteLength) -> void ∀[owner O] {
+    if (edge == 4:ByteLength) { out.append(", i64 4294967296") }
+    else { out.append(", i64 9223372036854775807") }
+}
+
+func construct(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
+    case expr.writes of {
+        null -> { assert false }
+        ref first:const Store in G -> {
+            tag(out, "  %v", expr.id)
+            numbered(out, " = call i64 @reserve(ptr %data", expr.binder)
+            limit(out, expr.edge)
+            out.append(", i64 ")
+            decimal(out, first.cell.alignment:UInt64)
+            out.append(", i64 0, i64 ")
+            decimal(out, first.cell.extent:UInt64)
+            out.append(")\n")
+            allocated(out, expr.id)
+        }
+    }
+    ptr cursor:const Store in G = expr.writes
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref write:const Store in G -> {
+                put(out, expr.binder, expr.id, write.cell, write.value)
+                cursor = write.next
+            }
+        }
+    }
+}
+
+func copy_text(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
+    val id <- expr.id
+    case expr.first of {
+        null -> { assert false }
+        ref text:const Term in G -> {
+            evaluate(out, text)
+            tag(out, "  %v", id)
+            numbered(out, " = call i64 @array(ptr %data", expr.binder)
+            limit(out, expr.edge)
+            tag(out, ", i64 %v", text.id)
+            out.append(")\n")
+            allocated(out, id)
+            base(out, id, expr.binder)
+            tag(out, "  %start", id)
+            tag(out, " = add i64 8, %v", id)
+            tag(out, "\n  %buffer", id)
+            tag(out, " = getelementptr i8, ptr %base", id)
+            tag(out, ", i64 %start", id)
+            tag(out, "\n  call void @llvm.memcpy.p0.p0.i64(ptr %buffer", id)
+            tag(out, ", ptr %p", text.id)
+            tag(out, ", i64 %v", text.id)
+            out.append(", i1 false)\n")
+        }
+    }
+}
+
 func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
     val id <- expr.id
     val kind <- expr.operation_kind
+    if (kind == (NewRecord:ValueAction)) { construct(out, expr) return }
+    if (kind == (CopyText:ValueAction)) { copy_text(out, expr) return }
+    if (kind == (ReadRecord:ValueAction)) {
+        tag(out, "  %v", id)
+        numbered(out, " = add i64 0, %ref", expr.binder)
+        out.append("\n")
+        return
+    }
     if (kind == (Invoke:ValueAction)) {
         invoke(out, expr)
         return
@@ -365,6 +467,19 @@ func branch(out:StringBuilder in O, step:const Step in G, condition:ValueId) -> 
     out.append(":\n")
 }
 
+func assign(out:StringBuilder in O, dest:const Term in G, value:const Term in G) -> void ∀[owner O, const owner G] {
+    case dest.first of {
+        null -> { assert false }
+        ref receiver:const Term in G -> {
+            evaluate(out, receiver)
+            case dest.field of {
+                null -> { assert false }
+                ref cell:const FieldLocation in G -> { put(out, dest.binder, receiver.id, cell, value) }
+            }
+        }
+    }
+}
+
 func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner O, const owner G] {
     ptr cursor:const Step in G = first
     while (true) {
@@ -381,7 +496,10 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
                             tag(out, "\ntest", step.id)
                             out.append(":\n")
                         }
-                        evaluate(out, value)
+                        case step.destination of {
+                            null -> { evaluate(out, value) }
+                            ref dest:const Term in G -> { assign(out, dest, value) }
+                        }
                         case step.kind of {
                             Loop -> { branch(out, step, value.id) }
                             Return -> {
@@ -395,10 +513,21 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
                             Branch -> { branch(out, step, value.id) }
                             Match -> { branch(out, step, value.id) }
                             PointerBinding -> { store(out, value.id, step.binder) }
-                            ReferenceAssignment -> { store(out, value.id, step.binder) }
+                            FixedReference -> {
+                                numbered(out, "  %data", step.binder)
+                                numbered(out, " = getelementptr i8, ptr %data", value.binder)
+                                numbered(out, ", i64 0\n  %ref", step.binder)
+                                tag(out, " = add i64 0, %v", value.id)
+                                out.append("\n")
+                            }
+                            ReferenceAssignment -> {
+                                case step.destination of { null -> { store(out, value.id, step.binder) }; _ -> {} }
+                            }
                             Assertion -> { branch(out, step, value.id) }
                             ValueBinding -> { store(out, value.id, step.binder) }
-                            ValueTransfer -> { store(out, value.id, step.binder) }
+                            ValueTransfer -> {
+                                case step.destination of { null -> { store(out, value.id, step.binder) }; _ -> {} }
+                            }
                             _ -> { assert false }
                         }
                     }
@@ -480,7 +609,10 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
                 out.append(") {\n")
                 parameters(out, fn, false)
                 val finished <- steps(out, fn.body)
-                assert finished
+                if (!finished) {
+                    assert fn.procedure
+                    out.append("  ret %Scalar { i1 true, i64 0 }\n")
+                }
                 out.append("failure:\n  ret %Scalar zeroinitializer\n}\n")
                 cursor = fn.next
             }
