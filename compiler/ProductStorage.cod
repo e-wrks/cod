@@ -87,6 +87,27 @@ func nested(ptr fields:const Initializers in N, field:const ProductField in N)
     return null in N
 }
 
+# A store inside an inline member still belongs to the enclosing
+# reservation. Only the displacement and cell width change.
+export func stored_field(fields:const Initializers in N, selected:const ProductField in N,
+    edge:ByteLength, ptr enclosing:const FieldLocation in G)
+    -> ptr const FieldLocation in G ∀[owner G, const owner N] {
+    case position(fields.product, selected, edge, fields) where [G -> G] of {
+        null -> { return null in G }
+        ref cell:const FieldLocation in G -> {
+            case enclosing of {
+                null -> { return cell }
+                ref outer:const FieldLocation in G -> {
+                    return make FieldLocation in G {
+                        at <- outer.at + byte_distance(0:ByteOffset, cell.at); width <- cell.width
+                        alignment <- outer.alignment; extent <- outer.extent
+                    }
+                }
+            }
+        }
+    }
+}
+
 export func dimensions(fields:const Initializers in N, edge:ByteLength)
     -> ptr const FieldLocation in G ∀[const owner N, owner G] {
     case fields.product.first of {

@@ -13,7 +13,7 @@ using "./Syntax.cod" { CallbackLiteral, BlockForm, Member, FieldMode, Routine, B
 using "./Revision.cod" { ReachedText, Revision }
 using "./Formation.cod" { BuilderLocal, ViewInstallation, DelayedTransfer, ViewSchema, SuppliedGroup, EntryNames, ExitInstallation, SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
 using "./formation" { DefinitionKey, ArrayShape, octets, BodyOrdinal, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { HereType, EnumType, BoolType, RequiredProduct, ViewResult, SumType, RunePredicate, UInt8Type, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, BottomType, StringType, ArrayType } }
-using "./ProductStorage.cod" { FieldLocation, locate, projected_position, scalar_fields }
+using "./ProductStorage.cod" { FieldLocation, locate, stored_field, projected_position, scalar_fields }
 using "./Project.cod" reached_file
 using "./checking/Definitions.cod" { selected_file, declared_product, declared_body }
 using "./Entry.cod" { first_arm, grouped_write }
@@ -2310,24 +2310,46 @@ func product_value(graph:Functions in G, entry:const ReachedText in N, source:co
     const ref result = operation(graph, NewRecord:ValueAction)
     result.binder <- owner_slot
     result.edge <- storage_edge
+    case store_fields(graph, entry, source, facts, edge, result, fields, null in G, null in G) of {
+        null -> { return null in G }
+        _ -> { return result }
+    }
+}
+
+# Walk written inputs in order. A plain make continues this same
+# list of stores. A linked make prepares its own reservation.
+func store_fields(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
+    facts:const Computation in N, edge:ByteLength, result:Term in G, fields:const Initializers in N,
+    ptr enclosing:const FieldLocation in G, ptr previous:Store in G)
+    -> ptr Store in G ∀[owner G, const owner N] {
     ptr cursor:const FieldWrite in N = fields.first
-    ptr last:Store in G = null
+    ptr last:Store in G = previous
     while (true) {
         case cursor of {
-            null -> { case last of { null -> { return null in G }; _ -> { return result } } }
+            null -> { return last }
             ref write:const FieldWrite in N -> {
-                case locate(fields.product, write.field, storage_edge) where [G -> G] of {
+                case stored_field(fields, write.field, result.edge, enclosing) of {
                     null -> { return null in G }
                     ref cell:const FieldLocation in G -> {
-                        case field_value(graph, entry, source, facts, edge, storage_edge, owner_slot, write) of {
-                            null -> { return null in G }
-                            ref value:const Term in G -> {
-                                const ref step = make Store in G { cell = cell; value = value; next = null }
-                                case last of {
-                                    null -> { result.writes = step }
-                                    ref prior:Store in G -> { prior.next = step }
+                        ptr inline_fields:const Initializers in N = null
+                        if (write.field.declaration.mode == (Plain:FieldMode)) { inline_fields = write.nested }
+                        case inline_fields of {
+                            null -> {
+                                case field_value(graph, entry, source, facts, edge, result.edge, result.binder, write) of {
+                                    null -> { return null in G }
+                                    ref value:const Term in G -> {
+                                        const ref step = make Store in G { cell = cell; value = value; next = null }
+                                        case last of {
+                                            null -> { result.writes = step }
+                                            ref prior:Store in G -> { prior.next = step }
+                                        }
+                                        last = step
+                                    }
                                 }
-                                last = step
+                            }
+                            ref child:const Initializers in N -> {
+                                last = store_fields(graph, entry, source, facts, edge, result, child, cell, last)
+                                case last of { null -> { return null in G }; _ -> {} }
                             }
                         }
                     }

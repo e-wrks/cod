@@ -130,6 +130,24 @@ func placement(ctx:const Context in N, env:const Environment in N, expr:const Ex
 
 func inline_value(ctx:Context in N, check:Checking in N, env:Environment in N,
     write:FieldWrite in N) -> bool ∀[owner N] {
+    case write.field.target of {
+        ProductType { const ref expected = product } -> {
+            case plain_value(ctx, check, env, write.input.value) of {
+                null -> { return false }
+                ref value:const CheckedValue in N -> {
+                    case value.bits of {
+                        null -> { return false }
+                        ref fields:const Initializers in N -> {
+                            if (!same_key(expected, fields.product.key)) return false
+                            write.nested = fields
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+        _ -> {}
+    }
     if (write.input.value.kind == (Integer:ExpressionKind)) {
         write.value = cell_literal(ctx, write.input.value, write.field.target)
     } else {
