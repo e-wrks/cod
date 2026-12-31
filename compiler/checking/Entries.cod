@@ -5,11 +5,12 @@ using "bytes" ByteOffset
 using "cod/operators" { (==), (<), (>), (-), (*), (+), (/), (%) }
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, matches, same_word }
-using "./../formation" { ReceiverMethods, FormalInput, MethodType { EnumType, ArrayPointer, ArrayReference, VoidType } }
+using "./../formation" { ReceiverMethods, FormalInput, MethodType { ParameterLoan, EnumType, ArrayPointer, ArrayReference, VoidType } }
 using "./../Syntax.cod" { Unit, Parameter, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, CallClause, Operation }
 using "./../Formation.cod" { SuppliedGroup, EntryNames, MethodBody, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, ReceiverParameter, Facility, CatchBinding, DefinitionKey, same_key }
 using "./../Entry.cod" EntryNames
 using "./../Revision.cod" Revision
+using "./Substitution.cod" specialize
 using "./Locals.cod" { Environment, anchor, local_input }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
 using "./Calls.cod" { Application, InstalledHandle, HandleBorrow, covered, application, OwnerArgument, ResultOwner, permits_owner, selected_result, CallInputs, MemberCall, Workspace, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, supply }
@@ -482,6 +483,19 @@ func bind_result_owner(check:Checking in N, call:Application in N) -> bool ∀[o
         null -> {}
         ref target:const MethodType in N -> {
             case target of {
+                ParameterLoan { const ref ty_name = type_label, const ref owner_name = owner_label, const ref site = role } -> {
+                    case check.env of {
+                        null -> { return false }
+                        ref env:const Environment in N -> {
+                            case caller_names(env) of {
+                                null -> { return false }
+                                ref names:const EntryNames in N -> {
+                                    return specialize(call, check.source, env.caller, names, ty_name, owner_name, site)
+                                }
+                            }
+                        }
+                    }
+                }
                 ArrayReference { const ref binder = role, const ref spelling = label } -> {
                     return placement(check, call, binder, spelling, true)
                 }
@@ -569,8 +583,13 @@ func arguments(check:Checking in N, call:Application in N, ptr guard:const Count
             case check.env of {
                 null -> { return stop(check, call.expression) }
                 ref env:const Environment in N -> {
-                    const ref input = supply(call.inputs, call.expression, SuppliedBody:InputForm)
-                    input.supplier = env.caller
+                    case call.expression.clause of {
+                        null -> {
+                            const ref input = supply(call.inputs, call.expression, SuppliedBody:InputForm)
+                            input.supplier = env.caller
+                        }
+                        _ -> { if (!supplied(check, call.inputs, call.expression)) return stop(check, call.expression) }
+                    }
                 }
             }
         }

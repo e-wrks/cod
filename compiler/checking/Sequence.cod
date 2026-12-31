@@ -11,8 +11,8 @@ using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
 using "./Records.cod" { declared_product, selected_product }
 using "./Initialization.cod" { construct_local, assign_record }
-using "./Calls.cod" { Actions, RequiredLoan, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
-using "./Entries.cod" { Checking, EntryChecks, invocation, void_call, member_statement }
+using "./Calls.cod" { Actions, Substitution, RequiredLoan, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
+using "./Entries.cod" { Checking, EntryChecks, supplied_call, invocation, void_call, member_statement }
 using "./Locals.cod" { Environment, environment, materialize, bound_value }
 using "./Scalars.cod" { Context, value_context, scalar_statement, bind_call, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
@@ -306,6 +306,37 @@ func own_resource(ctx:Context in N, check:Checking in N, env:Environment in N, n
     }
 }
 
+# The return must preserve the caller's product and live owner. Binder
+# spans in two different procedures need not agree.
+func return_group(ctx:const Context in N, check:Checking in N, env:const Environment in N, expr:const Expression in N)
+    -> bool ∀[owner N] {
+    if (!supplied_call(check, expr)) return false
+    case check.last_call of {
+        null -> { return false }
+        ref call:const Application in N -> {
+            case call.substitution of {
+                null -> { return false }
+                ref actual:const Substitution in N -> {
+                    case ctx.result of {
+                        RequiredProduct { const ref key = product, const ref owner_site = role, val readonly <-, } -> {
+                            if (!readonly) return false
+                            case result_input(env.caller, owner_site) of {
+                                null -> { return false }
+                                ref arg:const CallInput in N -> { if (actual.owner_input is not arg) return false }
+                            }
+                            return case actual.result of {
+                                RequiredProduct { const ref other = product } -> same_key(key, other)
+                                _ -> false
+                            }
+                        }
+                        _ -> { return false }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
     item:const Statement in N, expr:const Expression in N, outer:bool) -> bool ∀[owner N] {
     if (item.kind == (Loop:StatementKind) || item.kind == (Iteration:StatementKind)) {
@@ -393,6 +424,10 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         }
         Return -> {
             case item.next of { null -> {}; _ -> { return false } }
+            case ctx.result of {
+                RequiredProduct -> { return return_group(ctx, check, env, expr) }
+                _ -> {}
+            }
             case env.acquired of {
                 null -> {}
                 _ -> { return scalar_statement(ctx, check, env, item, expr) }

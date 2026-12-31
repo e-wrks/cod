@@ -90,12 +90,20 @@ export func declared_product(entry:const ReachedText in N, key:const DefinitionK
 
 export func selected_product(entry:const ReachedText in N, names:const EntryNames in N, value:const Expression in N)
     -> ptr const RootProduct in N ∀[const owner N] {
+    case selected_key(names, value) of {
+        null -> { return null in N }
+        ref key:const DefinitionKey in N -> { return declared_product(entry, key) }
+    }
+}
+
+export func selected_key(names:const EntryNames in N, value:const Expression in N)
+    -> ptr const DefinitionKey in N ∀[const owner N] {
     ptr cursor:const RecordLocal in N = names.records
     while (true) {
         case cursor of {
             null -> { return null in N }
             ref local:const RecordLocal in N -> {
-                if (local.expression is value) return declared_product(entry, local.product)
+                if (local.expression is value) return local.product
                 cursor = local.next
             }
         }

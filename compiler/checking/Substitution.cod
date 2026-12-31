@@ -1,0 +1,79 @@
+"""Bind a named product and owner to a required readonly result."""
+default {}
+
+using "pcl" { SourceBytes, ByteSpan }
+using "./../Syntax.cod" { Expression, Argument, CallClause }
+using "./../Formation.cod" EntryNames
+using "./../formation" { DefinitionKey, MethodType { RequiredProduct } }
+using "./../Spelling.cod" matches
+using "./Definitions.cod" selected_key
+using "./Locals.cod" matches_owner
+using "./Calls.cod" { Substitution, Application, CallInputs, CallInput }
+
+# Borrow the actual role. A grant held by the supplier stays with it.
+func borrow(source:const SourceBytes in N, caller:const Application in N, item:const Argument in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    val word <- make ByteSpan { first <- item.value.first; past <- item.value.past }
+    ptr cursor:const CallInput in N = caller.inputs.first
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref input:const CallInput in N -> {
+                if (matches_owner(source, input, word)) return input
+                cursor = input.next
+            }
+        }
+    }
+    return null in N
+}
+
+func apply(call:Application in N, source:const SourceBytes in N, caller:const Application in N, names:const EntryNames in N,
+    ty:const Argument in N, owner_arg:const Argument in N, role:const ByteSpan in N) -> bool ∀[owner N] {
+    case selected_key(names, ty.value) of {
+        null -> { return false }
+        ref key:const DefinitionKey in N -> {
+            case borrow(source, caller, owner_arg) of {
+                null -> { return false }
+                ref input:const CallInput in N -> {
+                    call.substitution = make Substitution in N {
+                        type_input = ty; owner_argument = owner_arg; owner_input = input
+                        result = make RequiredProduct in N { product = key; role = role; readonly <- true }
+                    }
+                    return true
+                }
+            }
+        }
+    }
+}
+
+func labelled(item:const Argument in N, source:const SourceBytes in N, label:const SourceBytes in N)
+    -> bool ∀[const owner N] {
+    case item.label of {
+        null -> { return false }
+        ref site:const ByteSpan in N -> { return matches(label, source, site.first, site.past) }
+    }
+}
+
+export func specialize(call:Application in N, source:const SourceBytes in N, caller:const Application in N,
+    names:const EntryNames in N, ty:const SourceBytes in N, dest:const SourceBytes in N,
+    role:const ByteSpan in N) -> bool ∀[owner N] {
+    case call.expression.clause of {
+        null -> { return false }
+        ref clause:const CallClause in N -> {
+            case clause.items of {
+                null -> { return false }
+                ref a:const Argument in N -> {
+                    case a.next of {
+                        null -> { return false }
+                        ref b:const Argument in N -> {
+                            case b.next of { null -> {}; _ -> { return false } }
+                            if (labelled(a, source, ty) && labelled(b, source, dest)) return apply(call, source, caller, names, a, b, role)
+                            if (labelled(b, source, ty) && labelled(a, source, dest)) return apply(call, source, caller, names, b, a, role)
+                            return false
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
