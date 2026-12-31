@@ -210,6 +210,21 @@ func components(result:ViewReturn in N, declaring:const SourceBytes in N, roles:
     return false
 }
 
+export func view_schema(file:const ReachedText in N, key:const DefinitionKey in N)
+    -> ptr const ViewSchema in N ∀[const owner N] {
+    ptr cursor:const ViewSchema in N = file.revision.views
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref schema:const ViewSchema in N -> {
+                if (same_key(schema.key, key)) return schema
+                cursor = schema.next
+            }
+        }
+    }
+    return null in N
+}
+
 export func view_return(entry:const ReachedText in N, source:const SourceBytes in N, env:Environment in N,
     ty:const MethodType in N, expr:const Expression in N) -> ptr const ViewReturn in N ∀[owner N] {
     case ty of {
@@ -217,18 +232,12 @@ export func view_return(entry:const ReachedText in N, source:const SourceBytes i
             case reached_file(entry, key.package, key.filename) of {
                 null -> { return null in N }
                 ref file:const ReachedText in N -> {
-                    ptr cursor:const ViewSchema in N = file.revision.views
-                    while (true) {
-                        case cursor of {
-                            null -> { return null in N }
-                            ref schema:const ViewSchema in N -> {
-                                if (same_key(schema.key, key)) {
-                                    const ref result = make ViewReturn in N { schema = schema; first = null; last = null }
-                                    if (!components(result, file.revision.source, roles, source, env, expr)) return null in N
-                                    return result
-                                }
-                                cursor = schema.next
-                            }
+                    case view_schema(file, key) of {
+                        null -> { return null in N }
+                        ref schema:const ViewSchema in N -> {
+                            const ref result = make ViewReturn in N { schema = schema; first = null; last = null }
+                            if (!components(result, file.revision.source, roles, source, env, expr)) return null in N
+                            return result
                         }
                     }
                 }

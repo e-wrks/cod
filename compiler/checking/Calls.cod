@@ -49,7 +49,7 @@ export data CallInputs { ptr first:CallInput, ptr last:CallInput }
 # These decisions belong to one application. The tree still orders
 # the operations, including conditional evaluation of a right operand.
 export enum ValueAction:UInt8 {
-    BuildBits, DecodeRune, BuildSum, Number, Choice, Truth, Complement, TextLiteral, ReadSlot, ReadPart, LoadByte, ElementPlace, Grouping, Conversion,
+    BuildBits, DecodeRune, BuildSum, Number, Choice, Truth, Complement, TextLiteral, ReadSlot, RelayGroup, ReadCapture, ReadPart, LoadByte, ElementPlace, Grouping, Conversion,
     Add, AddToSlot, Subtract, Multiply, Divide, Remainder, AtLeast, AtMost, Less, Greater, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, NewRecord, NewWords, CopyText, NullLink, ClearLink, ReadField, PendingCall, ElementCount, Accessor,
 }
 export data ValueSlot {
@@ -66,7 +66,12 @@ export data CheckedValue {
     const ref expression:const Expression, operation_kind:ValueAction, const ref target:const MethodType,
     ptr presence:const PresenceBinding, ptr record:const RecordBuild, ptr member:const MemberCall, ptr projection:const Projection, ptr part:const ProductField, ptr alternatives:const SumSchema, magnitude:UInt64, ptr slot:const ValueSlot, ptr call:const Application, ptr next:const CheckedValue,
 }
-export data Computation { ptr decisions:const SumMatch, ptr slots:const ValueSlot, ptr values:const CheckedValue }
+export data Computation {
+    # A supplied body reads fixed loans from its lexical environment.
+    # The current effects instead follow the path of invocation.
+    ptr supply:const CallInput,
+    ptr decisions:const SumMatch, ptr slots:const ValueSlot, ptr values:const CheckedValue
+}
 
 export func fact(facts:const Computation in N, expr:const Expression in N)
     -> ptr const CheckedValue in N ∀[const owner N] {

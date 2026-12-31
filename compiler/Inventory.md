@@ -13,6 +13,58 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Carry the supplier’s fixed loans into the reader
+
+At [ebd232da](https://github.com/e-wrks/cod/tree/ebd232dae643d121c8dfd4956b86f22abe6d5fcf),
+the full body supplied by [collect](Parser.cod) can call
+[reader](grammar/reader/Reader.cod) through
+[item, child and delivered](../bundled/pcl/Parsing.cod). Its
+source, session, issue and token come from the supplying activation.
+The installing scope supplies the active record for `succeed` and
+the progress check. These can refer to different sessions.
+
+[Checking](checking/Sequence.cod) keeps the invoked input with
+the body's computation. Each relay passes the environment of
+the selected formal. [Preparation](GroupCalls.cod) selects each
+fixed loan by the original input or the visible declaration. In
+the private environment, supplier input positions precede the
+visible fixed references, starting with the most recent.
+[Emission](ValueEmission.cod) reads a controller and offset
+at the argument site. The destination for the reader result
+has one slot per [declared component](checking/Views.cod).
+`look` runs before `current_reader` delivers the view.
+See CoD v0.12.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access),
+[Effect installations in here callbacks](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#effect-installations-in-here-callbacks)
+and [Reception under a view binder](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#reception-under-a-view-binder).
+
+A private 128-unit observer prepared the selected `item` with
+its innermost supplied body ending immediately after the reader
+binding. The harness supplied both records. At packaged `-O0`
+and `-O2` with both session link widths, moving the backings and
+exchanging the source and issue parameter positions preserved
+these results.
+
+- On `" #abc\n  foo"` the captured session advanced from 0 to 8
+  and the lexical token held Word [8,11). A distinct active
+  session recorded EmptySuccess. Sharing the captured session
+  gave ConsumedSuccess. Starting at 8 gave EmptySuccess.
+- Starting at 12 in the same eleven bytes failed after writing
+  [12,12) and before changing the token kind. The active
+  session retained the earlier effects of `succeed`. No reader
+  result was delivered. Empty input, trailing trivia, a malformed
+  comment and a multibyte word also matched the expected fields.
+- With two lexical tokens in one owner, changing only the selected
+  reference changed which token received the scan. The other
+  token and its surrounding bytes stayed unchanged.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each read 137
+sources including 24 pcl files through EOF, 1,983,524 bytes for
+`cfe` and 1,983,506 for `cod`. Both returned 1 before publication.
+The outer call to `during`, its deferred restoration and the
+continuations through `declarations` and `note_syntax` still need
+lowering. Rebindable captures need live slots.
+
 ### Return to the installing call on rejection
 
 At [8bf83742](https://github.com/e-wrks/cod/tree/8bf83742651c64b618caebb4a3ea39883a282766),

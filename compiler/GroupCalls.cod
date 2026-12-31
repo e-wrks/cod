@@ -1,10 +1,12 @@
-"""Connect a full-body invocation to the selected outward return."""
+"""Connect a full-body invocation to its lexical loans and the selected outward return."""
 default {}
 
-using "cod/operators" (==)
+using "cod/operators" { (==), (+) }
+using "./ResultSlots.cod" ComponentIndex
+using "./formation" { FormalInput, MethodType { ProductType, ArrayType } }
 using "./Syntax.cod" { Statement, StatementKind }
 using "./Formation.cod" ExitInstallation
-using "./checking/Calls.cod" { Actions, BodyInvocation, ExitHandler, ExitUse, CheckedValue, ValueAction }
+using "./checking/Calls.cod" { Actions, Application, CallInputs, CallInput, RequiredLoan, CapturedSlots, BodyInvocation, ExitHandler, ExitUse, CheckedValue, ValueAction }
 
 # The installed literal has no preparation effects. Its return is
 # available only after the installation in the selected block.
@@ -66,4 +68,66 @@ export func invoked_site(ptr routine:const Actions in N, item:const Statement in
         }
     }
     return null in N
+}
+
+# The full body keeps the supplier's input positions, followed by the
+# fixed loans visible when it was written. Each relay passes that same
+# record. Zero is a miss here, before selecting a component.
+export func supply_position(supply:const CallInput in N, arg:const CallInput in N)
+    -> ComponentIndex ∀[const owner N] {
+    ptr cursor:const CallInput in N = null
+    case supply.supplier of {
+        null -> { return 0:ComponentIndex }
+        ref caller:const Application in N -> { cursor = caller.inputs.first }
+    }
+    val position <- 0:ComponentIndex
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref item:const CallInput in N -> {
+                position <- position + 1:ComponentIndex
+                case arg.forwarded of {
+                    null -> {}
+                    ref target:const CallInput in N -> {
+                        if (target is item) {
+                            case item.formal of {
+                                null -> { return 0:ComponentIndex }
+                                ref slot:const FormalInput in N -> {
+                                    return case slot.target of {
+                                        ProductType -> position
+                                        ArrayType -> position
+                                        _ -> 0:ComponentIndex
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                cursor = item.next
+            }
+        }
+    }
+    case arg.forwarded of { null -> {}; _ -> { return 0:ComponentIndex } }
+    ptr locals:const RequiredLoan in N = null
+    case supply.captured of {
+        null -> { return 0:ComponentIndex }
+        ref saved:const CapturedSlots in N -> { locals = saved.loan }
+    }
+    while (true) {
+        case locals of {
+            null -> { return 0:ComponentIndex }
+            ref loan:const RequiredLoan in N -> {
+                position <- position + 1:ComponentIndex
+                case arg.loan of {
+                    null -> {}
+                    ref selected:const RequiredLoan in N -> {
+                        if (loan is selected && loan.declaration.kind == (FixedReference:StatementKind)) return position
+                    }
+                }
+                locals = loan.prior
+            }
+        }
+    }
+    return 0:ComponentIndex
 }

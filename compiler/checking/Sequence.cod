@@ -1007,6 +1007,7 @@ export func group_actions(entry:const ReachedText in N, source:const SourceBytes
                     case value_context(entry, caller.inputs, lexical, group.names, source, site.result) of {
                         null -> { return null in N }
                         ref ctx:Context in N -> {
+                            ctx.facts.supply = site.input
                             return sequence(ctx, dynamic, caller, group.names, nested, literal.body, enclosing)
                         }
                     }
