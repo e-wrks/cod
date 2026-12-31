@@ -269,6 +269,22 @@ export func matches_owner(source:const SourceBytes in N, arg:const CallInput in 
     }
 }
 
+# Borrow the actual role. A grant held by the supplier stays with it.
+export func borrow_owner(source:const SourceBytes in N, caller:const Application in N, word:ByteSpan)
+    -> ptr const CallInput in N ∀[const owner N] {
+    ptr cursor:const CallInput in N = caller.inputs.first
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref input:const CallInput in N -> {
+                if (matches_owner(source, input, word)) return input
+                cursor = input.next
+            }
+        }
+    }
+    return null in N
+}
+
 # This placement comes from a granted role on a live product input.
 # A writable target alone does not confer allocation in its owner.
 export func anchor(source:const SourceBytes in N, caller:const Application in N, role:ByteSpan)
@@ -337,6 +353,7 @@ func relay(caller:const Application in N, actuals:CallInputs in N, value:const E
     if (arg.form == (SuppliedBody:InputForm)) { arg.relay = caller }
     arg.supplier = source.supplier
     arg.group = source.group
+    arg.captured = source.captured
     arg.loan = source.loan
     arg.matched = source.matched
     arg.annotation = source.annotation

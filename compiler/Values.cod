@@ -547,7 +547,12 @@ export func walk(graph:Functions in G, entry:const ReachedText in N, call:const 
             case actions.link of {
                 null -> { return null in G }
                 ref link:const ProductReceipt in N -> {
+                    case link.prior of { null -> {}; _ -> { return null in G } }
                     case link.call of { null -> {}; _ -> { return null in G } }
+                    case link.slot.declaration.value of {
+                        null -> { return null in G }
+                        ref initial:const Expression in N -> { if (initial.kind != (Field:ExpressionKind)) return null in G }
+                    }
                 }
             }
             case call.method of {
@@ -909,6 +914,7 @@ func lookup_call(graph:Functions in G, entry:const ReachedText in N, actions:con
     case actions.link of {
         null -> { return null in G }
         ref link:const ProductReceipt in N -> {
+            case link.prior of { null -> {}; _ -> { return null in G } }
             if (link.slot.declaration is not item) return null in G
             case link.call of {
                 null -> { return null in G }

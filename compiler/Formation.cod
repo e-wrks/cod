@@ -329,6 +329,7 @@ export data ArraySlot {
     const ref declaration:const Statement, const ref shape:const ArrayShape, const ref owner_name:const ByteSpan,
 }
 export data ProductSlot {
+    ptr prior:const ProductSlot,
     const ref declaration:const Statement, const ref target:const DefinitionKey,
     const ref owner_name:const ByteSpan, readonly:bool,
 }
@@ -750,7 +751,6 @@ export func pointer_slot(names:EntryNames in N, scope:const Bindings in W,
     source:const SourceBytes in N, item:const Statement in N, ty:const TypeUse in N) -> bool ∀[owner N, const owner W] {
     case names.pointer of { null -> {}; _ -> { return false } }
     if (ty.operator_name || ty.symbolic_owner) return false
-    case names.link of { null -> {}; _ -> { return false } }
     val readonly <- case ty.readonly of { null -> false; _ -> true }
     case ty.function of { null -> {}; _ -> { return false } }
     case ty.brackets of { null -> {}; _ -> { return false } }
@@ -762,11 +762,13 @@ export func pointer_slot(names:EntryNames in N, scope:const Bindings in W,
                 null -> {}
                 ref key:const DefinitionKey in N -> {
                     names.link = make ProductSlot in N {
+                        prior = names.link;
                         declaration = item; target = key; owner_name = role; readonly <- readonly
                     }
                     return true
                 }
             }
+            case names.link of { null -> {}; _ -> { return false } }
             if (!readonly) return false
             names.pointer = array_target(scope, source, item, ty.type_name, role)
             return case names.pointer of { null -> false; ref slot:const ArraySlot in N -> octets(slot.shape) }

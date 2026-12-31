@@ -252,6 +252,7 @@ func supplied(check:Checking in N, inputs:CallInputs in N, value:const Expressio
                             const ref input = supply(inputs, value, SuppliedBody:InputForm)
                             input.supplier = env.caller
                             input.group = group
+                            input.captured = env.link
                             return true
                         }
                         cursor = group.next
