@@ -183,7 +183,7 @@ export func cell_literal(ctx:Context in N, expr:const Expression in N, target:co
     }
 }
 
-func computed(inputs:CallInputs in N, value:const CheckedValue in N) -> void ∀[owner N] {
+export func computed(inputs:CallInputs in N, value:const CheckedValue in N) -> void ∀[owner N] {
     const ref arg = supply(inputs, value.expression, Computed:InputForm)
     arg.computed = value
 }
@@ -548,14 +548,8 @@ func member_value(ctx:Context in N, expr:const Expression in N, label:ByteSpan, 
     case product_member(ctx.source, product, label) of {
         null -> { return null in N }
         ref field:const ProductField in N -> {
-            # Only the borrowed view path currently keeps inline
-            # subobjects. It has no prepared field load.
-            if (field.declaration.mode == (Plain:FieldMode)) {
-                case field.target of {
-                    ProductType -> { case origin.component of { null -> { return null in N }; _ -> {} } }
-                    _ -> {}
-                }
-            }
+            # A plain subobject keeps the projection path. No reference
+            # cell is read between the containing product and this field.
             val limited <- readonly || case field.declaration.readonly of { null -> false; _ -> true }
             const ref read = record(ctx, expr, ReadField:ValueAction, field.target)
             read.projection = make Projection in N {

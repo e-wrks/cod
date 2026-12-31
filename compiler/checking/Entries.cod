@@ -255,7 +255,7 @@ func supplied(check:Checking in N, inputs:CallInputs in N, value:const Expressio
     return false
 }
 
-func argument(check:Checking in N, inputs:CallInputs in N, facility:Facility, value:const Expression in N,
+export func argument(check:Checking in N, inputs:CallInputs in N, facility:Facility, value:const Expression in N,
     ptr guard:const CountTest in N) -> bool ∀[owner N] {
     if (value.kind == (Name:ExpressionKind) || value.kind == (Field:ExpressionKind)) {
         case check.env of {
@@ -350,6 +350,15 @@ export func supplied_call(check:Checking in N, value:const Expression in N) -> b
 
 func invoke(check:Checking in N, value:const Expression in N, ptr guard:const CountTest in N)
     -> bool ∀[owner N] {
+    return check_invocation((call) => {{
+        return positional_inputs((item) => {{
+            return argument(check, call.inputs, call.callee.facility, item, guard)
+        }}, check, call.expression)
+    }}, check, value)
+}
+
+export func check_invocation(here prepare(ref call:Application in N) -> bool,
+    check:Checking in N, value:const Expression in N) -> bool ∀[owner N] {
     if (value.kind != (Call:ExpressionKind) && value.kind != (BehaveCall:ExpressionKind)) return stop(check, value)
     ptr head:const FreeUse in N = check.current
     case head of {
@@ -363,7 +372,7 @@ func invoke(check:Checking in N, value:const Expression in N, ptr guard:const Co
                 }
             }
             const ref call = application(value, use)
-            return arguments(check, call, guard)
+            return arguments(prepare, check, call)
         }
     }
 }
@@ -375,8 +384,8 @@ func covers(handler:const CatchBinding in N, thrown:const DefinitionKey in N) ->
     }
 }
 
-func positional_inputs(check:Checking in N, inputs:CallInputs in N, facility:Facility,
-    expression:const Expression in N, ptr guard:const CountTest in N) -> bool ∀[owner N] {
+export func positional_inputs(here prepare(ref item:const Expression in N) -> bool,
+    check:Checking in N, expression:const Expression in N) -> bool ∀[owner N] {
     ptr cursor:const Argument in N = expression.arguments
     val more <- true
     while (more) {
@@ -385,7 +394,7 @@ func positional_inputs(check:Checking in N, inputs:CallInputs in N, facility:Fac
             ref arg:const Argument in N -> {
                 case arg.marker of { null -> {}; _ -> { return stop(check, arg.value) } }
                 case arg.ellipsis of { null -> {}; _ -> { return stop(check, arg.value) } }
-                if (!argument(check, inputs, facility, arg.value, guard)) return false
+                if (!prepare(arg.value)) return false
                 cursor = arg.next
             }
         }
@@ -457,7 +466,10 @@ func receiver_call(check:Checking in N, names:const EntryNames in N, env:Environ
             case loan.workspace of {
                 null -> { return stop(check, field) }
                 ref builder:const Workspace in N -> {
-                    if (!positional_inputs(check, inputs, Ordinary:Facility, expression, null in N)) return false
+                    val admitted <- positional_inputs((item) => {{
+                        return argument(check, inputs, Ordinary:Facility, item, null in N)
+                    }}, check, expression)
+                    if (!admitted) return false
                     const ref call = make MemberCall in N {
                         expression = expression; inputs = inputs; method = null; body = null; computation = null; primitive = null; next = null
                     }
@@ -577,7 +589,8 @@ func propagates(check:const Checking in N, call:const Application in N) -> bool 
     }
 }
 
-func arguments(check:Checking in N, call:Application in N, ptr guard:const CountTest in N)
+func arguments(here prepare(ref call:Application in N) -> bool,
+    check:Checking in N, call:Application in N)
     -> bool ∀[owner N] {
     # A trailing body supplies slot one. Its invocation is separate
     # from evaluating the ordinary operands in written order.
@@ -597,7 +610,7 @@ func arguments(check:Checking in N, call:Application in N, ptr guard:const Count
             }
         }
     }
-    if (!positional_inputs(check, call.inputs, call.callee.facility, call.expression, guard)) return false
+    if (!prepare(call)) return false
     check.result.outcome <- select_call(call)
     if (check.result.outcome != (Accepted:CallCheck)) {
         check.result.gap = call.expression

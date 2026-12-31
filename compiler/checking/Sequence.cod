@@ -5,24 +5,40 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Argument, CallbackLiteral, BlockForm, Block, CaseArm, Statement, StatementKind, Routine, Expression, ExpressionKind }
 using "./../Spelling.cod" same_word
-using "./../Formation.cod" { ViewInstallation, DelayedTransfer, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
+using "./../Formation.cod" { LocalUse, ViewInstallation, DelayedTransfer, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
 using "./../formation" { ViewRole, ArrayShape, octets, MethodType { ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType } }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
-using "./Views.cod" { view_return, installation_site }
+using "./Views.cod" { view_return, forwarded_view, installation_site }
 using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
 using "./Initialization.cod" { construct_local, assign_record }
-using "./Calls.cod" { CapturedSlots, BodyInvocation, ExitHandler, ValueAction, fact, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
-using "./Entries.cod" { Checking, EntryChecks, supplied_call, invocation, void_call, member_statement }
-using "./Locals.cod" { Environment, environment, materialize, bound_value }
-using "./Scalars.cod" { Context, value_context, delayed_write, scalar_statement, bind_call, checked_operand, cell_literal }
+using "./Calls.cod" { CapturedSlots, BodyInvocation, ExitHandler, ValueAction, fact, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
+using "./Entries.cod" { Checking, EntryChecks, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_statement }
+using "./Locals.cod" { Environment, actual, environment, materialize, bound_value }
+using "./Scalars.cod" { Context, value_context, delayed_write, scalar_statement, bind_call, computed, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
 using "./Links.cod" { return_link, receive_product, rebind, bind_target }
 
-func effect(check:Checking in N, names:const EntryNames in N, env:Environment in N,
+# Decide before consuming the local. A field of a parameter can supply
+# an evaluated scalar. A local array or acquisition uses its loan instead.
+func parameter_field(env:const Environment in N, value:const Expression in N) -> bool ∀[const owner N] {
+    if (value.kind != (Field:ExpressionKind)) return false
+    case value.child of {
+        null -> { return false }
+        ref base:const Expression in N -> {
+            if (base.kind != (Field:ExpressionKind) && base.kind != (Name:ExpressionKind)) return false
+        }
+    }
+    case env.current of {
+        null -> { return false }
+        ref use:const LocalUse in N -> { return case actual(env, use.binder) of { null -> false; _ -> true } }
+    }
+}
+
+func effect(ctx:Context in N, check:Checking in N, names:const EntryNames in N, env:Environment in N,
     expr:const Expression in N) -> bool ∀[owner N] {
     case expr.child of {
         null -> { return false }
@@ -30,7 +46,22 @@ func effect(check:Checking in N, names:const EntryNames in N, env:Environment in
             if (callee.kind == (Field:ExpressionKind)) return member_statement(check, names, env, expr)
         }
     }
-    if (!invocation(check, expr, null in N)) return false
+    case expr.literal of { null -> {}; _ -> { return false } }
+    val accepted <- check_invocation((call) => {{
+        return positional_inputs((value) => {{
+            if (parameter_field(env, value)) {
+                case checked_operand(ctx, check, env, value) of {
+                    null -> { return false }
+                    ref read:const CheckedValue in N -> {
+                        computed(call.inputs, read)
+                        return true
+                    }
+                }
+            }
+            return argument(check, call.inputs, call.callee.facility, value, null in N)
+        }}, check, call.expression)
+    }}, check, expr)
+    if (!accepted) return false
     return case void_call(check) of { null -> false; _ -> true }
 }
 
@@ -221,7 +252,7 @@ func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:cons
                         }
                         case item.kind of {
                             ReferenceAssignment -> { if (!rebind(ctx, check, env, item, expr)) return false }
-                            ExpressionStatement -> { if (!effect(check, names, env, expr)) return false }
+                            ExpressionStatement -> { if (!effect(ctx, check, names, env, expr)) return false }
                             Match -> {
                                 if (!step(ctx, check, env, names, item, expr, false)) return false
                             }
@@ -482,6 +513,18 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                     if (expr.kind == (Name:ExpressionKind)) return return_record(env, item, expr, key, role)
                     return return_group(ctx, check, env, expr)
                 }
+                ViewResult -> {
+                    if (!invocation(check, expr, null in N)) return false
+                    case check.last_call of {
+                        null -> { return false }
+                        ref call:const Application in N -> {
+                            case selected_result(call) of {
+                                null -> { return false }
+                                ref result:const MethodType in N -> { return forwarded_view(call, result, ctx.result) }
+                            }
+                        }
+                    }
+                }
                 _ -> {}
             }
             case env.acquired of {
@@ -507,7 +550,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                 ref slot:const ArraySlot in N -> { return deliver(ctx, env, slot, expr) }
             }
         }
-        ExpressionStatement -> { return effect(check, names, env, expr) }
+        ExpressionStatement -> { return effect(ctx, check, names, env, expr) }
         Branch -> {
             return scalar_statement(ctx, check, env, item, expr) &&
                 arm(ctx, check, env, names, item.group, false) && arm(ctx, check, env, names, item.alternative, false)
@@ -587,7 +630,7 @@ func view_receipt(check:Checking in N, item:const Statement in N, expr:const Exp
 # whose condition may invoke further procedures.
 func before_branch(ctx:const Context in N, check:const Checking in N, item:const Statement in N)
     -> bool ∀[const owner N] {
-    if (item.kind != (ValueBinding:StatementKind)) return false
+    if (item.kind != (ValueBinding:StatementKind) && item.kind != (ExpressionStatement:StatementKind)) return false
     case item.next of {
         null -> { return false }
         ref next:const Statement in N -> { if (next.kind != (Branch:StatementKind)) return false }
@@ -595,6 +638,19 @@ func before_branch(ctx:const Context in N, check:const Checking in N, item:const
     case check.last_call of {
         null -> { return false }
         ref call:const Application in N -> {
+            if (item.kind == (ExpressionStatement:StatementKind)) {
+                case item.value of { null -> { return false }; ref expr:const Expression in N -> { if (expr is not call.expression) return false } }
+                ptr cursor:const CallInput in N = call.inputs.first
+                while (true) {
+                    case cursor of {
+                        null -> { return false }
+                        ref input:const CallInput in N -> {
+                            case input.computed of { null -> {}; _ -> { return true } }
+                            cursor = input.next
+                        }
+                    }
+                }
+            }
             case fact(ctx.facts, call.expression) of {
                 null -> { return false }
                 ref value:const CheckedValue in N -> { return value.operation_kind == (PendingCall:ValueAction) }
