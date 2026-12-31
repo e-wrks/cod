@@ -3,7 +3,7 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" SourceBytes
-using "./../Formation.cod" { MethodBody, Package, EntryNames, RecordLocal, RootProduct, same_key }
+using "./../Formation.cod" { MethodBody, Package, EntryNames, RecordLocal, RootProduct, SumSchema, same_key }
 using "./../formation" { FreeMethod, MemberMethod, BodyOrdinal, DefinitionKey }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
@@ -85,6 +85,26 @@ export func declared_product(entry:const ReachedText in N, key:const DefinitionK
                     ref product:const RootProduct in N -> {
                         if (same_key(product.key, key)) return product
                         cursor = product.next
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+export func declared_sum(entry:const ReachedText in N, key:const DefinitionKey in N)
+    -> ptr const SumSchema in N ∀[const owner N] {
+    case reached_file(entry, key.package, key.filename) of {
+        null -> { return null in N }
+        ref file:const ReachedText in N -> {
+            ptr cursor:const SumSchema in N = file.revision.sums
+            while (true) {
+                case cursor of {
+                    null -> { return null in N }
+                    ref schema:const SumSchema in N -> {
+                        if (same_key(schema.key, key)) return schema
+                        cursor = schema.next
                     }
                 }
             }

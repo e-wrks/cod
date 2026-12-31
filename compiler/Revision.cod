@@ -7,7 +7,7 @@ using "pcl" { ByteSpan, ParseOutcome, ParseSession, Diagnostic, DiagnosticBundle
 using "./SourcePosition.cod" { SourceBytes, SourceLines, copy_source, index_lines }
 using "./Syntax.cod" { Unit, Request, unresolved_selection }
 using "./Parser.cod" { new_unit, collect }
-using "./Formation.cod" { Bindings, Bodies, RootProduct, resolved_products, ViewSchema, resolved_views, MethodBody, DeniedAccess, ModuleWorld, Operators, new_world, form, select_group, has_defaults, public_bindings, selected_operator, selected_transfer, blocked_operator }
+using "./Formation.cod" { Bindings, Bodies, RootProduct, ViewSchema, SumSchema, ResolvedTypes, resolve_types, MethodBody, DeniedAccess, ModuleWorld, Operators, new_world, form, select_group, has_defaults, public_bindings, selected_operator, selected_transfer, blocked_operator }
 using "./Discovery.cod" { Sources, SourceRole, FileRequest, RequestOutcome, FileRoute, Resolutions, discover, deliver, report_dependency, record_source, command_entry }
 using "./Vocabulary.cod" vocabulary
 using "./grammar" { with_progress, note_local, note_dependency_failure, dependency_failed, reported_here }
@@ -21,7 +21,7 @@ export data Revision {
     const ref source:const SourceBytes, const ref lines:const SourceLines,
     # Present only on a clean project command. An unresolved use lives
     # on this result and leaves parsing diagnostics unchanged.
-    ptr entry:const EntryNames, ptr bodies:const MethodBody, ptr products:const RootProduct, ptr views:const ViewSchema,
+    ptr entry:const EntryNames, ptr bodies:const MethodBody, ptr products:const RootProduct, ptr views:const ViewSchema, ptr sums:const SumSchema,
     const ref syntax:const Unit, errors:UInt64, cursor:ByteOffset, complete:bool, ptr denied:const DeniedAccess,
 }
 
@@ -114,11 +114,10 @@ func copy_sites(ptr denied:const DeniedAccess in N) -> ptr const DeniedAccess in
 
 func retain(dest:Document in N, unit:const Unit in N, source:const SourceBytes in N,
     lines:const SourceLines in N, run:const ParseSession in P, errors:UInt64, ptr denied:const DeniedAccess in N,
-    ptr entry:const EntryNames in N, ptr bodies:const MethodBody in N, ptr products:const RootProduct in N,
-    ptr views:const ViewSchema in N)
+    ptr entry:const EntryNames in N, ptr bodies:const MethodBody in N, types:const ResolvedTypes in N)
     -> bool ∀[owner N, const owner P] {
     const ref revision = make Revision in N {
-        source = source; lines = lines; syntax = unit; entry = entry; bodies = bodies; products = products; views = views
+        source = source; lines = lines; syntax = unit; entry = entry; bodies = bodies; products = types.products; views = types.views; sums = types.sums
         errors <- errors; cursor <- run.state.offset
         complete <- complete(run, source); denied = denied
     }
@@ -151,18 +150,16 @@ export proc read_module(here request_file(ref query:const FileRequest in N) -> v
         # after the initial publication check.
         ptr entry:const EntryNames in N = null
         ptr definitions:const MethodBody in N = null
-        ptr products:const RootProduct in N = null
-        ptr views:const ViewSchema in N = null
+        const ref types = make ResolvedTypes in N { products = null; views = null; sums = null }
         if (usable && bundle.size == 0) {
             resolve_bodies(scope, source, unit, bodies)
             definitions = bodies.first
-            products = resolved_products(scope, source, unit)
-            views = resolved_views(scope, source, unit)
+            resolve_types(scope, source, unit, types)
             if (role == (ProjectFile:SourceRole) && command_entry(path)) {
                 entry = resolve_entry(scope, source, unit.statements)
             }
         }
-        val clean <- retain(dest, unit, source, lines, run, bundle.size, copy_sites(scope.denied) where [N -> S], entry, definitions, products, views)
+        val clean <- retain(dest, unit, source, lines, run, bundle.size, copy_sites(scope.denied) where [N -> S], entry, definitions, types)
         record_source(sources, path, role, entries, clean, pending, reported_here())
         return bundle
     }}
@@ -178,7 +175,8 @@ export proc read_revision(input:const array[UInt8, UInt64] in B, dest:Document i
     index_lines(source, lines)
     const ref unit = new_unit() where [N -> N]
     const ref bundle = parse_unit(unit, source, lines, run, issue)
-    val clean <- retain(dest, unit, source, lines, run, bundle.size, null in N, null in N, null in N, null in N)
+    const ref types = make ResolvedTypes in N { products = null; views = null; sums = null }
+    val clean <- retain(dest, unit, source, lines, run, bundle.size, null in N, null in N, null in N, types)
     return bundle
 }
 

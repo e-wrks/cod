@@ -7,10 +7,10 @@ using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" named
 using "./../Entry.cod" grouped_write
 using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
-using "./../Formation.cod" { MethodBody, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
-using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
+using "./../Formation.cod" { MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
+using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
-using "./Definitions.cod" { declared_body, member_body, selected_file, Active, entered }
+using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" view_input
 using "./Locals.cod" { Environment, bound_slot, relay }
 using "./Entries.cod" { Checking, remember_call, magnitude, command_text, annotation_at }
@@ -100,7 +100,7 @@ func family(ctx:Context in N, first:ByteOffset, past:ByteOffset) -> ptr const Fr
 export func record(ctx:Context in N, expr:const Expression in N, operation_kind:ValueAction, target:const MethodType in N)
     -> ref CheckedValue in N ∀[owner N] {
     const ref checked = make CheckedValue in N {
-        expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; presence = null; record = null; member = null; projection = null; part = null; slot = null; call = null; next = ctx.facts.values
+        expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; presence = null; record = null; member = null; projection = null; part = null; alternatives = null; slot = null; call = null; next = ctx.facts.values
     }
     ctx.facts.values = checked
     return checked
@@ -361,12 +361,19 @@ func text_byte(inputs:const CallInputs in N) -> bool ∀[const owner N] {
 func sequence_result(ctx:Context in N, call:Application in N, header:const MethodHeader in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     case header.departure of { null -> {}; _ -> { return null in N } }
-    case header.result of { BoolType -> {}; ProductType -> {}; _ -> { if (!word(header.result)) return null in N } }
+    case header.result of { BoolType -> {}; ProductType -> {}; SumType -> {}; _ -> { if (!word(header.result)) return null in N } }
     case ctx.sequence_check of {
         null -> { return null in N }
         ref check:Checking in N -> {
-            remember_call(check, call)
             const ref value = record(ctx, call.expression, PendingCall:ValueAction, header.result)
+            case header.result of {
+                SumType { const ref key = domain } -> {
+                    value.alternatives = declared_sum(ctx.entry, key)
+                    case value.alternatives of { null -> { return null in N }; _ -> {} }
+                }
+                _ -> {}
+            }
+            remember_call(check, call)
             value.call = call
             return value
         }
@@ -413,6 +420,7 @@ func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse 
                     if (header.procedure) return sequence_result(ctx, call, header)
                     case header.result of {
                         ProductType -> { return sequence_result(ctx, call, header) }
+                        SumType -> { return sequence_result(ctx, call, header) }
                         _ -> {}
                     }
                 }
