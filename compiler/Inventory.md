@@ -13,6 +13,40 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Select the active session
+
+At [a8823fd1](https://github.com/e-wrks/cod/tree/a8823fd10c4ec66a2b3d6e712f2a67a1221543c9)
+the checker follows [item](../bundled/pcl/Parsing.cod) through
+`succeed(Parsing::@active.run)` and `child(parse)`.
+[The invocation path](checking/Bodies.cod) carries the installed view
+while checking the supplied group. Preparing the installation still
+sees the preceding bindings. [The read](checking/Views.cod) selects
+the nearest matching declaring cap and member, then the live component
+by name. The selected session is writable and has the grant of P.
+The formal of `succeed` borrows that target under a const owner.
+
+[Forwarding](checking/Locals.cod) keeps `item` as the relay and
+`collect` as the supplier. [Selection](checking/Calls.cod) compares
+both niladic void signatures. As in the [historical relay algorithm](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/booter/cod/object/HereObjectPlan.cod#L536-L568),
+the relay must preserve the original binding. See CoD v0.12.1
+[Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#borrowing-a-lexical-record)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+
+A private 122-source observer over the checked `cfe` input saw the
+third input of `borrow_input` through the selected `run` field,
+including after reversing all four return operands. Renaming the
+callback preserved its identity. Selecting another helper changed
+the callee. Supplying a fresh group removed the forwarding link.
+A same-spelled member of an uninstalled cap left the check pending.
+These results cover the two call sites. Checking the bodies of
+`succeed` and `child`, executing the group and restoring the previous
+association remain open.
+
+Both [seed-built commands](../translator/README.md#store-target-access-in-a-method-result)
+at packaged `-O2` read 131 sources including 24 pcl files through EOF,
+1,838,946 bytes for `cfe` and 1,838,928 for `cod`. Both returned 1
+at preparation without producing a successor.
+
 ### Borrow the live parser view
 
 At [3cfc70b9](https://github.com/e-wrks/cod/tree/3cfc70b98c7be4388d1df0177a2dfc2c12ad02f1)

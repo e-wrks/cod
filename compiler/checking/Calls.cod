@@ -6,14 +6,19 @@ using "./../Spelling.cod" matches
 using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, ExpressionKind, Operation, Argument, Statement }
-using "./../Formation.cod" { ViewInstallation, ViewSchema, Facility, DelayedTransfer, ProductSlot, ArraySlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, SuppliedGroup, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
+using "./../Formation.cod" { ViewRead, ViewInstallation, ViewSchema, Facility, DelayedTransfer, ProductSlot, ArraySlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, SuppliedGroup, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
 using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereType, RequiredProduct, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
-export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, RequiredLoanInput, ReturnedLoan, ArrayInput, ArrayStorage, MatchedArray, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, LocalValue, RecordLoan, ArraySize, Computed }
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, RequiredLoanInput, ReturnedLoan, ArrayInput, ArrayStorage, MatchedArray, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, LocalValue, RecordLoan, ArraySize, Computed, ViewReference }
+export data ViewLoan {
+    const ref read:const ViewRead, const ref installed:const ViewInstallation,
+    const ref selected:const ViewSelection, readonly:bool, allocation:bool,
+}
 export data CallInput {
+    ptr component:const ViewLoan,
     const ref expression:const Expression, form:InputForm, magnitude:UInt64,
     flag:bool, ptr slot:const ValueSlot, ptr computed:const CheckedValue, ptr annotation:const ScalarAnnotation,
     ptr read:const LaunchRead, ptr nested:const Application,
@@ -330,7 +335,7 @@ export data StatusBody {
 export func supply(inputs:CallInputs in N, value:const Expression in N, form:InputForm)
     -> ref CallInput in N ∀[owner N] {
     const ref item = make CallInput in N {
-        expression = value; form <- form; magnitude <- 0; flag <- false; slot = null; computed = null; annotation = null; read = null; nested = null; loan = null; forwarded = null; record = null; acquisition = null; root = null; workspace = null; text = null
+        component = null; expression = value; form <- form; magnitude <- 0; flag <- false; slot = null; computed = null; annotation = null; read = null; nested = null; loan = null; forwarded = null; record = null; acquisition = null; root = null; workspace = null; text = null
         matched = null; buffer = null; bytes = null; borrow = null; supplier = null; relay = null; captured = null; group = null; presence = null; returned = null; formal = null; next = null
     }
     case inputs.last of {
@@ -426,6 +431,10 @@ export func permits_owner(inputs:const CallInputs in N, binder:const ByteSpan in
 # A received array, an allocation and an anchored record can all
 # witness the same owner while retaining different target permissions.
 func witness(arg:const CallInput in N) -> ptr const CallInput in N ∀[const owner N] {
+    case arg.component of {
+        null -> {}
+        ref loan:const ViewLoan in N -> { return loan.selected.target }
+    }
     case arg.loan of {
         null -> {}
         ref loan:const RequiredLoan in N -> { return loan.owner_input }
@@ -573,6 +582,14 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
     case arg.forwarded of {
         null -> {}
         ref prior:const CallInput in N -> { if (!grants(prior, slot)) return false }
+    }
+    case arg.component of {
+        null -> {}
+        ref view_loan:const ViewLoan in N -> {
+            if (view_loan.readonly && !slot.readonly) return false
+            if (slot.requires_allocation && !view_loan.allocation) return false
+            return links_to(view_loan.selected.field, target)
+        }
     }
     case arg.loan of {
         null -> {}
@@ -821,12 +838,12 @@ func same_callback(header:const MethodHeader in N, inputs:const CallInputs in N,
     }
 }
 
-func callback_parameter(input:const CallInput in N) -> ptr const FormalInput in N ∀[const owner N] {
+func callback_signature(input:const CallInput in N) -> ptr const BodySignature in N ∀[const owner N] {
     case input.formal of {
         null -> { return null in N }
         ref slot:const FormalInput in N -> {
             case slot.target of {
-                HereType { const ref body = signature } -> { return body.first }
+                HereType { const ref body = signature } -> { return body }
                 _ -> { return null in N }
             }
         }
@@ -877,12 +894,21 @@ func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:
                     case arg.forwarded of {
                         null -> { return false }
                         ref prior:const CallInput in N -> {
-                            case callback_parameter(prior) of {
+                            case callback_signature(prior) of {
                                 null -> { return false }
-                                ref offered:const FormalInput in N -> {
-                                    case body.first of {
-                                        null -> { return false }
-                                        ref needed:const FormalInput in N -> { return same_callback(header, inputs, caller, offered, needed) }
+                                ref offered:const BodySignature in N -> {
+                                    case offered.first of {
+                                        null -> {
+                                            case body.first of { null -> {}; _ -> { return false } }
+                                            case offered.result of { VoidType -> {}; _ -> { return false } }
+                                            return case body.result of { VoidType -> true; _ -> false }
+                                        }
+                                        ref param:const FormalInput in N -> {
+                                            case body.first of {
+                                                null -> { return false }
+                                                ref needed:const FormalInput in N -> { return same_callback(header, inputs, caller, param, needed) }
+                                            }
+                                        }
                                     }
                                 }
                             }

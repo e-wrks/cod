@@ -11,6 +11,7 @@ using "./../Formation.cod" { SuppliedGroup, EntryNames, ScalarAnnotation, FreeUs
 using "./../Entry.cod" EntryNames
 using "./../Revision.cod" Revision
 using "./Substitution.cod" specialize
+using "./Views.cod" view_input
 using "./Locals.cod" { Environment, anchor, local_input }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
 using "./Calls.cod" { Application, InstalledHandle, HandleBorrow, covered, application, OwnerArgument, ResultOwner, permits_owner, selected_result, CallInputs, MemberCall, Workspace, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, supply }
@@ -255,7 +256,17 @@ func argument(check:Checking in N, inputs:CallInputs in N, facility:Facility, va
     if (value.kind == (Name:ExpressionKind) || value.kind == (Field:ExpressionKind)) {
         case check.env of {
             null -> { return stop(check, value) }
-            ref env:Environment in N -> { return local_input(env, check.source, inputs, value) || stop(check, value) }
+            ref env:Environment in N -> {
+                case value.child of {
+                    null -> {}
+                    ref base:const Expression in N -> {
+                        if (base.kind == (SymbolRead:ExpressionKind)) {
+                            return view_input(env, check.source, inputs, value, base) || stop(check, value)
+                        }
+                    }
+                }
+                return local_input(env, check.source, inputs, value) || stop(check, value)
+            }
         }
     }
     case value.kind of {

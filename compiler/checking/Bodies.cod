@@ -214,7 +214,7 @@ func check_actions(entry:const ReachedText in N, ptr first:Application in N,
                     null -> {}
                     ref body:const MethodBody in N -> {
                         if (!entered(parent, body)) {
-                            const ref path = make Active in N { body = body; parent = parent }
+                            const ref path = make Active in N { installed = null; body = body; parent = parent }
                             follow_actions(entry, call, path)
                         }
                     }
@@ -235,14 +235,15 @@ func check_group(entry:const ReachedText in N, call:Application in N, path:const
                 null -> {}
                 ref result:const MethodType in N -> {
                     const ref nested = new_checks() where [N -> N]
-                    case group_actions(entry, file.revision.source, lexical, caller, group, result, nested) of {
+                    const ref live = make Active in N { body = path.body; parent = path.parent; installed = call.actions }
+                    case group_actions(entry, file.revision.source, lexical, live, caller, group, result, nested) of {
                         null -> {}
                         ref checked:const Actions in N -> {
                             link_calls(entry, nested)
                             link_members(entry, nested)
                             if (nested.outcome == (Accepted:CallCheck)) {
                                 call.supplied = checked
-                                check_actions(entry, nested.calls, path)
+                                check_actions(entry, nested.calls, live)
                             }
                         }
                     }
@@ -368,7 +369,7 @@ func follow(entry:const ReachedText in N, call:Application in N, body:const Meth
     case result.protected of {
         null -> {}
         ref branch:ProtectedTest in N -> {
-            const ref parent = make Active in N { body = body; parent = path }
+            const ref parent = make Active in N { installed = null; body = body; parent = path }
             demand(entry, branch.taken.status, parent)
             demand(entry, branch.status, parent)
         }
@@ -376,7 +377,7 @@ func follow(entry:const ReachedText in N, call:Application in N, body:const Meth
     case result.early of {
         null -> {}
         ref first:EarlyReturn in N -> {
-            const ref parent = make Active in N { body = body; parent = path }
+            const ref parent = make Active in N { installed = null; body = body; parent = path }
             ptr next:EarlyReturn in N = first
             val more <- true
             while (more) {
@@ -423,7 +424,7 @@ func demand(entry:const ReachedText in N, first:Application in N, ptr initial:co
                         cursor = follow(entry, call, body, path)
                         case cursor of {
                             null -> { return }
-                            _ -> { path = make Active in N { body = body; parent = path } }
+                            _ -> { path = make Active in N { installed = null; body = body; parent = path } }
                         }
                     }
                 }

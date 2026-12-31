@@ -3,7 +3,7 @@ default {}
 
 using "bytes" { ByteOffset, ByteLength, (+) }
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, DelayedTransfer, resolve_installation, resolve_view, SuppliedGroup, arm_binding, PresenceBinding, RecordLocal, pointer_slot, array_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members }
+using "./Formation.cod" { Bindings, EntryNames, DelayedTransfer, resolve_installation, resolve_view, resolve_read, SuppliedGroup, arm_binding, PresenceBinding, RecordLocal, pointer_slot, array_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members }
 using "./ByteCopy.cod" array_inputs
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
@@ -143,7 +143,9 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
             val site <- make ByteSpan { first <- value.first; past <- value.past }
             return local_use(names, source, locals, site) || bind(names, scope, source, value.kind, value.first, value.past)
         }
-        SymbolRead -> { return bind(names, scope, source, value.kind, value.first, value.past) }
+        SymbolRead -> {
+            return resolve_read(scope, names, value) || bind(names, scope, source, value.kind, value.first, value.past)
+        }
         Binary -> {
             case value.operation of {
                 null -> { return stop(names, value.first, value.past) }

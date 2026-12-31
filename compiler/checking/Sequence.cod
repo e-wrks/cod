@@ -583,9 +583,10 @@ func view_receipt(check:Checking in N, item:const Statement in N, expr:const Exp
     }
 }
 
-func sequence(ctx:Context in N, caller:const Application in N, names:const EntryNames in N,
+func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Application in N, names:const EntryNames in N,
     nested:EntryChecks in N, block:const Block in N, ptr enclosing:const Actions in N) -> ptr const Actions in N ∀[owner N] {
     const ref env = environment(caller, ctx.path.body.routine, names)
+    env.dynamic = dynamic
     case enclosing of {
         null -> {}
         ref outer:const Actions in N -> { env.enclosing = outer.acquired }
@@ -777,7 +778,7 @@ export func actions(entry:const ReachedText in N, source:const SourceBytes in N,
                 ref ctx:Context in N -> {
                     case path.body.routine.block of {
                         null -> { return null in N }
-                        ref block:const Block in N -> { return sequence(ctx, caller, names, nested, block, null in N) }
+                        ref block:const Block in N -> { return sequence(ctx, path, caller, names, nested, block, null in N) }
                     }
                 }
             }
@@ -788,7 +789,7 @@ export func actions(entry:const ReachedText in N, source:const SourceBytes in N,
 # The group owns its locals and return. Reads of the captured formals
 # and acquired roots still go through the particular supplier.
 export func group_actions(entry:const ReachedText in N, source:const SourceBytes in N, lexical:const Active in N,
-    caller:const Application in N, group:const SuppliedGroup in N, result:const MethodType in N, nested:EntryChecks in N)
+    dynamic:const Active in N, caller:const Application in N, group:const SuppliedGroup in N, result:const MethodType in N, nested:EntryChecks in N)
     -> ptr const Actions in N ∀[owner N] {
     case caller.actions of {
         null -> { return null in N }
@@ -800,7 +801,7 @@ export func group_actions(entry:const ReachedText in N, source:const SourceBytes
                     case value_context(entry, caller.inputs, lexical, group.names, source, result) of {
                         null -> { return null in N }
                         ref ctx:Context in N -> {
-                            return sequence(ctx, caller, group.names, nested, literal.body, enclosing)
+                            return sequence(ctx, dynamic, caller, group.names, nested, literal.body, enclosing)
                         }
                     }
                 }

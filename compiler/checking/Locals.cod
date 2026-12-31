@@ -7,9 +7,11 @@ using "./../Spelling.cod" { named, matches, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statement }
 using "./../Formation.cod" { EntryNames, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
+using "./Definitions.cod" Active
 using "./Calls.cod" { Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply }
 
 export data Environment {
+    ptr dynamic:const Active,
     ptr matched:const ArrayMatch, ptr handle:const LocalHandle, ptr buffer:const ArrayAllocation,
     # A supplied body uses its own name stream in the supplier's activation.
     const ref caller:const Application, const ref routine:const Routine, const ref names:const EntryNames,
@@ -19,7 +21,7 @@ export data Environment {
 export func environment(caller:const Application in N, routine:const Routine in N, names:const EntryNames in N)
     -> ref Environment in N ∀[owner N] {
     return make Environment in N {
-        matched = null; handle = null; buffer = null;
+        dynamic = null; matched = null; handle = null; buffer = null;
         caller = caller; routine = routine; names = names; current = names.locals; present = null; link = null; received = null; loan = null; slots = null; records = null; acquired = null; enclosing = null; workspace = null; text = null; bytes = null; presence = null; returned = null
     }
 }
@@ -347,11 +349,13 @@ func relay(caller:const Application in N, actuals:CallInputs in N, value:const E
         EnumLiteral -> {}
         ArrayInput -> {}
         RequiredLoanInput -> {}
+        ViewReference -> {}
         SuppliedBody -> {}
         _ -> { return false }
     }
     const ref arg = supply(actuals, value, source.form)
     arg.forwarded = source
+    arg.component = source.component
     if (arg.form == (SuppliedBody:InputForm)) { arg.relay = caller }
     arg.supplier = source.supplier
     arg.group = source.group

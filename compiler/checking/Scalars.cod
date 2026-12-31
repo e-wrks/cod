@@ -515,7 +515,7 @@ func accessor_body(ctx:Context in N, expr:const Expression in N, call:MemberCall
     method:const MemberMethod in N, body:const MethodBody in N, names:const EntryNames in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     if (entered(ctx.path, body)) return null in N
-    const ref path = make Active in N { body = body; parent = ctx.path }
+    const ref path = make Active in N { installed = null; body = body; parent = ctx.path }
     case method.header of {
         null -> { return null in N }
         ref header:const MethodHeader in N -> {
@@ -984,7 +984,7 @@ func demand(entry:const ReachedText in N, call:Application in N, ptr parent:cons
         null -> { return null in N }
         ref body:const MethodBody in N -> {
             if (entered(parent, body)) return null in N
-            const ref path = make Active in N { body = body; parent = parent }
+            const ref path = make Active in N { installed = null; body = body; parent = parent }
             case body.names of {
                 null -> { return null in N }
                 ref names:const EntryNames in N -> {

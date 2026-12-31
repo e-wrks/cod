@@ -348,13 +348,18 @@ export data ValueInstallation {
 # Registration captures the activation. Both operands belong to the
 # delayed group and are evaluated only when that activation drains.
 export data DelayedTransfer { const ref registration:const Statement, const ref write:const Operation }
+export data ViewRead {
+    const ref expression:const Expression, const ref capability:const DefinitionKey,
+    declaration:ByteSpan, ptr next:const ViewRead,
+}
+
 export data ViewInstallation {
     const ref statement:const Statement, const ref capability:const DefinitionKey,
     const ref symbol:const SourceBytes, declaration:ByteSpan,
     const ref schema:const DefinitionKey, const ref contract:const ViewContract,
 }
 export data EntryNames {
-    ptr installed:const ViewInstallation,
+    ptr installed:const ViewInstallation, ptr views:const ViewRead,
     ptr delayed:const DelayedTransfer,
     ptr installation:const ValueInstallation,
     ptr groups:const SuppliedGroup, ptr handle:const DefinitionKey,
@@ -372,7 +377,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { installed = null; delayed = null; installation = null; groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { installed = null; views = null; delayed = null; installation = null; groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -444,10 +449,10 @@ func constructor_body(unit:const Unit in N, source:const SourceBytes in N, name:
     return null in N
 }
 
-func selected_value(scope:const Bindings in W, item:const Statement in N)
+func selected_value(scope:const Bindings in W, ptr qualification:const Qualification in N)
     -> ptr const QualifiedValue in W ∀[const owner W, const owner N] {
     ptr cursor:const QualifiedValue in W = scope.values
-    case item.qualification of {
+    case qualification of {
         null -> { return null in W }
         ref use:const Qualification in N -> {
             while (true) {
@@ -464,9 +469,24 @@ func selected_value(scope:const Bindings in W, item:const Statement in N)
     return null in W
 }
 
+export func resolve_read(scope:const Bindings in W, names:EntryNames in N, value:const Expression in N)
+    -> bool ∀[owner N, const owner W] {
+    case selected_value(scope, value.qualification) of {
+        null -> { return false }
+        ref selected:const QualifiedValue in W -> {
+            case selected.member.contract of { LexicalView -> {}; _ -> { return false } }
+            names.views = make ViewRead in N {
+                expression = value; capability = copy_identity(selected.capability) where [N -> W]
+                declaration <- selected.member.declaration; next = names.views
+            }
+            return true
+        }
+    }
+}
+
 export func resolve_view(scope:const Bindings in W, item:const Statement in N)
     -> ptr const ViewInstallation in N ∀[owner N, const owner W] {
-    case selected_value(scope, item) of {
+    case selected_value(scope, item.qualification) of {
         null -> { return null in N }
         ref selected:const QualifiedValue in W -> {
             case selected.member.contract of {
@@ -486,7 +506,7 @@ export func resolve_view(scope:const Bindings in W, item:const Statement in N)
 
 export func resolve_installation(scope:const Bindings in W, unit:const Unit in N, source:const SourceBytes in N,
     item:const Statement in N, inputs:const InstallationInputs in N) -> ptr const ValueInstallation in N ∀[owner N, const owner W] {
-    case selected_value(scope, item) of {
+    case selected_value(scope, item.qualification) of {
         null -> { return null in N }
         ref selected:const QualifiedValue in W -> {
             case selected.member.contract of { PlainValue -> {}; _ -> { return null in N } }
