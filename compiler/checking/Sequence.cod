@@ -5,14 +5,14 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Argument, CallbackLiteral, BlockForm, Block, CaseArm, Statement, StatementKind, Routine, Expression, ExpressionKind }
 using "./../Spelling.cod" same_word
-using "./../Formation.cod" { DelayedTransfer, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
+using "./../Formation.cod" { ViewInstallation, DelayedTransfer, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
 using "./../formation" { ViewRole, ArrayShape, octets, MethodType { ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType } }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
-using "./Views.cod" view_return
+using "./Views.cod" { view_return, installation_site }
 using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
-using "./Installations.cod" { initialize_value, returning_body }
+using "./Installations.cod" { initialize_value, installed_body }
 using "./Initialization.cod" { construct_local, assign_record }
 using "./Calls.cod" { ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, supplied_call, invocation, void_call, member_statement }
@@ -585,7 +585,7 @@ func view_receipt(check:Checking in N, item:const Statement in N, expr:const Exp
 
 func sequence(ctx:Context in N, caller:const Application in N, names:const EntryNames in N,
     nested:EntryChecks in N, block:const Block in N, ptr enclosing:const Actions in N) -> ptr const Actions in N ∀[owner N] {
-    const ref env = environment(caller, ctx.path.body.routine, names.locals)
+    const ref env = environment(caller, ctx.path.body.routine, names)
     case enclosing of {
         null -> {}
         ref outer:const Actions in N -> { env.enclosing = outer.acquired }
@@ -597,6 +597,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
     ptr cursor:const Statement in N = block.body
     ptr components:const ViewReturn in N = null
     ptr borrowed:const ViewReceipt in N = null
+    ptr installed:const ViewInstallation in N = null
     ptr delayed:const DelayedTransfer in N = null
     ptr result_fields:const Initializers in N = null
     ptr initialization:const Initializers in N = null
@@ -612,7 +613,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
                 case first.next of {
                     null -> { return null in N }
                     ref tail:const Statement in N -> {
-                        invoked = returning_body(env, tail)
+                        if (tail.kind == (Return:StatementKind)) { invoked = installed_body(env, tail) }
                         case invoked of {
                             null -> { cursor = tail; more <- false }
                             _ -> { returned = tail; cursor = null }
@@ -678,12 +679,35 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
                                     # The continuation can observe effects of the supplied body.
                                     more <- false
                                 } else {
-                                    if (item.kind == (ViewBinding:StatementKind)) {
-                                        borrowed = view_receipt(check, item, expr)
-                                        case borrowed of { null -> { return null in N }; _ -> {} }
-                                        more <- false
-                                    } else {
-                                        if (!step(ctx, check, env, names, item, expr, true)) return null in N
+                                    case item.kind of {
+                                        ViewBinding -> {
+                                            borrowed = view_receipt(check, item, expr)
+                                            case borrowed of { null -> { return null in N }; _ -> {} }
+                                            more <- case names.installed of {
+                                                null -> false
+                                                ref site:const ViewInstallation in N -> case item.next of {
+                                                    null -> false
+                                                    ref next:const Statement in N -> next is site.statement
+                                                }
+                                            }
+                                        }
+                                        Installation -> {
+                                            installed = installation_site(ctx.source, env, names, borrowed, item, expr)
+                                            case installed of { null -> { return null in N }; _ -> {} }
+                                            more <- case item.next of {
+                                                null -> true
+                                                ref next:const Statement in N -> next.kind == (ExpressionStatement:StatementKind)
+                                            }
+                                        }
+                                        _ -> {
+                                            case installed of {
+                                                null -> { if (!step(ctx, check, env, names, item, expr, true)) return null in N }
+                                                _ -> {
+                                                    invoked = installed_body(env, item)
+                                                    case invoked of { null -> { return null in N }; _ -> {} }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -735,7 +759,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
         }
     }
     return make Actions in N {
-        components = components; borrowed = borrowed; delayed = delayed; result_fields = result_fields; initialization = initialization; invoked = invoked;
+        components = components; borrowed = borrowed; installed = installed; delayed = delayed; result_fields = result_fields; initialization = initialization; invoked = invoked;
         acquired = env.acquired; records = env.records;
         present = env.present; link = env.link; facts = ctx.facts; calls = nested.calls; members = nested.first_member
         matched = env.matched; handle = env.handle; buffer = env.buffer; workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; loan = env.loan; returned = returned; continuation = cursor

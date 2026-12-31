@@ -1,16 +1,16 @@
 """Select the reference components of a lexical record return."""
 default {}
 
-using "cod/operators" (==)
+using "cod/operators" { (==), (<) }
 using "pcl" { ByteSpan, SourceBytes }
-using "./../Syntax.cod" { Binder, TypeDeclaration, Argument, Expression, ExpressionKind, Member }
-using "./../Spelling.cod" same_word
-using "./../Formation.cod" { ViewSchema, ProductField, LocalUse, same_key }
+using "./../Syntax.cod" { InstallationSite, Statement, Binder, TypeDeclaration, Argument, Expression, ExpressionKind, Member }
+using "./../Spelling.cod" { same_word, named }
+using "./../Formation.cod" { EntryNames, ViewInstallation, ViewContract, ParameterIndex, OwnerIndex, Roles, Restrictions, ViewSchema, ProductField, LocalUse, same_key }
 using "./../formation" { DefinitionKey, Package, FormalInput, ViewRole, MethodType { ViewResult, ProductType, ArrayType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./Construction.cod" named_field
-using "./Calls.cod" { ViewReturn, ViewSelection, CallInput, same_array }
+using "./Calls.cod" { Application, Actions, ViewReceipt, ViewInput, ViewReturn, ViewSelection, CallInput, same_array }
 using "./Locals.cod" { Environment, actual }
 
 # Pair the view's declaration binders with the selected result arguments.
@@ -188,4 +188,120 @@ export func view_return(entry:const ReachedText in N, source:const SourceBytes i
         _ -> {}
     }
     return null in N
+}
+
+# The right operand names live slots. It neither transfers the components
+# nor calls the producer a second time.
+export func installation_site(source:const SourceBytes in N, env:Environment in N, names:const EntryNames in N,
+    ptr borrowed:const ViewReceipt in N, item:const Statement in N, expr:const Expression in N)
+    -> ptr const ViewInstallation in N ∀[owner N] {
+    if (expr.kind != (Name:ExpressionKind)) return null in N
+    case item.installation of {
+        null -> { return null in N }
+        ref site:const InstallationSite in N -> {
+            case site.marker of {
+                null -> { return null in N }
+                ref marker:const ByteSpan in N -> {
+                    if (!named(source, marker.first, marker.past, "=")) return null in N
+                }
+            }
+        }
+    }
+    case names.installed of {
+        null -> { return null in N }
+        ref selected:const ViewInstallation in N -> { if (selected.statement is not item) return null in N }
+    }
+    case env.current of {
+        null -> { return null in N }
+        ref use:const LocalUse in N -> {
+            if (use.site.first != expr.first || use.site.past != expr.past) return null in N
+            case borrowed of {
+                null -> { return null in N }
+                ref loan:const ViewReceipt in N -> {
+                    case loan.declaration.binding of {
+                        null -> { return null in N }
+                        ref binder:const ByteSpan in N -> {
+                            if (binder.first != use.binder.first || binder.past != use.binder.past) return null in N
+                        }
+                    }
+                }
+            }
+            env.current = use.next
+            return names.installed
+        }
+    }
+}
+
+# Authority comes from the installer. A fixed reference can qualify
+# through a writable target, even though its binding cannot change.
+func permits_allocation(result:const ViewReturn in N, role:const ViewRole in N) -> bool ∀[const owner N] {
+    ptr cursor:const ViewSelection in N = result.first
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref item:const ViewSelection in N -> {
+                if (item.role is role && (case item.field.declaration.readonly of { null -> true; _ -> false })) {
+                    case item.target.forwarded of {
+                        null -> {}
+                        ref supplied:const CallInput in N -> {
+                            case supplied.formal of {
+                                null -> {}
+                                ref slot:const FormalInput in N -> { if (slot.requires_allocation && !slot.readonly) return true }
+                            }
+                        }
+                    }
+                }
+                cursor = item.next
+            }
+        }
+    }
+    return false
+}
+
+# The current contract binds each owner once. Preserve its permutation
+# relative to the view arguments. Repeated roles need another equality.
+func accepts(contract:const ViewContract in N, receipt:const ViewReceipt in N, result:const ViewReturn in N)
+    -> bool ∀[const owner N] {
+    if (contract.roles.size:UInt64 != contract.readonly.size:UInt64) return false
+    ptr cursor:const ViewInput in N = receipt.first
+    for (i in 0:ParameterIndex .. contract.roles.size) {
+        case cursor of {
+            null -> { return false }
+            ref input:const ViewInput in N -> {
+                val owner_slot <- contract.roles[i]
+                for (earlier in 0:ParameterIndex .. i) {
+                    if (contract.roles[earlier] == owner_slot) return false
+                }
+                if (contract.readonly[owner_slot] == 0:UInt8) {
+                    if (contract.record_readonly || !permits_allocation(result, input.role)) return false
+                }
+                cursor = input.next
+            }
+        }
+    }
+    return case cursor of { null -> true; _ -> false }
+}
+
+export func checked_installation(body:const Actions in N) -> bool ∀[const owner N] {
+    case body.installed of {
+        null -> { return true }
+        ref installed:const ViewInstallation in N -> {
+            case body.borrowed of {
+                null -> { return false }
+                ref loan:const ViewReceipt in N -> {
+                    case loan.source.actions of {
+                        null -> { return false }
+                        ref producer:const Actions in N -> {
+                            case producer.components of {
+                                null -> { return false }
+                                ref result:const ViewReturn in N -> {
+                                    return same_key(installed.schema, result.schema.key) && accepts(installed.contract, loan, result)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
