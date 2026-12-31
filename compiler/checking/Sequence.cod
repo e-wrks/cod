@@ -347,6 +347,16 @@ func match_call(ctx:Context in N, check:Checking in N, env:Environment in N, ite
 # which of its effects occur. Names bind each use to its declaration.
 func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
     ptr group:const Block in N, terminal:bool) -> bool ∀[owner N] {
+    # A record bound here remains available to this arm's continuation.
+    # Its creation stays checked even after its name leaves scope.
+    ptr previous:const RecordBuild in N = env.records
+    val complete <- arm_body(ctx, check, env, names, group, terminal)
+    env.records = previous
+    return complete
+}
+
+func arm_body(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
+    ptr group:const Block in N, terminal:bool) -> bool ∀[owner N] {
     case env.pending of { null -> {}; _ -> { return true } }
     ptr cursor:const Statement in N = null
     case group of {
@@ -373,7 +383,10 @@ func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:cons
                                 }
                             }
                             case ctx.result of {
-                                RequiredProduct -> { return forwarded_return(ctx, check, env, expr) }
+                                RequiredProduct { const ref key = product, const ref role = role } -> {
+                                    if (expr.kind == (Name:ExpressionKind)) return return_record(ctx, env, item, expr, key, role)
+                                    return forwarded_return(ctx, check, env, expr)
+                                }
                                 ProductType -> { return bits_return(ctx, check, env, expr) }
                                 SumType -> { return sum_return(ctx, check, env, expr) }
                                 _ -> {}
@@ -677,13 +690,8 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
     if (item.kind == (Loop:StatementKind) || item.kind == (Iteration:StatementKind)) {
         return scalar_statement(ctx, check, env, item, expr) && arm(ctx, check, env, names, item.group, false)
     }
-    if (!outer && item.kind == (FixedReference:StatementKind)) {
-        # Keep a conditional make pending until its fields and binding
-        # can be retained on this arm alone.
-        if (expr.kind == (FieldWrites:ExpressionKind) || expr.kind == (Construction:ExpressionKind)) {
-            env.pending = item
-            return true
-        }
+    if (!outer && item.kind == (FixedReference:StatementKind) &&
+        expr.kind != (FieldWrites:ExpressionKind) && expr.kind != (Construction:ExpressionKind)) {
         # Only a placed loan can join the enclosing list here. Later
         # reads still need the binder selected inside this arm.
         if (!fixed(ctx, check, env, names, item)) return false
@@ -704,7 +712,20 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         }
         case selected_product(ctx.entry, names, expr) of {
             null -> {}
-            ref product:const RootProduct in N -> { return construct_local(ctx, check, env, names, item, product, expr) }
+            ref product:const RootProduct in N -> {
+                if (!construct_local(ctx, check, env, names, item, product, expr)) return false
+                # In a conditional arm only the adjacent return of
+                # this binding is ready. Preserve the next demand.
+                if (!outer) {
+                    case item.next of {
+                        null -> {}
+                        ref next:const Statement in N -> {
+                            if (next.kind != (Return:StatementKind)) { env.pending = next }
+                        }
+                    }
+                }
+                return true
+            }
         }
     }
     case item.kind of {

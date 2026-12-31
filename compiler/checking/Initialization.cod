@@ -215,10 +215,14 @@ export func construct_local(ctx:Context in N, check:Checking in N, env:Environme
             case initialized(ctx, check, env, names, owner_input, product, expr) of {
                 null -> { return false }
                 ref fields:const Initializers in N -> {
-                    env.records = make RecordBuild in N {
+                    const ref build = make RecordBuild in N {
                         declaration = item; fields = fields; activation = env.caller
                         anchor = owner_input; previous = env.records
                     }
+                    const ref ty = make ProductType in N { product = product.key }
+                    const ref creation = record(ctx, expr, NewRecord:ValueAction, ty)
+                    creation.record = build
+                    env.records = build
                     return true
                 }
             }
