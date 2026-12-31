@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, copy_bytes, copy_span, matches, same, named, indexed_family, same_word }
-using "./formation" { Package, DefinitionKey, RegionField, copy_type, copy_identity, copy_field, MethodType { UInt64Type, UInt64Brand, EnumType, Int32Type, BoolType, VoidType, HandleType, ByteArrayType, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, merge_methods, record_method, ReceiverMethods, copy_members, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./formation" { Package, DefinitionKey, RegionField, copy_type, copy_identity, copy_field, MethodType { UInt8Type, UInt64Type, UInt64Brand, EnumType, Int32Type, BoolType, VoidType, HandleType, ByteArrayType, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, merge_methods, record_method, ReceiverMethods, copy_members, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { output_head, Statement, CaseArm, Block, CatchClause, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -293,7 +293,6 @@ export data RootProduct {
 }
 export data RegionSource {
     const ref expression:const Expression, const ref option:const Argument,
-    const ref root:const Argument, const ref product:const RootProduct,
 }
 # The handler has its own local binding. An unsupported operation on
 # the protected normal path cannot hide the handler's name uses.
@@ -421,6 +420,7 @@ export func product_key(scope:const Bindings in W, source:const SourceBytes in N
 }
 
 export func links_to(field:const ProductField in N, key:const DefinitionKey in N) -> bool ∀[const owner N] {
+    if (field.declaration.mode != (Nullable:FieldMode) && field.declaration.mode != (Required:FieldMode)) return false
     return case field.target of {
         ProductType { const ref actual = product } -> same_key(actual, key)
         _ -> false
@@ -430,7 +430,12 @@ export func links_to(field:const ProductField in N, key:const DefinitionKey in N
 func field_type(scope:const Bindings in W, source:const SourceBytes in N, name:ByteSpan, mode:FieldMode)
     -> ptr const MethodType in N ∀[owner N, const owner W] {
     case lookup(scope, source, name.first, name.past) of {
-        null -> { return null in N }
+        null -> {
+            if (mode != (Plain:FieldMode)) return null in N
+            if (named(source, name.first, name.past, "UInt64")) return make UInt64Type in N {}
+            if (named(source, name.first, name.past, "UInt8")) return make UInt8Type in N {}
+            return null in N
+        }
         ref head:const Binding in W -> {
             if (mode == (Nullable:FieldMode) || mode == (Required:FieldMode)) {
                 case head.byte_axis of {
@@ -460,6 +465,7 @@ func field_type(scope:const Bindings in W, source:const SourceBytes in N, name:B
                     }
                 }
             }
+            if (plain_product(head)) return make ProductType in N { product = retained_key(head) where [N -> D] }
             if (head.kind != (Nominal:Head) || head.nominal_form != (UnsignedForm:NominalForm)) return null in N
             case head.argument of { null -> {}; _ -> { return null in N } }
             case head.declaring of { null -> {}; _ -> { return null in N } }
@@ -495,26 +501,6 @@ func product_field(product:RootProduct in N, scope:const Bindings in W, source:c
             }
         }
     }
-}
-
-# The constructor names a local plain product. Resolve field types in
-# its scope now. Matching writes and checking completeness come later.
-export func resolve_product(scope:const Bindings in W, source:const SourceBytes in N,
-    unit:const Unit in N, site:ByteSpan) -> ptr const RootProduct in N ∀[owner N, const owner W] {
-    ptr cursor:const TypeDeclaration in N = unit.types
-    while (true) {
-        case cursor of {
-            null -> { return null in N }
-            ref decl:const TypeDeclaration in N -> {
-                if (decl.form == (Product:TypeForm) &&
-                    same_word(source, decl.name.first, decl.name.past, site.first, site.past)) {
-                    return root_fields(scope, source, decl, null in N)
-                }
-                cursor = decl.next
-            }
-        }
-    }
-    return null in N
 }
 
 # Keep field identities in the declaring revision. Importing the product
@@ -616,8 +602,12 @@ export func annotate(names:EntryNames in N, scope:const Bindings in W, source:co
     ptr resolved:const MethodType in N = null
     case lookup(scope, source, site.first, site.past) of {
         null -> {
-            if (!named(source, site.first, site.past, "UInt64")) return false
-            resolved = make UInt64Type in N {}
+            if (named(source, site.first, site.past, "UInt64")) {
+                resolved = make UInt64Type in N {}
+            } else {
+                if (!named(source, site.first, site.past, "UInt8")) return false
+                resolved = make UInt8Type in N {}
+            }
         }
         ref head:const Binding in W -> {
             if (head.kind != (Nominal:Head) || head.nominal_form != (UnsignedForm:NominalForm)) return false
@@ -7273,28 +7263,60 @@ func method_type(scope:Bindings in W, aliases:Synonyms in W, source:const Source
     return make UnsupportedType in W {}
 }
 
-# Establish the required field after selections. Only one unqualified
-# product reference is supported here. Readonly is a property of the
-# target, independently of whether the field itself can be rebound.
+# Publish the schema only when all its roots are resolved. A root's
+# target access is independent of whether the slot can be rebound.
 func region_field(scope:Bindings in W, aliases:Synonyms in W, source:const SourceBytes in I,
     decl:const TypeDeclaration in N) -> void ∀[owner W, const owner I, const owner N] {
     case decl.binders of { null -> {}; _ -> { return } }
-    case decl.members of {
+    case local_entry(scope, source, decl.name.first, decl.name.past) of {
         null -> {}
-        ref field:const Member in N -> {
-            if (field.mode != (Required:FieldMode)) { return }
-            case field.next of { null -> {}; _ -> { return } }
-            case field.raw of { null -> {}; _ -> { return } }
-            case field.owner_name of { null -> {}; _ -> { return } }
-            case field.quantity of { null -> {}; _ -> { return } }
-            case field.brackets of { null -> {}; _ -> { return } }
-            case field.function of { null -> {}; _ -> { return } }
-            case field.field_type of {
-                null -> {}
-                ref site:const ByteSpan in N -> {
-                    const ref ty = method_type(scope, aliases, source, site)
-                    record_field(scope, source, decl.name, field, ty)
+        ref item:Binding in W -> {
+            const ref schema = identity(item)
+            ptr first:const RegionField in W = null
+            ptr last:RegionField in W = null
+            ptr cursor:const Member in N = decl.members
+            while (true) {
+                case cursor of {
+                    null -> { item.region_field = first; return }
+                    ref field:const Member in N -> {
+                        case required_root(scope, aliases, source, schema, field) of {
+                            null -> { return }
+                            ref root:RegionField in W -> {
+                                case last of {
+                                    null -> { first = root }
+                                    ref previous:RegionField in W -> { previous.next = root }
+                                }
+                                last = root
+                            }
+                        }
+                        cursor = field.next
+                    }
                 }
+            }
+        }
+    }
+}
+
+func required_root(scope:Bindings in W, aliases:Synonyms in W, source:const SourceBytes in I,
+    schema:const DefinitionKey in W, field:const Member in N)
+    -> ptr RegionField in W ∀[owner W, const owner I, const owner N] {
+    if (field.mode != (Required:FieldMode)) return null in W
+    case field.raw of { null -> {}; _ -> { return null in W } }
+    case field.owner_name of { null -> {}; _ -> { return null in W } }
+    case field.quantity of { null -> {}; _ -> { return null in W } }
+    case field.brackets of { null -> {}; _ -> { return null in W } }
+    case field.function of { null -> {}; _ -> { return null in W } }
+    case field.field_type of {
+        null -> { return null in W }
+        ref site:const ByteSpan in N -> {
+            case method_type(scope, aliases, source, site) of {
+                ProductType { const ref key = product } -> {
+                    return make RegionField in W {
+                        schema = schema; name = copy(scope, source, field.name.first, field.name.past)
+                        target = key; readonly <- case field.readonly of { null -> false; _ -> true }; next = null
+                    }
+                }
+                _ -> { return null in W }
             }
         }
     }
@@ -7382,25 +7404,6 @@ func builder_storage(scope:Bindings in W, source:const SourceBytes in I, decl:co
                 }
             }
         }
-    }
-}
-
-func record_field(scope:Bindings in W, source:const SourceBytes in I, name:ByteSpan,
-    field:const Member in N, ty:const MethodType in W) -> void ∀[owner W, const owner I, const owner N] {
-    case ty of {
-        ProductType { const ref key = product } -> {
-            case local_entry(scope, source, name.first, name.past) of {
-                null -> {}
-                ref item:Binding in W -> {
-                    item.region_field = make RegionField in W {
-                        schema = identity(item)
-                        name = copy(scope, source, field.name.first, field.name.past)
-                        target = key; readonly <- case field.readonly of { null -> false; _ -> true }
-                    }
-                }
-            }
-        }
-        _ -> {}
     }
 }
 

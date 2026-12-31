@@ -3,35 +3,18 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" { ByteSpan, SourceBytes }
-using "./../Formation.cod" { MethodBody, EntryNames, RecordLocal, RootProduct, same_key }
-using "./../formation" { DefinitionKey, MethodType { BoolType } }
+using "./../Formation.cod" { MethodBody, EntryNames, RootProduct }
+using "./../formation" { MethodType { BoolType } }
 using "./../Syntax.cod" { Routine, Block, Statement, StatementKind, Expression }
-using "./../Project.cod" reached_file
-using "./../Revision.cod" { Revision, ReachedText }
+using "./../Revision.cod" ReachedText
 using "./Construction.cod" initializers
 using "./Calls.cod" { Application, CallInput, RecordBuild, Initializers, CallPrefix, selected_result }
 using "./Locals.cod" { Environment, environment, anchor, bound_value }
 using "./Entries.cod" { Checking, EntryChecks, invocation }
+using "./Definitions.cod" { declared_product, selected_product }
 
-export func declared_product(entry:const ReachedText in N, key:const DefinitionKey in N)
-    -> ptr const RootProduct in N ∀[const owner N] {
-    case reached_file(entry, key.package, key.filename) of {
-        null -> { return null in N }
-        ref file:const ReachedText in N -> {
-            ptr cursor:const RootProduct in N = file.revision.products
-            while (true) {
-                case cursor of {
-                    null -> { return null in N }
-                    ref product:const RootProduct in N -> {
-                        if (same_key(product.key, key)) return product
-                        cursor = product.next
-                    }
-                }
-            }
-        }
-    }
-    return null in N
-}
+export declared_product
+export selected_product
 
 func construct(source:const SourceBytes in N, env:Environment in N,
     item:const Statement in N, value:const Expression in N,
@@ -54,21 +37,6 @@ func construct(source:const SourceBytes in N, env:Environment in N,
             return true
         }
     }
-}
-
-export func selected_product(entry:const ReachedText in N, names:const EntryNames in N, value:const Expression in N)
-    -> ptr const RootProduct in N ∀[const owner N] {
-    ptr cursor:const RecordLocal in N = names.records
-    while (true) {
-        case cursor of {
-            null -> { return null in N }
-            ref local:const RecordLocal in N -> {
-                if (local.expression is value) return declared_product(entry, local.product)
-                cursor = local.next
-            }
-        }
-    }
-    return null in N
 }
 
 func returned_slot(env:Environment in N, declaration:const Statement in N)

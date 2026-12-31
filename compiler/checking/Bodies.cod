@@ -67,7 +67,7 @@ func check_result(entry:const ReachedText in N, call:Application in N, method:co
                     case selected_file(entry, call) of {
                         null -> { return false }
                         ref file:const ReachedText in N -> {
-                            return check_construction(file.revision.source, call, body, field)
+                            return check_construction(entry, file.revision.source, call, body, field)
                         }
                     }
                 }

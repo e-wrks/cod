@@ -1,13 +1,14 @@
-"""Follow a method's read-local ordinal to its declaring revision."""
+"""Find method bodies and product fields in their declaring revisions."""
 default {}
 
 using "cod/operators" (==)
 using "pcl" SourceBytes
-using "./../Formation.cod" { MethodBody, Package }
-using "./../formation" { FreeMethod, MemberMethod, BodyOrdinal }
+using "./../Formation.cod" { MethodBody, Package, EntryNames, RecordLocal, RootProduct, same_key }
+using "./../formation" { FreeMethod, MemberMethod, BodyOrdinal, DefinitionKey }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./Calls.cod" Application
+using "./../Syntax.cod" Expression
 
 # An operator family can come from the catalogue while its overload
 # and every source position in that body belong to a different file.
@@ -65,4 +66,39 @@ export func entered(ptr first:const Active in N, body:const MethodBody in N) -> 
         }
     }
     return false
+}
+
+export func declared_product(entry:const ReachedText in N, key:const DefinitionKey in N)
+    -> ptr const RootProduct in N ∀[const owner N] {
+    case reached_file(entry, key.package, key.filename) of {
+        null -> { return null in N }
+        ref file:const ReachedText in N -> {
+            ptr cursor:const RootProduct in N = file.revision.products
+            while (true) {
+                case cursor of {
+                    null -> { return null in N }
+                    ref product:const RootProduct in N -> {
+                        if (same_key(product.key, key)) return product
+                        cursor = product.next
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+export func selected_product(entry:const ReachedText in N, names:const EntryNames in N, value:const Expression in N)
+    -> ptr const RootProduct in N ∀[const owner N] {
+    ptr cursor:const RecordLocal in N = names.records
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref local:const RecordLocal in N -> {
+                if (local.expression is value) return declared_product(entry, local.product)
+                cursor = local.next
+            }
+        }
+    }
+    return null in N
 }

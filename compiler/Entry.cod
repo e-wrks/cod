@@ -3,11 +3,11 @@ default {}
 
 using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, arm_binding, PresenceBinding, RecordLocal, pointer_slot, byte_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members, resolve_product }
+using "./Formation.cod" { Bindings, EntryNames, arm_binding, PresenceBinding, RecordLocal, pointer_slot, byte_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members }
 using "./ByteCopy.cod" zero_filled_size
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
-using "./Syntax.cod" { Unit, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Transfer, Block, CaseItems, CaseArm, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Alternatives, Argument, Operation, CallClause }
+using "./Syntax.cod" { RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Transfer, Block, CaseItems, CaseArm, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Alternatives, Argument, Operation, CallClause }
 using "./ByteCopy.cod" resolve_copy
 export EntryNames
 
@@ -221,6 +221,7 @@ func byte_array(names:EntryNames in N, scope:const Bindings in W, source:const S
 # Only the right sides introduce ordinary uses, in written order.
 func product_value(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr locals:const Local in N, value:const Expression in N) -> bool ∀[owner N, const owner W] {
+    if (value.kind != (Construction:ExpressionKind) && value.kind != (FieldWrites:ExpressionKind)) return false
     case value.label of {
         null -> { return false }
         ref site:const ByteSpan in N -> {
@@ -572,27 +573,10 @@ export func resolve_entry(scope:const Bindings in W, source:const SourceBytes in
     return names
 }
 
-# A different initializer may contain more name uses. Stop before
-# claiming that this body's names are complete in that case.
-func null_fields(source:const SourceBytes in N, target:const Expression in N) -> bool ∀[const owner N] {
-    if (target.kind != (FieldWrites:ExpressionKind) && target.kind != (Construction:ExpressionKind)) return false
-    ptr cursor:const Argument in N = target.arguments
-    while (true) {
-        case cursor of {
-            null -> { return true }
-            ref arg:const Argument in N -> {
-                if (arg.value.kind != (NullLiteral:ExpressionKind)) return false
-                cursor = arg.next
-            }
-        }
-    }
-    return false
-}
-
-# One direct region result. Keep its option operand in the ordinary
-# local scope. Labels and destination names are not free expressions.
+# Resolve each root and its nested constructors at their written sites.
+# Matching their labels to the selected schema belongs to checking.
 func region_result(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
-    unit:const Unit in N, ptr locals:const Local in N, item:const Statement in N)
+    ptr locals:const Local in N, item:const Statement in N)
     -> bool ∀[owner N, const owner W] {
     if (item.kind != (Return:StatementKind)) return false
     case item.next of { null -> {}; _ -> { return false } }
@@ -607,33 +591,23 @@ func region_result(names:EntryNames in N, scope:const Bindings in W, source:cons
                         ref option:const Argument in N -> {
                             case option.next of { null -> {}; _ -> { return false } }
                             if (!operand(names, scope, source, locals, option.value)) return true
-                            return record_root(names, scope, source, unit, value, option)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-func record_root(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
-    unit:const Unit in N, value:const Expression in N, option:const Argument in N)
-    -> bool ∀[owner N, const owner W] {
-    case value.arguments of {
-        null -> { return false }
-        ref root:const Argument in N -> {
-            case root.next of { null -> {}; _ -> { return false } }
-            if (!null_fields(source, root.value)) return false
-            case root.value.label of {
-                null -> { return false }
-                ref site:const ByteSpan in N -> {
-                    case resolve_product(scope, source, unit, site) of {
-                        null -> { return false }
-                        ref product:const RootProduct in N -> {
-                            names.constructed = make RegionSource in N {
-                                expression = value; option = option; root = root; product = product
+                            ptr cursor:const Argument in N = value.arguments
+                            while (true) {
+                                case cursor of {
+                                    null -> {
+                                        names.constructed = make RegionSource in N { expression = value; option = option }
+                                        return true
+                                    }
+                                    ref root:const Argument in N -> {
+                                        if (!product_value(names, scope, source, locals, root.value)) {
+                                            stop(names, root.value.first, root.value.past):void
+                                            return true
+                                        }
+                                        cursor = root.next
+                                    }
+                                }
                             }
-                            return true
+                            return false
                         }
                     }
                 }
@@ -645,7 +619,7 @@ func record_root(names:EntryNames in N, scope:const Bindings in W, source:const 
 # Only ordinary headers with supported inputs reach this walk. A gap in
 # one body does not stop name resolution for any other definition.
 func body_names(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
-    unit:const Unit in N, routine:const Routine in N) -> void ∀[owner N, const owner W] {
+    routine:const Routine in N) -> void ∀[owner N, const owner W] {
     ptr locals:const Local in N = null
     case routine.receiver of {
         null -> {}
@@ -675,7 +649,7 @@ func body_names(names:EntryNames in N, scope:const Bindings in W, source:const S
                         names.byte_copy = resolve_copy(scope, source, routine, item)
                         case names.byte_copy of { null -> {}; _ -> { return } }
                     }
-                    if (region_result(names, scope, source, unit, locals, item)) { return }
+                    if (region_result(names, scope, source, locals, item)) { return }
                 }
             }
             statements(names, scope, source, locals, true, block.body):void
@@ -683,7 +657,7 @@ func body_names(names:EntryNames in N, scope:const Bindings in W, source:const S
     }
 }
 
-export func resolve_bodies(scope:const Bindings in W, source:const SourceBytes in N, unit:const Unit in N, bodies:Bodies in N)
+export func resolve_bodies(scope:const Bindings in W, source:const SourceBytes in N, bodies:Bodies in N)
     -> void ∀[const owner W, owner N] {
     ptr cursor:MethodBody in N = bodies.first
     while (true) {
@@ -692,7 +666,7 @@ export func resolve_bodies(scope:const Bindings in W, source:const SourceBytes i
             ref body:MethodBody in N -> {
                 case body.names of {
                     null -> {}
-                    ref names:EntryNames in N -> { body_names(names, scope, source, unit, body.routine) }
+                    ref names:EntryNames in N -> { body_names(names, scope, source, body.routine) }
                 }
                 cursor = body.next
             }
