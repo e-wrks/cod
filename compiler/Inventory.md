@@ -13,6 +13,40 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the matched publication update
+
+At [287ea429](https://github.com/e-wrks/cod/tree/287ea4297dda7525e0b8ea68caccb913bb1fb8c8),
+the checker follows [note_source](Discovery.cod) through its match on
+`prior`. Only the typed arm binds `earlier`. The assertion reads the
+matched publication's state. The assignment selects that same field
+through the writable loan. The return ends this arm before insertion.
+Absence leaves the construction of a new publication as the next demand.
+See CoD v0.12.1 [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#matching-and-control)
+and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement).
+
+[Formation](Formation.cod) retains declaration order, access and selected
+types in `ProductField`. A product can mix enum and branded cells with
+required and nullable links. [Tree layout](Tree.cod) and the earlier
+[null initializer](checking/Construction.cod) still require nullable
+fields throughout. [Value preparation](Values.cod) stops on a projected
+field until its storage and control are available.
+
+A private 108-unit observer saw both projections through the same
+matched loan, the code for `Present`, seven fields in declaration order,
+readonly `origin` and `via`, writable `next` and the branded depth.
+It reached the fixed reference after the match (96), also after a local
+rename. Moving state last changed the order observation (110). Changing
+the asserted value or enum order changed the observed literal (112).
+Removing the assignment left one projection (102). Removing the return
+withheld the checked sequence (84). These are checks of the selected
+body. Execution still needs the lookup walk, update and insertion.
+
+The [same verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands with packaged Clang++ at `-O2`. Each read all 122
+files including 24 pcl with matching byte counts and EOFs, 1,623,230
+bytes for `cfe` and 1,623,212 for `cod`. Both returned 1 on their own
+sources at preparation without a successor.
+
 ### Bind the publication lookup
 
 At [27b73b82](https://github.com/e-wrks/cod/tree/27b73b82c6560d57d2271654ccb568a269781d98),
