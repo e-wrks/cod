@@ -23,6 +23,29 @@ export func environment(caller:const Application in N, routine:const Routine in 
     }
 }
 
+# A free procedure with the same signature cannot invoke this input.
+# Use the resolved local occurrence and its binder in the provider.
+export func occurrence(value:const Expression in N, local:const LocalUse in N, routine:const Routine in N)
+    -> bool ∀[const owner N] {
+    if (value.kind != (Call:ExpressionKind)) return false
+    case value.arguments of { null -> {}; _ -> { return false } }
+    case value.clause of { null -> {}; _ -> { return false } }
+    case value.literal of { null -> {}; _ -> { return false } }
+    case value.child of {
+        null -> { return false }
+        ref name:const Expression in N -> {
+            if (name.kind != (Name:ExpressionKind) || name.first != local.site.first || name.past != local.site.past) return false
+        }
+    }
+    case routine.parameters of {
+        null -> { return false }
+        ref slot:const Parameter in N -> {
+            case slot.callback of { null -> { return false }; _ -> {} }
+            return slot.name.first == local.binder.first && slot.name.past == local.binder.past
+        }
+    }
+}
+
 func bound_by(item:const Statement in N, site:ByteSpan) -> bool ∀[const owner N] {
     case item.binding of {
         null -> { return false }

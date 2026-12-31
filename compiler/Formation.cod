@@ -8,7 +8,7 @@ using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, copy_bytes, copy_span, matches, same, named, indexed_family, same_word }
 using "./formation" { Package, DefinitionKey, ArrayShape, octets, copy_array, RegionField, copy_type, copy_identity, copy_field, MethodType { UInt8Type, UInt64Type, UInt64Brand, EnumType, Int32Type, BoolType, VoidType, HandleType, ArrayType, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, merge_methods, record_method, ReceiverMethods, copy_members, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
-using "./Syntax.cod" { output_head, Statement, CaseArm, Block, CatchClause, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { output_head, InstallationInputs, MethodGroup, Statement, CaseArm, Block, CatchClause, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, LanguageCatalog, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary, HostCatalog }
@@ -206,7 +206,15 @@ export data DeniedAccess {
 # The supplying file can re-export units from several defining files.
 data UnitBundle { package:Package, const ref path:const SourceBytes, ptr next:const UnitBundle }
 
+# A qualified value read belongs to this interpretation. Retain its
+# original cap even when the use named a derived one.
+data QualifiedValue {
+    site:ByteSpan, const ref capability:const DefinitionKey, const ref member:const Requirement,
+    const ref product:const Binding, ptr next:const QualifiedValue,
+}
+
 export data Bindings {
+    ptr values:const QualifiedValue,
     ptr bundles:const UnitBundle,
     ptr first:Binding, ptr fresh:LocalOperation, ptr forwarded:Forwarded, const ref operators:Operators,
     ptr rejected:const Refused, ptr blocked:const BlockedPublication, ptr denied:const DeniedAccess,
@@ -230,7 +238,7 @@ func bindings() -> ref Bindings in B ∀[owner B] {
 
 func bindings(rows:Operators in B) -> ref Bindings in B ∀[owner B] {
     const ref scope = make Bindings in B {
-        first = null; bundles = null; private_names = null; fresh = null; forwarded = null; rejected = null; blocked = null; denied = null; operators = rows
+        first = null; values = null; bundles = null; private_names = null; fresh = null; forwarded = null; rejected = null; blocked = null; denied = null; operators = rows
     }
     return scope
 }
@@ -330,7 +338,14 @@ export data RecordLocal {
 export data SuppliedGroup {
     const ref expression:const Expression, const ref names:const EntryNames, ptr next:const SuppliedGroup,
 }
+export data ValueInstallation {
+    const ref statement:const Statement, const ref capability:const DefinitionKey,
+    const ref inputs:const InstallationInputs, const ref arm:const MethodGroup,
+    const ref symbol:const SourceBytes, declaration:ByteSpan,
+    const ref product:const DefinitionKey, const ref constructor:const Routine,
+}
 export data EntryNames {
+    ptr installation:const ValueInstallation,
     ptr groups:const SuppliedGroup, ptr handle:const DefinitionKey,
     ptr allocated:const ArraySlot, ptr pointer:const ArraySlot, ptr link:const ProductSlot, ptr records:const RecordLocal, ptr parameters:const ReceiverParameter,
     ptr annotations:const ScalarAnnotation,
@@ -346,7 +361,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { installation = null; groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -368,6 +383,101 @@ func retained_key(item:const Binding in W) -> ref const DefinitionKey in D ∀[c
     return make DefinitionKey in D {
         package <- item.package; filename = copy_bytes(item.filename) where [D -> S]
         original = copy_bytes(item.original) where [D -> S]
+    }
+}
+
+func boolean_parameters(scope:const Bindings in W, source:const SourceBytes in N, ptr cursor:const Parameter in N)
+    -> bool ∀[const owner W, const owner N] {
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref param:const Parameter in N -> {
+                case param.mode of { null -> {}; _ -> { return false } }
+                case param.default_value of { null -> {}; _ -> { return false } }
+                case param.ellipsis of { null -> {}; _ -> { return false } }
+                case param.target of {
+                    null -> { return false }
+                    ref ty:const TypeUse in N -> {
+                        if (ty.type_name.past != ty.past || !builtin_name(scope, source, ty.type_name, "bool")) return false
+                    }
+                }
+                cursor = param.next
+            }
+        }
+    }
+    return false
+}
+
+# Grouped constructors belong to their product. A free routine of the
+# same spelling cannot supply the installation.
+func constructor_body(unit:const Unit in N, source:const SourceBytes in N, name:const SourceBytes in W)
+    -> ptr const Routine in N ∀[const owner N, const owner W] {
+    ptr cursor:const Routine in N = unit.first
+    ptr found:const Routine in N = null
+    while (true) {
+        case cursor of {
+            null -> { return found }
+            ref routine:const Routine in N -> {
+                case routine.methods of {
+                    null -> {}
+                    _ -> {
+                        if (matches(name, source, routine.name.first, routine.name.past)) {
+                            case found of { null -> { found = routine }; _ -> { return null in N } }
+                        }
+                    }
+                }
+                cursor = routine.next
+            }
+        }
+    }
+    return null in N
+}
+
+func selected_value(scope:const Bindings in W, item:const Statement in N)
+    -> ptr const QualifiedValue in W ∀[const owner W, const owner N] {
+    ptr cursor:const QualifiedValue in W = scope.values
+    case item.qualification of {
+        null -> { return null in W }
+        ref use:const Qualification in N -> {
+            while (true) {
+                case cursor of {
+                    null -> { return null in W }
+                    ref selected:const QualifiedValue in W -> {
+                        if (selected.site.first == use.suffix.first && selected.site.past == use.suffix.past) return selected
+                        cursor = selected.next
+                    }
+                }
+            }
+        }
+    }
+    return null in W
+}
+
+export func resolve_installation(scope:const Bindings in W, unit:const Unit in N, source:const SourceBytes in N,
+    item:const Statement in N, inputs:const InstallationInputs in N) -> ptr const ValueInstallation in N ∀[owner N, const owner W] {
+    case selected_value(scope, item) of {
+        null -> { return null in N }
+        ref selected:const QualifiedValue in W -> {
+            case constructor_body(unit, source, selected.product.original) of {
+                null -> { return null in N }
+                ref body:const Routine in N -> {
+                    case body.binders of { null -> {}; _ -> { return null in N } }
+                    if (!boolean_parameters(scope, source, body.parameters)) return null in N
+                    case body.methods of {
+                        null -> { return null in N }
+                        ref arm:const MethodGroup in N -> {
+                            if (!boolean_parameters(scope, source, arm.parameters)) return null in N
+                            return make ValueInstallation in N {
+                                statement = item; capability = copy_identity(selected.capability) where [N -> W]
+                                symbol = copy_bytes(selected.member.name) where [N -> S]
+                                declaration <- selected.member.declaration; product = retained_key(selected.product) where [N -> D]
+                                constructor = body; arm = arm; inputs = inputs
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -439,6 +549,7 @@ func field_type(scope:const Bindings in W, source:const SourceBytes in N, name:B
             if (mode != (Plain:FieldMode)) return null in N
             if (named(source, name.first, name.past, "UInt64")) return make UInt64Type in N {}
             if (named(source, name.first, name.past, "UInt8")) return make UInt8Type in N {}
+            if (named(source, name.first, name.past, "bool")) return make BoolType in N {}
             return null in N
         }
         ref head:const Binding in W -> {
@@ -6425,6 +6536,27 @@ func qualify_call(head:const Binding in W, file:const SourceBytes in W, package:
     }
 }
 
+# PlainValue carries a spelling in the declaring file. Only detach
+# a local constructor here. An imported name needs its own resolution.
+func qualified_value(scope:Bindings in W, file:const SourceBytes in W, package:Package,
+    key:const DefinitionKey in W, member:const Requirement in W, site:ByteSpan) -> void ∀[owner W] {
+    if (key.package != package || !same(key.filename, file)) { return }
+    case member.contract of {
+        PlainValue { const ref name = spelling } -> {
+            case lookup(scope, name, 0:ByteOffset, name.size) of {
+                null -> {}
+                ref product:const Binding in W -> {
+                    if (!plain_product(product) || product.package != package || !same(product.filename, file)) { return }
+                    scope.values = make QualifiedValue in W {
+                        site <- site; capability = key; member = member; product = product; next = scope.values
+                    }
+                }
+            }
+        }
+        _ -> {}
+    }
+}
+
 func qualify(scope:Bindings in W, file:const SourceBytes in W, package:Package,
     use:const Qualification in N, source:const SourceBytes in I, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner W, const owner N, const owner I, owner P] {
@@ -6450,7 +6582,9 @@ func qualify(scope:Bindings in W, file:const SourceBytes in W, package:Package,
                         null -> {};
                         ref layer:CapLayer in W -> { complete_ceiling(layer) }
                     }
-                    qualify_member((key, member) => {}, scope, head, file, package, use.suffix, source, run, issue)
+                    qualify_member((key, member) => {
+                        qualified_value(scope, file, package, key, member, use.suffix)
+                    }, scope, head, file, package, use.suffix, source, run, issue)
                 }
             } else { type_denial("cap name", head, source, first, past, run, issue) }
             return

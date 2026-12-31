@@ -10,7 +10,7 @@ using "./../Formation.cod" { FreeUse, LocalUse, FreeRole, MethodBody, EntryNames
 using "./../Revision.cod" { ReachedText, Revision }
 using "./../Project.cod" reached_file
 using "./Calls.cod" { Application, Delivery, CallInputs, CallInput, InputForm, ProviderCheck, ProviderReturn, ProviderGap, HereInvocation, InstalledHandle, CallCheck, application }
-using "./Locals.cod" environment
+using "./Locals.cod" { environment, occurrence }
 using "./NativeCalls.cod" { acquire, terminal }
 
 func pending(call:const Application in N, first:ByteOffset, past:ByteOffset)
@@ -78,29 +78,6 @@ func first_statement(body:const MethodBody in N) -> ptr const Statement in N ∀
     case body.routine.block of {
         null -> { return null in N }
         ref block:const Block in N -> { return block.body }
-    }
-}
-
-# A free procedure with the same signature cannot invoke this input.
-# Use the resolved local occurrence and its binder in the provider.
-func occurrence(value:const Expression in N, local:const LocalUse in N, routine:const Routine in N)
-    -> bool ∀[const owner N] {
-    if (value.kind != (Call:ExpressionKind)) return false
-    case value.arguments of { null -> {}; _ -> { return false } }
-    case value.clause of { null -> {}; _ -> { return false } }
-    case value.literal of { null -> {}; _ -> { return false } }
-    case value.child of {
-        null -> { return false }
-        ref name:const Expression in N -> {
-            if (name.kind != (Name:ExpressionKind) || name.first != local.site.first || name.past != local.site.past) return false
-        }
-    }
-    case routine.parameters of {
-        null -> { return false }
-        ref slot:const Parameter in N -> {
-            case slot.callback of { null -> { return false }; _ -> {} }
-            return slot.name.first == local.binder.first && slot.name.past == local.binder.past
-        }
     }
 }
 

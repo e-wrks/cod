@@ -10,8 +10,9 @@ using "./../formation" { ArrayShape, octets, MethodType { RequiredProduct, Array
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
 using "./Records.cod" { declared_product, selected_product }
+using "./Installations.cod" { initialize_value, returning_body }
 using "./Initialization.cod" { construct_local, assign_record }
-using "./Calls.cod" { Actions, Substitution, RequiredLoan, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
+using "./Calls.cod" { Actions, Initializers, Substitution, RequiredLoan, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, supplied_call, invocation, void_call, member_statement }
 using "./Locals.cod" { Environment, environment, materialize, bound_value }
 using "./Scalars.cod" { Context, value_context, scalar_statement, bind_call, checked_operand, cell_literal }
@@ -468,8 +469,29 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
         last_test = null; last_read = null; last_call = null
     }
     ptr cursor:const Statement in N = block.body
+    ptr initialization:const Initializers in N = null
+    ptr invoked:const CallInput in N = null
     ptr returned:const Statement in N = null
     val more <- true
+    case cursor of {
+        null -> {}
+        ref first:const Statement in N -> {
+            if (first.kind == (DirectInstallation:StatementKind)) {
+                initialization = initialize_value(ctx, check, env, names, first)
+                case initialization of { null -> { return null in N }; _ -> {} }
+                case first.next of {
+                    null -> { return null in N }
+                    ref tail:const Statement in N -> {
+                        invoked = returning_body(env, tail)
+                        case invoked of {
+                            null -> { cursor = tail; more <- false }
+                            _ -> { returned = tail; cursor = null }
+                        }
+                    }
+                }
+            }
+        }
+    }
     while (more) {
         case cursor of {
             null -> {
@@ -521,6 +543,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
         }
     }
     return make Actions in N {
+        initialization = initialization; invoked = invoked;
         acquired = env.acquired; records = env.records;
         present = env.present; link = env.link; facts = ctx.facts; calls = nested.calls; members = nested.first_member
         matched = env.matched; handle = env.handle; buffer = env.buffer; workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; loan = env.loan; returned = returned; continuation = cursor
