@@ -13,6 +13,39 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the scanner span
+
+At [8b1a674f](https://github.com/e-wrks/cod/tree/8b1a674f6783ebec8cbb432522971da5cd29a773)
+[scan](Lexer.cod) passes its matched source array and both bounds to
+`skip`. An ordinary gap gives equal bounds. A malformed byte in a
+comment can give two different bounds. The scanner uses the first
+for its cursor, stores both in the token and tests the second against
+the cursor before the next rune read.
+
+[Header checking](formation/Methods.cod) retains the nominal result
+of `-> val ByteSpan`. The array takes the [same forwarding path](checking/Locals.cod)
+as other loans. [Scalar checking](checking/Scalars.cod) associates
+each result field read with its own declaration and the local slot
+of `skipped`. Repeating the producer or taking the first slot of the
+same type would lose that association. The supported value receipt
+requires a product of plain integer words. See CoD v0.12.1
+[Bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#bits-payloads)
+and [Scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#scalar-result-reception).
+
+A private 122-source observer distinguished exchanged bounds, all
+three field uses and a redirected token store. A second receipt
+of the same type left the observations intact until its `past` was
+selected. A local rename and an alias with an unrelated local
+`ByteSpan` preserved the selected result. The match on `read_rune`
+remains pending. This checks the caller through receipt. Checking
+the producer body and preparing its result are separate work.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each read 131
+sources including 24 pcl files through EOF, 1,865,182 bytes for
+`cfe` and 1,865,164 for `cod`. Both returned 1 at preparation
+without a successor.
+
 ### Check the child outcome
 
 At [91e2036e](https://github.com/e-wrks/cod/tree/91e2036e02f17db3f51aa6f4b5552debc454273f)
