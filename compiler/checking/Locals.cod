@@ -8,7 +8,7 @@ using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statem
 using "./../Formation.cod" { EntryNames, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
 using "./Definitions.cod" Active
-using "./Calls.cod" { ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, pass_match }
+using "./Calls.cod" { ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
 
 export data Environment {
     ptr invocation:const BodyInvocation, ptr borrowed:const ViewReceipt,
@@ -110,6 +110,33 @@ export func bound_slot(ptr first:const ValueSlot in N, site:ByteSpan) -> ptr con
     return null in N
 }
 
+export func fixed_at(env:const Environment in N, site:ByteSpan)
+    -> ptr const RequiredLoan in N ∀[const owner N] {
+    ptr cursor:const RequiredLoan in N = env.loan
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref loan:const RequiredLoan in N -> {
+                if (bound_by(loan.declaration, site)) return loan
+                cursor = loan.prior
+            }
+        }
+    }
+    return null in N
+}
+
+export func fixed_input(env:const Environment in N, value:const Expression in N, site:ByteSpan)
+    -> ptr CallInput in N ∀[owner N] {
+    case fixed_at(env, site) of {
+        null -> { return null in N }
+        ref loan:const RequiredLoan in N -> {
+            const ref input = prepared_input(value, RequiredLoanInput:InputForm)
+            input.loan = loan
+            return input
+        }
+    }
+}
+
 # A local use already identifies its formal by its binding site.
 # These positional calls pair each formal with its actual on selection.
 func forward(env:Environment in N, actuals:CallInputs in N, value:const Expression in N, site:ByteSpan)
@@ -131,20 +158,9 @@ func forward(env:Environment in N, actuals:CallInputs in N, value:const Expressi
             }
         }
     }
-    ptr loans:const RequiredLoan in N = env.loan
-    val looking <- true
-    while (looking) {
-        case loans of {
-            null -> { looking <- false }
-            ref loan:const RequiredLoan in N -> {
-                if (bound_by(loan.declaration, site)) {
-                    const ref input = supply(actuals, value, RequiredLoanInput:InputForm)
-                    input.loan = loan
-                    return true
-                }
-                loans = loan.prior
-            }
-        }
+    case fixed_input(env, value, site) of {
+        null -> {}
+        ref fixed:CallInput in N -> { append_input(actuals, fixed) return true }
     }
     ptr records:const RecordBuild in N = env.records
     val more <- true

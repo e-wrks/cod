@@ -4,21 +4,21 @@ default {}
 using "cod/operators" { (==), (>) }
 using "bytes" { ByteOffset, ByteLength, (+) }
 using "pcl" { ByteSpan, SourceBytes }
-using "./../Spelling.cod" named
+using "./../Spelling.cod" { named, matches }
 using "./../Entry.cod" grouped_write
 using "./Runes.cod" { scalar_literal, decode_inputs }
 using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
 using "./../Formation.cod" { MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
-using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { ViewResult, RunePredicate, UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
+using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" { view_input, formal_component }
-using "./Locals.cod" { Environment, bound_slot, relay }
+using "./Locals.cod" { Environment, bound_slot, fixed_input, relay }
 using "./Entries.cod" { Checking, EntryChecks, body_check, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { FieldMatch, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     ptr sequence_check:Checking,
@@ -391,6 +391,13 @@ export func pass_component(inputs:CallInputs in N, value:const CheckedValue in N
     }
 }
 
+func scope(ctx:const Context in N) -> ptr const Environment in N ∀[const owner N] {
+    case ctx.sequence_check of {
+        null -> { return null in N }
+        ref check:const Checking in N -> { return check.env }
+    }
+}
+
 export func argument(ctx:Context in N, inputs:CallInputs in N, value:const CheckedValue in N) -> bool ∀[owner N] {
     if (pass_component(inputs, value)) return true
     if (value.operation_kind == (TextLiteral:ValueAction)) {
@@ -401,14 +408,9 @@ export func argument(ctx:Context in N, inputs:CallInputs in N, value:const Check
         RunePredicate -> { return relay_slot(null in N, inputs, value) }
         ProductType -> { return relay_slot(null in N, inputs, value) }
         HereType -> {
-            case ctx.sequence_check of {
+            case scope(ctx) of {
                 null -> { return false }
-                ref check:const Checking in N -> {
-                    case check.env of {
-                        null -> { return false }
-                        ref env:const Environment in N -> { return relay_slot(env.caller, inputs, value) }
-                    }
-                }
+                ref env:const Environment in N -> { return relay_slot(env.caller, inputs, value) }
             }
         }
         StringType -> {}
@@ -456,12 +458,12 @@ func text_byte(inputs:const CallInputs in N) -> bool ∀[const owner N] {
     }
 }
 
-# Follow procedures and producers of product values under this caller.
+# Follow procedures and value producers under this caller.
 # Their statements are a separate demand from the use of the result.
 func sequence_result(ctx:Context in N, call:Application in N, header:const MethodHeader in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     case header.departure of { null -> {}; _ -> { return null in N } }
-    case header.result of { VoidType -> {}; BoolType -> {}; ProductType -> {}; SumType -> {}; _ -> { if (!word(header.result)) return null in N } }
+    case header.result of { VoidType -> {}; BoolType -> {}; EnumType -> {}; ProductType -> {}; SumType -> {}; _ -> { if (!word(header.result)) return null in N } }
     case ctx.sequence_check of {
         null -> { return null in N }
         ref check:Checking in N -> {
@@ -496,9 +498,33 @@ func operands(ctx:Context in N, inputs:CallInputs in N, ptr cursor:const Argumen
     return true
 }
 
+# A fixed target has no scalar value to copy. Consume the exact
+# lexical use, as for the same argument in a procedure statement.
+func fixed_argument(ctx:Context in N, expr:const Expression in N)
+    -> ptr CallInput in N ∀[owner N] {
+    case scope(ctx) of {
+        null -> { return null in N }
+        ref env:const Environment in N -> {
+            case ctx.local of {
+                null -> { return null in N }
+                ref use:const LocalUse in N -> {
+                    if (use.site.first != expr.first || use.site.past != expr.past) return null in N
+                    ptr arg:CallInput in N = fixed_input(env, expr, use.binder)
+                    case arg of { null -> {}; _ -> { ctx.local = use.next } }
+                    return arg
+                }
+            }
+        }
+    }
+}
+
 func actual(ctx:Context in N, inputs:CallInputs in N, expr:const Expression in N)
     -> bool ∀[owner N] {
     if (expr.kind == (Name:ExpressionKind)) {
+        case fixed_argument(ctx, expr) of {
+            null -> {}
+            ref fixed:CallInput in N -> { append_input(inputs, fixed) return true }
+        }
         case family(ctx, expr.first, expr.past) of {
             null -> {}
             ref use:const FreeUse in N -> { return supply_function(inputs, expr, use) }
@@ -543,9 +569,9 @@ func needs_sequence(ctx:const Context in N, inputs:const CallInputs in N) -> boo
                 if (arg.form == (PresentLoan:InputForm)) {
                     case arg.slot of { null -> {}; _ -> { return true } }
                 }
-                # A relay already received the component as an ordinary
+                # A relay already received the loan as an ordinary
                 # parameter. Only the original selection needs this path.
-                if (arg.form == (ViewReference:InputForm)) {
+                if (arg.form == (ViewReference:InputForm) || arg.form == (RequiredLoanInput:InputForm)) {
                     case arg.forwarded of {
                         null -> { case ctx.sequence_check of { null -> {}; _ -> { return true } } }
                         _ -> {}
@@ -608,6 +634,12 @@ func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse 
                 ref header:const MethodHeader in N -> {
                     if (header.procedure || needs_sequence(ctx, call.inputs)) return sequence_result(ctx, call, header)
                     case header.result of {
+                        EnumType -> {
+                            case ctx.sequence_check of {
+                                null -> {}
+                                _ -> { return sequence_result(ctx, call, header) }
+                            }
+                        }
                         ProductType -> { return sequence_result(ctx, call, header) }
                         SumType -> { return sequence_result(ctx, call, header) }
                         _ -> {}
@@ -824,12 +856,25 @@ func accessor(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
     }
 }
 
-func array_field(ctx:Context in N, expr:const Expression in N, base:const Expression in N,
-    label:ByteSpan, param:const ValueSlot in N, axis:const MethodType in N)
+func parameter_member(ctx:Context in N, expr:const Expression in N, base:const Expression in N,
+    label:ByteSpan, param:const ValueSlot in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     const ref read = record(ctx, base, ReadSlot:ValueAction, param.target)
     read.slot = param
-    if (named(ctx.source, label.first, label.past, "size")) return record(ctx, expr, ElementCount:ValueAction, axis)
+    case param.target of {
+        ArrayType { const ref vector = shape } -> {
+            if (named(ctx.source, label.first, label.past, "size")) return record(ctx, expr, ElementCount:ValueAction, vector.axis)
+        }
+        _ -> {}
+    }
+    case receiver_rows(ctx, param) of {
+        null -> { return null in N }
+        ref rows:const ReceiverMethods in N -> { return accessor(ctx, expr, label, read, rows) }
+    }
+}
+
+func receiver_rows(ctx:const Context in N, param:const ValueSlot in N)
+    -> ptr const ReceiverMethods in N ∀[const owner N] {
     ptr cursor:const ReceiverParameter in N = ctx.parameters
     while (true) {
         case cursor of {
@@ -837,7 +882,7 @@ func array_field(ctx:Context in N, expr:const Expression in N, base:const Expres
             ref view_site:const ReceiverParameter in N -> {
                 val site <- view_site.declaration.name
                 if (site.first == param.binder.first && site.past == param.binder.past) {
-                    return accessor(ctx, expr, label, read, view_site.members)
+                    return view_site.members
                 }
                 cursor = view_site.next
             }
@@ -856,17 +901,12 @@ export func bind_component(ctx:Context in N, origin:const CallInput in N, loan:c
 
 func installed_component(ctx:Context in N, expr:const Expression in N, symbol:const Expression in N)
     -> ptr const CheckedValue in N ∀[owner N] {
-    case ctx.sequence_check of {
+    case scope(ctx) of {
         null -> { return null in N }
-        ref check:const Checking in N -> {
-            case check.env of {
+        ref env:const Environment in N -> {
+            case view_input(env, ctx.source, expr, symbol) of {
                 null -> { return null in N }
-                ref env:const Environment in N -> {
-                    case view_input(env, ctx.source, expr, symbol) of {
-                        null -> { return null in N }
-                        ref origin:const CallInput in N -> { return component_read(ctx, origin) }
-                    }
-                }
+                ref origin:const CallInput in N -> { return component_read(ctx, origin) }
             }
         }
     }
@@ -927,6 +967,58 @@ func component_read(ctx:Context in N, origin:const CallInput in N)
     }
 }
 
+# A parameter spelling carries one effective member view. A stored
+# field and an accessor cannot both provide this name.
+func product_read(ctx:Context in N, expr:const Expression in N, base:const Expression in N,
+    label:ByteSpan, slot:const ValueSlot in N, arg:const CallInput in N, readonly:bool)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    case product_type(ctx.entry, slot.target) of {
+        null -> { return null in N }
+        ref product:const RootProduct in N -> {
+            case product_member(ctx.source, product, label) of {
+                null -> { return parameter_member(ctx, expr, base, label, slot) }
+                _ -> {}
+            }
+            ptr cursor:const MemberMethod in N = null
+            case receiver_rows(ctx, slot) of {
+                null -> {}
+                ref rows:const ReceiverMethods in N -> { cursor = rows.first }
+            }
+            while (true) {
+                case cursor of {
+                    null -> { return member_value(ctx, expr, label, product, arg, readonly, null in N, null in N) }
+                    ref method:const MemberMethod in N -> {
+                        if (method.accessor && matches(method.spelling, ctx.source, label.first, label.past)) return null in N
+                        cursor = method.next
+                    }
+                }
+            }
+            return null in N
+        }
+    }
+}
+
+func fixed_member(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
+    fixed:const CallInput in N) -> ptr const CheckedValue in N ∀[owner N] {
+    case fixed.loan of {
+        null -> { return null in N }
+        ref loan:const RequiredLoan in N -> {
+            case selected_result(loan.source) of {
+                null -> { return null in N }
+                ref result:const MethodType in N -> {
+                    case result of {
+                        RequiredProduct { const ref key = product, val readonly <-, } -> {
+                            const ref target = make ProductType in N { product = key }
+                            return projected(ctx, expr, label, target, fixed, readonly, null in N, null in N)
+                        }
+                        _ -> { return null in N }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func project(ctx:Context in N, expr:const Expression in N, base:const Expression in N, label:ByteSpan)
     -> ptr const CheckedValue in N ∀[owner N] {
     if (base.kind == (SymbolRead:ExpressionKind)) return installed_component(ctx, expr, base)
@@ -977,6 +1069,10 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
             }
         }
     }
+    case fixed_argument(ctx, base) of {
+        null -> {}
+        ref fixed:const CallInput in N -> { return fixed_member(ctx, expr, label, fixed) }
+    }
     case local(ctx, base) of {
         null -> { return null in N }
         ref slot:const ValueSlot in N -> {
@@ -996,7 +1092,7 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
                         }
                     }
                 }
-                ArrayType { const ref vector = shape } -> { return array_field(ctx, expr, base, label, slot, vector.axis) }
+                ArrayType -> { return parameter_member(ctx, expr, base, label, slot) }
                 _ -> {}
             }
             case slot.input of {
@@ -1008,7 +1104,7 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
                     case arg.formal of {
                         null -> { return null in N }
                         ref formal:const FormalInput in N -> {
-                            return projected(ctx, expr, label, slot.target, arg, formal.readonly, null in N, null in N)
+                            return product_read(ctx, expr, base, label, slot, arg, formal.readonly)
                         }
                     }
                 }

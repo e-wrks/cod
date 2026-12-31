@@ -13,6 +13,53 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Look ahead without consuming the current name
+
+At [0f776aed](https://github.com/e-wrks/cod/tree/0f776aedef508ce321de2998a057a78a377c7eb4)
+a private 128-unit observer followed the unedited entry through
+[statement selection](grammar/heads/publication/Publication.cod#L472)
+to the selected [name_form](grammar/heads/Names.cod#L45). It prepared
+that invocation with `active_result` and emitted its functions. The
+surrounding statement test still stops at the first local lookahead
+in its `unit` branch.
+
+Each reached `new_lexeme` here places a distinct token in its own
+caller's lexical storage. The same [fixed loan](checking/Locals.cod)
+supplies a field read or a procedure argument. A repeated scan saves
+`next.past` before overwriting `next`. The operator check uses
+[the selected getter](Lexer.cod#L17) on the effective receiver,
+including its actual `byte_distance` call. See CoD v0.12.1
+[Member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#member-selection-and-receiver-access)
+and [Scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#scalar-result-reception).
+Each scalar return saves its answer before the common cleanup.
+A failure skips delivery. The current preparation admits one such
+local product per activation and restricts these direct lexical
+operands to scalar fields, whose layout is independent of link width.
+
+Packaged LLVM at `-O0` and `-O2`, each with 4 and 8 byte input
+edges, gave these results. The observer placed the source and token
+at different offsets in one backing, moved each scratch on growth
+and checked release order before receiving the answer. It repeated
+each case with failure at every reached allocation.
+
+- `if.` returned Neither without allocation. `func .`, `界 #a` followed
+  by LF and `[`, and `a <-:+` returned Dotted, Bracketed and
+  WrittenDestination. The incoming token and source stayed unchanged.
+- `M::@tag`, `M::action x =` and `M::(+)(` returned SymbolUse,
+  LocalAction and CallHead. The latter two used two live scratch
+  owners. A failed inner growth released both in reverse order.
+- The original and a kind-last Lexeme each passed 89 observations
+  per setting. Adding an assertion against a dot after the scan
+  withheld the answer on that path and passed all 89. Changing only
+  the getter's second endpoint to `self.first` let `M::(!)(x)` reach
+  CallHead with an additional allocation and growth, 91 observations.
+
+Both `-O2` commands built with
+[the verified seed](../translator/README.md#store-target-access-in-a-method-result)
+read 137 sources including 24 pcl to EOF, 2,070,629 bytes for `cfe`
+and 2,070,611 for `cod`. Both stopped at preparation with status 1.
+No successor was produced.
+
 ### Run the declaration loop on the delivered Reader
 
 At [5a5d15af](https://github.com/e-wrks/cod/tree/5a5d15af5ac4a197622386058b4b7a7a2bf1b51e)

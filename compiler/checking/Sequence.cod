@@ -19,15 +19,15 @@ using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { construct_local, assign_record, bits_return }
 using "./Calls.cod" { MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
-using "./Locals.cod" { Environment, actual, anchor, environment, materialize, bound_value }
+using "./Locals.cod" { Environment, actual, fixed_at, anchor, environment, materialize, bound_value }
 using "./Scalars.cod" { Context, slot, bind_component, value_context, delayed_write, scalar_statement, member_test, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
 using "./Links.cod" { return_absence, return_link, receive_product, rebind, bind_field, bind_target }
 
-# Decide before consuming the local. A field of a parameter can supply
-# an evaluated scalar. A local array or acquisition uses its loan instead.
-func parameter_field(env:const Environment in N, value:const Expression in N) -> bool ∀[const owner N] {
+# Choose the scalar operand path before consuming the local. A local
+# array or acquisition still supplies its loan through argument.
+func scalar_field(env:const Environment in N, value:const Expression in N) -> bool ∀[const owner N] {
     if (value.kind != (Field:ExpressionKind)) return false
     case value.child of {
         null -> { return false }
@@ -37,14 +37,17 @@ func parameter_field(env:const Environment in N, value:const Expression in N) ->
     }
     case env.current of {
         null -> { return false }
-        ref use:const LocalUse in N -> { return case actual(env, use.binder) of { null -> false; _ -> true } }
+        ref use:const LocalUse in N -> {
+            case actual(env, use.binder) of { null -> {}; _ -> { return true } }
+            return case fixed_at(env, use.binder) of { null -> false; _ -> true }
+        }
     }
 }
 
 func effect_inputs(ctx:Context in N, check:Checking in N, env:Environment in N, inputs:CallInputs in N,
     facility:Facility, expression:const Expression in N) -> bool ∀[owner N] {
     return positional_inputs((value) => {{
-        if (parameter_field(env, value)) {
+        if (scalar_field(env, value)) {
             case checked_operand(ctx, check, env, value) of {
                 null -> { return false }
                 ref read:const CheckedValue in N -> {
@@ -369,6 +372,7 @@ func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:cons
                         # acquisition and other changes to the environment out.
                         case item.kind of {
                             ValueBinding -> { case env.handle of { null -> {}; _ -> { return false } } }
+                            FixedReference -> { env.pending = item; return true }
                             ReferenceAssignment -> {}
                             ExpressionStatement -> {}
                             Match -> {}
