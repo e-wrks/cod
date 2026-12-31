@@ -13,6 +13,52 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Execute publication updates and insertion
+
+At [7c014f63](https://github.com/e-wrks/cod/tree/7c014f63741c4cc552a92bad3e77c7daebbe5d85),
+[preparation](Values.cod) follows the checked [note_source](Discovery.cod)
+body. It copies the incoming spelling into D, chooses package and state
+and calls the [lookup](#execute-the-checked-publication-walk). On a hit,
+the result's owner input belongs to the nested call. Following its
+forwarding edge identifies the controller in this activation. An update
+returns immediately. A failed assertion also skips insertion but carries
+failure instead of successful void completion.
+
+The [allocator](InputEmission.cod) reserves aligned storage with an extra
+count word only for arrays. It checks the remaining space before adding
+the extent. Only successful growth changes the base, used length and
+maximum alignment. The [emitter](ValueEmission.cod) holds the parent
+offset while constructing the origin, then reloads the current base to
+store the nested result. The previous head remains visible until the
+completed record is linked. See CoD v0.12.1
+[Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement).
+
+A private 118-unit observer took the selected notification from the cfe
+input and emitted both widths with `Values.update`. A separate test entry
+and moving `realloc` wrapper linked with packaged `tools/llvm cc` at
+`-O0`, `-O1` and `-O2` returned 87 on these comparisons.
+
+- Probe `p界` in the project and then the bundle. Losing the project file
+  on read changed the earlier item to Absent. Both identities and the
+  head survived. A bundled read changed the head to Reading. Repeating
+  that read reached the assertion.
+- Fail each reservation in turn for `p畍`. Neither old link changed.
+  A subsequent insertion succeeded. New storage was filled with nonzero
+  bytes before each initialization.
+- The same controls passed after exchanging declarations with corresponding
+  layout changes, reordering just the writes, changing the depth to
+  4,294,967,301 and exchanging the two state choices with the corresponding
+  expected state. Replacing the copy's source index with zero withheld
+  preparation.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Both self-input traces
+matched 125 files, including 24 pcl, through EOF, with 1,687,426 bytes
+for `cfe` and 1,687,408 for `cod`. Both returned 1 at preparation.
+The observer drives the notification independently. The saved reader
+still needs the two calls in the actual file-result arms.
+
 ### Execute the checked publication walk
 
 At [efe40018](https://github.com/e-wrks/cod/tree/efe40018bf595e24d8309864fc4f8c4759a4a53c),
@@ -54,8 +100,8 @@ The [verified seed](../translator/README.md#store-target-access-in-a-method-resu
 and packaged Clang++ at `-O2` built both production commands. Each read
 its 125 files through EOF, including 24 pcl, with 1,669,047 bytes for
 `cfe` and 1,669,029 for `cod`. Both intact inputs stopped at preparation,
-status 1. The observer supplies the list. Preparing the caller's actual
-allocations and writes remains open.
+status 1. This observer supplied the list. The [next comparison](#execute-publication-updates-and-insertion)
+includes the caller's allocations and writes.
 
 ### Check insertion after a publication miss
 
