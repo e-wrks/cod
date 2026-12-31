@@ -13,6 +13,34 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Select the cursor receiver
+
+At [660fa0f7](https://github.com/e-wrks/cod/tree/660fa0f7122ada0798b744d00b4d58da7ec2002e)
+[look](TokenReader.cod) calls `run.move_cursor(token.first)` only if
+the token starts at a different offset. [Formation](Formation.cod)
+retains the effective member rows on the session parameter. A plain
+product can supply methods without a builder storage field.
+[Call checking](checking/Entries.cod) uses those rows and checks the
+written arguments with the same loop as a free call.
+
+Inside [move_cursor](../bundled/pcl/Session.cod), [the checker](checking/Scalars.cod)
+follows `self` to the writable session loan and `past` to the selected
+`ByteOffset` parameter. The method can finish normally after the void
+call. The writes inside `set_offset` and execution of this branch remain
+pending. See CoD v0.12.1 [Named dotted calls](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#named-dotted-calls)
+and [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+
+A private 122-source comparison kept the same selection through a second
+alias of `ParseSession` and with a `ByteLength` overload in either order.
+Passing `token.past` changed the argument projection. With both token
+bounds passed, changing just the operand in `set_offset(self, other)`
+selected the second parameter. A literal zero instead gave a conversion.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each read 131 sources
+including 24 pcl files through EOF, 1,861,064 bytes for `cfe` and
+1,861,046 for `cod`. Both returned 1 at preparation without a successor.
+
 ### Check the initial scan inputs
 
 At [bfe40ba6](https://github.com/e-wrks/cod/tree/bfe40ba61a8aa02a27b4443e88436b5ddc41ebc3)
