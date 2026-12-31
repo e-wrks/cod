@@ -3,7 +3,7 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
-using "./../Spelling.cod" { matches, same_word }
+using "./../Spelling.cod" { named, matches, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statement }
 using "./../Formation.cod" { RegionLocal, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
@@ -239,6 +239,22 @@ export func local_input(env:Environment in N, source:const SourceBytes in N,
                 ref base:const Expression in N -> {
                     if (base.kind != (Name:ExpressionKind) || base.first != use.site.first ||
                         base.past != use.site.past) return false
+                }
+            }
+            case env.bytes of {
+                null -> {}
+                ref bytes:const ArrayLoan in N -> {
+                    if (bound_by(bytes.declaration, use.binder)) {
+                        case value.label of {
+                            null -> { return false }
+                            ref field:const ByteSpan in N -> {
+                                if (!named(source, field.first, field.past, "size")) return false
+                                const ref length = supply(actuals, value, ArraySize:InputForm)
+                                length.bytes = bytes
+                                return true
+                            }
+                        }
+                    }
                 }
             }
             case env.acquired of {

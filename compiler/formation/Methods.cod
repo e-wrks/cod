@@ -19,6 +19,7 @@ data RegionField {
 # The definition travels through aliases, including namespace exports.
 export data MethodType =
     UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | HereVoid {} | StringType {} | CStringType {}
+  | UInt64Brand { const ref brand:const DefinitionKey }
   | RegionType { const ref member:const RegionField }
   | ProductType { const ref product:const DefinitionKey }
   | HandleType { const ref resource:const DefinitionKey }
@@ -88,6 +89,9 @@ func copy_role(site:ByteSpan) -> ref const ByteSpan in W ∀[owner W] {
 func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀[const owner N, owner W] {
     case ty of {
         UInt64Type -> { return make UInt64Type in W {} }
+        UInt64Brand { const ref key = brand } -> {
+            return make UInt64Brand in W { brand = copy_identity(key) where [W -> W] }
+        }
         Int32Type -> { return make Int32Type in W {} }
         BoolType -> { return make BoolType in W {} }
         VoidType -> { return make VoidType in W {} }
@@ -258,7 +262,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
     case ty.owner_name of {
         null -> {
             case ty.readonly of { null -> {}; _ -> { return false } }
-            case target of { UInt64Type -> {}; _ -> { return false } }
+            case target of { UInt64Type -> {}; UInt64Brand -> {}; BoolType -> {}; _ -> { return false } }
             input(header, label, target, false, false, null in W)
             return true
         }
@@ -379,7 +383,7 @@ func result_type(here resolve(name:ByteSpan) -> ref const MethodType in W,
                 null -> {
                     if (result.type_name.first != routine.result.first) return null in W
                     case ty of {
-                        UInt64Type -> {}; Int32Type -> {}; BoolType -> {}
+                        UInt64Type -> {}; UInt64Brand -> {}; Int32Type -> {}; BoolType -> {}
                         VoidType -> {
                             if (!routine.procedure) {
                                 case routine.receiver of { null -> { return null in W }; _ -> {} }

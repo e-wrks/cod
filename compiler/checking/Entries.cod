@@ -7,7 +7,7 @@ using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, matches }
 using "./../formation" MethodType { ArrayReference, VoidType }
 using "./../Syntax.cod" { Unit, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, CallClause, Operation }
-using "./../Formation.cod" { FreeUse, FreeRole, BuilderLocal, Facility, CatchBinding, DefinitionKey, same_key }
+using "./../Formation.cod" { MethodBody, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, Facility, CatchBinding, DefinitionKey, same_key }
 using "./../Entry.cod" { EntryNames, lexical_argument }
 using "./../Revision.cod" Revision
 using "./Locals.cod" { Environment, local_input }
@@ -171,6 +171,54 @@ func borrow_handle(check:Checking in N, inputs:CallInputs in N, value:const Expr
     }
 }
 
+func annotation(env:const Environment in N, value:const Expression in N)
+    -> ptr const ScalarAnnotation in N ∀[const owner N] {
+    case env.caller.body of {
+        null -> { return null in N }
+        ref body:const MethodBody in N -> {
+            case body.names of {
+                null -> { return null in N }
+                ref names:const EntryNames in N -> {
+                    ptr cursor:const ScalarAnnotation in N = names.annotations
+                    while (true) {
+                        case cursor of {
+                            null -> { return null in N }
+                            ref site:const ScalarAnnotation in N -> {
+                                if (site.expression is value) return site
+                                cursor = site.next
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+func branded(check:Checking in N, inputs:CallInputs in N, value:const Expression in N)
+    -> bool ∀[owner N] {
+    val number <- 0:UInt64
+    case value.child of {
+        null -> { return false }
+        ref operand:const Expression in N -> { if (!magnitude(operand, check.source, number)) return false }
+    }
+    case check.env of {
+        null -> { return false }
+        ref env:const Environment in N -> {
+            case annotation(env, value) of {
+                null -> { return false }
+                ref site:const ScalarAnnotation in N -> {
+                    const ref input = supply(inputs, value, BrandedLiteral:InputForm)
+                    input.annotation = site
+                    input.magnitude <- number
+                    return true
+                }
+            }
+        }
+    }
+}
+
 func argument(check:Checking in N, inputs:CallInputs in N, facility:Facility, value:const Expression in N,
     ptr guard:const CountTest in N) -> bool ∀[owner N] {
     if (value.kind == (Name:ExpressionKind) || value.kind == (Field:ExpressionKind)) {
@@ -180,6 +228,11 @@ func argument(check:Checking in N, inputs:CallInputs in N, facility:Facility, va
         }
     }
     case value.kind of {
+        Annotation -> { return branded(check, inputs, value) || stop(check, value) }
+        BooleanLiteral -> {
+            const ref input = supply(inputs, value, BooleanInput:InputForm)
+            input.flag <- named(check.source, value.first, value.past, "true")
+        }
         SymbolRead -> { return borrow_handle(check, inputs, value) || stop(check, value) }
         Brackets -> {
             if (!indexed(check, value, guard)) return false
