@@ -5,7 +5,7 @@ using "cod/operators" { (==), (+) }
 using "bytes" ByteLength
 using "pcl" ByteSpan
 using "./ResultSlots.cod" ComponentIndex
-using "./formation" { FormalInput, MethodType { ProductType, ArrayType, HereType } }
+using "./formation" { FormalInput, MethodType { ProductType, ArrayType, RuneType, HereType } }
 using "./Syntax.cod" { Routine, Parameter, Statement, StatementKind, Expression, ExpressionKind }
 using "./Formation.cod" { MethodBody, EntryNames, LocalUse, ExitInstallation }
 using "./checking/Calls.cod" { ViewReceipt, InputForm, Actions, RecordBuild, Application, CallInputs, CallInput, RequiredLoan, CapturedSlots, BodyInvocation, ExitHandler, CheckedValue, ValueAction }
@@ -99,6 +99,7 @@ export func supply_position(supply:const CallInput in N, ptr input:const CallInp
                                     return case slot.target of {
                                         ProductType -> position
                                         ArrayType -> position
+                                        RuneType -> position
                                         _ -> 0:ComponentIndex
                                     }
                                 }

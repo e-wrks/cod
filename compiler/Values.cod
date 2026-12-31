@@ -11,14 +11,14 @@ using "./ResultSlots.cod" { ComponentIndex, component_index, AlternativeIndex, P
 using "./Spelling.cod" { text_bytes, copy_bytes, same }
 using "./Syntax.cod" { CallbackLiteral, BlockForm, Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
 using "./Revision.cod" { ReachedText, Revision }
-using "./Formation.cod" { BuilderLocal, ViewInstallation, DelayedTransfer, ViewSchema, SuppliedGroup, EntryNames, ExitInstallation, SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
-using "./formation" { DefinitionKey, ArrayShape, octets, BodyOrdinal, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { HereType, EnumType, BoolType, RequiredProduct, ViewResult, SumType, RunePredicate, UInt8Type, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, BottomType, StringType, ArrayType } }
+using "./Formation.cod" { LocalUse, BuilderLocal, ViewInstallation, DelayedTransfer, ViewSchema, SuppliedGroup, EntryNames, ExitInstallation, SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
+using "./formation" { DefinitionKey, ArrayShape, octets, BodyOrdinal, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { RuneType, HereType, EnumType, BoolType, RequiredProduct, ViewResult, SumType, RunePredicate, UInt8Type, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, BottomType, StringType, ArrayType } }
 using "./ProductStorage.cod" { FieldLocation, locate, stored_field, projected_position, scalar_fields }
 using "./Project.cod" reached_file
 using "./checking/Definitions.cod" { selected_file, declared_product, declared_body }
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
-using "./checking/Locals.cod" loan_anchor
+using "./checking/Locals.cod" { loan_anchor, bound_slot }
 using "./checking/Calls.cod" { copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
@@ -59,6 +59,7 @@ export data ChoiceArm {
 }
 # Lexical components are loans in private slots, never graph edges.
 export data LoanSlot {
+    environment:bool,
     ptr receiver:const ByteSpan,
     id:ValueId, index:ComponentIndex, binder:ByteOffset, ptr next:LoanSlot,
 }
@@ -120,10 +121,68 @@ func capture(graph:Functions in G, fn:Function in G, facts:const Computation in 
         }
     }
     fn.captures = make LoanSlot in G {
-        receiver = receiver; id <- fresh(graph); binder <- binder
+        environment <- false; receiver = receiver; id <- fresh(graph); binder <- binder
         index <- component_index(loan.record.schema, loan.selected.field); next = fn.captures
     }
     return true
+}
+
+# A forwarded rule names the original supplier's parameters. Unpack
+# only those it uses. The word is immutable and each loan still
+# refers to its controller, including after a change of backing.
+func supplied_slots(graph:Functions in G, fn:Function in G, facts:const Computation in N)
+    -> bool ∀[owner G, const owner N] {
+    case facts.supply of {
+        null -> { return false }
+        ref supply:const CallInput in N -> {
+            case supply.group of {
+                null -> { return false }
+                ref group:const SuppliedGroup in N -> {
+                    return unpack_inputs(graph, fn, facts, supply, group.names.locals)
+                }
+            }
+        }
+    }
+}
+
+func unpack_inputs(graph:Functions in G, fn:Function in G, facts:const Computation in N,
+    supply:const CallInput in N, ptr cursor:const LocalUse in N) -> bool ∀[owner G, const owner N] {
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref use:const LocalUse in N -> {
+                case bound_slot(facts.slots, use.binder) of {
+                    null -> { return false }
+                    ref slot:const ValueSlot in N -> {
+                        if (slot.writable || copied_product(slot)) return false
+                        val position <- supply_position(supply, slot.input, null in N, null in N)
+                        if (position == 0:ComponentIndex || !captured_layout(supply, slot.input)) return false
+                        if (!unpacked(fn.captures, slot.binder.first)) {
+                            fn.captures = make LoanSlot in G {
+                                environment <- true; receiver = null; id <- fresh(graph)
+                                binder <- slot.binder.first; index <- position - 1:ComponentIndex; next = fn.captures
+                            }
+                        }
+                    }
+                }
+                cursor = use.next
+            }
+        }
+    }
+    return false
+}
+
+func unpacked(ptr cursor:const LoanSlot in G, binder:ByteOffset) -> bool ∀[const owner G] {
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref slot:const LoanSlot in G -> {
+                if (slot.binder == binder) return true
+                cursor = slot.next
+            }
+        }
+    }
+    return false
 }
 
 func supplied(arg:const CallInput in N) -> bool ∀[const owner N] {
@@ -636,6 +695,13 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
             }
             if (value.operation_kind == (ReadPart:ValueAction)) return component(graph, entry, value)
             if (value.operation_kind == (PendingCall:ValueAction)) {
+                case value.invocation of {
+                    null -> {}
+                    ref site:const BodyInvocation in N -> {
+                        case site.result of { BoolType -> {}; _ -> { return null in G } }
+                        return invoke_body(graph, entry, facts, site, null in G, edge, facts.installation)
+                    }
+                }
                 case value.call of {
                     null -> { return null in G }
                     ref call:const Application in N -> {
@@ -1101,7 +1167,7 @@ func return_loans(step:Step in G, graph:Functions in G, facts:const Computation 
                     ref slot:const ValueSlot in N -> {
                         case slot.target of { ProductType -> {}; ArrayType -> {}; _ -> { return false } }
                         const ref write = make LoanSlot in G {
-                            receiver = null; id <- fresh(graph); binder <- slot.binder.first
+                            environment <- false; receiver = null; id <- fresh(graph); binder <- slot.binder.first
                             index <- component_index(result.schema, selected.field); next = null
                         }
                         case last of {
@@ -1321,7 +1387,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
         }
     }
     if (item.kind == (Return:StatementKind) && result == (GroupResult:ResultForm)) {
-        return case item.value of { null -> true; _ -> false }
+        case item.value of { null -> { return true }; _ -> {} }
     }
     case item.binding of {
         null -> {}
@@ -1406,7 +1472,14 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
             if (item.kind == (ExpressionStatement:StatementKind)) {
                 case item.value of {
                     null -> { return false }
-                    ref expr:const Expression in N -> { step.value = statement_call(graph, entry, source, actions, expr, edge, fn.storage_edge, false) }
+                    ref expr:const Expression in N -> {
+                        if (expr.kind == (Discard:ExpressionKind)) {
+                            case expr.child of {
+                                null -> { return false }
+                                ref call:const Expression in N -> { step.value = statement_call(graph, entry, source, actions, call, edge, fn.storage_edge, false) }
+                            }
+                        } else { step.value = statement_call(graph, entry, source, actions, expr, edge, fn.storage_edge, false) }
+                    }
                 }
                 return case step.value of { null -> false; _ -> true }
             }
@@ -1572,7 +1645,17 @@ func full_group(graph:Functions in G, entry:const ReachedText in N, site:const B
     scope:const Actions in N, group:const SuppliedGroup in N, method:const FreeMethod in N, edge:ByteLength,
     ptr provider:const Actions in N)
     -> ptr Function in G ∀[owner G, const owner N] {
-    case site.result of { VoidType -> {}; _ -> { return null in G } }
+    case site.result of {
+        VoidType -> {}
+        BoolType -> {
+            case scope.outward of { null -> {}; _ -> { return null in G } }
+            case scope.returned of {
+                null -> { return null in G }
+                ref last:const Statement in N -> { if (last.kind != (Return:StatementKind)) return null in G }
+            }
+        }
+        _ -> { return null in G }
+    }
     case scope.continuation of { null -> {}; _ -> { return null in G } }
     case group.names.views of { null -> {}; _ -> { return null in G } }
     case scope.delayed of { null -> {}; _ -> { return null in G } }
@@ -1584,7 +1667,7 @@ func full_group(graph:Functions in G, entry:const ReachedText in N, site:const B
                 ref literal:const CallbackLiteral in N -> {
                     if (literal.body.form != (FullScope:BlockForm)) return null in G
                     case scope.borrowed of {
-                        null -> { case group.names.locals of { null -> {}; _ -> { return null in G } } }
+                        null -> {}
                         ref receipt:const ViewReceipt in N -> {
                             case literal.body.body of {
                                 null -> { return null in G }
@@ -1702,8 +1785,7 @@ func steps(graph:Functions in G, entry:const ReachedText in N, source:const Sour
                                 case routine of {
                                     null -> { graph.failed <- true; return null in G }
                                     ref actions:const Actions in N -> {
-                                        if (!under_installation(actions, site)) { graph.failed <- true; return null in G }
-                                        provider = actions
+                                        if (under_installation(actions, site)) { provider = actions }
                                     }
                                 }
                             }
@@ -1864,6 +1946,12 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     case routine of {
         null -> {}
         ref actions:const Actions in N -> {
+            if (result == (GroupResult:ResultForm)) {
+                case actions.borrowed of {
+                    null -> { if (!supplied_slots(graph, fn, facts)) return null in G }
+                    _ -> {}
+                }
+            }
             case actions.outward of {
                 null -> { if (result == (BottomResult:ResultForm)) return null in G }
                 _ -> {
@@ -2700,6 +2788,7 @@ func save_fixed(graph:Functions in G, result:Term in G, item:const Statement in 
     case fixed_read(graph, item) of {
         null -> { return false }
         ref read:Term in G -> {
+            read.managed <- true
             read.component <- position - 1:ComponentIndex
             read.next = result.first
             result.first = read
@@ -2727,7 +2816,13 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
                     case formal(facts, arg) of {
                         null -> { return null in G }
                         ref slot:const ValueSlot in N -> {
+                            if (copied_product(slot)) return null in G
                             const ref read = slot_read(graph, slot.binder.first)
+                            case slot.target of {
+                                RuneType -> { if (slot.writable) return null in G }
+                                _ -> { read.managed <- true }
+                            }
+                            result.magnitude <- position:UInt64
                             read.component <- position - 1:ComponentIndex
                             read.next = result.first
                             result.first = read
@@ -2750,7 +2845,7 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
                 }
             }
             case saved.loan of {
-                null -> { return null in G }
+                null -> { return result }
                 ref token:const RequiredLoan in N -> {
                     case token.prior of { null -> {}; _ -> { return null in G } }
                     val position <- supply_position(supply, null in N, token, null in N)
@@ -2935,20 +3030,14 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
 
 # An unused result does not change the selected method's contract.
 # Keep all reached effects and failures before discarding the answer.
-func discarded_member(graph:Functions in G, entry:const ReachedText in N, call:const MemberCall in N,
+func discarded(graph:Functions in G, entry:const ReachedText in N, call:const Application in N,
     edge:ByteLength, ptr provider:const Actions in N) -> ptr const Function in G ∀[owner G, const owner N] {
-    case call.activation of {
+    case selected_result(call) of {
         null -> { return null in G }
-        ref application:const Application in N -> {
-            case selected_result(application) of {
-                null -> { return null in G }
-                ref result:const MethodType in N -> {
-                    case result of {
-                        BoolType -> { return active_result(graph, entry, application, edge, provider) }
-                        VoidType -> { return prepare_update(graph, entry, application, edge, provider) }
-                        _ -> { return null in G }
-                    }
-                }
+        ref result:const MethodType in N -> {
+            case result of {
+                BoolType -> { return active_result(graph, entry, call, edge, provider) }
+                _ -> { return prepare_update(graph, entry, call, edge, provider) }
             }
         }
     }
@@ -2970,7 +3059,12 @@ func member_statement(graph:Functions in G, entry:const ReachedText in N, source
                         }
                     }
                     const ref invoke = operation(graph, Invoke:ValueAction)
-                    invoke.called = discarded_member(graph, entry, call, edge, actions.facts.installation)
+                    case call.activation of {
+                        null -> { return null in G }
+                        ref selected:const Application in N -> {
+                            invoke.called = discarded(graph, entry, selected, edge, actions.facts.installation)
+                        }
+                    }
                     return operands(invoke, graph, entry, source, actions.facts, edge, call.inputs, false)
                 }
                 members = call.next
@@ -3016,7 +3110,7 @@ func statement_call(graph:Functions in G, entry:const ReachedText in N, source:c
                                 }
                             }
                         }
-                        invoke.called = prepare_update(graph, entry, call, width, actions.facts.installation)
+                        invoke.called = discarded(graph, entry, call, width, actions.facts.installation)
                     }
                     return operands(invoke, graph, entry, source, actions.facts, edge, call.inputs, captured)
                 }

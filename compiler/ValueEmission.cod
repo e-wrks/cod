@@ -76,7 +76,8 @@ func environment(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner
             ref item:const Term in G -> {
                 evaluate(out, item)
                 tag(out, "  %owner_pair", item.id)
-                numbered(out, " = insertvalue { ptr, i64 } poison, ptr %data", item.binder)
+                if (item.managed) { numbered(out, " = insertvalue { ptr, i64 } poison, ptr %data", item.binder) }
+                else { out.append(" = insertvalue { ptr, i64 } poison, ptr null") }
                 tag(out, ", 0\n  %loan", item.id)
                 tag(out, " = insertvalue { ptr, i64 } %owner_pair", item.id)
                 tag(out, ", i64 %v", item.id)
@@ -1099,7 +1100,7 @@ func capture_loans(out:StringBuilder in O, first:const LoanSlot in G) -> void �
                 val id <- item.id
                 load_loan(out, id, item.index) {
                     case item.receiver of {
-                        null -> { out.append("%installed") }
+                        null -> { if (item.environment) { out.append("%environment") } else { out.append("%installed") } }
                         ref name:const ByteSpan in G -> { numbered(out, "%view", name.first) }
                     }
                 }
@@ -1205,10 +1206,10 @@ func literals(out:StringBuilder in O, graph:const Functions in G) -> void ∀[ow
 
 # Join the pending departures before draining the current activation.
 # The installing function still owns the private record at this point.
-func drain(out:StringBuilder in O, finished:bool, fn:const Function in G) -> void ∀[owner O, const owner G] {
+func drain(out:StringBuilder in O, finished:bool, hold:bool, fn:const Function in G) -> void ∀[owner O, const owner G] {
     if (!finished) { out.append("  br label %normal\n") }
     out.append("normal:\n")
-    if (fn.storage != (NoStorage:StorageUse)) { out.append("  %held = load %Scalar, ptr %answer\n") }
+    if (hold) { out.append("  %held = load %Scalar, ptr %answer\n") }
     # Ordinary helpers leave their result undelivered on both paths.
     # Only a reached behavior marks the group's single checked target.
     out.append("  br label %drain\nfailure:\n")
@@ -1217,7 +1218,7 @@ func drain(out:StringBuilder in O, finished:bool, fn:const Function in G) -> voi
     } else { out.append("  br label %drain\n") }
     out.append("outward:\n  br label %drain\n")
     out.append("drain:\n  %pending = phi %Scalar [ zeroinitializer, %failure ], [ ")
-    if (fn.storage != (NoStorage:StorageUse)) { out.append("%held") }
+    if (hold) { out.append("%held") }
     else { out.append("{ i1 true, i64 0 }") }
     out.append(", %normal ], [ { i1 true, i64 ")
     case fn.handler of { null -> { out.append("0") }; ref handler:const Handler in G -> { decimal(out, handler.id:UInt64) } }
@@ -1273,12 +1274,15 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
                     out.append("  %transfer = alloca i1\n  store i1 false, ptr %transfer\n")
                 }
                 if (cleanup) { out.append("  %registered = alloca i1\n  store i1 false, ptr %registered\n") }
-                if (fn.storage != (NoStorage:StorageUse)) { out.append("  %answer = alloca %Scalar\n  %scratch = alloca %Owner\n  store %Owner zeroinitializer, ptr %scratch\n") }
+                val hold <- fn.storage != (NoStorage:StorageUse) || fn.result == (GroupResult:ResultForm)
+                if (hold) { out.append("  %answer = alloca %Scalar\n") }
+                if (fn.result == (GroupResult:ResultForm)) { out.append("  store %Scalar { i1 true, i64 0 }, ptr %answer\n") }
+                if (fn.storage != (NoStorage:StorageUse)) { out.append("  %scratch = alloca %Owner\n  store %Owner zeroinitializer, ptr %scratch\n") }
                 if (fn.storage == (BuilderAndText:StorageUse)) {
                     out.append("  %snapshot = alloca %Owner\n  store %Owner zeroinitializer, ptr %snapshot\n")
                 }
-                val finished <- steps(out, fn.body, fn.storage != (NoStorage:StorageUse))
-                if (fn.storage != (NoStorage:StorageUse) || cleanup || fn.result == (GroupResult:ResultForm)) { drain(out, finished, fn) }
+                val finished <- steps(out, fn.body, hold)
+                if (hold || cleanup) { drain(out, finished, hold, fn) }
                 else {
                     if (!finished) {
                         assert fn.result == (VoidResult:ResultForm)
