@@ -5,7 +5,7 @@ using "bytes" { ByteLength, ByteOffset, (+), byte_distance }
 using "cod/operators" { (==), (>) }
 using "./Syntax.cod" { Member, FieldMode }
 using "./Formation.cod" { ProductField, RootProduct }
-using "./formation" RegionField
+using "./formation" { MethodType { ProductType }, RegionField }
 using "./checking" { Application, Initializers, RegionBuild, RegionStart, Acquisition, NullWrite, GraphFormat }
 
 export data ZeroStore { at:ByteOffset, ptr next:ZeroStore }
@@ -30,6 +30,7 @@ func layout(product:const RootProduct in N, edge:ByteLength, start:ByteOffset)
             }
             ref field:const ProductField in N -> {
                 if (field.declaration.mode != (Nullable:FieldMode)) return null in G
+                case field.target of { ProductType -> {}; _ -> { return null in G } }
                 past <- past + edge
                 if (edge == 4:ByteLength && past:UInt64 > 4294967296:UInt64) return null in G
                 cursor = field.next

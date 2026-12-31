@@ -6,7 +6,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "./../Spelling.cod" { named, matches }
 using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Routine, Parameter, Member, FieldMode }
 using "./../Formation.cod" { EntryNames, LocalUse, MethodBody, ProductField, RootProduct, RegionSource, same_key, DefinitionKey }
-using "./../formation" { RegionField, FormalInput, MethodType { UInt64Type } }
+using "./../formation" { RegionField, FormalInput, MethodType { UInt64Type, ProductType } }
 using "./Calls.cod" { Application, CallInput, CallInputs, InputForm, GraphFormat, RegionStart, RegionBuild, Initializers, NullWrite }
 
 func marked(source:const SourceBytes in N, arg:const Argument in N, spelling:const String in T)
@@ -118,6 +118,7 @@ func initialize(source:const SourceBytes in N, build:Initializers in N,
                 null -> { return false }
                 ref field:const ProductField in N -> {
                     if (field.declaration.mode != (Nullable:FieldMode) || initialized(build, field)) return false
+                    case field.target of { ProductType -> {}; _ -> { return false } }
                     const ref write = make NullWrite in N { field = field; input = arg; next = null }
                     case build.last of {
                         null -> { build.first = write }
