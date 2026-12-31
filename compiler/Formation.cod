@@ -7885,7 +7885,10 @@ func receiver_member(scope:Bindings in W, aliases:Synonyms in W, file:const Sour
         ref head:Binding in W -> {
             if (!head.extend) return;
             case head.vector of {
-                null -> { if (accessor || (readonly && head.nominal_form != (ViewFamily:NominalForm))) return }
+                null -> {
+                    if (accessor) { if (!readonly || head.nominal_form == (ViewFamily:NominalForm)) return }
+                    else { if (readonly && head.nominal_form != (ViewFamily:NominalForm)) return }
+                }
                 _ -> { if (!accessor || !readonly) return }
             }
             case head.receiver_methods of {

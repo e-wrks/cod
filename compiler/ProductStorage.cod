@@ -37,6 +37,22 @@ func width(field:const ProductField in N, edge:ByteLength) -> ByteLength ∀[con
     return 0:ByteLength
 }
 
+# A lexical lookahead can be lent alongside products from other
+# backings without changing any cell width when it has only scalars.
+export func scalar_fields(product:const RootProduct in N) -> bool ∀[const owner N] {
+    ptr cursor:const ProductField in N = product.first
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref field:const ProductField in N -> {
+                if (width(field, 0:ByteLength) == 0:ByteLength) return false
+                cursor = field.next
+            }
+        }
+    }
+    return false
+}
+
 export func aligned(at:ByteOffset, boundary:ByteLength) -> ByteOffset {
     val rest <- at:UInt64 % boundary:UInt64
     if (rest == 0) return at

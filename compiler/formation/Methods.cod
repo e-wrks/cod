@@ -776,7 +776,7 @@ func inputs(here resolve(name:ByteSpan) -> ref const MethodType in W, routine:co
                             case routine.accessor of { null -> { return null in W }; _ -> {} }
                             case routine.qualifier of { null -> { return null in W }; _ -> {} }
                             case routine.parameters of { null -> {}; _ -> { return null in W } }
-                            case target of { ArrayType -> {}; _ -> { return null in W } }
+                            case target of { ArrayType -> {}; ProductType -> {}; _ -> { return null in W } }
                             # The implicit self owner has the receiver site and no grant.
                             input(header, label, target, true, false, copy_role(receiver.type_name) where [W -> W])
                         }
