@@ -6,6 +6,12 @@ using "cod/operators" { (<), (==) }
 using "std:text-storage" { utf8_byte, utf8_size }
 using "pcl" SourceBytes
 
+# Short string literals prepared by the current command path.
+# Quotation mark and backslash retain the byte after the escape.
+export func text_escape(marker:UInt8) -> bool {
+    return marker == 34 || marker == 92 || marker == 110
+}
+
 export func named(source:const SourceBytes in I, first:ByteOffset, past:ByteOffset, text:const String in T)
     -> bool ∀[const owner I, const owner T] {
     val size <- utf8_size(text):ByteLength

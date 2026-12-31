@@ -4,7 +4,7 @@ default {}
 using "bytes" ByteOffset
 using "cod/operators" { (==), (<), (>), (-), (*), (+), (/), (%) }
 using "pcl" { ByteSpan, SourceBytes }
-using "./../Spelling.cod" { named, matches, same_word }
+using "./../Spelling.cod" { named, matches, same_word, text_escape }
 using "./../formation" { ReceiverMethods, FormalInput, MethodType { RequiredProduct, ParameterLoan, EnumType, ArrayPointer, ArrayReference, VoidType } }
 using "./../Syntax.cod" { Unit, Parameter, Statement, StatementKind, Block, BlockForm, CallbackLiteral, Expression, ExpressionKind, Argument, CallClause, Operation }
 using "./../Formation.cod" { SuppliedGroup, EntryNames, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, ReceiverParameter, Facility, CatchBinding, DefinitionKey, same_key }
@@ -151,7 +151,7 @@ export func command_text(source:const SourceBytes in N, value:const Expression i
     val escaped <- false
     for (i in value.first .. value.past) {
         if (escaped) {
-            if (source[i] != 110) return false
+            if (!text_escape(source[i])) return false
             escaped <- false
         } else {
             if (source[i] == 0) return false
