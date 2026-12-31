@@ -28,7 +28,7 @@ func borrow(source:const SourceBytes in N, caller:const Application in N, item:c
 }
 
 func apply(call:Application in N, source:const SourceBytes in N, caller:const Application in N, names:const EntryNames in N,
-    ty:const Argument in N, owner_arg:const Argument in N, role:const ByteSpan in N) -> bool ∀[owner N] {
+    ty:const Argument in N, owner_arg:const Argument in N, label:const SourceBytes in N, role:const ByteSpan in N) -> bool ∀[owner N] {
     case selected_key(names, ty.value) of {
         null -> { return false }
         ref key:const DefinitionKey in N -> {
@@ -37,7 +37,7 @@ func apply(call:Application in N, source:const SourceBytes in N, caller:const Ap
                 ref input:const CallInput in N -> {
                     call.substitution = make Substitution in N {
                         type_input = ty; owner_argument = owner_arg; owner_input = input
-                        result = make RequiredProduct in N { product = key; role = role; readonly <- true }
+                        result = make RequiredProduct in N { product = key; role = role; label = label; readonly <- true }
                     }
                     return true
                 }
@@ -67,8 +67,8 @@ export func specialize(call:Application in N, source:const SourceBytes in N, cal
                         null -> { return false }
                         ref b:const Argument in N -> {
                             case b.next of { null -> {}; _ -> { return false } }
-                            if (labelled(a, source, ty) && labelled(b, source, dest)) return apply(call, source, caller, names, a, b, role)
-                            if (labelled(b, source, ty) && labelled(a, source, dest)) return apply(call, source, caller, names, b, a, role)
+                            if (labelled(a, source, ty) && labelled(b, source, dest)) return apply(call, source, caller, names, a, b, dest, role)
+                            if (labelled(b, source, ty) && labelled(a, source, dest)) return apply(call, source, caller, names, b, a, dest, role)
                             return false
                         }
                     }

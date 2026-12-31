@@ -12,14 +12,14 @@ using "./Calls.cod" { Application, ValueSlot, RecordBuild, Acquisition, Workspac
 export data Environment {
     ptr matched:const ArrayMatch, ptr handle:const LocalHandle, ptr buffer:const ArrayAllocation,
     const ref caller:const Application, const ref routine:const Routine,
-    ptr present:const ProductMatch, ptr link:const ProductReceipt, ptr received:const ArrayLoan, ptr loan:const RequiredLoan, ptr slots:const ValueSlot, ptr records:const RecordBuild, ptr current:const LocalUse, ptr acquired:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy, ptr bytes:const ArrayLoan, ptr presence:const PresenceTest, ptr returned:const ResultLoan,
+    ptr present:const ProductMatch, ptr link:const ProductReceipt, ptr received:const ArrayLoan, ptr loan:const RequiredLoan, ptr slots:const ValueSlot, ptr records:const RecordBuild, ptr current:const LocalUse, ptr acquired:const Acquisition, ptr enclosing:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy, ptr bytes:const ArrayLoan, ptr presence:const PresenceTest, ptr returned:const ResultLoan,
 }
 
 export func environment(caller:const Application in N, routine:const Routine in N, ptr first:const LocalUse in N)
     -> ref Environment in N ∀[owner N] {
     return make Environment in N {
         matched = null; handle = null; buffer = null;
-        caller = caller; routine = routine; current = first; present = null; link = null; received = null; loan = null; slots = null; records = null; acquired = null; workspace = null; text = null; bytes = null; presence = null; returned = null
+        caller = caller; routine = routine; current = first; present = null; link = null; received = null; loan = null; slots = null; records = null; acquired = null; enclosing = null; workspace = null; text = null; bytes = null; presence = null; returned = null
     }
 }
 
@@ -117,6 +117,21 @@ func forward(env:Environment in N, actuals:CallInputs in N, value:const Expressi
             }
         }
     }
+    ptr loans:const RequiredLoan in N = env.loan
+    val looking <- true
+    while (looking) {
+        case loans of {
+            null -> { looking <- false }
+            ref loan:const RequiredLoan in N -> {
+                if (bound_by(loan.declaration, site)) {
+                    const ref input = supply(actuals, value, RequiredLoanInput:InputForm)
+                    input.loan = loan
+                    return true
+                }
+                loans = loan.prior
+            }
+        }
+    }
     ptr records:const RecordBuild in N = env.records
     val more <- true
     while (more) {
@@ -210,7 +225,7 @@ func forward(env:Environment in N, actuals:CallInputs in N, value:const Expressi
     }
     case actual(env, site) of {
         null -> { return false }
-        ref arg:const CallInput in N -> { return relay(actuals, value, arg) }
+        ref arg:const CallInput in N -> { return relay(env.caller, actuals, value, arg) }
     }
 }
 
@@ -301,7 +316,7 @@ export func field_receiver(env:Environment in N, source:const SourceBytes in N,
     }
 }
 
-func relay(actuals:CallInputs in N, value:const Expression in N, source:const CallInput in N)
+func relay(caller:const Application in N, actuals:CallInputs in N, value:const Expression in N, source:const CallInput in N)
     -> bool ∀[owner N] {
     case source.form of {
         LaunchText -> {}
@@ -313,10 +328,16 @@ func relay(actuals:CallInputs in N, value:const Expression in N, source:const Ca
         MatchedArray -> {}
         EnumLiteral -> {}
         ArrayInput -> {}
+        RequiredLoanInput -> {}
+        SuppliedBody -> {}
         _ -> { return false }
     }
     const ref arg = supply(actuals, value, source.form)
     arg.forwarded = source
+    if (arg.form == (SuppliedBody:InputForm)) { arg.relay = caller }
+    arg.supplier = source.supplier
+    arg.group = source.group
+    arg.loan = source.loan
     arg.matched = source.matched
     arg.annotation = source.annotation
     arg.magnitude <- source.magnitude
@@ -405,8 +426,14 @@ export func local_input(env:Environment in N, source:const SourceBytes in N,
                 }
             }
             case env.acquired of {
+                null -> {}
+                ref acquisition:const Acquisition in N -> {
+                    if (root(source, acquisition, actuals, value, use.binder)) return true
+                }
+            }
+            case env.enclosing of {
                 null -> { return false }
-                ref acquisition:const Acquisition in N -> { return root(source, acquisition, actuals, value, use.binder) }
+                ref outer:const Acquisition in N -> { return root(source, outer, actuals, value, use.binder) }
             }
         }
     }

@@ -5,7 +5,7 @@ using "bytes" ByteOffset
 using "cod/operators" { (==), (<), (>), (-), (*), (+), (/), (%) }
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, matches, same_word }
-using "./../formation" { ReceiverMethods, FormalInput, MethodType { ParameterLoan, EnumType, ArrayPointer, ArrayReference, VoidType } }
+using "./../formation" { ReceiverMethods, FormalInput, MethodType { RequiredProduct, ParameterLoan, EnumType, ArrayPointer, ArrayReference, VoidType } }
 using "./../Syntax.cod" { Unit, Parameter, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, CallClause, Operation }
 using "./../Formation.cod" { SuppliedGroup, EntryNames, MethodBody, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, ReceiverParameter, Facility, CatchBinding, DefinitionKey, same_key }
 using "./../Entry.cod" EntryNames
@@ -495,6 +495,10 @@ func bind_result_owner(check:Checking in N, call:Application in N) -> bool ∀[o
                             }
                         }
                     }
+                }
+                RequiredProduct { const ref binder = role, const ref spelling = label } -> {
+                    case call.expression.clause of { null -> { return true }; _ -> {} }
+                    return placement(check, call, binder, spelling, false)
                 }
                 ArrayReference { const ref binder = role, const ref spelling = label } -> {
                     return placement(check, call, binder, spelling, true)
