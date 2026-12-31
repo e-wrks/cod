@@ -134,6 +134,7 @@ func slots(graph:Functions in G, fn:Function in G, facts:const Computation in N,
                 val group <- false
                 val pair <- false
                 case item.target of {
+                    ViewResult -> { return false }
                     HereType -> {
                         case item.input of {
                             null -> { return false }

@@ -11,7 +11,7 @@ using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./Construction.cod" named_field
 using "./Effects.cod" { effect_read, installing_scope }
-using "./Calls.cod" { ViewLoan, InputForm, prepared_input, result_input, Application, Actions, ViewReceipt, ViewInput, ViewReturn, ViewSelection, CallInput, same_array }
+using "./Calls.cod" { writable_owner, ViewLoan, InputForm, prepared_input, result_input, Application, Actions, ViewReceipt, ViewInput, ViewReturn, ViewSelection, CallInput, same_array }
 using "./Locals.cod" { Environment, actual }
 
 # Pair the view's declaration binders with the selected result arguments.
@@ -287,17 +287,8 @@ func permits_allocation(result:const ViewReturn in N, role:const ViewRole in N) 
         case cursor of {
             null -> { return false }
             ref item:const ViewSelection in N -> {
-                if (item.role is role && (case item.field.declaration.readonly of { null -> true; _ -> false })) {
-                    case item.target.forwarded of {
-                        null -> {}
-                        ref supplied:const CallInput in N -> {
-                            case supplied.formal of {
-                                null -> {}
-                                ref slot:const FormalInput in N -> { if (slot.requires_allocation && !slot.readonly) return true }
-                            }
-                        }
-                    }
-                }
+                if (item.role is role && (case item.field.declaration.readonly of { null -> true; _ -> false }) &&
+                    writable_owner(item.target)) return true
                 cursor = item.next
             }
         }

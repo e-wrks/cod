@@ -13,6 +13,46 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Borrow the reader at declarations
+
+At [486a8557](https://github.com/e-wrks/cod/tree/486a855760acdee74bc734238e4935fe6250fbc7),
+the production checker follows the [call to declarations](Parser.cod)
+in the full body supplied to `item`. Its second argument borrows
+[the reader](grammar/reader/Reader.cod) received by that invocation.
+The source witnesses I, the run witnesses P and the token witnesses L.
+The writable run and issue share P. The token is writable even
+though L supplies no allocation grant to `declarations`.
+
+[Formation](formation/Methods.cod) keeps the nominal head and ordered
+roles for a formal and a result. [Checking](checking/Calls.cod) pairs
+those roles with the actual loans, compares every occurrence of a
+shared owner and checks authority at the use. The first argument,
+a request handler, captures the particular full invocation inside
+`collect`. Its use of `committed` reaches an earlier formal whose
+supplier is `parse_source`. See CoD v0.12.1 [Lexical records](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#lexical-records),
+[Reception under a view binder](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#reception-under-a-view-binder)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+
+A private 128-unit observer on the intact `cfe` entry returned 82.
+It checked the supplied invocation, receipt, roles and the shared
+document grant behind `unit` and `pending`. Renaming or reordering
+the binders preserved selection, as did a sibling taking a different
+view or a niladic callback. A competing `Reader[L,P,L]` must fail to
+match because the source and token here have distinct owners.
+Both declaration orders selected the original. The case exposed a
+missing comparison between positions within one record.
+
+The [bounded supplier](#supply-the-reader-from-collect) and all three
+document write variants passed again at packaged `-O0` and `-O2`.
+Both commands built from [the verified seed](../translator/README.md#store-target-access-in-a-method-result)
+at `-O2` read 137 sources including 24 pcl through EOF, 2,015,034 bytes
+for `cfe` and 2,015,016 for `cod`. Both returned 1 before publication.
+The new check stops at the call. Component reads, the declaration loop
+and execution of its request handler remain open. The seed accepts
+the shared role comparison in a local Boolean initializer. Placing
+that inline callback directly under a negated condition remains a
+peripheral translation limit.
+
 ### Supply the reader from collect
 
 At [19e77b6a](https://github.com/e-wrks/cod/tree/19e77b6a9ec46462ccdfae1f07e4af8df750ee81),
