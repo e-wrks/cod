@@ -9,13 +9,14 @@ using "./../Formation.cod" { ProductField, Facility, LocalUse, ViewInstallation,
 using "./../formation" { ViewRole, ArrayShape, octets, MethodType { ProductType, SumType, ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType } }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
+using "./Effects.cod" departure
 using "./Views.cod" { view_return, forwarded_view, installation_site }
 using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { construct_local, assign_record, bits_return }
-using "./Calls.cod" { Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
+using "./Calls.cod" { Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Locals.cod" { Environment, actual, environment, materialize, bound_value }
 using "./Scalars.cod" { Context, slot, bind_component, value_context, delayed_write, scalar_statement, bind_call, computed, checked_operand, cell_literal }
@@ -746,6 +747,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
     ptr delayed:const DelayedTransfer in N = null
     ptr result_fields:const Initializers in N = null
     ptr initialization:const Initializers in N = null
+    ptr outgoing:const ExitUse in N = null
     ptr handler:const ExitHandler in N = null
     ptr first_call:BodyInvocation in N = null
     ptr last_call:BodyInvocation in N = null
@@ -789,15 +791,20 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                 } else {
                     case item.value of {
                         null -> {
-                            case names.delayed of {
-                                null -> { return null in N }
-                                ref item_effect:const DelayedTransfer in N -> {
-                                    if (item is not item_effect.registration) return null in N
-                                    if (!delayed_write(ctx, check, env, item_effect.write)) return null in N
-                                    delayed = item_effect
-                                    more <- case item.next of {
-                                        null -> false
-                                        ref next:const Statement in N -> next.kind == (ViewBinding:StatementKind)
+                            if (item.kind == (Return:StatementKind)) {
+                                case ctx.result of { VoidType -> {}; _ -> { return null in N } }
+                                case item.next of { null -> {}; _ -> { return null in N } }
+                            } else {
+                                case names.delayed of {
+                                    null -> { return null in N }
+                                    ref item_effect:const DelayedTransfer in N -> {
+                                        if (item is not item_effect.registration) return null in N
+                                        if (!delayed_write(ctx, check, env, item_effect.write)) return null in N
+                                        delayed = item_effect
+                                        more <- case item.next of {
+                                            null -> false
+                                            ref next:const Statement in N -> next.kind == (ViewBinding:StatementKind)
+                                        }
                                     }
                                 }
                             }
@@ -832,6 +839,11 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                     more <- false
                                 } else {
                                     case item.kind of {
+                                        Behavior -> {
+                                            case item.next of { null -> {}; _ -> { return null in N } }
+                                            outgoing = departure(names, dynamic, expr)
+                                            case outgoing of { null -> { return null in N }; _ -> {} }
+                                        }
                                         ViewBinding -> {
                                             borrowed = view_receipt(check, item, expr)
                                             case borrowed of { null -> { return null in N }; _ -> {} }
@@ -954,7 +966,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
     }
     return make Actions in N {
         decision = env.decision;
-        components = components; borrowed = borrowed; installed = installed; delayed = delayed; result_fields = result_fields; initialization = initialization; invocations = first_call; handler = handler;
+        components = components; borrowed = borrowed; installed = installed; delayed = delayed; result_fields = result_fields; initialization = initialization; invocations = first_call; handler = handler; departure = outgoing;
         acquired = env.acquired; records = env.records;
         present = env.present; link = env.link; facts = ctx.facts; calls = nested.calls; members = nested.first_member
         matched = env.matched; handle = env.handle; buffer = env.buffer; workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; loan = env.loan; returned = returned; continuation = cursor

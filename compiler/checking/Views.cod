@@ -5,12 +5,12 @@ using "cod/operators" { (==), (<) }
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Syntax.cod" { Statement, Binder, TypeDeclaration, Argument, Expression, ExpressionKind, Member }
 using "./../Spelling.cod" { same_word, named, matches }
-using "./../Formation.cod" { EntryNames, ViewRead, ViewInstallation, ViewContract, ParameterIndex, OwnerIndex, Roles, Restrictions, ViewSchema, ProductField, LocalUse, same_key }
+using "./../Formation.cod" { EntryNames, EffectRead, ViewInstallation, ViewContract, ParameterIndex, OwnerIndex, Roles, Restrictions, ViewSchema, ProductField, LocalUse, same_key }
 using "./../formation" { DefinitionKey, Package, FormalInput, ViewRole, MethodType { ViewResult, ProductType, ArrayType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./Construction.cod" named_field
-using "./Definitions.cod" Active
+using "./Effects.cod" { effect_read, installing_scope }
 using "./Calls.cod" { ViewLoan, InputForm, prepared_input, result_input, Application, Actions, ViewReceipt, ViewInput, ViewReturn, ViewSelection, CallInput, same_array }
 using "./Locals.cod" { Environment, actual }
 
@@ -344,35 +344,7 @@ export func checked_installation(body:const Actions in N) -> bool ∀[const owne
     }
 }
 
-# The symbol refers to the original cap member in this read. Search
-# outward from the invocation, never from the supplier's lexical path.
-func active_view(ptr dynamic:const Active in N, read:const ViewRead in N)
-    -> ptr const Actions in N ∀[const owner N] {
-    ptr cursor:const Active in N = dynamic
-    while (true) {
-        case cursor of {
-            null -> { return null in N }
-            ref frame:const Active in N -> {
-                case frame.installed of {
-                    null -> {}
-                    ref scope:const Actions in N -> {
-                        case scope.installed of {
-                            null -> {}
-                            ref site:const ViewInstallation in N -> {
-                                if (site.declaration.first == read.declaration.first && site.declaration.past == read.declaration.past &&
-                                    same_key(site.capability, read.capability)) return scope
-                            }
-                        }
-                    }
-                }
-                cursor = frame.parent
-            }
-        }
-    }
-    return null in N
-}
-
-func component(provider:const Actions in N, record:const ViewReturn in N, read:const ViewRead in N, site:const ViewInstallation in N,
+func component(provider:const Actions in N, record:const ViewReturn in N, read:const EffectRead in N, site:const ViewInstallation in N,
     receipt:const ViewReceipt in N, selection:const ViewSelection in N) -> ptr const ViewLoan in N ∀[owner N] {
     ptr cursor:const ViewInput in N = receipt.first
     for (i in 0:ParameterIndex .. site.contract.roles.size) {
@@ -395,7 +367,7 @@ func component(provider:const Actions in N, record:const ViewReturn in N, read:c
     return null in N
 }
 
-func select_loan(provider:const Actions in N, source:const SourceBytes in N, read:const ViewRead in N, site:const ViewInstallation in N,
+func select_loan(provider:const Actions in N, source:const SourceBytes in N, read:const EffectRead in N, site:const ViewInstallation in N,
     receipt:const ViewReceipt in N, label:const ByteSpan in N) -> ptr const ViewLoan in N ∀[owner N] {
     case receipt.source.actions of {
         null -> { return null in N }
@@ -411,7 +383,7 @@ func select_loan(provider:const Actions in N, source:const SourceBytes in N, rea
 }
 
 func select_field(provider:const Actions in N, result:const ViewReturn in N, source:const SourceBytes in N,
-    read:const ViewRead in N, site:const ViewInstallation in N, receipt:const ViewReceipt in N, label:const ByteSpan in N)
+    read:const EffectRead in N, site:const ViewInstallation in N, receipt:const ViewReceipt in N, label:const ByteSpan in N)
     -> ptr const ViewLoan in N ∀[owner N] {
     ptr cursor:const ViewSelection in N = result.first
     while (true) {
@@ -430,32 +402,25 @@ func select_field(provider:const Actions in N, result:const ViewReturn in N, sou
 
 func selected_loan(source:const SourceBytes in N, env:const Environment in N, base:const Expression in N,
     label:const ByteSpan in N) -> ptr const ViewLoan in N ∀[owner N] {
-    ptr cursor:const ViewRead in N = env.names.views
-    while (true) {
-        case cursor of {
-            null -> { return null in N }
-            ref read:const ViewRead in N -> {
-                if (read.expression is base) {
-                    case active_view(env.dynamic, read) of {
+    case effect_read(env.names.views, base) of {
+        null -> { return null in N }
+        ref read:const EffectRead in N -> {
+            case installing_scope(env.dynamic, read) of {
+                null -> { return null in N }
+                ref active:const Actions in N -> {
+                    case active.installed of {
                         null -> { return null in N }
-                        ref active:const Actions in N -> {
-                            case active.installed of {
+                        ref site:const ViewInstallation in N -> {
+                            case active.borrowed of {
                                 null -> { return null in N }
-                                ref site:const ViewInstallation in N -> {
-                                    case active.borrowed of {
-                                        null -> { return null in N }
-                                        ref receipt:const ViewReceipt in N -> { return select_loan(active, source, read, site, receipt, label) }
-                                    }
-                                }
+                                ref receipt:const ViewReceipt in N -> { return select_loan(active, source, read, site, receipt, label) }
                             }
                         }
                     }
                 }
-                cursor = read.next
             }
         }
     }
-    return null in N
 }
 
 export func view_input(env:const Environment in N, source:const SourceBytes in N,

@@ -1,0 +1,69 @@
+"""Connect a full-body invocation to the selected outward return."""
+default {}
+
+using "cod/operators" (==)
+using "./Syntax.cod" { Statement, StatementKind }
+using "./Formation.cod" ExitInstallation
+using "./checking/Calls.cod" { Actions, BodyInvocation, ExitHandler, ExitUse, CheckedValue, ValueAction }
+
+# The installed literal has no preparation effects. Its return is
+# available only after the installation in the selected block.
+export func initial_handler(ptr routine:const Actions in N, ptr first:const Statement in N)
+    -> ptr const ExitHandler in N ∀[const owner N] {
+    case routine of {
+        null -> { return null in N }
+        ref actions:const Actions in N -> {
+            case actions.handler of {
+                null -> { return null in N }
+                ref selected:const ExitHandler in N -> {
+                    if (selected.answer.operation_kind != (Truth:ValueAction)) return null in N
+                    case first of {
+                        null -> { return null in N }
+                        ref head:const Statement in N -> {
+                            if (selected.installation.statement is not head) return null in N
+                            return selected
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func returns_here(actions:const Actions in N, site:const BodyInvocation in N) -> bool ∀[const owner N] {
+    case site.scope of {
+        null -> { return false }
+        ref scope:const Actions in N -> {
+            case scope.departure of {
+                null -> { return true }
+                ref use:const ExitUse in N -> {
+                    case actions.handler of {
+                        null -> { return false }
+                        ref selected:const ExitHandler in N -> { return use.handler is selected }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export func invoked_site(ptr routine:const Actions in N, item:const Statement in N)
+    -> ptr const BodyInvocation in N ∀[const owner N] {
+    if (item.kind != (ExpressionStatement:StatementKind)) return null in N
+    case routine of {
+        null -> { return null in N }
+        ref actions:const Actions in N -> {
+            ptr cursor:const BodyInvocation in N = actions.invocations
+            while (true) {
+                case cursor of {
+                    null -> { return null in N }
+                    ref site:const BodyInvocation in N -> {
+                        if (site.statement is item && returns_here(actions, site)) return site
+                        cursor = site.next
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
