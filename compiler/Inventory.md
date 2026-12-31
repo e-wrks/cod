@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Keep the statement through handler and call alternatives
+
+At [f435ef1e](https://github.com/e-wrks/cod/tree/f435ef1e132b13016d4f7fe096090107e9545abb)
+a 128-unit observer followed [read_statement](Parser.cod#L3080) on
+the intact compiler input. All three `read_handlers` applications
+take the same writable statement. The expression and group paths
+each supply a link and a new end position. Both returns resolve
+`nested` by its binding after those writes. The checker reaches the
+[pointer declarations](Parser.cod#L3113). The handler and expression
+bodies and execution of this whole reader remain open.
+
+The statement uses the grant on `draft`. Its fields can change while
+the binding stays fixed. When a parameter itself receives a constructed
+record, as in [note_source](Discovery.cod#L68), its local role still
+supplies the owner. Only a record created in this activation uses
+its local construction to find the grant. See [CoD v0.12.2, Binding,
+access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Storage.md#binding-access-and-placement)
+and [Establishing a callable result](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/ResultsAndCleanup.md#establishing-a-callable-result).
+
+A second statement in the same owner left the original choices intact.
+Changing just the handler target, link destination or return selected
+the other record at that use. The seventh input of `expression` refers
+to the selected `payload_edge` call. Changing its second argument
+from false to true changed the checked Boolean operand.
+
+For execution, keep the [previous reductions](#keep-the-document-layout-through-a-conditional)
+and add a second construction using the advanced token bounds. On
+`defer # x` followed by a newline and `try`, with three preceding bytes,
+changing only the returned name selected the record at offset 208
+with bounds `[3,8)` or the next record with bounds `[15,18)`.
+Each version passed 464 observations at packaged `-O0` and `-O2`
+with independent document and session widths. Successful reservations
+moved storage. Failure at either reservation withheld the result.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read 137 files including 24 pcl
+through EOF, 2,119,140 bytes for `cfe` and 2,119,122 for `cod`.
+Both stopped at preparation with status 1 before a successor.
+
 ### Keep the document layout through a conditional
 
 At [3360afd8](https://github.com/e-wrks/cod/tree/3360afd81d17c55afc86fbcbffc29d0f8869f7ee)
