@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check the [decoder](bundled/pcl/RuneDecode.cod) from its range assertion through the selected return and the write to the local Rune.
+- **In progress** `prod-compiler` — Follow the [trivia loop](compiler/Lexer.cod) from the received Rune and byte position through the comment scan and returned spans.
+- **Delivered** `prod-compiler` — [The checked decoder](compiler/Inventory.md#check-the-rune-decoder) distinguishes end of input, a failed decode and a Rune delivered with its next position.
 - **Delivered** `prod-compiler` — [Both scanner matches](compiler/Inventory.md#select-the-scanner-patterns) retain their own ordered patterns, selected alternatives and received fields.
-- **Delivered** `prod-compiler` — [The checker selects the scanner’s rune read](compiler/Inventory.md#check-the-rune-read-subject) with the local position, input limit and declared alternatives.
 
 ### Proof
 
@@ -25,7 +25,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [654b70a0](compiler/Inventory.md#select-the-scanner-patterns) each read 132 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [fc79e2ce](compiler/Inventory.md#check-the-rune-decoder) each read 133 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Production reader built by the Lean seed](compiler/Inventory.md#reserved-words-and-body-openings) | Each entry opened the same 97 sources as its seed translation, including 24 pcl files. The [earlier comparison](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) included two more signature files. | Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |

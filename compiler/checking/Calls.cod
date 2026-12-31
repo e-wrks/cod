@@ -7,12 +7,12 @@ using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { CaseArm, Receiver, CallbackLiteral, CallbackHead, Expression, ExpressionKind, Operation, Argument, Statement }
 using "./../Formation.cod" { SumCase, SumSchema, ViewRead, ExitInstallation, ViewInstallation, ViewSchema, Facility, DelayedTransfer, ProductSlot, ArraySlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, SuppliedGroup, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
-using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereType, RequiredProduct, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
+using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { RuneType, HereType, RequiredProduct, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
-export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, RequiredLoanInput, ReturnedLoan, ArrayInput, ArrayStorage, MatchedArray, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, LocalValue, RecordLoan, ArraySize, Computed, ViewReference }
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, RequiredLoanInput, ReturnedLoan, ArrayInput, ArrayStorage, MatchedArray, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, LocalValue, RecordLoan, ArraySize, Computed, ViewReference, RunePlace }
 export data ViewLoan {
     const ref read:const ViewRead, const ref installed:const ViewInstallation,
     const ref selected:const ViewSelection, readonly:bool, allocation:bool,
@@ -42,14 +42,18 @@ export data CallInputs { ptr first:CallInput, ptr last:CallInput }
 # These decisions belong to one application. The tree still orders
 # the operations, including conditional evaluation of a right operand.
 export enum ValueAction:UInt8 {
-    Number, Choice, Truth, Complement, TextLiteral, ReadSlot, ReadPart, LoadByte, ElementPlace, Grouping, Conversion,
+    DecodeRune, BuildSum, Number, Choice, Truth, Complement, TextLiteral, ReadSlot, ReadPart, LoadByte, ElementPlace, Grouping, Conversion,
     Add, AddToSlot, Subtract, AtMost, Less, Greater, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, NewRecord, NewWords, CopyText, NullLink, ClearLink, ReadField, PendingCall, ElementCount, Accessor,
 }
 export data ValueSlot {
     binder:ByteSpan, const ref target:const MethodType, ptr input:const CallInput,
     writable:bool, ptr next:const ValueSlot,
 }
+export data SumBuild {
+    const ref selected:const SumCase, ptr first:FieldWrite,
+}
 export data CheckedValue {
+    ptr variant:const SumBuild,
     const ref expression:const Expression, operation_kind:ValueAction, const ref target:const MethodType,
     ptr presence:const PresenceBinding, ptr record:const RecordBuild, ptr member:const MemberCall, ptr projection:const Projection, ptr part:const ProductField, ptr alternatives:const SumSchema, magnitude:UInt64, ptr slot:const ValueSlot, ptr call:const Application, ptr next:const CheckedValue,
 }
@@ -813,6 +817,7 @@ func handle_input(arg:const CallInput in N, target:const DefinitionKey in N) -> 
 
 export func same_scalar(left:const MethodType in N, right:const MethodType in N) -> bool ∀[const owner N] {
     case left of {
+        RuneType -> { return case right of { RuneType -> true; _ -> false } }
         UInt64Type -> { return case right of { UInt64Type -> true; _ -> false } }
         UInt8Type -> { return case right of { UInt8Type -> true; _ -> false } }
         BoolType -> { return case right of { BoolType -> true; _ -> false } }

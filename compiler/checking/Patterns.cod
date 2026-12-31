@@ -1,25 +1,27 @@
-"""Select visible cases of a checked sum and the fields received by each pattern."""
+"""Select visible alternatives and their fields at matches and returned values."""
 default {}
 
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Spelling.cod" { named, matches }
-using "./../Syntax.cod" { CaseItems, CaseArm, Receipt, Receiver, Statement, Expression, ExpressionKind }
+using "./../Syntax.cod" { CaseItems, CaseArm, Receipt, Receiver, Statement, Expression, ExpressionKind, Argument }
 using "./../Formation.cod" { SumSchema, SumCase, ProductField, EntryNames, CaseCandidate, same_key }
-using "./Calls.cod" { PendingMatch, ArmPattern, ReceivedField, CheckedValue }
-using "./Construction.cod" named_field
+using "./Definitions.cod" declared_sum
+using "./../formation" MethodType { SumType }
+using "./Calls.cod" { ValueAction, SumBuild, FieldWrite, same_scalar, PendingMatch, ArmPattern, ReceivedField, CheckedValue }
+using "./Construction.cod" { named_field, plain, marked, written, all_written }
 using "./Entries.cod" Checking
 using "./Locals.cod" Environment
-using "./Scalars.cod" { Context, checked_operand }
+using "./Scalars.cod" { Context, checked_operand, record }
 
-func visible(names:const EntryNames in N, schema:const SumSchema in N, arm:const CaseArm in N)
+func visible(names:const EntryNames in N, schema:const SumSchema in N, site:ByteSpan)
     -> bool ∀[const owner N] {
     ptr cursor:const CaseCandidate in N = names.candidates
     while (true) {
         case cursor of {
             null -> { return false }
             ref candidate:const CaseCandidate in N -> {
-                if (candidate.arm is arm && same_key(candidate.domain, schema.key)) return true
+                if (candidate.site.first == site.first && candidate.site.past == site.past && same_key(candidate.domain, schema.key)) return true
                 cursor = candidate.next
             }
         }
@@ -27,8 +29,9 @@ func visible(names:const EntryNames in N, schema:const SumSchema in N, arm:const
     return false
 }
 
-func selected(source:const SourceBytes in N, schema:const SumSchema in N, name:ByteSpan)
+func selected(source:const SourceBytes in N, names:const EntryNames in N, schema:const SumSchema in N, name:ByteSpan)
     -> ptr const SumCase in N ∀[const owner N] {
+    if (!visible(names, schema, name)) return null in N
     ptr cursor:const SumCase in N = schema.first
     while (true) {
         case cursor of {
@@ -97,8 +100,7 @@ func pattern_at(source:const SourceBytes in N, names:const EntryNames in N, sche
     if (named(source, arm.head.first, arm.head.past, "_")) {
         case arm.receipt of { null -> { return pattern }; _ -> { return null in N } }
     }
-    if (!visible(names, schema, arm)) return null in N
-    case selected(source, schema, arm.head) of {
+    case selected(source, names, schema, arm.head) of {
         null -> { return null in N }
         ref part:const SumCase in N -> {
             pattern.selected = part
@@ -160,6 +162,93 @@ export func match_subject(ctx:Context in N, check:Checking in N, env:Environment
                             }
                         }
                     }
+                    return true
+                }
+            }
+        }
+    }
+}
+
+func payload_field(source:const SourceBytes in N, build:const SumBuild in N, arg:const Argument in N)
+    -> ptr const ProductField in N ∀[const owner N] {
+    if (!marked(source, arg, "<-")) return null in N
+    case arg.label of {
+        null -> { return null in N }
+        ref label:const ByteSpan in N -> { return named_field(source, build.selected.first, label) }
+    }
+}
+
+func payload(ctx:Context in N, check:Checking in N, env:Environment in N,
+    build:SumBuild in N, expr:const Expression in N) -> bool ∀[owner N] {
+    ptr cursor:const Argument in N = expr.arguments
+    ptr last:FieldWrite in N = null
+    while (true) {
+        case cursor of {
+            null -> { return all_written(build.selected.first, build.first) }
+            ref arg:const Argument in N -> {
+                case payload_field(ctx.source, build, arg) of {
+                    null -> { return false }
+                    ref field:const ProductField in N -> {
+                        if (written(build.first, field)) return false
+                        case checked_operand(ctx, check, env, arg.value) of {
+                            null -> { return false }
+                            ref value:const CheckedValue in N -> {
+                                if (!same_scalar(value.target, field.target)) return false
+                                const ref write = make FieldWrite in N {
+                                    field = field; input = arg; value = value; next = null; nested = null; bytes = null
+                                }
+                                case last of {
+                                    null -> { build.first = write }
+                                    ref prior:FieldWrite in N -> { prior.next = write }
+                                }
+                                last = write
+                            }
+                        }
+                    }
+                }
+                cursor = arg.next
+            }
+        }
+    }
+    return false
+}
+
+# A return selects in the declared result domain. The spelling still
+# has to be available at this make in the producer's world.
+export func sum_return(ctx:Context in N, check:Checking in N, env:Environment in N,
+    expr:const Expression in N) -> bool ∀[owner N] {
+    if (expr.kind == (BareMake:ExpressionKind)) {
+        case expr.type_arguments of { null -> {}; _ -> { return false } }
+        case expr.manager of { null -> {}; _ -> { return false } }
+    } else {
+        if (!plain(expr)) return false
+    }
+    case expr.placement of { null -> {}; _ -> { return false } }
+    case expr.options of { null -> {}; _ -> { return false } }
+    case ctx.result of {
+        SumType { const ref key = domain } -> {
+            case declared_sum(ctx.entry, key) of {
+                null -> { return false }
+                ref schema:const SumSchema in N -> { return build_result(ctx, check, env, schema, expr) }
+            }
+        }
+        _ -> { return false }
+    }
+}
+
+func build_result(ctx:Context in N, check:Checking in N, env:Environment in N,
+    schema:const SumSchema in N, expr:const Expression in N) -> bool ∀[owner N] {
+    case expr.label of {
+        null -> { return false }
+        ref name:const ByteSpan in N -> {
+            case selected(ctx.source, env.names, schema, name) of {
+                null -> { return false }
+                ref part:const SumCase in N -> {
+                    const ref build = make SumBuild in N { selected = part; first = null }
+                    if (!payload(ctx, check, env, build, expr)) return false
+                    const ref value = record(ctx, expr, BuildSum:ValueAction, ctx.result)
+                    value.alternatives = schema
+                    value.variant = build
                     return true
                 }
             }
