@@ -203,6 +203,13 @@ export func supply(inputs:CallInputs in N, value:const Expression in N, form:Inp
     return item
 }
 
+# An array and its size both keep the source. Only the former
+# supplies a loan, including its owner for correspondence.
+export func array_loan_input(arg:const CallInput in N) -> ptr const ArrayLoan in N ∀[const owner N] {
+    if (arg.form != (ArrayInput:InputForm)) return null in N
+    return arg.bytes
+}
+
 # A builder and its immutable copy can share an owner without sharing
 # a type or access. Compare the activation supplying the lexical owner.
 func lexical_owner(arg:const CallInput in N) -> ptr const Application in N ∀[const owner N] {
@@ -210,7 +217,7 @@ func lexical_owner(arg:const CallInput in N) -> ptr const Application in N ∀[c
         null -> {}
         ref workspace:const Workspace in N -> { return workspace.activation }
     }
-    case arg.bytes of {
+    case array_loan_input(arg) of {
         null -> {}
         ref loan:const ArrayLoan in N -> {
             case loan.source.placement of {
@@ -393,7 +400,7 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
 
 func array_input(arg:const CallInput in N, target:const DefinitionKey in N,
     index:const DefinitionKey in N) -> bool ∀[const owner N] {
-    case arg.bytes of {
+    case array_loan_input(arg) of {
         null -> { return false }
         ref loan:const ArrayLoan in N -> {
             case selected_result(loan.source) of {
