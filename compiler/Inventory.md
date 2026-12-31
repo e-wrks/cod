@@ -13,6 +13,38 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check session writes
+
+At [b0aa9049](https://github.com/e-wrks/cod/tree/b0aa904979e5a5b0a232756778867d2b065bb454)
+[look](TokenReader.cod) guards the call to `move_cursor`.
+Inside [set_offset](../bundled/pcl/Session.cod) only clearing
+`continuation` depends on the comparison. An equal offset supplied
+directly still clears `retry`, resets `error.recovery` and stores
+`past` in `state.offset`. [succeed](../bundled/pcl/Checkpoint.cod)
+also clears `retry` and resets recovery, then sets `outcome` to
+`EmptySuccess`.
+
+[Projection checking](checking/Scalars.cod) uses the containing
+place and field declaration to decide whether the link can be
+replaced. The old target can be readonly. Clearing the link keeps
+the selected session as its owner. [Name resolution](Entry.cod)
+recognizes the grouped write under `:void` for both ordinary effects
+and [deferred restoration](../bundled/pcl/Parsing.cod). Only the
+latter registers a group for later execution. See CoD v0.12.1
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement),
+[Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context)
+and [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+A private 122-source checker comparison distinguished each redirected
+clear, `error.offset` in place of `state.offset`, recovery 37 in either
+body and `ConsumedSuccess` (0) in place of `EmptySuccess` (2).
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each read 131
+sources including 24 pcl files through EOF, 1,863,789 bytes for
+`cfe` and 1,863,771 for `cod`. Both returned 1 at preparation.
+[Value preparation](Values.cod) still withholds link clears.
+Neither command executed these checked writes in a successor.
+
 ### Select the cursor receiver
 
 At [660fa0f7](https://github.com/e-wrks/cod/tree/660fa0f7122ada0798b744d00b4d58da7ec2002e)
