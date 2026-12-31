@@ -13,6 +13,55 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Keep the document layout through a conditional
+
+At [3360afd8](https://github.com/e-wrks/cod/tree/3360afd81d17c55afc86fbcbffc29d0f8869f7ee)
+a 128-unit observer on the unedited compiler input found all 24
+initializers of [the nested statement](Parser.cod#L3071) under the
+draft’s grant. Both bounds read the local initialized by `take`.
+The checked creation remains attached to its expression after the
+binding leaves scope. The next branch is pending. The intact
+`read_statement` still produces no executable body.
+
+For execution we returned `nested` immediately after that construction.
+The [earlier option comparison](#classify-a-statement-after-the-option-guard)
+supplied the marked option body and the fallback after the branch.
+On `defer # x` followed by a newline and `try`, with three preceding
+bytes, the statement retained `[3,8)` and the reader reached
+`[15,18)`. A failed document reserve withheld the statement and kept
+the cursor and token changes. Successful growth moved the document
+and preserved the source in it. The 21 links were null.
+
+The prepared function keeps the document width across branches and
+matches. With different layouts the selected result role identifies
+the document in this declaration. A forwarding call checks the
+argument against the receiving declaration’s own binder. Moving
+`draft` last and renaming its role in the option producer preserved
+the result. An unsupported use of that document through an ordinary
+helper or a direct field write still stops mixed preparation.
+
+Two mistakes would use the wrong width.
+
+- Reading `run.error.recovery` for the first bound must see zero
+  after advance. The document width in that expression could select
+  the neighboring word. Only placement needs the document layout.
+- [62e415dd](https://github.com/e-wrks/cod/tree/62e415dd25457ab575bfef23f7304255d1566e6c)
+  passed the session width into a match arm a second time. Constructing
+  inside the `AtEnd` arm of a rune read at equal bounds, or the absent
+  arm of `run.continuation`, must still reserve 112 bytes with four-byte
+  document links and 192 with eight-byte links.
+
+The six versions, including one reading the saved end for both
+bounds, each passed 368 comparisons at packaged `-O0` and `-O2`
+across all four document and session layouts with allocation failures.
+See [CoD v0.12.2, Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Storage.md#owner-qualified-construction)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Regions.md#graph-edges-and-backing-movement).
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read 137 files including 24 pcl
+through EOF, 2,116,302 bytes for `cfe` and 2,116,284 for `cod`.
+Both stopped at preparation with status 1 before a successor.
+
 ### Save the span before advancing
 
 At [4858f792](https://github.com/e-wrks/cod/tree/4858f7922431c048fa11acc2401165b086ed972e)
