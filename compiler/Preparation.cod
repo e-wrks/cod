@@ -401,7 +401,7 @@ func entered(entry:const ReachedText in N, call:const Application in N, site:Byt
                     case arguments(first, proof) where [G -> G] of {
                         null -> { return null in G }
                         ref loads:const ArgumentLoad in G -> {
-                            const ref graph = make Functions in G { literals = null; failed <- false; first = null; last <- 0:ValueId }
+                            const ref graph = make Functions in G { current = null; literals = null; failed <- false; first = null; last <- 0:ValueId }
                             prefix = make LaunchPrefix in G { functions = graph; loads = loads; first = null; last = null; region = null; read = null }
                         }
                     }
