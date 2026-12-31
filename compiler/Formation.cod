@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, copy_bytes, copy_span, matches, same, named, indexed_family, same_word }
-using "./formation" { Package, DefinitionKey, RegionField, copy_identity, copy_field, MethodType { UInt64Type, UInt64Brand, Int32Type, BoolType, VoidType, HandleType, ByteArrayType, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, merge_methods, record_method, BuilderMethods, copy_builder, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./formation" { Package, DefinitionKey, RegionField, copy_identity, copy_field, MethodType { UInt64Type, UInt64Brand, EnumType, Int32Type, BoolType, VoidType, HandleType, ByteArrayType, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, merge_methods, record_method, BuilderMethods, copy_builder, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { output_head, Statement, CaseArm, Block, CatchClause, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -27,7 +27,7 @@ export DefinitionKey
 # A sum constructor or enum member belongs to its original nominal parent.
 # Defaults belong to one published spelling. Exposure belongs to the
 # receiving world. Neither changes the parent's complete member table.
-data NestedName { const ref name:const SourceBytes, defaulted:bool, exposed:bool, ptr next:NestedName }
+data NestedName { const ref name:const SourceBytes, defaulted:bool, exposed:bool, implicit_byte:bool, code:UInt64, ptr next:NestedName }
 
 # A contributed parent keeps the nominal identity of the abstract type.
 enum ParentArgument:UInt8 { Unapplied, BuiltinRune }
@@ -286,6 +286,7 @@ export data PointerField {
     const ref target:const DefinitionKey, ptr next:PointerField,
 }
 export data RootProduct {
+    ptr next:const RootProduct,
     const ref key:const DefinitionKey, ptr first:PointerField, ptr last:PointerField,
 }
 export data RegionSource {
@@ -313,9 +314,13 @@ export data ByteCopy {
 # and its enclosing annotation may have different nominal integer types.
 export data ScalarAnnotation {
     const ref expression:const Expression, const ref target:const MethodType,
-    ptr next:const ScalarAnnotation,
+    code:UInt64, ptr next:const ScalarAnnotation,
+}
+export data RecordLocal {
+    const ref declaration:const Statement, const ref product:const DefinitionKey, ptr next:const RecordLocal,
 }
 export data EntryNames {
+    ptr records:const RecordLocal,
     ptr annotations:const ScalarAnnotation,
     ptr byte_copy:const ByteCopy,
     ptr presence:PresenceBinding, ptr last_presence:PresenceBinding,
@@ -329,7 +334,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { records = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -408,7 +413,7 @@ export func resolve_product(scope:const Bindings in W, source:const SourceBytes 
             ref decl:const TypeDeclaration in N -> {
                 if (decl.form == (Product:TypeForm) &&
                     same_word(source, decl.name.first, decl.name.past, site.first, site.past)) {
-                    return root_fields(scope, source, decl)
+                    return root_fields(scope, source, decl, null in N)
                 }
                 cursor = decl.next
             }
@@ -417,12 +422,36 @@ export func resolve_product(scope:const Bindings in W, source:const SourceBytes 
     return null in N
 }
 
-func root_fields(scope:const Bindings in W, source:const SourceBytes in N, decl:const TypeDeclaration in N)
+# Keep field identities in the declaring revision. Importing the product
+# need not bring the spellings of its private targets into the caller.
+export func resolved_products(scope:const Bindings in W, source:const SourceBytes in N,
+    unit:const Unit in N) -> ptr const RootProduct in N ∀[owner N, const owner W] {
+    ptr products:const RootProduct in N = null
+    ptr cursor:const TypeDeclaration in N = unit.types
+    while (true) {
+        case cursor of {
+            null -> { return products }
+            ref decl:const TypeDeclaration in N -> {
+                if (decl.form == (Product:TypeForm)) {
+                    case root_fields(scope, source, decl, products) of {
+                        null -> {}
+                        ref product:const RootProduct in N -> { products = product }
+                    }
+                }
+                cursor = decl.next
+            }
+        }
+    }
+    return products
+}
+
+func root_fields(scope:const Bindings in W, source:const SourceBytes in N, decl:const TypeDeclaration in N,
+    ptr previous:const RootProduct in N)
     -> ptr const RootProduct in N ∀[owner N, const owner W] {
     case product_key(scope, source, decl.name) of {
         null -> { return null in N }
         ref key:const DefinitionKey in N -> {
-            const ref product = make RootProduct in N { key = key; first = null; last = null }
+            const ref product = make RootProduct in N { next = previous; key = key; first = null; last = null }
             ptr members:const Member in N = decl.members
             while (true) {
                 case members of {
@@ -459,6 +488,34 @@ export func builtin_name(scope:const Bindings in W, source:const SourceBytes in 
     }
 }
 
+export func enum_literal(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    value:const Expression in N, site:ByteSpan, word:const Expression in N) -> bool ∀[owner N, const owner W] {
+    case lookup(scope, source, word.first, word.past) of { null -> {}; _ -> { return false } }
+    case lookup(scope, source, site.first, site.past) of {
+        null -> { return false }
+        ref head:const Binding in W -> {
+            if (!head.enumeration) return false
+            ptr cursor:const NestedName in W = head.nested_names
+            while (true) {
+                case cursor of {
+                    null -> { return false }
+                    ref member:const NestedName in W -> {
+                        if (member.implicit_byte && matches(member.name, source, word.first, word.past)) {
+                            names.annotations = make ScalarAnnotation in N {
+                                expression = value; code <- member.code; next = names.annotations
+                                target = make EnumType in N { domain = retained_key(head) where [N -> D] }
+                            }
+                            return true
+                        }
+                        cursor = member.next
+                    }
+                }
+            }
+        }
+    }
+    return false
+}
+
 export func annotate(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     value:const Expression in N, site:ByteSpan) -> bool ∀[owner N, const owner W] {
     ptr resolved:const MethodType in N = null
@@ -478,7 +535,7 @@ export func annotate(names:EntryNames in N, scope:const Bindings in W, source:co
         null -> { return false }
         ref target:const MethodType in N -> {
             names.annotations = make ScalarAnnotation in N {
-                expression = value; target = target; next = names.annotations
+                expression = value; target = target; code <- 0; next = names.annotations
             }
             return true
         }
@@ -690,9 +747,9 @@ func copy_row(visible:bool, dest:Bindings in W, name:const SourceBytes in W, row
 }
 
 func add_nested(scope:Bindings in W, parent:Binding in W, source:const SourceBytes in I,
-    first:ByteOffset, past:ByteOffset, defaulted:bool) -> void ∀[owner W, const owner I] {
+    first:ByteOffset, past:ByteOffset, defaulted:bool, implicit_byte:bool, code:UInt64) -> void ∀[owner W, const owner I] {
     const ref label = copy(scope, source, first, past)
-    const ref item = make NestedName in W { name = label; defaulted <- defaulted; exposed <- false; next = parent.nested_names }
+    const ref item = make NestedName in W { name = label; defaulted <- defaulted; exposed <- false; implicit_byte <- implicit_byte; code <- code; next = parent.nested_names }
     parent.nested_names = item
 }
 
@@ -1027,7 +1084,7 @@ func add(dest:Bindings in W, name:const SourceBytes in W, origin:const Binding i
         case names of {
             null -> { more <- false };
             ref arm:const NestedName in O -> {
-                add_nested(dest, item, arm.name, 0:ByteOffset, arm.name.size, publication && arm.defaulted)
+                add_nested(dest, item, arm.name, 0:ByteOffset, arm.name.size, publication && arm.defaulted, arm.implicit_byte, arm.code)
                 names = arm.next
             }
         }
@@ -3392,11 +3449,11 @@ func relate_product(aliases:Synonyms in W, scope:Bindings in W, file:const Sourc
 }
 
 func collect_nested(scope:Bindings in N, parent:Binding in N, source:const SourceBytes in I,
-    first:ByteOffset, past:ByteOffset, run:ParseSession in P, issue:Diagnostic in P)
+    first:ByteOffset, past:ByteOffset, implicit_byte:bool, code:UInt64, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[owner N, const owner I, owner P] {
     ptr found:NestedName in N = nested(parent, source, first, past)
     case found of {
-        null -> { add_nested(scope, parent, source, first, past, false) return };
+        null -> { add_nested(scope, parent, source, first, past, false, implicit_byte, code) return };
         _ -> {}
     }
     if (parent.enumeration) {
@@ -3498,6 +3555,13 @@ func collect_type(aliases:Synonyms in W, scope:Bindings in W, file:const SourceB
         }
         if (decl.form == (Enumeration:TypeForm)) {
             parent.enumeration <- true
+            # Keep the declaring order through selection and re-export.
+            val implicit_byte <- false
+            case decl.base of {
+                null -> {}
+                ref base:const ByteSpan in N -> { implicit_byte <- builtin_name(scope, source, base, "UInt8") }
+            }
+            val code <- 0:UInt64
             ptr fields:const Member in N = decl.members
             val scanning <- true
             while (scanning) {
@@ -3505,7 +3569,10 @@ func collect_type(aliases:Synonyms in W, scope:Bindings in W, file:const SourceB
                     null -> { scanning <- false };
                     ref field:const Member in N -> {
                         if (field.name.first != field.name.past) {
-                            collect_nested(scope, parent, source, field.name.first, field.name.past, run, issue)
+                            case field.code of { null -> {}; _ -> { implicit_byte <- false } }
+                            collect_nested(scope, parent, source, field.name.first, field.name.past,
+                                implicit_byte && code < 256, code, run, issue)
+                            code <- code + 1:UInt64
                         }
                         fields = field.next
                     }
@@ -3519,7 +3586,7 @@ func collect_type(aliases:Synonyms in W, scope:Bindings in W, file:const SourceB
             case cursor of {
                 null -> { more <- false };
                 ref arm:const Variant in N -> {
-                    collect_nested(scope, parent, source, arm.name.first, arm.name.past, run, issue)
+                    collect_nested(scope, parent, source, arm.name.first, arm.name.past, false, 0:UInt64, run, issue)
                     cursor = arm.next
                 }
             }
@@ -7011,6 +7078,7 @@ func method_type(scope:Bindings in W, aliases:Synonyms in W, source:const Source
             if (item.kind != (Nominal:Head)) return make UnsupportedType in W {}
             case item.argument of { null -> {}; _ -> { return make UnsupportedType in W {} } }
             case item.declaring of { null -> {}; _ -> { return make UnsupportedType in W {} } }
+            if (item.enumeration) return make EnumType in W { domain = identity(item) }
             if (item.nominal_form == (UnsignedForm:NominalForm)) return make UInt64Brand in W { brand = identity(item) }
             if (item.nominal_form == (HandleForm:NominalForm)) return make HandleType in W { resource = identity(item) }
             if (item.facility == (IoException:Facility)) return make CheckedType in W { exception = identity(item) }

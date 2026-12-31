@@ -2,7 +2,7 @@
 default {}
 
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { Application, PredicateBody, ArrayLoan, array_loan_input, OwnerArgument, MemberCall, CallInputs, RegionBuild, RegionStart, GraphFormat, NullWrite, Acquisition, Condition, EarlyReturn, RegionReturn, Workspace, TextCopy, TextReturn, ProtectedTest, PresenceTest, ResultLoan, MatchReturn, InstalledHandle, HandleBorrow, ProviderReturn, HereInvocation, ProviderGap, ProviderCheck, Delivery, LiteralReturn, StatusTest, StatusBody, CallInput, InputForm, CallForm, CallCheck }
+using "./Calls.cod" { Application, PredicateBody, ArrayLoan, array_loan_input, OwnerArgument, MemberCall, CallInputs, Initializers, RecordBuild, CallPrefix, RegionBuild, RegionStart, GraphFormat, NullWrite, Acquisition, Condition, EarlyReturn, RegionReturn, Workspace, TextCopy, TextReturn, ProtectedTest, PresenceTest, ResultLoan, MatchReturn, InstalledHandle, HandleBorrow, ProviderReturn, HereInvocation, ProviderGap, ProviderCheck, Delivery, LiteralReturn, StatusTest, StatusBody, CallInput, InputForm, CallForm, CallCheck }
 using "./Entries.cod" EntryChecks
 using "./Bodies.cod" check_calls
 using "./Definitions.cod" { declared_body, member_body }
@@ -14,6 +14,9 @@ export MemberCall
 export ArrayLoan
 export array_loan_input
 export OwnerArgument
+export Initializers
+export RecordBuild
+export CallPrefix
 export RegionBuild
 export RegionStart
 export GraphFormat

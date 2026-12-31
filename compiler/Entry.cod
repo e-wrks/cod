@@ -3,7 +3,7 @@ default {}
 
 using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, PresenceBinding, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, annotate, resolve_free, resolve_region, resolve_builder, resolve_product }
+using "./Formation.cod" { Bindings, EntryNames, PresenceBinding, RecordLocal, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, resolve_product }
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
 using "./Syntax.cod" { Unit, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Transfer, Block, CaseItems, CaseArm, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Argument, Operation, CallClause }
@@ -26,23 +26,30 @@ func remember(names:EntryNames in N, site:ByteSpan, binder:ByteSpan) -> void ∀
     names.last_local = use
 }
 
-func local_use(names:EntryNames in N, source:const SourceBytes in N,
-    ptr locals:const Local in N, site:ByteSpan) -> bool ∀[owner N] {
+func local_binding(source:const SourceBytes in N, ptr locals:const Local in N, site:ByteSpan)
+    -> ptr const Local in N ∀[const owner N] {
     ptr cursor:const Local in N = locals
     while (true) {
         case cursor of {
-            null -> { return false }
+            null -> { return null in N }
             ref item:const Local in N -> {
                 if ((item.receiver && named(source, site.first, site.past, "self")) ||
                     (!item.receiver && same_word(source, site.first, site.past, item.name.first, item.name.past))) {
-                    remember(names, site, item.name)
-                    return true
+                    return item
                 }
                 cursor = item.previous
             }
         }
     }
-    return false
+    return null in N
+}
+
+func local_use(names:EntryNames in N, source:const SourceBytes in N,
+    ptr locals:const Local in N, site:ByteSpan) -> bool ∀[owner N] {
+    case local_binding(source, locals, site) of {
+        null -> { return false }
+        ref item:const Local in N -> { remember(names, site, item.name) return true }
+    }
 }
 
 func stop(names:EntryNames in N, first:ByteOffset, past:ByteOffset) -> bool ∀[owner N] {
@@ -75,6 +82,18 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
             case value.label of {
                 null -> { return stop(names, value.first, value.past) }
                 ref site:const ByteSpan in N -> {
+                    case value.child of {
+                        null -> {}
+                        ref word:const Expression in N -> {
+                            if (word.kind == (Name:ExpressionKind)) {
+                                val spelling <- make ByteSpan { first <- word.first; past <- word.past }
+                                case local_binding(source, locals, spelling) of {
+                                    null -> { if (enum_literal(names, scope, source, value, site, word)) return true }
+                                    _ -> {}
+                                }
+                            }
+                        }
+                    }
                     if (!annotate(names, scope, source, value, site)) return stop(names, value.first, value.past)
                 }
             }
@@ -169,6 +188,20 @@ func construction(names:EntryNames in N, scope:const Bindings in W, source:const
     ptr locals:const Local in N, item:const Statement in N, value:const Expression in N) -> bool ∀[owner N, const owner W] {
     case item.target of { null -> {}; _ -> { return false } }
     if (value.kind == (Call:ExpressionKind)) { return operand(names, scope, source, locals, value) }
+    if (value.kind == (Construction:ExpressionKind) || value.kind == (FieldWrites:ExpressionKind)) {
+        case value.label of {
+            null -> { return false }
+            ref site:const ByteSpan in N -> {
+                case product_key(scope, source, site) of {
+                    null -> { return false }
+                    ref key:const DefinitionKey in N -> {
+                        names.records = make RecordLocal in N { declaration = item; product = key; next = names.records }
+                        return true
+                    }
+                }
+            }
+        }
+    }
     if (value.kind != (Positional:ExpressionKind)) return false
     case value.type_arguments of { null -> {}; _ -> { return false } }
     case value.manager of { null -> {}; _ -> { return false } }

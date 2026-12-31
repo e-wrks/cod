@@ -5,6 +5,7 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Expression, Statement, Routine }
 using "./Definitions.cod" { declared_body, member_body, selected_file, Active, entered }
+using "./Records.cod" call_prefix
 using "./Scalars.cod" check_values
 using "./Regions.cod" { status_body, predicate_body }
 using "./Append.cod" append_effect
@@ -15,7 +16,7 @@ using "./../formation" { FreeMethod, MemberMethod, MethodHeader, RegionField, Me
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
-using "./Calls.cod" { Application, PredicateBody, selected_result, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, returns_status }
+using "./Calls.cod" { Application, CallPrefix, PredicateBody, selected_result, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
 
 # A placed result alone says nothing about the bytes. Retain a copy
@@ -122,6 +123,19 @@ func check_predicate(entry:const ReachedText in N, call:Application in N, body:c
                 null -> {}
                 ref file:const ReachedText in N -> {
                     const ref nested = new_checks() where [N -> N]
+                    case names.records of {
+                        null -> {}
+                        _ -> {
+                            case call_prefix(entry, file.revision.source, call, body, names, nested) of {
+                                null -> {}
+                                ref prefix:const CallPrefix in N -> {
+                                    link_calls(entry, nested)
+                                    if (nested.outcome == (Accepted:CallCheck)) { call.prefix = prefix }
+                                }
+                            }
+                            return
+                        }
+                    }
                     case predicate_body(file.revision.source, call, body, names, nested) of {
                         null -> {}
                         ref checked:const PredicateBody in N -> {

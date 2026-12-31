@@ -5,7 +5,7 @@ using "bytes" { ByteLength, ByteOffset, (+), byte_distance }
 using "cod/operators" { (==), (>) }
 using "./Formation.cod" { PointerField, RootProduct }
 using "./formation" RegionField
-using "./checking" { Application, RegionBuild, RegionStart, Acquisition, NullWrite, GraphFormat }
+using "./checking" { Application, Initializers, RegionBuild, RegionStart, Acquisition, NullWrite, GraphFormat }
 
 export data ZeroStore { at:ByteOffset, ptr next:ZeroStore }
 export data TreeLayout {
@@ -77,15 +77,15 @@ export func prepare_tree(acquired:const Acquisition in N)
                 Offset64 -> { size <- 8:ByteLength }
                 WidthFailure -> { return null in G }
             }
-            case layout(build.product, size) where [G -> G] of {
+            case layout(build.fields.product, size) where [G -> G] of {
                 null -> { return null in G }
                 ref tree:TreeLayout in G -> {
-                    ptr cursor:const NullWrite in N = build.first
+                    ptr cursor:const NullWrite in N = build.fields.first
                     while (true) {
                         case cursor of {
                             null -> { return tree }
                             ref write:const NullWrite in N -> {
-                                if (!initialize(tree, build.product, write.field)) return null in G
+                                if (!initialize(tree, build.fields.product, write.field)) return null in G
                                 cursor = write.next
                             }
                         }

@@ -7,17 +7,17 @@ using "./../Spelling.cod" { named, matches, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statement }
 using "./../Formation.cod" { RegionLocal, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
-using "./Calls.cod" { Application, Acquisition, Workspace, ArrayLoan, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply }
+using "./Calls.cod" { Application, RecordBuild, Acquisition, Workspace, ArrayLoan, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply }
 
 export data Environment {
     const ref caller:const Application, const ref routine:const Routine,
-    ptr current:const LocalUse, ptr acquired:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy, ptr bytes:const ArrayLoan, ptr presence:const PresenceTest, ptr returned:const ResultLoan,
+    ptr records:const RecordBuild, ptr current:const LocalUse, ptr acquired:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy, ptr bytes:const ArrayLoan, ptr presence:const PresenceTest, ptr returned:const ResultLoan,
 }
 
 export func environment(caller:const Application in N, routine:const Routine in N, ptr first:const LocalUse in N)
     -> ref Environment in N ∀[owner N] {
     return make Environment in N {
-        caller = caller; routine = routine; current = first; acquired = null; workspace = null; text = null; bytes = null; presence = null; returned = null
+        caller = caller; routine = routine; current = first; records = null; acquired = null; workspace = null; text = null; bytes = null; presence = null; returned = null
     }
 }
 
@@ -64,6 +64,25 @@ export func materialize(env:Environment in N, declaration:const Statement in N)
 # These positional calls pair each formal with its actual on selection.
 func forward(env:Environment in N, actuals:CallInputs in N, value:const Expression in N, site:ByteSpan)
     -> bool ∀[owner N] {
+    ptr records:const RecordBuild in N = env.records
+    val more <- true
+    while (more) {
+        case records of {
+            null -> { more <- false }
+            ref record:const RecordBuild in N -> {
+                if (bound_by(record.declaration, site)) {
+                    const ref input = supply(actuals, value, RecordLoan:InputForm)
+                    input.record = record
+                    case record.anchor of {
+                        null -> {}
+                        ref owner_input:const CallInput in N -> { input.acquisition = owner_input.acquisition }
+                    }
+                    return true
+                }
+                records = record.previous
+            }
+        }
+    }
     case env.bytes of {
         null -> {}
         ref bytes:const ArrayLoan in N -> {
@@ -193,11 +212,15 @@ func relay(actuals:CallInputs in N, value:const Expression in N, source:const Ca
         ImageText -> {}
         LocalText -> {}
         RootLoan -> {}
+        BuilderLoan -> {}
+        RecordLoan -> {}
         ArrayInput -> {}
         _ -> { return false }
     }
     const ref arg = supply(actuals, value, source.form)
     arg.forwarded = source
+    arg.workspace = source.workspace
+    arg.record = source.record
     arg.bytes = source.bytes
     arg.acquisition = source.acquisition
     arg.text = source.text

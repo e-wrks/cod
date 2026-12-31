@@ -19,6 +19,7 @@ data RegionField {
 # The definition travels through aliases, including namespace exports.
 export data MethodType =
     UInt8Type {} | UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | HereVoid {} | StringType {} | CStringType {}
+  | EnumType { const ref domain:const DefinitionKey }
   | UInt64Brand { const ref brand:const DefinitionKey }
   | RegionType { const ref member:const RegionField }
   | ProductType { const ref product:const DefinitionKey }
@@ -96,6 +97,7 @@ func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀[const 
     case ty of {
         UInt8Type -> { return make UInt8Type in W {} }
         UInt64Type -> { return make UInt64Type in W {} }
+        EnumType { const ref key = domain } -> { return make EnumType in W { domain = copy_identity(key) where [W -> W] } }
         UInt64Brand { const ref key = brand } -> {
             return make UInt64Brand in W { brand = copy_identity(key) where [W -> W] }
         }
@@ -296,7 +298,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
     case ty.owner_name of {
         null -> {
             case ty.readonly of { null -> {}; _ -> { return false } }
-            case target of { UInt64Type -> {}; UInt64Brand -> {}; BoolType -> {}; _ -> { return false } }
+            case target of { UInt64Type -> {}; UInt64Brand -> {}; EnumType -> {}; BoolType -> {}; _ -> { return false } }
             input(header, label, target, false, false, null in W)
             return true
         }

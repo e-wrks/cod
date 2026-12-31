@@ -1,0 +1,151 @@
+"""Check local products and the call that consumes their loans."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" { ByteSpan, SourceBytes }
+using "./../Formation.cod" { MethodBody, EntryNames, RecordLocal, RootProduct, same_key }
+using "./../formation" { DefinitionKey, FormalInput, MethodType { BoolType } }
+using "./../Syntax.cod" { Routine, Block, Statement, StatementKind, Expression }
+using "./../Project.cod" reached_file
+using "./../Revision.cod" { Revision, ReachedText }
+using "./Construction.cod" initializers
+using "./Calls.cod" { Application, CallInputs, CallInput, InputForm, RecordBuild, Initializers, CallPrefix, selected_result }
+using "./Locals.cod" { Environment, environment, matches_owner }
+using "./Entries.cod" { Checking, EntryChecks, invocation }
+
+func declared_product(entry:const ReachedText in N, key:const DefinitionKey in N)
+    -> ptr const RootProduct in N ∀[const owner N] {
+    case reached_file(entry, key.package, key.filename) of {
+        null -> { return null in N }
+        ref file:const ReachedText in N -> {
+            ptr cursor:const RootProduct in N = file.revision.products
+            while (true) {
+                case cursor of {
+                    null -> { return null in N }
+                    ref product:const RootProduct in N -> {
+                        if (same_key(product.key, key)) return product
+                        cursor = product.next
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+# This placement comes from a granted role on the live root input.
+# A writable target alone does not confer allocation in its owner.
+func anchor(source:const SourceBytes in N, caller:const Application in N, role:ByteSpan)
+    -> ptr const CallInput in N ∀[const owner N] {
+    ptr cursor:const CallInput in N = caller.inputs.first
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref input:const CallInput in N -> {
+                if (input.form == (RootLoan:InputForm) && matches_owner(source, input, role)) {
+                    case input.formal of {
+                        null -> {}
+                        ref slot:const FormalInput in N -> { if (slot.requires_allocation) return input }
+                    }
+                }
+                cursor = input.next
+            }
+        }
+    }
+    return null in N
+}
+
+func construct(entry:const ReachedText in N, source:const SourceBytes in N, env:Environment in N,
+    local:const RecordLocal in N, value:const Expression in N) -> bool ∀[owner N] {
+    ptr owner_input:const CallInput in N = null
+    case value.placement of {
+        null -> {}
+        ref role:const ByteSpan in N -> {
+            owner_input = anchor(source, env.caller, role)
+            case owner_input of { null -> { return false }; _ -> {} }
+        }
+    }
+    case declared_product(entry, local.product) of {
+        null -> { return false }
+        ref product:const RootProduct in N -> {
+            case initializers(source, product, value) of {
+                null -> { return false }
+                ref fields:const Initializers in N -> {
+                    env.records = make RecordBuild in N {
+                        declaration = local.declaration; fields = fields; activation = env.caller
+                        anchor = owner_input; previous = env.records
+                    }
+                    return true
+                }
+            }
+        }
+    }
+}
+
+func local_record(entry:const ReachedText in N, source:const SourceBytes in N, env:Environment in N,
+    names:const EntryNames in N, item:const Statement in N, value:const Expression in N) -> bool ∀[owner N] {
+    ptr cursor:const RecordLocal in N = names.records
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref local:const RecordLocal in N -> {
+                if (local.declaration is item) return construct(entry, source, env, local, value)
+                cursor = local.next
+            }
+        }
+    }
+    return false
+}
+
+func receive(check:Checking in N, records:const RecordBuild in N, item:const Statement in N,
+    value:const Expression in N) -> ptr const CallPrefix in N ∀[owner N] {
+    case item.target of { null -> {}; _ -> { return null in N } }
+    if (!invocation(check, value, null in N)) return null in N
+    case check.last_call of {
+        null -> { return null in N }
+        ref call:const Application in N -> {
+            case selected_result(call) of {
+                null -> { return null in N }
+                ref result:const MethodType in N -> { case result of { BoolType -> {}; _ -> { return null in N } } }
+            }
+            return make CallPrefix in N { records = records; binding = item; call = call }
+        }
+    }
+}
+
+export func call_prefix(entry:const ReachedText in N, source:const SourceBytes in N,
+    caller:const Application in N, body:const MethodBody in N, names:const EntryNames in N, calls:EntryChecks in N)
+    -> ptr const CallPrefix in N ∀[owner N] {
+    ptr cursor:const Statement in N = null
+    case body.routine.block of {
+        null -> { return null in N }
+        ref block:const Block in N -> { cursor = block.body }
+    }
+    const ref env = environment(caller, body.routine, names.locals)
+    const ref check = make Checking in N {
+        source = source; result = calls; env = env; handler = null; installed = null; current = names.first
+        last_test = null; last_read = null; last_call = null
+    }
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref item:const Statement in N -> {
+                case item.value of {
+                    null -> { return null in N }
+                    ref value:const Expression in N -> {
+                        if (item.kind == (ValueBinding:StatementKind)) {
+                            case env.records of {
+                                null -> { return null in N }
+                                ref records:const RecordBuild in N -> { return receive(check, records, item, value) }
+                            }
+                        }
+                        if (item.kind != (FixedReference:StatementKind) ||
+                            !local_record(entry, source, env, names, item, value)) return null in N
+                    }
+                }
+                cursor = item.next
+            }
+        }
+    }
+    return null in N
+}

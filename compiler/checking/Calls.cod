@@ -7,17 +7,17 @@ using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, Operation, Argument, Statement }
 using "./../Formation.cod" { Facility, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, PointerField, same_key }
-using "./../formation" { FreeMethods, FreeMethod, MemberMethod, BuilderMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereVoid, HandleType, ByteArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
+using "./../formation" { FreeMethods, FreeMethod, MemberMethod, BuilderMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereVoid, HandleType, ByteArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
-export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, ReturnedLoan, ArrayInput, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, ArraySize, Computed }
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, ReturnedLoan, ArrayInput, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, RecordLoan, ArraySize, Computed }
 export data CallInput {
     const ref expression:const Expression, form:InputForm, magnitude:UInt64,
     flag:bool, ptr computed:const CheckedValue, ptr annotation:const ScalarAnnotation,
     ptr read:const LaunchRead, ptr nested:const Application,
-    ptr forwarded:const CallInput, ptr acquisition:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy,
+    ptr record:const RecordBuild, ptr forwarded:const CallInput, ptr acquisition:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy,
     ptr bytes:const ArrayLoan, ptr borrow:const HandleBorrow, ptr supplier:const Application,
     ptr presence:const PresenceTest, ptr returned:const ResultLoan, ptr formal:const FormalInput, ptr next:CallInput,
 }
@@ -49,13 +49,13 @@ export data Application {
     const ref expression:const Expression, const ref callee:const FreeUse,
     form:CallForm, ptr method:const FreeMethod, ptr body:const MethodBody, ptr handler:const CatchBinding,
     const ref inputs:CallInputs,
-    ptr computation:const Computation, ptr predicate:const PredicateBody, ptr placement:const OwnerArgument, ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr byte_copy:const ByteCopy, ptr next:Application,
+    ptr prefix:const CallPrefix, ptr computation:const Computation, ptr predicate:const PredicateBody, ptr placement:const OwnerArgument, ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr byte_copy:const ByteCopy, ptr next:Application,
 }
 export func application(value:const Expression in N, use:const FreeUse in N)
     -> ref Application in N ∀[owner N] {
     return make Application in N {
         expression = value; callee = use; form <- FreeInvocation:CallForm
-        method = null; body = null; handler = null; computation = null; predicate = null; placement = null; status_body = null; construction = null; byte_copy = null; inputs = make CallInputs in N { first = null; last = null }; next = null
+        method = null; body = null; handler = null; prefix = null; computation = null; predicate = null; placement = null; status_body = null; construction = null; byte_copy = null; inputs = make CallInputs in N { first = null; last = null }; next = null
     }
 }
 
@@ -82,12 +82,25 @@ export data RegionStart {
     const ref field:const RegionField,
 }
 export data NullWrite {
-    const ref region_start:const RegionStart, const ref field:const PointerField,
+    const ref field:const PointerField,
     const ref input:const Argument, ptr next:NullWrite,
 }
+export data Initializers {
+    const ref product:const RootProduct, ptr first:NullWrite, ptr last:NullWrite,
+}
 export data RegionBuild {
-    const ref start:const RegionStart, const ref root:const Argument, const ref product:const RootProduct,
-    ptr first:NullWrite, ptr last:NullWrite,
+    const ref start:const RegionStart, const ref root:const Argument, const ref fields:const Initializers,
+}
+
+# The default owner is the current invocation. Explicit placement
+# uses the selected owner input, independently of this local's access.
+export data RecordBuild {
+    const ref declaration:const Statement, const ref fields:const Initializers,
+    const ref activation:const Application, ptr anchor:const CallInput, ptr previous:const RecordBuild,
+}
+# Ends at the selected call. This is not a checked return from its caller.
+export data CallPrefix {
+    const ref records:const RecordBuild, const ref binding:const Statement, const ref call:const Application,
 }
 
 # The initializer produces this owner only on normal delivery. One
@@ -208,7 +221,7 @@ export data StatusBody {
 export func supply(inputs:CallInputs in N, value:const Expression in N, form:InputForm)
     -> ref CallInput in N ∀[owner N] {
     const ref item = make CallInput in N {
-        expression = value; form <- form; magnitude <- 0; flag <- false; computed = null; annotation = null; read = null; nested = null; forwarded = null; acquisition = null; workspace = null; text = null
+        expression = value; form <- form; magnitude <- 0; flag <- false; computed = null; annotation = null; read = null; nested = null; forwarded = null; record = null; acquisition = null; workspace = null; text = null
         bytes = null; borrow = null; supplier = null; presence = null; returned = null; formal = null; next = null
     }
     case inputs.last of {
@@ -229,6 +242,12 @@ export func array_loan_input(arg:const CallInput in N) -> ptr const ArrayLoan in
 # A builder and its immutable copy can share an owner without sharing
 # a type or access. Compare the activation supplying the lexical owner.
 func lexical_owner(arg:const CallInput in N) -> ptr const Application in N ∀[const owner N] {
+    case arg.record of {
+        null -> {}
+        ref record:const RecordBuild in N -> {
+            case record.anchor of { null -> { return record.activation }; _ -> {} }
+        }
+    }
     case arg.workspace of {
         null -> {}
         ref workspace:const Workspace in N -> { return workspace.activation }
@@ -405,6 +424,12 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
             ref local:const Workspace in N -> { return same_key(local.local.product, target) }
         }
     }
+    if (arg.form == (RecordLoan:InputForm)) {
+        case arg.record of {
+            null -> { return false }
+            ref record:const RecordBuild in N -> { return same_key(record.fields.product.key, target) }
+        }
+    }
     if (arg.form != (RootLoan:InputForm)) return false
     case arg.acquisition of {
         null -> { return false }
@@ -500,6 +525,18 @@ func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:
         }
     }
     case slot.target of {
+        EnumType { const ref domain = domain } -> {
+            if (arg.form != (EnumLiteral:InputForm)) return false
+            case arg.annotation of {
+                null -> { return false }
+                ref site:const ScalarAnnotation in N -> {
+                    case site.target of {
+                        EnumType { const ref key = domain } -> { if (!same_key(key, domain)) return false }
+                        _ -> { return false }
+                    }
+                }
+            }
+        }
         BoolType -> { if (arg.form != (BooleanInput:InputForm)) return false }
         UInt64Brand { const ref key = brand } -> { if (!branded_input(arg, key)) return false }
         UInt64Type -> { if (arg.form != (StatusLiteral:InputForm) && arg.form != (WideLiteral:InputForm)) return false }

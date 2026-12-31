@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the call to load
+
+After the [entry guard](../design/Building.md#run-the-entry-name-check),
+[compile](Command.cod) protects its call to [read_project](Project.cod).
+At [94c9d6bd](https://github.com/e-wrks/cod/tree/94c9d6bd600f04b315cd8eecbfc8c1ac9063da6b)
+the checked application has a [prefix](checking/Records.cod) ending at
+the binding of `clean`. The call to `load` can propagate an `IOException`
+to the protected caller. A normal false result still leaves the
+`dest.revision` decision to the continuation.
+
+[Formation](Formation.cod) resolves product fields in the declaring
+revision. A selected `Sources` keeps the key for the private target
+`Publication` of its first link without making that spelling available
+in Project. The [same initializer check](checking/Construction.cod)
+matches null writes to fields for a region root and for ordinary products.
+`sources` belongs to this invocation. The explicit placement of `reached`
+uses the owner granted through `dest`. The second allocation can move
+the backing of `dest`. Keep both targets by owner and offset.
+See CoD v0.12.1 [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction).
+
+A private 103-unit observer at `-O2` followed `check_calls` on the actual
+`cfe` entry through the protected predicate. It found the selected
+definition and all eight inputs in order. The three texts came from
+root, bundled and entry. The fourth was `ProjectFile:SourceRole` with
+code zero. Then came the original destination, both fresh targets and
+the original message builder. It returned 88 even with the four
+`Reached` writes reversed. Exchanging bundled and entry gave 52.
+Moving `ProjectFile` to second in the declaring enum or requesting
+`BundledFile` gave 56. The supported literal uses the admitted domain
+and implicit byte code in declaration order. Explicit codes and aliases
+remain outside this check. See [Expected enum members](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#expected-enum-members)
+and [Typed enum domains](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#typed-enum-domains).
+
+With the [verified seed](../design/Building.md#run-the-output-guard)
+and packaged `-O2` build, both processes read 115 files including 24 pcl
+to EOF, 1,509,501 bytes for `cfe` and 1,509,483 for `cod`. Neither
+produced a successor. Checking the body of `load`, continuing the read
+and running it in a saved program remain open.
+
 ### Check the path arithmetic
 
 The two argument types decide what `+` means in [logical_file](Discovery.cod)
