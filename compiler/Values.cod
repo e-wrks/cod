@@ -18,7 +18,7 @@ using "./Project.cod" reached_file
 using "./checking/Definitions.cod" { selected_file, declared_product }
 using "./Entry.cod" grouped_write
 using "./checking/Views.cod" view_schema
-using "./checking/Calls.cod" { ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, selected_result, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, selected_result, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -35,7 +35,7 @@ export enum ResultForm:UInt8 { ScalarResult, VoidResult, PlacedResult, Immediate
 export data Handler { id:ValueId, answer:bool }
 export data Function {
     id:ValueId, package:Package, const ref file:const SourceBytes, site:ByteSpan,
-    result:ResultForm, installed:bool, ptr cleanup:const Step, ptr handler:const Handler, ptr captures:LoanSlot, ptr slots:const Slot, ptr body:Step, ptr next:const Function,
+    result:ResultForm, scratch:bool, installed:bool, ptr cleanup:const Step, ptr handler:const Handler, ptr captures:LoanSlot, ptr slots:const Slot, ptr body:Step, ptr next:const Function,
 }
 # Immediate results have a separate tag and at most two scalar
 # components. Keep the terms in evaluation order, recording the
@@ -278,7 +278,8 @@ func field_read(result:Term in G, graph:Functions in G, entry:const ReachedText 
 # An incoming array can instead supply a span at a synchronous use.
 func pass_input(input:Term in G, dest:const Slot in G) -> bool ∀[const owner G] {
     if (!dest.parameter) return false
-    if (input.operation_kind == (RelayGroup:ValueAction) || input.operation_kind == (SupplyGroup:ValueAction)) return dest.group
+    if (input.operation_kind == (RelayGroup:ValueAction) || input.operation_kind == (SupplyGroup:ValueAction) ||
+        input.operation_kind == (BuildSupply:ValueAction)) return dest.group
     if (dest.group) return false
     if (input.operation_kind == (ReadCapture:ValueAction)) return dest.managed
     if (input.operation_kind == (ReadRecord:ValueAction)) return dest.managed && dest.counted
@@ -464,7 +465,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                             null -> { return null in G }
                             ref method:const MemberMethod in N -> {
                                 result.called = selected_function(graph, entry, call.computation, call.body,
-                                    method.package, method.filename, method.name, 0:ByteLength, null in N, ScalarResult:ResultForm, null in N)
+                                    method.package, method.filename, method.name, 0:ByteLength, 0:ByteLength, null in N, ScalarResult:ResultForm, null in N)
                                 case result.called of { null -> { return null in G }; _ -> {} }
                                 result.operation_kind <- Invoke:ValueAction
                             }
@@ -677,7 +678,7 @@ func alternatives(step:Step in G, graph:Functions in G, entry:const ReachedText 
                 case pattern.arm.body of {
                     null -> { return false }
                     ref block:const Block in N -> {
-                        arm.body = steps(graph, entry, source, facts, edge, routine, result, block)
+                        arm.body = steps(graph, entry, source, facts, edge, edge, routine, result, block)
                     }
                 }
                 case last of {
@@ -1033,10 +1034,10 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                             null -> { return false }
                             ref binding:const PresenceBinding in N -> {
                                 step.binder <- binding.name.first
-                                step.alternative = steps(graph, entry, source, facts, edge, routine, result, binding.absent)
+                                step.alternative = steps(graph, entry, source, facts, edge, edge, routine, result, binding.absent)
                                 case binding.arm.body of {
                                     null -> {}
-                                    ref block:const Block in N -> { step.group = steps(graph, entry, source, facts, edge, routine, result, block) }
+                                    ref block:const Block in N -> { step.group = steps(graph, entry, source, facts, edge, edge, routine, result, block) }
                                 }
                             }
                         }
@@ -1085,7 +1086,7 @@ func full_group(graph:Functions in G, entry:const ReachedText in N, site:const B
                         }
                     }
                     val span <- make ByteSpan { first <- group.expression.first; past <- group.expression.past }
-                    return body(graph, entry, file.revision.source, scope.facts, edge, scope,
+                    return body(graph, entry, file.revision.source, scope.facts, edge, edge, scope,
                         method.package, method.filename, span, literal.body, GroupResult:ResultForm, null in N)
                 }
             }
@@ -1146,7 +1147,7 @@ func under_installation(actions:const Actions in N, site:const BodyInvocation in
 }
 
 func steps(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
-    facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N, result:ResultForm, block:const Block in N)
+    facts:const Computation in N, edge:ByteLength, storage_edge:ByteLength, ptr routine:const Actions in N, result:ResultForm, block:const Block in N)
     -> ptr Step in G ∀[owner G, const owner N] {
     ptr cursor:const Statement in N = block.body
     ptr target:const Handler in G = null
@@ -1170,7 +1171,8 @@ func steps(graph:Functions in G, entry:const ReachedText in N, source:const Sour
                 }
                 case invoked_site(routine, item) of {
                     null -> {
-                        if (!operand(step, graph, entry, source, facts, edge, routine, result, item)) {
+                        val use_edge <- if (item.kind == (FixedReference:StatementKind)) { storage_edge } else { edge }
+                        if (!operand(step, graph, entry, source, facts, use_edge, routine, result, item)) {
                             graph.failed <- true
                             return null in G
                         }
@@ -1194,11 +1196,11 @@ func steps(graph:Functions in G, entry:const ReachedText in N, source:const Sour
                 if (item.kind != (Match:StatementKind)) {
                     case item.group of {
                         null -> {}
-                        ref body:const Block in N -> { step.group = steps(graph, entry, source, facts, edge, routine, result, body) }
+                        ref body:const Block in N -> { step.group = steps(graph, entry, source, facts, edge, edge, routine, result, body) }
                     }
                     case item.alternative of {
                         null -> {}
-                        ref other:const Block in N -> { step.alternative = steps(graph, entry, source, facts, edge, routine, result, other) }
+                        ref other:const Block in N -> { step.alternative = steps(graph, entry, source, facts, edge, edge, routine, result, other) }
                     }
                 }
                 case last of {
@@ -1237,7 +1239,52 @@ func restoration(write:const Step in G) -> bool ∀[const owner G] {
     }
 }
 
+# The current private backing has one terminal scalar delivery. An
+# earlier return must join the same drain before it can be admitted.
+func linear_return(fn:const Function in G) -> bool ∀[const owner G] {
+    ptr cursor:const Step in G = fn.body
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref step:const Step in G -> {
+                case step.kind of {
+                    FixedReference -> {}
+                    ExpressionStatement -> {}
+                    Return -> {
+                        case step.next of { null -> {}; _ -> { return false } }
+                        return case step.value of { null -> false; _ -> true }
+                    }
+                    _ -> { return false }
+                }
+                cursor = step.next
+            }
+        }
+    }
+    return false
+}
+
 func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const owner G, const owner N] {
+    if (fn.result != (GroupResult:ResultForm)) {
+        case actions.loan of {
+            null -> {}
+            ref loan:const RequiredLoan in N -> {
+                case loan.prior of { null -> {}; _ -> { return false } }
+                case loan.source.placement of {
+                    null -> { return false }
+                    ref place:const OwnerArgument in N -> {
+                        case place.activation.actions of {
+                            null -> { return false }
+                            ref supplier:const Actions in N -> { if (supplier is not actions) return false }
+                        }
+                    }
+                }
+                if (fn.result != (ScalarResult:ResultForm)) return false
+                case actions.delayed of { null -> {}; _ -> { return false } }
+                if (!linear_return(fn)) return false
+                fn.scratch <- true
+            }
+        }
+    }
     case actions.delayed of { null -> { return true }; _ -> {} }
     case actions.installed of { null -> { return false }; _ -> {} }
     case actions.returned of { null -> {}; _ -> { return false } }
@@ -1265,18 +1312,18 @@ func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const 
 }
 
 func body(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
-    facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N, package:Package, filename:const SourceBytes in N,
+    facts:const Computation in N, edge:ByteLength, storage_edge:ByteLength, ptr routine:const Actions in N, package:Package, filename:const SourceBytes in N,
     site:ByteSpan, block:const Block in N, result:ResultForm, ptr provider:const Actions in N)
     -> ptr Function in G ∀[owner G, const owner N] {
     const ref fn = make Function in G {
         id <- fresh(graph); package <- package; file = copy_bytes(filename) where [G -> S]
         site <- site; result <- result
-        installed <- false; cleanup = null; handler = null; captures = null; slots = null; body = null; next = null
+        scratch <- false; installed <- false; cleanup = null; handler = null; captures = null; slots = null; body = null; next = null
     }
     if (!slots(graph, fn, facts, edge, provider)) return null in G
     # An installed record can be needed only by the next call.
     case facts.installation of { null -> {}; _ -> { fn.installed <- true } }
-    fn.body = steps(graph, entry, source, facts, edge, routine, result, block)
+    fn.body = steps(graph, entry, source, facts, edge, storage_edge, routine, result, block)
     if (graph.failed) return null in G
     case routine of {
         null -> {}
@@ -1325,7 +1372,7 @@ func scalar_call(graph:Functions in G, entry:const ReachedText in N, call:const 
         null -> { return null in G }
         ref method:const FreeMethod in N -> {
             return selected_function(graph, entry, call.computation, call.body,
-                method.package, method.filename, method.name, width, null in N, result, null in N)
+                method.package, method.filename, method.name, width, width, null in N, result, null in N)
         }
     }
 }
@@ -1365,7 +1412,50 @@ export func walk(graph:Functions in G, entry:const ReachedText in N, call:const 
                 null -> { return null in G }
                 ref method:const FreeMethod in N -> {
                     return selected_function(graph, entry, actions.facts, call.body,
-                        method.package, method.filename, method.name, edge, null in N, ScalarResult:ResultForm, null in N)
+                        method.package, method.filename, method.name, edge, edge, null in N, ScalarResult:ResultForm, null in N)
+                }
+            }
+        }
+    }
+}
+
+# The fixed record uses the grant of its selected argument. The
+# callback's session uses a separate layout, even when the two formats
+# happen to agree. The lexical placement remains local to this body.
+export func supplier(graph:Functions in G, entry:const ReachedText in N, call:const Application in N,
+    grant:const CallInput in N, storage_edge:ByteLength, session_edge:ByteLength)
+    -> ptr const Function in G ∀[owner G, const owner N] {
+    if (storage_edge != 4:ByteLength && storage_edge != 8:ByteLength) return null in G
+    if (session_edge != 4:ByteLength && session_edge != 8:ByteLength) return null in G
+    case selected_result(call) of {
+        null -> { return null in G }
+        ref target:const MethodType in N -> { case target of { NullableProduct -> {}; _ -> { return null in G } } }
+    }
+    case grant.formal of {
+        null -> { return null in G }
+        ref slot:const FormalInput in N -> { if (!slot.requires_allocation) return null in G }
+    }
+    case call.actions of {
+        null -> { return null in G }
+        ref actions:const Actions in N -> {
+            case actions.continuation of { null -> {}; _ -> { return null in G } }
+            case actions.loan of { null -> { return null in G }; _ -> {} }
+            case actions.records of {
+                null -> { return null in G }
+                ref build:const RecordBuild in N -> {
+                    case build.previous of { null -> {}; _ -> { return null in G } }
+                    case build.anchor of {
+                        null -> { return null in G }
+                        ref selected:const CallInput in N -> { if (selected is not grant) return null in G }
+                    }
+                }
+            }
+            case call.method of {
+                null -> { return null in G }
+                ref method:const FreeMethod in N -> {
+                    return selected_function(graph, entry, actions.facts, call.body,
+                        method.package, method.filename, method.name, session_edge, storage_edge,
+                        actions, ScalarResult:ResultForm, null in N)
                 }
             }
         }
@@ -1373,7 +1463,7 @@ export func walk(graph:Functions in G, entry:const ReachedText in N, call:const 
 }
 
 func selected_function(graph:Functions in G, entry:const ReachedText in N, ptr computation:const Computation in N,
-    ptr implementation:const MethodBody in N, package:Package, filename:const SourceBytes in N, site:ByteSpan, edge:ByteLength, ptr routine:const Actions in N, result:ResultForm,
+    ptr implementation:const MethodBody in N, package:Package, filename:const SourceBytes in N, site:ByteSpan, edge:ByteLength, storage_edge:ByteLength, ptr routine:const Actions in N, result:ResultForm,
     ptr provider:const Actions in N)
     -> ptr const Function in G ∀[owner G, const owner N] {
     case computation of {
@@ -1388,7 +1478,7 @@ func selected_function(graph:Functions in G, entry:const ReachedText in N, ptr c
                             case reached_file(entry, package, filename) of {
                                 null -> { return null in G }
                                 ref file:const ReachedText in N -> {
-                                    return body(graph, entry, file.revision.source, facts, edge, routine, package, filename, site, block, result, provider)
+                                    return body(graph, entry, file.revision.source, facts, edge, storage_edge, routine, package, filename, site, block, result, provider)
                                 }
                             }
                         }
@@ -1457,7 +1547,7 @@ export func decision(graph:Functions in G, entry:const ReachedText in N, call:co
                             const ref fn = make Function in G {
                                 id <- fresh(graph); package <- method.package; file = copy_bytes(method.filename) where [G -> S]
                                 result <- ScalarResult:ResultForm; site <- make ByteSpan { first <- expr.first; past <- expr.past }
-                                installed <- false; cleanup = null; handler = null; captures = null; slots = make Slot in G { group <- false; pair <- false; binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
+                                scratch <- false; installed <- false; cleanup = null; handler = null; captures = null; slots = make Slot in G { group <- false; pair <- false; binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
                                 body = make Step in G {
                                     loans = null; arms = null; answer = null; kind <- Return:StatementKind; id <- fresh(graph); binder <- 0:ByteOffset; value = value
                                     limit = null; destination = null; group = null; alternative = null; next = null
@@ -1587,6 +1677,17 @@ func placed_copy(graph:Functions in G, facts:const Computation in N, edge:ByteLe
 func construction(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     actions:const Actions in N, item:const Statement in N, edge:ByteLength)
     -> ptr Term in G ∀[owner G, const owner N] {
+    case actions.loan of {
+        null -> {}
+        ref loan:const RequiredLoan in N -> {
+            if (loan.declaration is item) {
+                case loan.source.inputs.first of { null -> {}; _ -> { return null in G } }
+                const ref invoke = operation(graph, Invoke:ValueAction)
+                invoke.called = product_producer(graph, entry, loan.source, 4:ByteLength)
+                case invoke.called of { null -> { return null in G }; _ -> { return invoke } }
+            }
+        }
+    }
     case actions.buffer of {
         null -> {}
         ref buffer:const ArrayAllocation in N -> {
@@ -1674,6 +1775,62 @@ func loan_input(graph:Functions in G, facts:const Computation in N, arg:const Ca
     }
 }
 
+# Populate only fixed loan positions. The reader of the environment
+# uses the same declaration identities and input numbering.
+func supply_record(graph:Functions in G, facts:const Computation in N, supply:const CallInput in N)
+    -> ptr Term in G ∀[owner G, const owner N] {
+    const ref result = operation(graph, BuildSupply:ValueAction)
+    ptr inputs:const CallInput in N = null
+    case supply.supplier of {
+        null -> { return null in G }
+        ref caller:const Application in N -> { inputs = caller.inputs.first }
+    }
+    val more <- true
+    while (more) {
+        case inputs of {
+            null -> { more <- false }
+            ref arg:const CallInput in N -> {
+                val position <- supply_position(supply, arg, null in N)
+                if (position != 0:ComponentIndex) {
+                    case formal(facts, arg) of {
+                        null -> { return null in G }
+                        ref slot:const ValueSlot in N -> {
+                            const ref read = slot_read(graph, slot.binder.first)
+                            read.component <- position - 1:ComponentIndex
+                            read.next = result.first
+                            result.first = read
+                        }
+                    }
+                }
+                inputs = arg.next
+            }
+        }
+    }
+    case supply.captured of {
+        null -> { return null in G }
+        ref saved:const CapturedSlots in N -> {
+            case saved.loan of {
+                null -> { return null in G }
+                ref token:const RequiredLoan in N -> {
+                    case token.prior of { null -> {}; _ -> { return null in G } }
+                    val position <- supply_position(supply, null in N, token)
+                    if (position == 0:ComponentIndex) return null in G
+                    case fixed_read(graph, token.declaration) of {
+                        null -> { return null in G }
+                        ref read:Term in G -> {
+                            read.component <- position - 1:ComponentIndex
+                            read.next = result.first
+                            result.first = read
+                            result.magnitude <- position:UInt64
+                            return result
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func actual_term(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, arg:const CallInput in N, edge:ByteLength, captured:bool)
     -> ptr Term in G ∀[owner G, const owner N] {
@@ -1681,7 +1838,7 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
         case facts.supply of {
             null -> { return null in G }
             ref supply:const CallInput in N -> {
-                val position <- supply_position(supply, arg)
+                val position <- supply_position(supply, arg.forwarded, arg.loan)
                 if (position == 0:ComponentIndex) return null in G
                 const ref read = operation(graph, ReadCapture:ValueAction)
                 read.component <- position - 1:ComponentIndex
@@ -1694,7 +1851,7 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
         case arg.forwarded of {
             null -> {
                 case facts.supply of {
-                    null -> { return null in G }
+                    null -> { return supply_record(graph, facts, arg) }
                     ref outer:const CallInput in N -> {
                         if (!shares_supply(outer, arg)) return null in G
                         return operation(graph, SupplyGroup:ValueAction)
@@ -1736,7 +1893,7 @@ func member_statement(graph:Functions in G, entry:const ReachedText in N, source
                         ref method:const MemberMethod in N -> {
                             const ref invoke = operation(graph, Invoke:ValueAction)
                             invoke.called = selected_function(graph, entry, call.computation, call.body,
-                                method.package, method.filename, method.name, edge, null in N, VoidResult:ResultForm, null in N)
+                                method.package, method.filename, method.name, edge, edge, null in N, VoidResult:ResultForm, null in N)
                             return operands(invoke, graph, entry, source, actions.facts, edge, call.inputs, false)
                         }
                     }
@@ -1908,7 +2065,7 @@ func routine_body(graph:Functions in G, entry:const ReachedText in N, call:const
                 null -> { return null in G }
                 ref method:const FreeMethod in N -> {
                     return selected_function(graph, entry, actions.facts, call.body,
-                        method.package, method.filename, method.name, edge, actions, result, provider)
+                        method.package, method.filename, method.name, edge, edge, actions, result, provider)
                 }
             }
         }

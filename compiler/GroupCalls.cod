@@ -73,7 +73,7 @@ export func invoked_site(ptr routine:const Actions in N, item:const Statement in
 # The full body keeps the supplier's input positions, followed by the
 # fixed loans visible when it was written. Each relay passes that same
 # record. Zero is a miss here, before selecting a component.
-export func supply_position(supply:const CallInput in N, arg:const CallInput in N)
+export func supply_position(supply:const CallInput in N, ptr input:const CallInput in N, ptr fixed:const RequiredLoan in N)
     -> ComponentIndex ∀[const owner N] {
     ptr cursor:const CallInput in N = null
     case supply.supplier of {
@@ -87,7 +87,7 @@ export func supply_position(supply:const CallInput in N, arg:const CallInput in 
             null -> { more <- false }
             ref item:const CallInput in N -> {
                 position <- position + 1:ComponentIndex
-                case arg.forwarded of {
+                case input of {
                     null -> {}
                     ref target:const CallInput in N -> {
                         if (target is item) {
@@ -108,7 +108,7 @@ export func supply_position(supply:const CallInput in N, arg:const CallInput in 
             }
         }
     }
-    case arg.forwarded of { null -> {}; _ -> { return 0:ComponentIndex } }
+    case input of { null -> {}; _ -> { return 0:ComponentIndex } }
     ptr locals:const RequiredLoan in N = null
     case supply.captured of {
         null -> { return 0:ComponentIndex }
@@ -119,7 +119,7 @@ export func supply_position(supply:const CallInput in N, arg:const CallInput in 
             null -> { return 0:ComponentIndex }
             ref loan:const RequiredLoan in N -> {
                 position <- position + 1:ComponentIndex
-                case arg.loan of {
+                case fixed of {
                     null -> {}
                     ref selected:const RequiredLoan in N -> {
                         if (loan is selected && loan.declaration.kind == (FixedReference:StatementKind)) return position
