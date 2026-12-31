@@ -7,7 +7,7 @@ using "pcl" ByteSpan
 using "./Syntax.cod" { Statement, StatementKind, Expression, Block }
 using "./Revision.cod" ReachedText
 using "./checking/Calls.cod" { Application, Actions, CallInput, CallInputs, InputForm, RecordBuild, ValueSlot, ValueAction, CheckedValue }
-using "./Values.cod" { Functions, Function, fact, update, array_producer }
+using "./Values.cod" { Functions, Function, ValueId, fresh, fact, update, array_producer }
 using "./RegionStorage.cod" region_storage
 using "./Tree.cod" TreeLayout
 using "./Formation.cod" RegionLocal
@@ -17,7 +17,7 @@ using "./Filename.cod" launch
 using "./InputOperation.cod" { first_statement, invokes, follows, begins }
 
 export data Notification {
-    const ref routine:const Function, const ref path:const ArgumentLoad, present:bool,
+    id:ValueId, const ref routine:const Function, const ref path:const ArgumentLoad, present:bool,
 }
 export data Analysis { const ref run:const TreeLayout, const ref lines:const Function }
 export data Response { ptr notification:const Notification, ptr analysis:const Analysis, answer:bool }
@@ -87,7 +87,7 @@ func notification(graph:Functions in G, entry:const ReachedText in N, caller:con
             case update(graph, entry, call, edge) of {
                 null -> { return null in G }
                 ref routine:const Function in G -> {
-                    return make Notification in G { routine = routine; path = spelling; present <- present }
+                    return make Notification in G { id <- fresh(graph); routine = routine; path = spelling; present <- present }
                 }
             }
         }

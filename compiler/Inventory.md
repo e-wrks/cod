@@ -13,6 +13,56 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Share completed functions in one read
+
+At [bad79116](https://github.com/e-wrks/cod/tree/bad791162bce602caf0ecf99b41f585efda35e90)
+the [two lookahead comparisons](#keep-both-lookahead-tokens-live)
+reuse completed bodies in [one preparation graph](Preparation.cod).
+The first emitted 684,943 bytes of LLVM with 128 functions for the two
+widths together. Previously it needed 80,407,106 bytes and 11,942
+functions. Its 26 calls to [`scan`](Lexer.cod#L136) per width now
+reach one prepared scanner per width. Both widths can call the same
+[`reserved`](TokenReader.cod#L83) on a synchronous byte span.
+
+[Preparation](Values.cod#L1649) requires the selected body to be
+the one in the declaring revision. Package, logical filename and
+body ordinal locate it within this read. A new read or a distinct
+interpretation in a receiving world needs its own preparation.
+The result form, scalar or statement path and edge width must agree.
+These calls use one width for incoming and allocated products. Each
+site still prepares its actuals in order and checks the parameter
+slots. Every invocation has its own locals and lexical lifetime.
+Only after completing the body can another site reuse it.
+See CoD v0.12.2 [Method definition keys](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Modules.md#method-definition-keys)
+and [Callable selection and storage](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Calls.md#callable-selection-and-storage).
+
+The comparison excludes members, supplied groups, installed contexts,
+captures and specialized inputs from reuse. In particular the selected
+predicates of [`rune_end`](../bundled/pcl/RuneInput.cod#L10) have no
+runtime slots here. Sharing just by declaration would lose them.
+The second lookahead comparison recognized `a::@a9` and rejected
+`a::@9a`. Exchanging the two predicates at the symbol-name call
+accepted both. Passing `symbol` twice accepted `a::@+` and rejected
+both names. The unmodified word scanner still distinguished `unit if;`
+from `unit f9;`. Both comparisons and their allocation failures passed
+at packaged `-O0` and `-O2` with 4 and 8 byte input edges.
+
+The protected read also shares `note_source` between the two file
+outcomes. Using the function number for both sets of local names
+made LLVM reject the second definition of `%size215`. Each
+[notification](FileResponse.cod#L90) now gets its own number.
+[Emission](ReadEmission.cod#L110) names its length separately from
+guard lengths indexed by source position. In the bounded
+[command comparison](../workloads/launch/commands.py) the calls at
+372 and 439 reached `@fn215` with 1 and 0 respectively. A present
+file reached status 37. Absence reported with status 1 on open stderr.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. They read 137 sources each including
+24 pcl through EOF, 2,078,560 bytes for `cfe` and 2,078,542 for `cod`.
+The complete statement test remains pending at `following_item`.
+Both commands stopped at preparation with status 1 before a successor.
+
 ### Keep both lookahead tokens live
 
 At [4b96e589](https://github.com/e-wrks/cod/tree/4b96e589e92a9654d12ae9d7b27181b90fc9f853)

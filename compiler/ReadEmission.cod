@@ -108,15 +108,15 @@ func notify(out:StringBuilder in O, arm:const Response in G, layout:const TreeLa
     case arm.notification of {
         null -> {}
         ref notice:const Notification in G -> {
-            val id <- notice.routine.id
-            tag(out, "  %size", id)
+            val id <- notice.id
+            tag(out, "  %notice_size", id)
             numbered(out, " = call i64 @strlen(ptr %arg", notice.path.site.first)
             tag(out, ")\n  %sent", id)
-            tag(out, " = call %Scalar @fn", id)
+            tag(out, " = call %Scalar @fn", notice.routine.id)
             out.append("(ptr %sources, i64 ")
             decimal(out, layout.root:UInt64)
             numbered(out, ", ptr %arg", notice.path.site.first)
-            tag(out, ", i64 %size", id)
+            tag(out, ", i64 %notice_size", id)
             out.append(", i64 %role, i64 ")
             if (notice.present) { out.append("1") } else { out.append("0") }
             tag(out, ")\n  %notified", id)
