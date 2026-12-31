@@ -13,6 +13,53 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Read a scalar escape through a writable slot
+
+At [c02c9ede](https://github.com/e-wrks/cod/tree/c02c9ede2876ecbfff15c78cbbb124d54772a1ae)
+[scalar_end](Lexer.cod#L212) returns the byte position after a valid
+escape and writes the decoded scalar into its caller’s local.
+A valid U+0000 writes zero and returns a positive position. A
+malformed escape returns position zero and leaves the local alone.
+[invalid_escape](Lexer.cod#L233) reports the first bad backslash
+even after multibyte text and an earlier valid escape.
+
+[Argument checking](checking/Calls.cod#L1178) keeps the writable
+slot separate from the incoming value. The [prepared input](Values.cod#L218)
+passes the selected local’s address for the call. This covers a
+direct UInt64 local without deriving allocation authority from
+the address. Forwarding arbitrary references and passing fields
+through this operation remain open. [Digit checking](checking/Scalars.cod#L302)
+uses the known UInt8 operand for bare numerals when no declared
+candidate can compete. In [hex_value](Lexer.cod#L204) subtraction
+precedes widening. The unsigned underflow test on extended bytes
+is equivalent here because a successful difference fits in one
+byte. See CoD v0.12.2 [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Calls.md#incoming-bindings-and-checked-departures)
+and [Numeric inference and text literals](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Source.md#numeric-inference-and-text-literals).
+
+A private 128-unit observer followed the checked operand call.
+Packaged LLVM 23.1.7 ran 24,685 comparisons at each of `-O0` and
+`-O2`. The direct probes covered all 256 candidate bytes, prefix
+limits, leading zeroes through U+10FFFF, surrogates and excessive
+values. Selecting a second local changed which value survived.
+Changing only the digit subtraction to subtract 49 made the zero
+digit fail before either caller store. A UInt64 sibling left the
+byte call unchanged.
+
+Of those comparisons, 17,280 per level used [primary](Parser.cod#L1356)
+with the earlier compound forms and numeric suffix removed and
+the unrelated final rejection replaced by a failing assertion.
+With either 32-bit or 64-bit links throughout, both owners moved
+on growth and each reservation failed in turn. Failure to place
+the atom preserved the registered diagnostic and the advanced
+token. The intact input still withheld preparation.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read 137 sources including 24
+pcl through EOF, 2,172,690 bytes for `cfe` and 2,172,672 for
+`cod`. Both stopped at preparation with status 1. Crossed widths
+on this path, the adjacent suffix and a runnable successor remain
+open.
+
 ### Register a missing operand
 
 At [92183215](https://github.com/e-wrks/cod/tree/9218321556188f4afb1344096ebe184c9c97d4b5)
