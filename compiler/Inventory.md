@@ -13,6 +13,44 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Keep the bound and operator sites
+
+At [93a12c29](https://github.com/e-wrks/cod/tree/93a12c29b1e8f1836afc0daba653f68d920245c2)
+a private 128-unit client selected [continuation](Parser.cod#L1540)
+from the checked compiler input. For an omitted stop, the call to
+`leaf` places an expression in the document. [set_operand](Grouping.cod#L108)
+stores its offset using the selected formal’s access and owner.
+Its emitted body ran directly in 192 comparisons. With no steps
+it updated the initial value. Otherwise it updated the last step’s
+operand. Both paths copied the expression end to the chain result.
+
+The first cut removed the symbolic alternative and the final
+operand call. In `.. #界` followed by LF and ` /+ 1`, the empty
+span starts at the slash. Before a closing bracket in a slice
+or the words `not in`, it stays at the end of the dots. The
+second cut kept both branches and removed the final operand call.
+It still withheld output at [operator_span](Families.cod#L76).
+Replacing just its two rejection calls with failing assertions
+exercised the guards. For `⊗×` before a comment and another word,
+the forwarded result of [take](TokenReader.cod#L43) retained the
+five original bytes while the token advanced to the word.
+A failure inserted after advance delivered no pair or step.
+
+With packaged LLVM 23.1.7 at `-O0` and `-O2`, the two cuts and
+a changed marker position gave 5,328 range observations. The
+symbolic branch, substituting the advanced end, and the forced
+failure gave 2,736 more. The comparisons used both edge widths
+in turn, shared and separate source storage, moving growth and
+refused reservations. See CoD v0.12.2
+[Range and slice values](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Iteration.md#range-and-slice-values)
+and [Scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/ResultsAndCleanup.md#scalar-result-reception).
+Actual rejection, its diagnostic and the final operand remain open.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read all 137 sources including
+24 pcl through EOF, 2,147,879 bytes for `cfe` and 2,147,861 for
+`cod`. Both stopped at preparation with status 1 before a successor.
+
 ### Preserve the negation span
 
 At [2f3a51ef](https://github.com/e-wrks/cod/tree/2f3a51ef86105aeb822d0afb0ce8f157f0ef7e7a)
