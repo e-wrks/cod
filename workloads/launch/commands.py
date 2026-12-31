@@ -309,6 +309,45 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
         (fees / "Fees.cod").write_text(header + "\nproc later() -> UInt64 { return 1 }\n")
         expect(PENDING, fees)
 
+    # Selecting the family needs more than the public contract.
+    client = fees / "__main__.cod"
+    client.write_text('using "./Fees.cod" proc @quote\n')
+    expect(rb"""__main__.cod:1:25: error
+  using \"./Fees.cod\" proc @quote
+  unexpected "@quote"
+  expected label "visible procedure family"
+""", fees)
+
+    # The first method requires a named import of a public family.
+    method = "proc @quote(n:UInt64) -> UInt64 { return n }\n"
+    refused = b"""__main__.cod:2:6: error
+  proc @quote(n:UInt64) -> UInt64 { return n }
+  unexpected "@quote"
+  expected label "permission to extend @quote from Fees.cod Billing::@quote"
+"""
+    for header in ("symbol @quote:proc(n:UInt64) -> UInt64", "proc @quote(n:UInt64) -> UInt64"):
+        (fees / "Fees.cod").write_text("export cap Billing { export " + header + " }\n")
+        client.write_text('import "./Fees.cod" Billing { @quote }\n' + method)
+        expect(PENDING if header.startswith("proc") else refused, fees)
+        client.write_text('import "./Fees.cod" Billing {..}\n' + method)
+        expect(refused, fees)
+
+    # Two caps carry the same symbol. Only one default brings its family.
+    (fees / "Fees.cod").write_text(
+        'export proc @quote(n:UInt64) -> UInt64\n'
+        'export cap Both { using @quote }\n'
+    )
+    (fees / "Bridge.cod").write_text(
+        'symbol from "./Fees.cod" @quote\n'
+        'export cap Contract { using @quote }\n'
+        'export import "./Fees.cod" Both\n'
+        'default { Contract { @quote }, Both { @quote } }\n'
+    )
+    client.write_text('import "./Bridge.cod";\nexport proc @quote\n')
+    expect(PENDING, fees)
+    client.write_text('import "./Bridge.cod";\n' + method)
+    expect(refused.replace(b"Billing::", b""), fees)
+
     provider.write_text("export func rate() -> UInt64 { return 42 }\n")
     expect(PENDING)
     output.write_bytes(b"#!/bin/sh\necho stale\n")

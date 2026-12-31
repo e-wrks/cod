@@ -119,7 +119,7 @@ data LocalModes {
     left_declared:bool, right_declared:bool,
 }
 # Each outgoing cap spelling has its own marks. An omitted request
-# records the same keys across all the heads it successfully merged.
+# records conflicting identities across its successfully merged heads.
 data SymbolDefault {
     const ref origin:const DefinitionKey, const ref member:const Requirement,
     ptr next:SymbolDefault,
@@ -2829,9 +2829,10 @@ func marked_symbols(item:const Binding in D) -> ptr const SymbolMarks in D ∀[c
     }
 }
 
-# Only a merged head presents symbols. Remember the attempt even when
-# the short name conflicts, so two paths report one conflict per request.
-func take_symbols(item:const Binding in D, offered:const SymbolMarks in D, attempted:SymbolMarks in W,
+# Report a conflicting identity only once. Successful selections join
+# through the ordinary grant, since a later default for the same symbol
+# can also supply its family.
+func take_symbols(item:const Binding in D, offered:const SymbolMarks in D, conflicts:SymbolMarks in W,
     scope:Admission in W, source:const SourceBytes in I, request:const Request in N,
     run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner D, owner W, const owner N, const owner I, owner P] {
     ptr target:Binding in W = take_default(item, scope, source, request, run, issue)
@@ -2844,9 +2845,11 @@ func take_symbols(item:const Binding in D, offered:const SymbolMarks in D, attem
                     null -> { return };
                     ref choice:const SymbolDefault in D -> {
                         receive_symbol((key, member) => {
-                            if (mark_symbol(attempted, key, member)) {
+                            if (!marked_symbol(conflicts, key, member)) {
+                                val before <- run.state.registered
                                 val route <- if (choice.member.public_family) { Expanded:FamilyRoute } else { ContractOnly:FamilyRoute }
                                 bind_symbol(scope, key, member, member.name, source, request.path, request, route, run, issue)
+                                if (before != run.state.registered) { mark_symbol(conflicts, key, member) }
                             }
                         }, parent, choice.origin, choice.member)
                         cursor = choice.next
@@ -2860,9 +2863,9 @@ func take_symbols(item:const Binding in D, offered:const SymbolMarks in D, attem
 func first_symbols(item:const Binding in D, offered:const SymbolMarks in D, scope:Admission in W,
     source:const SourceBytes in I, request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
     -> ref SymbolMarks in W ∀[const owner D, owner W, const owner N, const owner I, owner P] {
-    const ref attempted = make SymbolMarks in W { first = null }
-    take_symbols(item, offered, attempted, scope, source, request, run, issue)
-    return attempted
+    const ref conflicts = make SymbolMarks in W { first = null }
+    take_symbols(item, offered, conflicts, scope, source, request, run, issue)
+    return conflicts
 }
 
 func take_names(item:const Binding in D, scope:Admission in W, source:const SourceBytes in I,
@@ -2907,7 +2910,7 @@ func select_defaults(entries:const Bindings in D, scope:Admission in W, source:c
     request:const Request in N, run:ParseSession in P, issue:Diagnostic in P)
     -> void ∀[const owner D, owner W, const owner N, const owner I, owner P] {
     ptr cursor:const Binding in D = entries.first
-    ptr attempted:SymbolMarks in W = null
+    ptr conflicts:SymbolMarks in W = null
     ptr marks:const SymbolMarks in D = null
     val any <- false
     val more <- true
@@ -2921,8 +2924,8 @@ func select_defaults(entries:const Bindings in D, scope:Admission in W, source:c
                     case marks of {
                         null -> { take_names(item, scope, source, request, run, issue) };
                         ref offered:const SymbolMarks in D -> {
-                            case attempted of {
-                                null -> { attempted = first_symbols(item, offered, scope, source, request, run, issue) };
+                            case conflicts of {
+                                null -> { conflicts = first_symbols(item, offered, scope, source, request, run, issue) };
                                 ref seen:SymbolMarks in W -> {
                                     take_symbols(item, offered, seen, scope, source, request, run, issue)
                                 }
@@ -4997,22 +5000,25 @@ func default_operation(entries:Bindings in D, family:const Binding in D) -> void
     }
 }
 
-func mark_symbol(marks:SymbolMarks in D, origin:const DefinitionKey in D, member:const Requirement in D)
-    -> bool ∀[owner D] {
+func marked_symbol(marks:const SymbolMarks in D, origin:const DefinitionKey in D, member:const Requirement in D)
+    -> bool ∀[const owner D] {
     ptr cursor:const SymbolDefault in D = marks.first
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false };
             ref prior:const SymbolDefault in D -> {
-                if (same_key(origin, prior.origin) && same(member.name, prior.member.name)) return false;
+                if (same_key(origin, prior.origin) && same(member.name, prior.member.name)) return true;
                 cursor = prior.next
             }
         }
     }
-    const ref choice = make SymbolDefault in D { origin = origin; member = member; next = marks.first }
-    marks.first = choice
-    return true
+    return false
+}
+
+func mark_symbol(marks:SymbolMarks in D, origin:const DefinitionKey in D, member:const Requirement in D)
+    -> void ∀[owner D] {
+    marks.first = make SymbolDefault in D { origin = origin; member = member; next = marks.first }
 }
 
 func default_marks(layer:CapLayer in D) -> ref SymbolMarks in D ∀[owner D] {
@@ -5036,7 +5042,8 @@ func default_cap(parent:Binding in D, entry:const DefaultEntry in N, source:cons
                 null -> { assert false };
                 ref layer:CapLayer in D -> {
                     select_symbols((selector, origin, member) => {
-                        mark_symbol(default_marks(layer), origin, member):void
+                        const ref marks = default_marks(layer)
+                        if (!marked_symbol(marks, origin, member)) { mark_symbol(marks, origin, member) }
                     }, (site) => {
                         missing_nested(parent, source, site.name.first, site.name.past, run, issue)
                     }, parent, first, source, run, issue)
