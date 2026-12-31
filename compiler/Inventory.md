@@ -13,6 +13,50 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Execute the checked publication walk
+
+At [efe40018](https://github.com/e-wrks/cod/tree/efe40018bf595e24d8309864fc4f8c4759a4a53c),
+[find](Discovery.cod) returns the offset of a matching publication in
+the sources owner, or zero in that same owner. Its caller can supply a
+query from another owner. [Checking](checking/Links.cod) gives the
+cursor and the present binding distinct slots. [Preparation](Values.cod)
+uses the checked while test, the two arms and the existing short circuit.
+[Field offsets](ProductStorage.cod) follow declaration order and the
+actual edge width. This layout covers links, implicit byte enums and
+branded unsigned words. The [LLVM emitter](ValueEmission.cod) resolves
+the current base for each projection. Only the matching package needs
+the counted byte spans passed synchronously to `same`.
+
+See CoD v0.12.1 [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#matching-and-control)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement).
+A private 117-unit observer followed the actual cfe input to the selected
+`find` call in `note_source`. It used `Values.walk` at both widths and
+`ValueEmission.functions` to emit the definitions. An independent test
+entry supplied the two controllers, root and query offsets and package.
+With packaged `tools/llvm cc` at `-O0`, `-O1` and `-O2`, it returned 73
+after checking all of the following.
+
+- Three moves of both allocations preserved a later hit for `p界` past
+  the same path in another package and `p畍` in the requested package.
+  Equal-owner queries included an empty spelling and an embedded zero.
+  Unlinking the earlier hit and moving again produced absence.
+- Reordering the next link and both origin fields worked with the
+  corresponding test layout. Advancing the cursor just before returning
+  the selected item still returned the original item.
+- Returning zero from the byte-length accessor changed the nonempty
+  match to absence. An assertion in `same` on a different package's
+  spelling was skipped. Reversing the two tests reached that assertion
+  and produced failure, distinct from absence. The comparison used an
+  inferred octet literal. Explicit `120:UInt8` still stops at scalar
+  annotation resolution.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both production commands. Each read
+its 125 files through EOF, including 24 pcl, with 1,669,047 bytes for
+`cfe` and 1,669,029 for `cod`. Both intact inputs stopped at preparation,
+status 1. The observer supplies the list. Preparing the caller's actual
+allocations and writes remains open.
+
 ### Check insertion after a publication miss
 
 At [cc293cd7](https://github.com/e-wrks/cod/tree/cc293cd7347235c80928607d1a9b3c6bb180033e),
@@ -46,8 +90,8 @@ and packaged Clang++ at `-O2` built both commands. Each read its 124 files
 through EOF, including 24 pcl files, with 1,654,933 bytes for `cfe` and
 1,654,915 for `cod`. Both returned 1 at preparation without a successor.
 [Tree storage](Tree.cod) still accepts only null initializers for nullable
-product links. The publication walk and mixed-field insertion still need
-preparation and execution.
+product links. At this pin the publication walk and mixed-field insertion still
+needed preparation and execution.
 
 ### Compare publication paths
 
