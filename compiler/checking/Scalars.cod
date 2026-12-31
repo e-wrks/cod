@@ -7,7 +7,7 @@ using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" named
 using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
 using "./../Formation.cod" { MethodBody, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
-using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
+using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" view_input
@@ -278,29 +278,33 @@ func operation(ctx:Context in N, expr:const Expression in N, op:const Operation 
     }
 }
 
+func relay_slot(ptr caller:const Application in N, inputs:CallInputs in N, value:const CheckedValue in N)
+    -> bool ∀[owner N] {
+    case value.slot of {
+        null -> { return false }
+        ref slot:const ValueSlot in N -> {
+            case slot.input of {
+                null -> { return false }
+                ref received:const CallInput in N -> { return relay(caller, inputs, value.expression, received) }
+            }
+        }
+    }
+}
+
 func argument(ctx:Context in N, inputs:CallInputs in N, value:const CheckedValue in N) -> bool ∀[owner N] {
     if (value.operation_kind == (TextLiteral:ValueAction)) {
         supply(inputs, value.expression, ImageText:InputForm):void
         return true
     }
     case value.target of {
+        ProductType -> { return relay_slot(null in N, inputs, value) }
         HereType -> {
             case ctx.sequence_check of {
                 null -> { return false }
                 ref check:const Checking in N -> {
                     case check.env of {
                         null -> { return false }
-                        ref env:const Environment in N -> {
-                            case value.slot of {
-                                null -> { return false }
-                                ref formal:const ValueSlot in N -> {
-                                    case formal.input of {
-                                        null -> { return false }
-                                        ref input:const CallInput in N -> { return relay(env.caller, inputs, value.expression, input) }
-                                    }
-                                }
-                            }
-                        }
+                        ref env:const Environment in N -> { return relay_slot(env.caller, inputs, value) }
                     }
                 }
             }
@@ -428,14 +432,17 @@ func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse 
         null -> {}
         ref selected:const CheckedValue in N -> { return selected }
     }
-    # A matched arm can retain a linked Boolean demand as a gap.
-    # Never publish it as an executable operation.
-    case ctx.receiver of { null -> { return null in N }; _ -> {} }
+    # Retain an unresolved body demand at the expression that made it.
+    # A pending statement cannot be lowered as a no-op.
     case call.body of { null -> { return null in N }; _ -> {} }
     case result_type(call) of {
         null -> { return null in N }
         ref target:const MethodType in N -> {
-            case target of { BoolType -> {}; _ -> { return null in N } }
+            case target of {
+                BoolType -> { case ctx.receiver of { null -> { return null in N }; _ -> {} } }
+                VoidType -> { case ctx.result of { VoidType -> {}; _ -> { return null in N } } }
+                _ -> { return null in N }
+            }
             const ref pending = record(ctx, expr, PendingCall:ValueAction, target)
             pending.call = call
             return pending
@@ -560,22 +567,27 @@ func member_value(ctx:Context in N, expr:const Expression in N, label:ByteSpan, 
     }
 }
 
-func accessor_body(ctx:Context in N, expr:const Expression in N, call:MemberCall in N,
-    method:const MemberMethod in N, body:const MethodBody in N, names:const EntryNames in N)
-    -> ptr const CheckedValue in N ∀[owner N] {
-    if (entered(ctx.path, body)) return null in N
-    const ref path = make Active in N { caller = null; installed = null; body = body; parent = ctx.path }
+# The receiver is the first input. Bind self and the written parameters
+# in the defining routine and use that file for all its body sites.
+export func member_computation(entry:const ReachedText in N, ptr parent:const Active in N,
+    call:MemberCall in N, method:const MemberMethod in N, body:const MethodBody in N)
+    -> ptr const MethodType in N ∀[owner N] {
+    if (entered(parent, body)) return null in N
+    const ref path = make Active in N { caller = null; installed = null; body = body; parent = parent }
     case method.header of {
         null -> { return null in N }
         ref header:const MethodHeader in N -> {
-            case reached_file(ctx.entry, method.package, method.filename) of {
+            if (header.procedure) return null in N
+            case body.names of {
                 null -> { return null in N }
-                ref file:const ReachedText in N -> {
-                    call.computation = complete(ctx.entry, call.inputs, path, names, file.revision.source, header.result)
-                    case call.computation of { null -> { return null in N }; _ -> {} }
-                    const ref read = record(ctx, expr, Accessor:ValueAction, header.result)
-                    read.member = call
-                    return read
+                ref names:const EntryNames in N -> {
+                    case reached_file(entry, method.package, method.filename) of {
+                        null -> { return null in N }
+                        ref file:const ReachedText in N -> {
+                            call.computation = complete(entry, call.inputs, path, names, file.revision.source, header.result)
+                            case call.computation of { null -> { return null in N }; _ -> { return header.result } }
+                        }
+                    }
                 }
             }
         }
@@ -600,9 +612,13 @@ func accessor(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
             case call.body of {
                 null -> { return null in N }
                 ref body:const MethodBody in N -> {
-                    case body.names of {
+                    case member_computation(ctx.entry, ctx.path, call, method, body) of {
                         null -> { return null in N }
-                        ref names:const EntryNames in N -> { return accessor_body(ctx, expr, call, method, body, names) }
+                        ref result:const MethodType in N -> {
+                            const ref read = record(ctx, expr, Accessor:ValueAction, result)
+                            read.member = call
+                            return read
+                        }
                     }
                 }
             }
@@ -921,6 +937,10 @@ func statement(ctx:Context in N, item:const Statement in N, expr:const Expressio
         null -> { return false }
         ref value:const CheckedValue in N -> {
             case item.kind of {
+                ExpressionStatement -> {
+                    case ctx.result of { VoidType -> {}; _ -> { return false } }
+                    return case value.target of { VoidType -> true; _ -> false }
+                }
                 Assertion -> { return case value.target of { BoolType -> true; _ -> false } }
                 Branch -> { return case value.target of { BoolType -> true; _ -> false } }
                 Loop -> { return case value.target of { BoolType -> true; _ -> false } }
@@ -949,7 +969,7 @@ func statements(ctx:Context in N, block:const Block in N, outer:bool) -> bool �
     ptr cursor:const Statement in N = block.body
     while (true) {
         case cursor of {
-            null -> { return !outer }
+            null -> { return !outer || case ctx.result of { VoidType -> true; _ -> false } }
             ref item:const Statement in N -> {
                 case item.value of {
                     null -> { return false }

@@ -342,7 +342,7 @@ export func field_receiver(env:Environment in N, source:const SourceBytes in N,
     }
 }
 
-export func relay(caller:const Application in N, actuals:CallInputs in N, value:const Expression in N, source:const CallInput in N)
+export func relay(ptr caller:const Application in N, actuals:CallInputs in N, value:const Expression in N, source:const CallInput in N)
     -> bool ∀[owner N] {
     case source.form of {
         LaunchText -> {}
@@ -356,7 +356,7 @@ export func relay(caller:const Application in N, actuals:CallInputs in N, value:
         ArrayInput -> {}
         RequiredLoanInput -> {}
         ViewReference -> {}
-        SuppliedBody -> {}
+        SuppliedBody -> { case caller of { null -> { return false }; _ -> {} } }
         _ -> { return false }
     }
     const ref arg = supply(actuals, value, source.form)

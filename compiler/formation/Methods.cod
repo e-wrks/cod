@@ -766,7 +766,8 @@ data MemberMethod {
     ptr header:const MethodHeader, ptr next:MemberMethod,
 }
 data ReceiverMethods {
-    const ref storage:const DefinitionKey, ptr first:MemberMethod, ptr last:MemberMethod,
+    # Present only for the selected builder storage representation.
+    ptr storage:const DefinitionKey, ptr first:MemberMethod, ptr last:MemberMethod,
 }
 
 func include_member(dest:ReceiverMethods in W, method:MemberMethod in W) -> void ∀[const owner W] {
@@ -840,7 +841,11 @@ func merge_members(dest:ReceiverMethods in W, origin:const ReceiverMethods in N,
 func copy_members(origin:const ReceiverMethods in N, public_only:bool)
     -> ref ReceiverMethods in W ∀[owner W, const owner N] {
     const ref dest = make ReceiverMethods in W {
-        storage = copy_identity(origin.storage) where [W -> W]; first = null; last = null
+        storage = null; first = null; last = null
+    }
+    case origin.storage of {
+        null -> {}
+        ref key:const DefinitionKey in N -> { dest.storage = copy_identity(key) where [W -> W] }
     }
     merge_members(dest, origin, public_only)
     return dest
