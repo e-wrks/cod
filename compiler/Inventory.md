@@ -13,6 +13,49 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Keep the handle extent and placement
+
+At [be917a67](https://github.com/e-wrks/cod/tree/be917a67e79255210e8392dbe66f25dba2cd7f7c),
+[construction](Parser.cod#L940) uses a local Reader to test for
+brackets and then saves the answer to `r.at("(")`. For
+`make own handle Pool ( ) next`, the handle expression ends just
+after the close. The token already holds next. For
+`make exception in H following`, the label spans exception,
+the placement spans H and the token holds following.
+
+[Sequence](checking/Sequence.cod) uses the ordinary view binding
+step for this local. An installation or supplied group keeps its
+own receipt. The same selected Boolean method can supply a test or
+a saved local. Only the latter keeps its answer through an advance.
+[Initialization](checking/Initialization.cod) checks the destination
+owner, target and access of a link separately from the offset of the
+record being assigned. A nullable local can start empty in the
+document, receive an earlier make and supply its current target to
+the expression. A read of args.first keeps the base of args even
+though the document grant came from draft. See CoD v0.13.1
+[receiver access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#member-selection-and-receiver-access),
+[view reception](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#reception-under-a-view-binder)
+and [reference assignment](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#reference-assignment-and-swap).
+
+The private 128-unit comparison extended [the make head](#keep-the-document-target-through-make)
+through the returned node. It kept the earlier dispatch cuts,
+omitted the manager and used assertions at the bracket list,
+non-handle positional arguments and initializer. With the same
+additional advance just before or after saving positional on
+`make Text ()`, both reached the closing token. Only the first
+returned a bare construction. The second reached the positional
+assertion. Switching the placement operand to the head changed
+the link. Assigning the owner name after the head switched it back.
+
+At packaged `-O0` and `-O2`, 3,976 checks each covered both equal
+widths, shared and separate source storage, forced moves and every
+allocation stop. Restoring the manager body withheld emission.
+The full parser and execution of parsed handle acquisition remain
+open. With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `7c0f8c50` and cod `d55c0e70` reached EOF on
+137 sources including 24 pcl, 2,205,557 and 2,205,539 bytes. Both
+stopped at preparation with status 1.
+
 ### Keep the document target through make
 
 At [ec50c910](https://github.com/e-wrks/cod/tree/ec50c910b449c8724527fd56c4bf291d259d644a),
