@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Carry [operator rejection](compiler/Families.cod#L76) to the installed parser exit through the helper calls and cleanup. A failed diagnostic allocation must bypass the handler.
+- **In progress** `prod-compiler` — Place the [missing start of an open range](compiler/Parser.cod#L1403) after any prefix operators. Keep the dots for grouping and preserve earlier links on failure.
+- **Delivered** `prod-compiler` — [Operator rejection](compiler/Inventory.md#deliver-rejection-to-the-invoking-parser) reached the installed handler in a bounded parser run. Allocation failure bypassed the handler and the saved cut count was restored before release.
 - **Delivered** `prod-compiler` — [Rejection sites](compiler/Inventory.md#check-the-operator-rejections) resolve to the active handler. The two diagnostic updates ran independently, including failure after copying the spelling.
-- **Delivered** `prod-compiler` — [Omitted stops and operator spellings](compiler/Inventory.md#keep-the-bound-and-operator-sites) retain their byte positions as the token advances. Rejection remains outside the bounded run.
 
 ### Proof
 
@@ -25,7 +25,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [87e19ac7](compiler/Inventory.md#check-the-operator-rejections) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [d1b03eea](compiler/Inventory.md#deliver-rejection-to-the-invoking-parser) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Production reader built by the Lean seed](compiler/Inventory.md#reserved-words-and-body-openings) | Each entry opened the same 97 sources as its seed translation, including 24 pcl files. The [earlier comparison](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) included two more signature files. | Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
