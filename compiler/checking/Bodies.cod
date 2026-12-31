@@ -4,7 +4,8 @@ default {}
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Expression, Statement, Routine }
-using "./Definitions.cod" { declared_body, member_body }
+using "./Definitions.cod" { declared_body, member_body, selected_file, Active, entered }
+using "./Scalars.cod" check_values
 using "./Regions.cod" { status_body, predicate_body }
 using "./Append.cod" append_effect
 using "./Resources.cod" check_provider
@@ -16,14 +17,6 @@ using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
 using "./Calls.cod" { Application, PredicateBody, selected_result, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
-
-func selected_file(entry:const ReachedText in N, call:const Application in N)
-    -> ptr const ReachedText in N ∀[const owner N] {
-    case call.method of {
-        null -> { return null in N }
-        ref method:const FreeMethod in N -> { return reached_file(entry, method.package, method.filename) }
-    }
-}
 
 # A placed result alone says nothing about the bytes. Retain a copy
 # operation only for a matching body, input, result and allocation role.
@@ -134,7 +127,13 @@ func check_predicate(entry:const ReachedText in N, call:Application in N, body:c
                         ref checked:const PredicateBody in N -> {
                             link_calls(entry, nested)
                             if (nested.outcome == (Accepted:CallCheck)) {
-                                case nested.gap of { null -> { call.predicate = checked }; _ -> {} }
+                                case nested.gap of {
+                                    null -> {
+                                        call.predicate = checked
+                                        check_values(entry, nested.calls, checked.result)
+                                    }
+                                    _ -> {}
+                                }
                             }
                         }
                     }
@@ -232,25 +231,6 @@ func check_status(entry:const ReachedText in N, call:Application in N, body:cons
         null -> {}
         ref value:const Expression in N -> { result.gap = make ByteSpan in N { first <- value.first; past <- value.past } }
     }
-}
-
-# The entry's call list supplies the initial work. A status returned
-# through a region adds one continuation. A repeat on this path stays
-# pending at its definition, while a separate caller gets its own loans.
-data Active { const ref body:const MethodBody, ptr parent:const Active }
-
-func entered(ptr first:const Active in N, body:const MethodBody in N) -> bool ∀[const owner N] {
-    ptr cursor:const Active in N = first
-    while (true) {
-        case cursor of {
-            null -> { return false }
-            ref item:const Active in N -> {
-                if (item.body is body) return true
-                cursor = item.parent
-            }
-        }
-    }
-    return false
 }
 
 func follow(entry:const ReachedText in N, call:Application in N, body:const MethodBody in N,

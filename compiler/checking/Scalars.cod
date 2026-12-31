@@ -1,0 +1,594 @@
+"""Check a selected function against its own grouped expressions and bindings."""
+default {}
+
+using "cod/operators" { (==), (>) }
+using "bytes" ByteOffset
+using "pcl" { ByteSpan, SourceBytes }
+using "./../Spelling.cod" named
+using "./../Syntax.cod" { Expression, ExpressionKind, Operation, Argument, Statement, StatementKind, Block, Parameter, Routine, Transfer }
+using "./../Formation.cod" { MethodBody, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility, same_key }
+using "./../formation" { FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { UInt8Type, UInt64Type, UInt64Brand, BoolType, ByteArrayType, StringType } }
+using "./../Revision.cod" { Revision, ReachedText }
+using "./Definitions.cod" { declared_body, selected_file, Active, entered }
+using "./Entries.cod" { magnitude, command_text, annotation_at }
+using "./Calls.cod" { Application, application, CallInput, CallInputs, InputForm, supply, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+
+data Context {
+    const ref entry:const ReachedText, const ref source:const SourceBytes, const ref path:const Active,
+    const ref result:const MethodType, const ref facts:Computation, ptr annotations:const ScalarAnnotation,
+    ptr local:const LocalUse, ptr free:const FreeUse,
+}
+
+func slot(facts:Computation in N, binder:ByteSpan, target:const MethodType in N,
+    ptr input:const CallInput in N, writable:bool) -> void ∀[owner N] {
+    facts.slots = make ValueSlot in N {
+        binder <- binder; target = target; input = input; writable <- writable; next = facts.slots
+    }
+}
+
+func parameters(facts:Computation in N, routine:const Routine in N, inputs:const CallInputs in N)
+    -> bool ∀[owner N] {
+    ptr cursor:const Parameter in N = routine.parameters
+    ptr actual:const CallInput in N = inputs.first
+    while (true) {
+        case cursor of {
+            null -> { return case actual of { null -> true; _ -> false } }
+            ref parameter:const Parameter in N -> {
+                case actual of {
+                    null -> { return false }
+                    ref arg:const CallInput in N -> {
+                        case arg.formal of {
+                            null -> { return false }
+                            ref formal:const FormalInput in N -> {
+                                slot(facts, parameter.name, formal.target, arg, false)
+                            }
+                        }
+                        actual = arg.next
+                    }
+                }
+                cursor = parameter.next
+            }
+        }
+    }
+    return false
+}
+
+func local(ctx:Context in N, expr:const Expression in N) -> ptr const ValueSlot in N ∀[const owner N] {
+    case ctx.local of {
+        null -> { return null in N }
+        ref use:const LocalUse in N -> {
+            if (use.site.first != expr.first || use.site.past != expr.past) return null in N
+            ctx.local = use.next
+            ptr cursor:const ValueSlot in N = ctx.facts.slots
+            while (true) {
+                case cursor of {
+                    null -> { return null in N }
+                    ref item:const ValueSlot in N -> {
+                        if (item.binder.first == use.binder.first && item.binder.past == use.binder.past) return item
+                        cursor = item.next
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+func family(ctx:Context in N, first:ByteOffset, past:ByteOffset) -> ptr const FreeUse in N ∀[const owner N] {
+    case ctx.free of {
+        null -> { return null in N }
+        ref use:const FreeUse in N -> {
+            if (use.site.first != first || use.site.past != past) return null in N
+            ctx.free = use.next
+            return use
+        }
+    }
+}
+
+func record(ctx:Context in N, expr:const Expression in N, operation_kind:ValueAction, target:const MethodType in N)
+    -> ref CheckedValue in N ∀[owner N] {
+    const ref checked = make CheckedValue in N {
+        expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; slot = null; call = null; next = ctx.facts.values
+    }
+    ctx.facts.values = checked
+    return checked
+}
+
+func word(target:const MethodType in N) -> bool ∀[const owner N] {
+    return case target of { UInt64Brand -> true; UInt64Type -> true; _ -> false }
+}
+
+func number(ctx:Context in N, expr:const Expression in N, target:const MethodType in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    val n <- 0:UInt64
+    if (!magnitude(expr, ctx.source, n)) return null in N
+    case target of { UInt8Type -> { if (n > 255) return null in N }; _ -> { if (!word(target)) return null in N } }
+    const ref checked = record(ctx, expr, Number:ValueAction, target)
+    checked.magnitude <- n
+    return checked
+}
+
+# A numeral takes the target directly. Between two distinct brands
+# the written conversion through the backing word remains observable.
+func convertible(ctx:Context in N, child:const Expression in N, target:const MethodType in N)
+    -> bool ∀[owner N] {
+    if (child.kind == (Integer:ExpressionKind)) {
+        return case number(ctx, child, target) of { null -> false; _ -> true }
+    }
+    case operand(ctx, child) of {
+        null -> { return false }
+        ref inner:const CheckedValue in N -> {
+            if (!word(inner.target) || !word(target)) return false
+            case target of {
+                UInt64Brand -> {
+                    case inner.target of { UInt64Type -> { return true }; _ -> { return same_scalar(target, inner.target) } }
+                }
+                _ -> { return true }
+            }
+        }
+    }
+}
+
+func annotation(ctx:Context in N, expr:const Expression in N, child:const Expression in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    case annotation_at(ctx.annotations, expr) of {
+        null -> { return null in N }
+        ref site:const ScalarAnnotation in N -> {
+            if (!convertible(ctx, child, site.target)) return null in N
+            return record(ctx, expr, Conversion:ValueAction, site.target)
+        }
+    }
+}
+
+func computed(inputs:CallInputs in N, value:const CheckedValue in N) -> void ∀[owner N] {
+    const ref arg = supply(inputs, value.expression, Computed:InputForm)
+    arg.computed = value
+}
+
+func invoke(ctx:Context in N, call:Application in N) -> ptr const CheckedValue in N ∀[owner N] {
+    case call.method of {
+        null -> { return null in N }
+        ref method:const FreeMethod in N -> { call.body = declared_body(ctx.entry, method) }
+    }
+    case demand(ctx.entry, call, ctx.path) of {
+        null -> { return null in N }
+        ref target:const MethodType in N -> {
+            const ref checked = record(ctx, call.expression, Invoke:ValueAction, target)
+            checked.call = call
+            return checked
+        }
+    }
+}
+
+# Only a complete search with no applicable definition can reach the
+# intrinsic. A selected definition must itself supply a checked body.
+func binary(ctx:Context in N, expr:const Expression in N, op:const Operation in N,
+    left:const CheckedValue in N, use:const FreeUse in N, right:const CheckedValue in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    if (use.role != (OperatorFamily:FreeRole)) return null in N
+    case use.methods of {
+        null -> {}
+        ref methods:const FreeMethods in N -> {
+            const ref call = application(expr, use)
+            computed(call.inputs, left)
+            computed(call.inputs, right)
+            case free_call(call, methods) of {
+                Accepted -> {
+                    if (named(ctx.source, op.first, op.past, "!=")) return null in N
+                    return invoke(ctx, call)
+                }
+                NoApplicableMethod -> {}
+                _ -> { return null in N }
+            }
+        }
+    }
+    if (!same_scalar(left.target, right.target)) return null in N
+    if (use.facility == (StandardEquality:Facility)) {
+        val operation_kind <- if (named(ctx.source, op.first, op.past, "!=")) { Unequal:ValueAction } else { Equal:ValueAction }
+        return record(ctx, expr, operation_kind, make BoolType in N {})
+    }
+    if (!word(left.target)) return null in N
+    case use.facility of {
+        StandardAddition -> { return record(ctx, expr, Add:ValueAction, left.target) }
+        StandardSubtraction -> { return record(ctx, expr, Subtract:ValueAction, left.target) }
+        StandardAtMost -> { return record(ctx, expr, AtMost:ValueAction, make BoolType in N {}) }
+        StandardLess -> { return record(ctx, expr, Less:ValueAction, make BoolType in N {}) }
+        _ -> { return null in N }
+    }
+}
+
+func operation(ctx:Context in N, expr:const Expression in N, op:const Operation in N, left:const CheckedValue in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    case op.negation of { null -> {}; _ -> { return null in N } }
+    val both <- named(ctx.source, op.first, op.past, "&&") || named(ctx.source, op.first, op.past, "and")
+    if (both || named(ctx.source, op.first, op.past, "||") || named(ctx.source, op.first, op.past, "or")) {
+        case left.target of { BoolType -> {}; _ -> { return null in N } }
+        case operand(ctx, op.right) of {
+            null -> { return null in N }
+            ref right:const CheckedValue in N -> {
+                if (!same_scalar(left.target, right.target)) return null in N
+                val operation_kind <- if (both) { Both:ValueAction } else { Either:ValueAction }
+                return record(ctx, expr, operation_kind, left.target)
+            }
+        }
+    }
+    case family(ctx, op.first, op.past) of {
+        null -> { return null in N }
+        ref use:const FreeUse in N -> {
+            ptr result:const CheckedValue in N = null
+            if (op.right.kind == (Integer:ExpressionKind)) {
+                case left.target of { UInt8Type -> {}; _ -> { return null in N } }
+                result = number(ctx, op.right, left.target)
+            } else {
+                result = operand(ctx, op.right)
+            }
+            case result of {
+                null -> { return null in N }
+                ref right:const CheckedValue in N -> { return binary(ctx, expr, op, left, use, right) }
+            }
+        }
+    }
+}
+
+func argument(inputs:CallInputs in N, value:const CheckedValue in N) -> bool ∀[owner N] {
+    if (value.operation_kind == (TextLiteral:ValueAction)) {
+        supply(inputs, value.expression, ImageText:InputForm):void
+        return true
+    }
+    case value.target of {
+        StringType -> {}
+        ByteArrayType -> {}
+        _ -> { computed(inputs, value) return true }
+    }
+    case value.slot of {
+        null -> { return false }
+        ref item:const ValueSlot in N -> {
+            case item.input of {
+                null -> { return false }
+                ref original:const CallInput in N -> {
+                    if (original.form != (ArrayInput:InputForm) && original.form != (ImageText:InputForm)) return false
+                    const ref arg = supply(inputs, value.expression, original.form)
+                    arg.bytes = original.bytes
+                    arg.forwarded = original
+                    return true
+                }
+            }
+        }
+    }
+}
+
+func positional(arg:const Argument in N) -> bool ∀[const owner N] {
+    case arg.marker of { null -> {}; _ -> { return false } }
+    case arg.ellipsis of { null -> {}; _ -> { return false } }
+    case arg.mode of { null -> {}; _ -> { return false } }
+    return case arg.quantity of { null -> true; _ -> false }
+}
+
+func text_byte(inputs:const CallInputs in N) -> bool ∀[const owner N] {
+    case inputs.first of {
+        null -> { return false }
+        ref first:const CallInput in N -> {
+            if (first.form != (ImageText:InputForm)) return false
+            case first.next of {
+                null -> { return false }
+                ref index:const CallInput in N -> {
+                    case index.next of { null -> {}; _ -> { return false } }
+                    case index.computed of {
+                        null -> { return false }
+                        ref value:const CheckedValue in N -> {
+                            return case value.target of { UInt64Type -> true; _ -> false }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    if (use.role != (FreeFamily:FreeRole)) return null in N
+    const ref call = application(expr, use)
+    ptr cursor:const Argument in N = expr.arguments
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref arg:const Argument in N -> {
+                if (!positional(arg)) return null in N
+                case operand(ctx, arg.value) of {
+                    null -> { return null in N }
+                    ref value:const CheckedValue in N -> { if (!argument(call.inputs, value)) return null in N }
+                }
+                cursor = arg.next
+            }
+        }
+    }
+    if (use.facility == (TextByte:Facility)) {
+        if (!text_byte(call.inputs)) return null in N
+        const ref read = record(ctx, expr, TextByteAt:ValueAction, make UInt8Type in N {})
+        read.call = call
+        return read
+    }
+    if (select_call(call) != (Accepted:CallCheck)) return null in N
+    if (use.facility == (TextSize:Facility)) {
+        const ref size = record(ctx, expr, TextLength:ValueAction, make UInt64Type in N {})
+        size.call = call
+        return size
+    }
+    return invoke(ctx, call)
+}
+
+func indexed(ctx:Context in N, expr:const Expression in N, child:const Expression in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    case operand(ctx, child) of {
+        null -> { return null in N }
+        ref array:const CheckedValue in N -> {
+            case array.target of {
+                ByteArrayType { const ref position = axis } -> {
+                    case expr.arguments of {
+                        null -> { return null in N }
+                        ref index:const Argument in N -> {
+                            case index.next of { null -> {}; _ -> { return null in N } }
+                            if (!positional(index)) return null in N
+                            case operand(ctx, index.value) of {
+                                null -> { return null in N }
+                                ref value:const CheckedValue in N -> {
+                                    case value.target of {
+                                        UInt64Brand { const ref key = brand } -> {
+                                            if (!same_key(position, key)) return null in N
+                                            return record(ctx, expr, LoadByte:ValueAction, make UInt8Type in N {})
+                                        }
+                                        _ -> { return null in N }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                _ -> { return null in N }
+            }
+        }
+    }
+}
+
+func operand(ctx:Context in N, expr:const Expression in N) -> ptr const CheckedValue in N ∀[owner N] {
+    case expr.kind of {
+        Name -> {
+            case local(ctx, expr) of {
+                null -> { return null in N }
+                ref item:const ValueSlot in N -> {
+                    const ref read = record(ctx, expr, ReadSlot:ValueAction, item.target)
+                    read.slot = item
+                    return read
+                }
+            }
+        }
+        BooleanLiteral -> {
+            const ref flag = record(ctx, expr, Truth:ValueAction, make BoolType in N {})
+            if (named(ctx.source, expr.first, expr.past, "true")) { flag.magnitude <- 1 }
+            return flag
+        }
+        Text -> {
+            if (!command_text(ctx.source, expr)) return null in N
+            return record(ctx, expr, TextLiteral:ValueAction, make StringType in N {})
+        }
+        Binary -> {
+            case expr.operation of {
+                null -> { return null in N }
+                ref op:const Operation in N -> {
+                    case operand(ctx, op.left) of {
+                        null -> { return null in N }
+                        ref left:const CheckedValue in N -> { return operation(ctx, expr, op, left) }
+                    }
+                }
+            }
+        }
+        _ -> {}
+    }
+    case expr.child of {
+        null -> { return null in N }
+        ref child:const Expression in N -> {
+            case expr.kind of {
+                Group -> {
+                    case operand(ctx, child) of {
+                        null -> { return null in N }
+                        ref inner:const CheckedValue in N -> { return record(ctx, expr, Grouping:ValueAction, inner.target) }
+                    }
+                }
+                Annotation -> { return annotation(ctx, expr, child) }
+                Brackets -> { return indexed(ctx, expr, child) }
+                Call -> {
+                    if (child.kind != (Name:ExpressionKind)) return null in N
+                    case expr.literal of { null -> {}; _ -> { return null in N } }
+                    case expr.clause of { null -> {}; _ -> { return null in N } }
+                    case family(ctx, child.first, child.past) of {
+                        null -> { return null in N }
+                        ref use:const FreeUse in N -> { return invocation(ctx, expr, use) }
+                    }
+                }
+                _ -> { return null in N }
+            }
+        }
+    }
+}
+
+func iteration(ctx:Context in N, item:const Statement in N, op:const Operation in N) -> bool ∀[owner N] {
+    if (!named(ctx.source, op.first, op.past, "..")) return false
+    case operand(ctx, op.left) of {
+        null -> { return false }
+        ref start:const CheckedValue in N -> {
+            if (!word(start.target)) return false
+            case operand(ctx, op.right) of {
+                null -> { return false }
+                ref end:const CheckedValue in N -> { if (!same_scalar(start.target, end.target)) return false }
+            }
+            case item.binding of {
+                null -> { return false }
+                ref site:const ByteSpan in N -> { slot(ctx.facts, site, start.target, null in N, false) }
+            }
+        }
+    }
+    return true
+}
+
+func transfer(ctx:Context in N, dest:const Expression in N, rhs:const Expression in N) -> bool ∀[owner N] {
+    case operand(ctx, dest) of {
+        null -> { return false }
+        ref left:const CheckedValue in N -> {
+            case left.slot of {
+                null -> { return false }
+                ref place:const ValueSlot in N -> { if (!place.writable) return false }
+            }
+            case operand(ctx, rhs) of {
+                null -> { return false }
+                ref right:const CheckedValue in N -> { return same_scalar(left.target, right.target) }
+            }
+        }
+    }
+}
+
+func statement(ctx:Context in N, item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
+    case item.target of { null -> {}; _ -> { return false } }
+    if (item.kind == (Iteration:StatementKind)) {
+        case expr.operation of {
+            null -> { return false }
+            ref op:const Operation in N -> { return iteration(ctx, item, op) }
+        }
+    }
+    if (item.kind == (ValueTransfer:StatementKind)) {
+        case item.transfer of {
+            null -> { return false }
+            ref write:const Transfer in N -> { return transfer(ctx, write.destination, expr) }
+        }
+    }
+    case operand(ctx, expr) of {
+        null -> { return false }
+        ref value:const CheckedValue in N -> {
+            case item.kind of {
+                Assertion -> { return case value.target of { BoolType -> true; _ -> false } }
+                Branch -> { return case value.target of { BoolType -> true; _ -> false } }
+                Return -> { return same_scalar(ctx.result, value.target) }
+                ValueBinding -> {
+                    case item.binding of {
+                        null -> { return false }
+                        ref site:const ByteSpan in N -> {
+                            if (!word(value.target)) return false
+                            slot(ctx.facts, site, value.target, null in N, true)
+                            return true
+                        }
+                    }
+                }
+                _ -> { return false }
+            }
+        }
+    }
+}
+
+func statements(ctx:Context in N, block:const Block in N, outer:bool) -> bool ∀[owner N] {
+    ptr cursor:const Statement in N = block.body
+    while (true) {
+        case cursor of {
+            null -> { return !outer }
+            ref item:const Statement in N -> {
+                case item.value of {
+                    null -> { return false }
+                    ref expr:const Expression in N -> { if (!statement(ctx, item, expr)) return false }
+                }
+                case item.group of {
+                    null -> {}
+                    ref body:const Block in N -> { if (!statements(ctx, body, false)) return false }
+                }
+                case item.alternative of {
+                    null -> {}
+                    ref other:const Block in N -> { if (!statements(ctx, other, false)) return false }
+                }
+                if (item.kind == (Return:StatementKind)) return case item.next of { null -> true; _ -> false }
+                cursor = item.next
+            }
+        }
+    }
+    return false
+}
+
+func complete(entry:const ReachedText in N, call:Application in N, path:const Active in N,
+    names:const EntryNames in N, source:const SourceBytes in N, result:const MethodType in N)
+    -> bool ∀[owner N] {
+    case names.gap of { null -> {}; _ -> { return false } }
+    const ref facts = make Computation in N { values = null; slots = null }
+    if (!parameters(facts, path.body.routine, call.inputs)) return false
+    const ref ctx = make Context in N {
+        entry = entry; source = source; path = path; result = result; facts = facts
+        annotations = names.annotations; local = names.locals; free = names.first
+    }
+    case path.body.routine.block of {
+        null -> { return false }
+        ref block:const Block in N -> { if (!statements(ctx, block, true)) return false }
+    }
+    case ctx.local of { null -> {}; _ -> { return false } }
+    case ctx.free of { null -> {}; _ -> { return false } }
+    call.computation = facts
+    return true
+}
+
+func result_type(call:const Application in N) -> ptr const MethodType in N ∀[const owner N] {
+    case call.method of {
+        null -> { return null in N }
+        ref method:const FreeMethod in N -> {
+            case method.header of {
+                null -> { return null in N }
+                ref header:const MethodHeader in N -> {
+                    if (header.procedure) return null in N
+                    case header.departure of { null -> { return header.result }; _ -> { return null in N } }
+                }
+            }
+        }
+    }
+}
+
+# Only the completed invocation publishes facts. A sibling demand
+# may select this same definition with different actual arguments.
+func demand(entry:const ReachedText in N, call:Application in N, ptr parent:const Active in N)
+    -> ptr const MethodType in N ∀[owner N] {
+    case call.body of {
+        null -> { return null in N }
+        ref body:const MethodBody in N -> {
+            if (entered(parent, body)) return null in N
+            const ref path = make Active in N { body = body; parent = parent }
+            case body.names of {
+                null -> { return null in N }
+                ref names:const EntryNames in N -> {
+                    case selected_file(entry, call) of {
+                        null -> { return null in N }
+                        ref file:const ReachedText in N -> {
+                            case result_type(call) of {
+                                null -> { return null in N }
+                                ref result:const MethodType in N -> {
+                                    if (!complete(entry, call, path, names, file.revision.source, result)) return null in N
+                                    return result
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export func check_values(entry:const ReachedText in N, ptr first:Application in N, selected:const Application in N)
+    -> void ∀[owner N] {
+    ptr cursor:Application in N = first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref call:Application in N -> {
+                if (call is selected) {
+                    demand(entry, call, null in N):void
+                    return
+                }
+                cursor = call.next
+            }
+        }
+    }
+}
