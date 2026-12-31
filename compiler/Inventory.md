@@ -13,6 +13,40 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Choose the final expression role
+
+At [0fc74380](https://github.com/e-wrks/cod/tree/0fc74380c88d4b6e0775238c2a126a7175429cc5)
+[finish_chain](Parser.cod#L1697) calls [last_operand](Grouping.cod#L116)
+once when selecting the final role. On success the nonzero offset
+binds the present target under the controller of the selected input.
+Only that arm can read its kind. With a deferred call, an initial
+missing operand and no steps, the parser selects `Free`. Adding
+a final step with a null operand selects `DeferredCall`. The
+unselected read would have used offset zero.
+See [CoD v0.12.2, Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Source.md#matching-and-control).
+
+A private 128-unit observer took the selected body through preparation
+and LLVM emission. With just [suffixes](Parser.cod#L1641) returning
+immediately, the caller received the chain’s expression and the
+destination split retained the supplied statement on `<-`.
+Four variations changed the absent answer, chose the first step,
+wrote a different edge in the shortened callee or changed the
+ordinary present answer. The caller still classified from its saved
+edge where required. Across both edge widths and packaged `-O0` and
+`-O2`, 102,960 comparisons included failed lookahead allocations.
+
+A separate run kept the loop and replaced only the continuation
+and postfix bodies with distinct writes and an advance. The loop
+took both paths on `and ( + + end` and stopped on `end`. In a braced
+item it left `(x) -> y` and `-2 -> y` at their opening tokens.
+All 84 comparisons passed. The intact input still stopped before
+emission. Both branch bodies remain to be prepared.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read 137 files including 24 pcl
+through EOF, 2,136,308 bytes for `cfe` and 2,136,290 for `cod`.
+Both stopped at preparation with status 1 before a successor.
+
 ### Select the last operand
 
 At [b7e5a9e2](https://github.com/e-wrks/cod/tree/b7e5a9e2c47cb9f1f3528f565ee9cc7aac3dd202)
