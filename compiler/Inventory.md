@@ -47,10 +47,10 @@ and moving `realloc` wrapper linked with packaged `tools/llvm cc` at
   A subsequent insertion succeeded. New storage was filled with nonzero
   bytes before each initialization.
 - The same controls passed after exchanging declarations with corresponding
-  layout changes, reordering just the writes, changing the depth to
-  4,294,967,301 and exchanging the two state choices with the corresponding
-  expected state. Replacing the copy's source index with zero withheld
-  preparation.
+  layout changes, reordering just the writes and changing the depth to
+  4,294,967,301. A separate comparison exchanged the two state choices
+  and checked only the first probe, which now stored Reading instead of
+  Present. Replacing the copy’s source index with zero withheld preparation.
 
 The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
 and packaged Clang++ at `-O2` built both commands. Both self-input traces
