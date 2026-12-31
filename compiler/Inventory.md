@@ -13,6 +13,66 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Scan a token into the caller's lexeme
+
+At [30c04441](https://github.com/e-wrks/cod/tree/30c044416db302b36630880432ebbbdce5be5200),
+[scan](Lexer.cod) receives the two words returned by `skip` and
+updates the caller's `Lexeme`. [Preparation](Values.cod) uses the
+selected parameter to pass an array's controller and offset through
+a call. A synchronous byte operation can read a counted span at the
+access. This distinction applies whether the callee returns a span,
+an endpoint or no value. The grouped assignment inside `rune_end`
+uses the same destination and transfer as an ordinary assignment.
+
+The closed `func(Rune) -> bool` inputs to
+[`rune_end`](../bundled/pcl/RuneInput.cod) are names with checked
+selections. Each invocation already has its selected computation.
+[Emission](ValueEmission.cod) needs no runtime argument for these
+names. This does not cover an expression with effects producing a
+function value. See CoD v0.12.1 [Callable selection and storage](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#callable-selection-and-storage)
+and [Bounded input](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Parser.md#bounded-input).
+
+A private 126-source observer followed the real `cfe` entry through
+checking and emitted the selected scanner and its callees. A test
+entry supplied independent owners for the source and the token.
+A separate 116-source client built by the [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+called the public scanner directly. For each file in each command's
+inventory, the isolated LLVM at packaged `-O0` and `-O2` matched
+that client on every kind, first byte and exclusive end, including
+one EOF per file. The totals were 357,110 tokens for `cfe` and
+357,105 for `cod`.
+
+- With both edge widths, `23 78 FF 79 0A` from zero gave
+  `Malformed` [2,4) and from two gave [2,3). On a space followed
+  by `"界"x`, limits 4, 5 and 6 gave `Malformed` [2,4),
+  `Unclosed` [1,5) and `Quoted` [1,6). On `9.0e+1!` the limits
+  2, 5 and 7 gave ends 1, 3 and 6.
+- Moving `past` first and `kind` last in the declaration kept
+  all 23 focused results by field. Swapping the initial and
+  following predicates after `@` made `@a9` end at 2 and
+  `@9a` end at 3.
+- A private helper `opening(token, value)` replaced the quote test.
+  At `e76e027f` the caller passed a controller and offset while the
+  scalar helper expected a single word. The offset reached the Rune
+  parameter, so `"A"` gave `Unexpected` [0,1). At the corrected pin
+  the product parameter keeps its controller and offset. Both
+  argument orders gave `Quoted` [0,3), also with a writable token
+  and a helper checking the token against the source size.
+- During that correction, `3fe37d86` stopped preparing the
+  [protected project read](../design/Building.md#run-the-protected-project-read).
+  Both `skipped` and the item found in [Discovery](Discovery.cod)
+  are locals with a product type. Only the former receives copied
+  bits. The [checked slot](checking/Scalars.cod) now retains that
+  value initializer. A [matched target](checking/Links.cod) keeps
+  the offset selected by its arm. The bounded read again returned
+  37 on a present file.
+
+The seed and packaged Clang++ at `-O2` built both commands. Each
+read 135 files including 24 pcl through EOF, 1,938,625 bytes for
+`cfe` and 1,938,607 for `cod`. Both returned 1 before publication.
+The isolated scanner still needs [look](TokenReader.cod) to move
+the parse cursor past trivia. Neither command built a successor.
+
 ### Return and match the decoded scalar
 
 At [5d7df994](https://github.com/e-wrks/cod/tree/5d7df994aab0fab91f485a253ca32c07de8ffd76)
