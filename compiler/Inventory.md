@@ -13,6 +13,52 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the supplied list rules
+
+At [9b1df198](https://github.com/e-wrks/cod/tree/9b1df1987562d6357c3caee4055160ec1d758615),
+[init_inputs](Parser.cod#L872) supplies an element to
+[comma_list](Parser.cod#L157), which supplies a lookahead refresh.
+The first [separated](../bundled/pcl/Parsing.cod#L370) adds a close
+test and calls the Boolean overload. Discarding its answer keeps
+the selected call. RequireFirst skips the initial test. After a
+separator, the next test sees the cursor after look. Joining these
+sites would lose the short circuit or reuse a stale answer.
+
+[Sequence](checking/Sequence.cod) checks positional inputs in order.
+[Scalars](checking/Scalars.cod) links a Boolean invocation to its
+operand and statement. The two uses select the same formal and
+supplier but each has its own full scope. Each list_step invokes a
+different forwarded rule. [Entry](Entry.cod) retains the lexical
+parameters' receiver methods while collecting fresh uses in the group.
+This lets the element call r.at and args.append_value. A missing
+value uses explicit placement in N. The other branch passes the
+readonly result of expression under draft's role. Both must agree
+with the Arguments owner. See CoD v0.13.1
+[effect installations in here callbacks](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#effect-installations-in-here-callbacks)
+and [normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+
+A private 128-unit observer retained the earlier
+[initializer bounds](#read-later-and-missing-initializer-values)
+and restored init_inputs in full. Both overload orders gave 82.
+Changing || to && gave 107, negating the later test 109, replacing
+the first or second use with true 105 or 170. These are checks of
+selected operations. Preparing the list still stopped at 203
+without IR. In particular an ordinary nested product needs its
+selected controller beside the returned offset. With the list cut
+restored, the earlier initializer and list helper executions passed
+5,664 comparisons each at packaged `-O0` and `-O2`.
+
+Keep the enum variable first on the ordinary local argument path.
+The observer checked its exact binder. Routing every named enum
+through a computed argument at `3c6fce04` also lost the evidence
+[Filename](Filename.cod) and [FileResponse](FileResponse.cod)
+use to identify the same demand in load. The shortened protected
+read then failed to save. Restoring the local path preserves both
+uses. With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `e9e05104` and cod `381c4160` read 137
+sources each including 24 pcl to EOF, 2,222,038 and 2,222,020 bytes.
+Both stopped at preparation with status 1.
+
 ### Pass the installed input to list helpers
 
 At [f8664c9d](https://github.com/e-wrks/cod/tree/f8664c9d49190584cc50f626617e702e3e840771),

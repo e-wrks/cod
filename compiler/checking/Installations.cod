@@ -6,8 +6,8 @@ using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { ExpressionKind, InstallationSite, BlockForm, CallbackHead, CallbackLiteral, Argument, Expression, FieldMode, Member, Block, MethodGroup, Routine, Parameter, Statement, StatementKind, Transfer, InstallationInputs }
 using "./../Spelling.cod" { named, same_word }
 using "./../Formation.cod" { SuppliedGroup, ExitInstallation, LocalUse, EntryNames, ValueInstallation, ProductField, RootProduct }
-using "./../formation" { FormalInput, BodySignature, MethodType { BoolType, HereType, ParameterLoan, VoidType } }
-using "./Calls.cod" { Application, BodyInvocation, ExitHandler, selected_result, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
+using "./../formation" { MethodType { BoolType, ParameterLoan, VoidType } }
+using "./Calls.cod" { Application, BodyInvocation, niladic_result, ExitHandler, selected_result, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
 using "./Locals.cod" { Environment, actual, niladic }
 using "./Entries.cod" Checking
 using "./Scalars.cod" { Context, checked_operand }
@@ -138,25 +138,18 @@ export func initialize_value(ctx:Context in N, check:Checking in N, env:Environm
 # may be invoked at several sites, each with a fresh full scope.
 func invoked_result(caller:const Application in N, input:const CallInput in N, returning:bool)
     -> ptr const MethodType in N ∀[const owner N] {
-    if (input.form != (SuppliedBody:InputForm)) return null in N
-    case input.formal of {
+    case niladic_result(input) of {
         null -> { return null in N }
-        ref slot:const FormalInput in N -> {
-            case slot.target of {
-                HereType { const ref signature = signature } -> {
-                    case signature.first of { null -> {}; _ -> { return null in N } }
-                    case signature.result of {
-                        ParameterLoan -> {
-                            if (!returning) return null in N
-                            case caller.substitution of { null -> { return null in N }; _ -> {} }
-                            return selected_result(caller)
-                        }
-                        VoidType -> {
-                            if (returning) return null in N
-                            return signature.result
-                        }
-                        _ -> { return null in N }
-                    }
+        ref result:const MethodType in N -> {
+            case result of {
+                ParameterLoan -> {
+                    if (!returning) return null in N
+                    case caller.substitution of { null -> { return null in N }; _ -> {} }
+                    return selected_result(caller)
+                }
+                VoidType -> {
+                    if (returning) return null in N
+                    return result
                 }
                 _ -> { return null in N }
             }

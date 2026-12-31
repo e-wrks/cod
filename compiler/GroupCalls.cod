@@ -62,7 +62,7 @@ export func invoked_site(ptr routine:const Actions in N, item:const Statement in
                 case cursor of {
                     null -> { return null in N }
                     ref site:const BodyInvocation in N -> {
-                        if (site.statement is item && returns_here(actions, site)) return site
+                        if (site.statement is item && site.expression is item.value && returns_here(actions, site)) return site
                         cursor = site.next
                     }
                 }
