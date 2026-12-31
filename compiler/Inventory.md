@@ -13,6 +13,51 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the operations behind the usage text
+
+The [shared command](Command.cod) appends three pieces, snapshots the
+builder and passes the immutable text to `report`. For CoD v0.12.1
+[Builtin facilities](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/BuiltinModules.md#builtin-facilities),
+resolve the storage primitives in the body that calls them. The
+[builder](../bundled/string/Builder.cod) calls `append_utf8` as
+`append_piece`. A matching header could describe a method that writes
+twice or does nothing.
+
+[Member selection](checking/Calls.cod) establishes the receiver and
+String input. [The body check](checking/Append.cod) follows the selected
+ordinal. One direct primitive call must use the receiver and the piece
+in order, by their original bindings. Only then can a consumer use
+`MemberCall.primitive` for a single append.
+
+[Spelling.text_bytes](Spelling.cod) places its result in the owner's
+storage supplied at the call. The [body resolver](ByteCopy.cod) follows
+one allocation, a traversal from zero up to the exclusive array size,
+and the return of that array. The length comes from the input's UTF-8
+size. The loop writes each slot from that same index of the same input.
+While the defining scope is live, [formation](Formation.cod) retains
+the array and axis keys and the resolved primitives. [Checking](checking/Bodies.cod)
+matches those keys and the placement to the selected result. A consumer
+needs `Application.byte_copy` to assume a copy. A placed array loan
+alone leaves its contents unknown.
+
+At [b698669c](https://github.com/e-wrks/cod/tree/b698669c7e34787eca5d6f2e2cf1857821bf9cff)
+a private observer after `check_calls` on `exit(usage("SAMPLE"))` found
+three appends and a copy. Renaming the primitives, array, axis, locals
+or the result owner and its call label preserved the operations.
+Doubling the unused builder overload also preserved them. Doubling or
+removing the selected String overload's write withheld its operation.
+Replacing either index by zero, starting at one or taking a stride
+of two withheld the copy. In particular, repeating the first source
+byte would corrupt multibyte text. These checks establish effects
+available to preparation. They do not execute a generated usage branch.
+
+The [verified seed](../translator/README.md#carry-a-checked-status-into-preparation)
+matched the unchanged build inputs and SHA-256 beginning `9f0ffbea`.
+Both commands rebuilt at `-O2` and read the exact 105-file inventories
+including 24 pcl files. Per-file reads through EOF totaled 1,363,884
+bytes for `cfe` and 1,363,866 for `cod`. Both returned 1 on their own
+entries with the preparation diagnostic and no successor.
+
 ### Check the native delivery
 
 [StandardError.cod](../bundled/os/file/StandardError.cod) uses one
