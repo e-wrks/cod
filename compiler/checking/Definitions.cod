@@ -3,16 +3,16 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" SourceBytes
-using "./../Formation.cod" { MethodBody, FreeUse, DefinitionKey, Package }
+using "./../Formation.cod" { MethodBody, Package }
 using "./../formation" { FreeMethod, MemberMethod, BodyOrdinal }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 
-# The supported free definitions share their family's declaring file.
-# A receiver extension instead keeps its own contributor.
-export func declared_body(entry:const ReachedText in N, use:const FreeUse in N, method:const FreeMethod in N)
+# An operator family can come from the catalogue while its overload
+# and every source position in that body belong to a different file.
+export func declared_body(entry:const ReachedText in N, method:const FreeMethod in N)
     -> ptr const MethodBody in N ∀[const owner N] {
-    return definition_body(entry, use.key.package, use.key.filename, method.ordinal)
+    return definition_body(entry, method.package, method.filename, method.ordinal)
 }
 
 export func member_body(entry:const ReachedText in N, method:const MemberMethod in N)

@@ -6,7 +6,7 @@ using "pcl" { ByteSpan, SourceBytes }
 using "./Formation.cod" { Bindings, EntryNames, PresenceBinding, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, annotate, resolve_free, resolve_region, resolve_builder, resolve_product }
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
-using "./Syntax.cod" { Unit, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Block, CaseItems, CaseArm, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Argument, Operation, CallClause }
+using "./Syntax.cod" { Unit, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Transfer, Block, CaseItems, CaseArm, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Argument, Operation, CallClause }
 using "./ByteCopy.cod" resolve_copy
 export EntryNames
 
@@ -92,6 +92,8 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
                     case op.stride of { null -> {}; _ -> { return stop(names, op.first, op.past) } }
                     return operand(names, scope, source, locals, op.left) &&
                         (named(source, op.first, op.past, "||") || named(source, op.first, op.past, "or") ||
+                            named(source, op.first, op.past, "&&") || named(source, op.first, op.past, "and") ||
+                            named(source, op.first, op.past, "..") ||
                             bind(names, scope, source, value.kind, op.first, op.past)) &&
                         operand(names, scope, source, locals, op.right)
                 }
@@ -352,6 +354,18 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                     return nullable_match(names, scope, source, locals, item)
                 }
                 case item.kind of {
+                    Iteration -> { if (!body_scope) return stop(names, item.first, item.past) }
+                    ValueTransfer -> {
+                        if (!body_scope) return stop(names, item.first, item.past)
+                        case item.transfer of {
+                            null -> { return stop(names, item.first, item.past) }
+                            ref transfer:const Transfer in N -> {
+                                if (!named(source, transfer.marker.first, transfer.marker.past, "<-")) return stop(names, item.first, item.past)
+                                if (!operand(names, scope, source, locals, transfer.destination)) return false
+                            }
+                        }
+                    }
+                    Assertion -> { if (!body_scope) return stop(names, item.first, item.past) }
                     Return -> { if (!body_scope) return stop(names, item.first, item.past) }
                     OwnedRegion -> { if (!body_scope) return stop(names, item.first, item.past) }
                     Installation -> {
@@ -383,7 +397,17 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                 case item.group of {
                     null -> {}
                     ref body:const Block in N -> {
-                        if (!statements(names, scope, source, locals, body_scope, body.body)) return false
+                        # The iterator is absent from its own bounds and from the continuation.
+                        ptr inside:const Local in N = locals
+                        if (item.kind == (Iteration:StatementKind)) {
+                            case item.binding of {
+                                null -> { return stop(names, item.first, item.past) }
+                                ref index:const ByteSpan in N -> {
+                                    inside = make Local in N { receiver <- false; name <- index; previous = locals }
+                                }
+                            }
+                        }
+                        if (!statements(names, scope, source, inside, body_scope, body.body)) return false
                     }
                 }
                 case item.alternative of {

@@ -17,7 +17,7 @@ using "./Locals.cod" Environment
 func native(entry:const ReachedText in N, call:Application in N) -> bool ∀[owner N] {
     case call.method of {
         null -> { return false }
-        ref method:const FreeMethod in N -> { call.body = declared_body(entry, call.callee, method) }
+        ref method:const FreeMethod in N -> { call.body = declared_body(entry, method) }
     }
     case call.body of {
         null -> { return false }
