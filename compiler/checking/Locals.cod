@@ -4,7 +4,7 @@ default {}
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Spelling.cod" { named, matches, same_word }
-using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statement }
+using "./../Syntax.cod" { Expression, ExpressionKind, TypeUse, Routine, Parameter, Statement }
 using "./../Formation.cod" { EntryNames, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
 using "./Definitions.cod" Active
@@ -285,6 +285,18 @@ func forward(env:Environment in N, actuals:CallInputs in N, value:const Expressi
 export func actual(env:const Environment in N, site:ByteSpan) -> ptr const CallInput in N ∀[const owner N] {
     ptr params:const Parameter in N = env.routine.parameters
     ptr inputs:const CallInput in N = env.caller.inputs.first
+    case env.routine.receiver of {
+        null -> {}
+        ref receiver:const TypeUse in N -> {
+            case inputs of {
+                null -> { return null in N }
+                ref arg:const CallInput in N -> {
+                    if (site.first == receiver.type_name.first && site.past == receiver.type_name.past) return arg
+                    inputs = arg.next
+                }
+            }
+        }
+    }
     while (true) {
         case params of {
             null -> { return null in N }

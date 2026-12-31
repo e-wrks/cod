@@ -4,7 +4,7 @@ default {}
 using "cod/operators" (==)
 using "./Revision.cod" { ReachedText, Revision }
 using "./Syntax.cod" { Unit, Statement, StatementKind, Block, Expression, Routine, Operation }
-using "./checking" { EntryChecks, LaunchCount, CountTest, Application, CallForm, CallInputs, CallInput, InputForm, CallCheck, StatusBody, LiteralReturn, TextReturn, TextCopy, Delivery, EarlyReturn, Condition { LengthEquals, Disjunction, PredicateCall, Negated }, RegionReturn, Acquisition }
+using "./checking" { free_file, EntryChecks, LaunchCount, CountTest, Application, CallForm, CallInputs, CallInput, InputForm, CallCheck, StatusBody, LiteralReturn, TextReturn, TextCopy, Delivery, EarlyReturn, Condition { LengthEquals, Disjunction, PredicateCall, Negated }, RegionReturn, Acquisition }
 using "pcl" { ByteSpan, SourceBytes }
 using "./Formation.cod" { Package, MethodBody, FreeUse, DefinitionKey, RegionLocal }
 using "./Spelling.cod" { copy_bytes, text_bytes }
@@ -13,7 +13,6 @@ using "./Values.cod" { Functions, ValueId }
 using "./Predicate.cod" { prepare_predicate, Predicate }
 using "./Tree.cod" { prepare_tree, TreeLayout }
 using "./Launch.cod" { arguments, measured, ArgumentLoad, relay }
-using "./Project.cod" reached_file
 using "bytes" ByteLength
 using "./ProjectInput.cod" { ProjectInput, project_input }
 using "./Formation.cod" BuilderLocal
@@ -82,6 +81,20 @@ func sole_expression(stmt:const Statement in N, kind:StatementKind, value:const 
 
 # Materialize only the immutable data. Delivery remains on the selected
 # control path, including both returns from the protected call.
+func origin(call:const Application in N, answer:const Expression in N)
+    -> ptr const ReturnSite in G ∀[const owner N, owner G] {
+    case call.callee of {
+        null -> { return null in G }
+        ref use:const FreeUse in N -> {
+            return make ReturnSite in G {
+                package <- use.key.package
+                file = copy_bytes(use.key.filename) where [G -> S]
+                site <- make ByteSpan { first <- answer.first; past <- answer.past }
+            }
+        }
+    }
+}
+
 func delivery_step(report:const Application in N, site:ByteSpan, out:const StringBuilder in O)
     -> ptr const ExitStep in G ∀[const owner N, const owner O, owner G] {
     case standard_error(report) of {
@@ -92,11 +105,9 @@ func delivery_step(report:const Application in N, site:ByteSpan, out:const Strin
             val failed <- delivery.failed.value:UInt64
             val normal <- delivery.normal.value:UInt64
             const ref record = make ErrorRecord in G { bytes = bytes; failed <- failed:StatusMagnitude }
-            const ref source = make ReturnSite in G {
-                package <- report.callee.key.package
-                file = copy_bytes(report.callee.key.filename) where [G -> S]
-                site <- make ByteSpan { first <- delivery.normal.expression.first; past <- delivery.normal.expression.past }
-            }
+            const ref answer = delivery.normal.expression
+            ptr source:const ReturnSite in G = origin(report, answer) where [G -> G]
+            case source of { null -> { return null in G }; _ -> {} }
             return make ExitStep in G { site <- site; status <- normal:StatusMagnitude; origin = source; record = record; prefix = null }
         }
     }
@@ -127,7 +138,7 @@ func direct_report(entry:const ReachedText in N, caller:const Application in N, 
         ref input:const CallInput in N -> {
             if (input.form != (ImageText:InputForm)) return null in G
             case input.forwarded of { null -> {}; _ -> { return null in G } }
-            case reached_file(entry, caller.callee.key.package, caller.callee.key.filename) of {
+            case free_file(entry, caller.callee) of {
                 null -> { return null in G }
                 ref file:const ReachedText in N -> {
                     const ref out = make StringBuilder()
@@ -324,11 +335,8 @@ func literal_step(entry:const ReachedText in N, call:const Application in N, sit
             }
         }
     }
-    const ref file = copy_bytes(call.callee.key.filename) where [G -> S]
-    const ref source = make ReturnSite in G {
-        package <- call.callee.key.package; file = file
-        site <- make ByteSpan { first <- result.expression.first; past <- result.expression.past }
-    }
+    ptr source:const ReturnSite in G = origin(call, result.expression) where [G -> G]
+    case source of { null -> { return null in G }; _ -> {} }
     val value <- result.value:UInt64
     return make ExitStep in G { site <- site; status <- value:StatusMagnitude; origin = source; record = null; prefix = prefix }
 }
@@ -355,7 +363,7 @@ func region_step(entry:const ReachedText in N, call:const Application in N, site
         }
     }
     ptr layout:const TreeLayout in G = prepare_tree(finish.release) where [G -> G]
-    case reached_file(entry, call.callee.key.package, call.callee.key.filename) of {
+    case free_file(entry, call.callee) of {
         null -> { return null in G }
         ref file:const ReachedText in N -> {
             case relay(call, file.revision.source, finish.release, prefix.loads, finish.status.inputs) of {

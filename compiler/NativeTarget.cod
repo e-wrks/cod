@@ -12,7 +12,14 @@ using "./checking" { CallInputs, CallInput, Application, OwnerArgument }
 
 export func native_target(call:const Application in N, file:const String in F, name:const String in T, constructor:bool)
     -> bool ∀[const owner N, const owner F, const owner T] {
-    const ref key = call.callee.key
+    return case call.callee of {
+        null -> false
+        ref use:const FreeUse in N -> provider(call, use.key, file, name, constructor)
+    }
+}
+
+func provider(call:const Application in N, key:const DefinitionKey in N, file:const String in F,
+    name:const String in T, constructor:bool) -> bool ∀[const owner N, const owner F, const owner T] {
     if (key.package != (Bundled:Package)) return false
     if (!named(key.filename, 0:ByteOffset, key.filename.size, file)) return false
     if (!named(key.original, 0:ByteOffset, key.original.size, name)) return false

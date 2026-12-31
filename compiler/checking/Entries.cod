@@ -5,7 +5,7 @@ using "bytes" ByteOffset
 using "cod/operators" { (==), (<), (>), (-), (*), (+), (/), (%) }
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, matches, same_word, text_escape }
-using "./../formation" { ReceiverMethods, FormalInput, MethodType { RequiredProduct, ParameterLoan, EnumType, ArrayPointer, ArrayReference, VoidType } }
+using "./../formation" { ReceiverMethods, MemberMethod, FormalInput, MethodType { RequiredProduct, ParameterLoan, EnumType, ArrayPointer, ArrayReference, VoidType } }
 using "./../Syntax.cod" { Unit, Parameter, Statement, StatementKind, Block, BlockForm, CallbackLiteral, Expression, ExpressionKind, Argument, CallClause, Operation }
 using "./../Formation.cod" { SuppliedGroup, EntryNames, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, ReceiverParameter, Facility, CatchBinding, DefinitionKey, same_key }
 using "./../Entry.cod" EntryNames
@@ -14,7 +14,7 @@ using "./Substitution.cod" specialize
 using "./Views.cod" view_input
 using "./Locals.cod" { Environment, anchor, local_input }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { Application, InstalledHandle, HandleBorrow, covered, application, OwnerArgument, ResultOwner, permits_owner, selected_result, CapturedSlots, CallInputs, MemberCall, Workspace, MemberUse, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, append_input, supply }
+using "./Calls.cod" { Application, InstalledHandle, HandleBorrow, covered, application, member_application, OwnerArgument, ResultOwner, permits_owner, selected_result, CapturedSlots, CallInputs, MemberCall, Workspace, MemberUse, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, append_input, supply }
 
 export data EntryChecks {
     ptr first_member:MemberCall, ptr last_member:MemberCall,
@@ -361,7 +361,10 @@ func invoke(check:Checking in N, value:const Expression in N, ptr guard:const Co
     -> bool ∀[owner N] {
     return check_invocation((call) => {{
         return positional_inputs((item) => {{
-            return argument(check, call.inputs, call.callee.facility, item, guard)
+            return case call.callee of {
+                null -> false
+                ref use:const FreeUse in N -> argument(check, call.inputs, use.facility, item, guard)
+            }
         }}, check, call.expression)
     }}, check, value)
 }
@@ -490,7 +493,7 @@ func receiver_call(here prepare(ref inputs:CallInputs in N) -> bool,
         ref loan:const CallInput in N -> {
             if (!prepare(inputs)) return false
             const ref call = make MemberCall in N {
-                expression = expression; inputs = inputs; method = null; body = null; computation = null; primitive = null; next = null
+                activation = null; expression = expression; inputs = inputs; method = null; body = null; computation = null; primitive = null; next = null
             }
             case receiver_members(check.source, names, loan) of {
                 null -> { return stop(check, field) }
@@ -501,6 +504,15 @@ func receiver_call(here prepare(ref inputs:CallInputs in N) -> bool,
             if (check.result.outcome != (Accepted:CallCheck)) {
                 check.result.gap = expression
                 return false
+            }
+            if (use == (BindMember:MemberUse)) {
+                case call.method of {
+                    null -> { return false }
+                    ref method:const MemberMethod in N -> {
+                        call.activation = member_application(call, method)
+                        check.last_call = call.activation
+                    }
+                }
             }
             case check.result.last_member of {
                 null -> { check.result.first_member = call }
