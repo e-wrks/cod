@@ -18,7 +18,7 @@ using "./Project.cod" reached_file
 using "./checking/Definitions.cod" { selected_file, declared_product }
 using "./Entry.cod" grouped_write
 using "./checking/Views.cod" view_schema
-using "./checking/Calls.cod" { OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, selected_result, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, selected_result, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -307,7 +307,11 @@ func field_read(result:Term in G, graph:Functions in G, entry:const ReachedText 
 # Forward the offset at a managed parameter or store it in a link.
 # Resolving to a span here would put the array count in its place.
 func array_offset(input:Term in G) -> bool ∀[const owner G] {
-    if (!input.managed || input.operation_kind != (ReadSlot:ValueAction)) return false
+    case input.operation_kind of {
+        ReadField -> { input.managed <- true }
+        ReadSlot -> { if (!input.managed) return false }
+        _ -> { return false }
+    }
     input.counted <- false
     return true
 }
@@ -493,6 +497,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                         ProductType -> { case slot.initializer of { null -> {}; _ -> { return null in G } } }
                         _ -> {}
                     }
+                    case slot.matched_field of { null -> {}; _ -> { result.managed <- true } }
                     case slot.input of { null -> {}; _ -> { result.managed <- managed(slot.target, edge) } }
                     # Binding a component already selected its slot. The
                     # record name under the field has no separate value.
@@ -908,6 +913,27 @@ func receive_view(graph:Functions in G, entry:const ReachedText in N, source:con
     return null in G
 }
 
+# A pointer local carries the arm on its read. For a direct field
+# match the arm's slot retains the exact projection used as subject.
+func matched_binding(facts:const Computation in N, value:const CheckedValue in N)
+    -> ptr const PresenceBinding in N ∀[const owner N] {
+    case value.presence of { null -> {}; _ -> { return value.presence } }
+    ptr cursor:const ValueSlot in N = facts.slots
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref slot:const ValueSlot in N -> {
+                case slot.matched_field of {
+                    null -> {}
+                    ref match:const FieldMatch in N -> { if (match.subject is value) return match.binding }
+                }
+                cursor = slot.next
+            }
+        }
+    }
+    return null in N
+}
+
 func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, storage_edge:ByteLength, ptr routine:const Actions in N, result:ResultForm, item:const Statement in N)
     -> bool ∀[owner G, const owner N] {
@@ -1104,7 +1130,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                                 return match_call(step, graph, entry, source, facts, edge, routine, result, item, value, schema)
                             }
                         }
-                        case value.presence of {
+                        case matched_binding(facts, value) of {
                             null -> { return false }
                             ref binding:const PresenceBinding in N -> {
                                 step.binder <- binding.name.first
@@ -1831,7 +1857,21 @@ func loan_input(graph:Functions in G, facts:const Computation in N, arg:const Ca
     -> ptr Term in G ∀[owner G, const owner N] {
     case arg.slot of {
         null -> {}
-        ref slot:const ValueSlot in N -> { return slot_read(graph, slot.binder.first) }
+        ref slot:const ValueSlot in N -> {
+            case slot.matched_field of {
+                null -> { return slot_read(graph, slot.binder.first) }
+                _ -> {
+                    case arg.forwarded of {
+                        null -> {
+                            const ref read = slot_read(graph, slot.binder.first)
+                            read.managed <- true
+                            return read
+                        }
+                        _ -> {}
+                    }
+                }
+            }
+        }
     }
     case arg.buffer of {
         null -> {}

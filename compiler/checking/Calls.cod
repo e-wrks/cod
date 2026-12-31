@@ -58,7 +58,12 @@ export enum ValueAction:UInt8 {
     BuildBits, DecodeRune, BuildSum, Number, Choice, Truth, Complement, TextLiteral, ReadSlot, BuildSupply, SupplyGroup, RelayView, RelayGroup, ReadCapture, ReadPart, LoadByte, ElementPlace, BytePlace, Grouping, Conversion,
     Add, AddToSlot, Subtract, Multiply, Divide, Remainder, AtLeast, AtMost, Less, Greater, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, NewRecord, NewWords, NewBytes, CopyText, NullLink, ClearLink, ReadField, PendingCall, ElementCount, Accessor,
 }
+export data FieldMatch {
+    const ref subject:const CheckedValue, const ref binding:const PresenceBinding,
+    const ref owner_input:const CallInput,
+}
 export data ValueSlot {
+    ptr matched_field:const FieldMatch,
     ptr component:const ViewLoan,
     ptr initializer:const CheckedValue,
     binder:ByteSpan, const ref target:const MethodType, ptr input:const CallInput,
@@ -417,6 +422,20 @@ export func supply(inputs:CallInputs in N, value:const Expression in N, form:Inp
     return item
 }
 
+# The arm holds the target read by the match. Forwarding retains the
+# subject as evidence but uses the receiving parameter at execution.
+export func pass_match(inputs:CallInputs in N, expr:const Expression in N, slot:const ValueSlot in N)
+    -> bool ∀[owner N] {
+    case slot.matched_field of {
+        null -> { return false }
+        _ -> {
+            const ref loan = supply(inputs, expr, PresentLoan:InputForm)
+            loan.slot = slot
+            return true
+        }
+    }
+}
+
 # An array and its size both keep the source. Only the former
 # supplies a loan, including its owner for correspondence.
 export func array_loan_input(arg:const CallInput in N) -> ptr const ArrayLoan in N ∀[const owner N] {
@@ -502,6 +521,12 @@ export func permits_owner(inputs:const CallInputs in N, binder:const ByteSpan in
 # A received array, an allocation and an anchored record can all
 # witness the same owner while retaining different target permissions.
 func witness(arg:const CallInput in N) -> ptr const CallInput in N ∀[const owner N] {
+    case arg.slot of {
+        null -> {}
+        ref local:const ValueSlot in N -> {
+            case local.matched_field of { null -> {}; ref match:const FieldMatch in N -> { return match.owner_input } }
+        }
+    }
     case arg.component of {
         null -> {}
         ref loan:const ViewLoan in N -> { return loan.actual }
@@ -726,6 +751,20 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
         }
     }
     if (arg.form == (PresentLoan:InputForm)) {
+        case arg.slot of {
+            null -> {}
+            ref local:const ValueSlot in N -> {
+                case arg.forwarded of {
+                    null -> {}
+                    ref prior:const CallInput in N -> { if (!grants(prior, slot)) return false }
+                }
+                return case local.matched_field of {
+                    null -> false
+                    ref match:const FieldMatch in N -> same_key(match.binding.target, target) &&
+                        (!match.binding.readonly || slot.readonly) && grants(match.owner_input, slot)
+                }
+            }
+        }
         case arg.presence of {
             null -> { return false }
             ref present:const PresenceTest in N -> { return slot.readonly && links_to(present.field, target) && grants(present.receiver, slot) }

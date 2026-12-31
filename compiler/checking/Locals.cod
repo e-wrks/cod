@@ -8,7 +8,7 @@ using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statem
 using "./../Formation.cod" { EntryNames, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
 using "./Definitions.cod" Active
-using "./Calls.cod" { ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply }
+using "./Calls.cod" { ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, pass_match }
 
 export data Environment {
     ptr invocation:const BodyInvocation, ptr borrowed:const ViewReceipt,
@@ -117,6 +117,7 @@ func forward(env:Environment in N, actuals:CallInputs in N, value:const Expressi
     case bound_slot(env.slots, site) of {
         null -> {}
         ref item:const ValueSlot in N -> {
+            if (pass_match(actuals, value, item)) return true
             # A computed scalar formal already holds its argument value.
             # Forward loans separately, retaining their original owner.
             val saved <- case item.input of {
@@ -354,6 +355,7 @@ export func relay(ptr caller:const Application in N, actuals:CallInputs in N, va
         BuilderLoan -> {}
         RecordLoan -> {}
         MatchedArray -> {}
+        PresentLoan -> { case source.slot of { null -> { return false }; _ -> {} } }
         EnumLiteral -> {}
         ArrayInput -> {}
         RequiredLoanInput -> {}
@@ -364,6 +366,7 @@ export func relay(ptr caller:const Application in N, actuals:CallInputs in N, va
     }
     const ref arg = supply(actuals, value, source.form)
     arg.forwarded = source
+    if (arg.form == (PresentLoan:InputForm)) { arg.slot = source.slot }
     arg.function = source.function
     arg.computed = source.computed
     arg.component = source.component
