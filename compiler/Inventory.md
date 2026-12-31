@@ -13,6 +13,51 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Append a value or gap inside round
+
+At [b8c20980](https://github.com/e-wrks/cod/tree/b8c20980eeab9fdb1836e8b4a06ebb106b216317)
+the [positional element](Parser.cod#L956) receives its own Expression
+from [constructor_value](Parser.cod#L910). In `make Link (,x)` the gap
+registers a diagnostic, appends a missing argument and returns to
+round with the comma still current. The next invocation appends x.
+A failed document reservation can leave the diagnostic in place.
+A rejection inside a nested make skips the unfinished outer append.
+
+The [element's names](Entry.cod#L79) retain the enclosing scope's
+effective receiver rows. The [receiver](checking/Entries.cod#L419)
+uses the checked Arguments product key. Its [input](Values.cod#L2994)
+comes from the supplier's record position and retains the controller
+and offset across growth. The new Expression belongs to the current
+invocation. Matching link widths allow the [document role](GroupCalls.cod#L409)
+alongside the session role. Width alone cannot establish a grant.
+The earlier received-view route already checks which inputs are
+used. Requiring equal widths again on unused document inputs broke
+the crossed-width declarations comparison at `e2a45328`.
+
+The return to primary now crosses [round and commas](checking/Bodies.cod#L184).
+Member and free calls in one [invocation](checking/Bodies.cod#L554)
+share its checking path. This keeps the existing free ancestor
+available without admitting recursive member selection. See CoD
+v0.13.1 [direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [member selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#member-selection-and-receiver-access).
+
+The [private observer](#keep-the-first-written-elements-decision)
+restored constructor_value, report_operand and the missing branch.
+For written values it set ordinary and called `args.append_value(value)`.
+The actual label and option paths remain open. At each of packaged
+`-O0` and `-O2`, 2,608 comparisons covered both matching layouts,
+separate or shared input bytes, moves and each reservation failure.
+They included repeated gaps, `make Link (make Box (x), y)` and
+a prefix before a nested make with an inner rejection. They compared
+the whole document and session, the released token and status.
+The earlier lists and crossed-width controls passed. The intact
+caller withheld output.
+
+With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `41325811` and cod `ae21e1d4` read all 137
+sources including 24 pcl through EOF, 2,247,039 and 2,247,021 bytes.
+Both stopped at preparation with status 1.
+
 ### Keep the first written element’s decision
 
 At [56c2e37f](https://github.com/e-wrks/cod/tree/56c2e37fdfb28f28feb7ef3af80fec0cd5150bfd)
