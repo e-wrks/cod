@@ -429,6 +429,7 @@ func managed_offset(input:Term in G) -> bool ∀[const owner G] {
 # The whole value crosses a successful call edge. Its tag alone
 # cannot represent either of the two components.
 export func immediate(input:const Term in G) -> bool ∀[const owner G] {
+    if (input.operation_kind == (ChooseBits:ValueAction)) return true
     return case input.called of {
         null -> false
         ref target:const Function in G -> target.result == (ImmediateResult:ResultForm)
@@ -587,7 +588,7 @@ func text_term(graph:Functions in G, source:const SourceBytes in N, expr:const E
 # Both forms evaluate the subject once and choose one scalar answer.
 # A nonzero result offset supplies the present slot inside that arm.
 func answers(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
-    facts:const Computation in N, edge:ByteLength, subject:Term in G,
+    facts:const Computation in N, edge:ByteLength, subject:Term in G, pair:bool,
     ptr yes:const Expression in N, ptr no:const Expression in N) -> bool ∀[owner G, const owner N] {
     case yes of {
         null -> { return false }
@@ -600,7 +601,12 @@ func answers(graph:Functions in G, entry:const ReachedText in N, source:const So
                 null -> { return false }
                 ref other:const Expression in N -> { present.next = term(graph, entry, source, facts, edge, other) }
             }
-            return case present.next of { null -> false; _ -> true }
+            case present.next of {
+                null -> { return false }
+                ref absent:const Term in G -> {
+                    return immediate(present) == pair && immediate(absent) == pair
+                }
+            }
         }
     }
 }
@@ -770,11 +776,12 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                     case result.first of {
                         null -> { return null in G }
                         ref base:Term in G -> {
-                            if (value.operation_kind == (Choice:ValueAction)) {
+                            if (value.operation_kind == (Choice:ValueAction) || value.operation_kind == (ChooseBits:ValueAction)) {
                                 case expr.alternatives of {
                                     null -> { return null in G }
                                     ref arms:const Alternatives in N -> {
-                                        if (!answers(graph, entry, source, facts, edge, base, arms.yes, arms.no)) return null in G
+                                        val pair <- value.operation_kind == (ChooseBits:ValueAction)
+                                        if (!answers(graph, entry, source, facts, edge, base, pair, arms.yes, arms.no)) return null in G
                                     }
                                 }
                             }
@@ -784,7 +791,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                                     null -> { return null in G }
                                     ref binding:const PresenceBinding in N -> {
                                         result.binder <- binding.name.first
-                                        if (!answers(graph, entry, source, facts, edge, base, binding.arm.value, binding.absent.value)) return null in G
+                                        if (!answers(graph, entry, source, facts, edge, base, false, binding.arm.value, binding.absent.value)) return null in G
                                     }
                                 }
                             }

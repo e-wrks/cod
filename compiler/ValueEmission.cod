@@ -289,6 +289,17 @@ func logical(out:StringBuilder in O, expr:const Term in G, left:ValueId, right:c
     tag(out, ":\n  br label %join", id)
     tag(out, "\njoin", id)
     out.append(":\n")
+    # The selected arm can only reach its done block after normal
+    # delivery. Keep the entire returned value across the join.
+    if (expr.operation_kind == (ChooseBits:ValueAction)) {
+        tag(out, "  %answer", id)
+        tag(out, " = phi %Plain [ %answer", other)
+        tag(out, ", %else_done", id)
+        tag(out, " ], [ %answer", right.id)
+        tag(out, ", %done", id)
+        out.append(" ]\n")
+        return
+    }
     if (expr.counted) {
         tag(out, "  %p", id)
         tag(out, " = phi ptr [ %p", other)
@@ -312,7 +323,8 @@ func binary(out:StringBuilder in O, expr:const Term in G, left:ValueId, right:co
     -> void ∀[owner O, const owner G] {
     val id <- expr.id
     val kind <- expr.operation_kind
-    if (kind == (Both:ValueAction) || kind == (Either:ValueAction) || kind == (Choice:ValueAction) || kind == (CaseAnswer:ValueAction)) {
+    if (kind == (Both:ValueAction) || kind == (Either:ValueAction) ||
+        kind == (Choice:ValueAction) || kind == (ChooseBits:ValueAction) || kind == (CaseAnswer:ValueAction)) {
         logical(out, expr, left, right)
         return
     }
