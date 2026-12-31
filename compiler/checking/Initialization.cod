@@ -139,6 +139,13 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
         }
         _ -> {}
     }
+    case fixed_source(env, expr) of {
+        null -> {}
+        ref input:const CallInput in N -> {
+            write.value = fixed_link(ctx, env, write.field, owner_input, expr, input)
+            return case write.value of { null -> false; _ -> true }
+        }
+    }
     write.value = checked_operand(ctx, check, env, expr)
     case write.value of {
         null -> { return false }
@@ -296,40 +303,51 @@ export func assign_local(ctx:Context in N, check:Checking in N, env:Environment 
     }
 }
 
+# A link initializer and a later assignment can both name a
+# previous construction. Consume the use only in the selected path.
+func fixed_source(env:const Environment in N, expr:const Expression in N)
+    -> ptr CallInput in N ∀[owner N] {
+    if (expr.kind != (Name:ExpressionKind)) return null in N
+    case env.current of {
+        null -> { return null in N }
+        ref use:const LocalUse in N -> { return fixed_input(env, expr, use.binder) }
+    }
+}
+
 # The destination may itself be a record allocated through a
 # parameter. Compare the grants here, keeping both targets distinct.
-func write_link(ctx:Context in N, env:Environment in N, dest:const ProductField in N, owner_input:const CallInput in N,
-    expr:const Expression in N, input:const CallInput in N) -> bool ∀[owner N] {
+func fixed_link(ctx:Context in N, env:Environment in N, dest:const ProductField in N, owner_input:const CallInput in N,
+    expr:const Expression in N, input:const CallInput in N) -> ptr CheckedValue in N ∀[owner N] {
     case input.record of {
         null -> {}
         ref source:const RecordBuild in N -> {
-            if (source.anchor is not owner_input || !links_to(dest, source.fields.product.key)) return false
-            if (!bound_value(env, source.declaration, expr)) return false
+            if (source.anchor is not owner_input || !links_to(dest, source.fields.product.key)) return null in N
+            if (!bound_value(env, source.declaration, expr)) return null in N
             const ref read = record(ctx, expr, ReadRecord:ValueAction, dest.target)
             read.record = source
-            return true
+            return read
         }
     }
     case input.loan of {
-        null -> { return false }
+        null -> { return null in N }
         ref source:const RequiredLoan in N -> {
             case source.owner_input of {
-                null -> { return false }
-                ref grant:const CallInput in N -> { if (grant.forwarded is not owner_input) return false }
+                null -> { return null in N }
+                ref grant:const CallInput in N -> { if (grant.forwarded is not owner_input) return null in N }
             }
             case selected_result(source.source) of {
-                null -> { return false }
+                null -> { return null in N }
                 ref result:const MethodType in N -> {
                     case result of {
                         RequiredProduct { const ref key = product, val readonly <-, } -> {
-                            if (!links_to(dest, key)) return false
-                            if (readonly) { case dest.declaration.readonly of { null -> { return false }; _ -> {} } }
-                            if (!bound_value(env, source.declaration, expr)) return false
+                            if (!links_to(dest, key)) return null in N
+                            if (readonly) { case dest.declaration.readonly of { null -> { return null in N }; _ -> {} } }
+                            if (!bound_value(env, source.declaration, expr)) return null in N
                             const ref read = record(ctx, expr, ReadRecord:ValueAction, dest.target)
                             read.loan = source
-                            return true
+                            return read
                         }
-                        _ -> { return false }
+                        _ -> { return null in N }
                     }
                 }
             }
@@ -360,12 +378,12 @@ export func assign_record(ctx:Context in N, check:Checking in N, env:Environment
             case target of {
                 null -> { return false }
                 ref grant:const CallInput in N -> {
-                    case env.current of {
+                    case fixed_source(env, expr) of {
                         null -> { return false }
-                        ref use:const LocalUse in N -> {
-                            case fixed_input(env, expr, use.binder) of {
-                                null -> { return false }
-                                ref input:const CallInput in N -> { return write_link(ctx, env, dest.field, grant, expr, input) }
+                        ref input:const CallInput in N -> {
+                            return case fixed_link(ctx, env, dest.field, grant, expr, input) of {
+                                null -> false
+                                _ -> true
                             }
                         }
                     }

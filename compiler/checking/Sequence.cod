@@ -7,7 +7,7 @@ using "./../Syntax.cod" { Argument, CallbackLiteral, BlockForm, Block, CaseArm, 
 using "./../Spelling.cod" { named, same_word }
 using "./../Entry.cod" { first_arm, grouped_write }
 using "./../Formation.cod" { ProductField, Facility, LocalUse, ViewInstallation, DelayedTransfer, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
-using "./../formation" { ViewRole, ArrayShape, octets, MethodType { UInt64Brand, UInt64Type, BoolType, ProductType, SumType, ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType } }
+using "./../formation" { ViewRole, ArrayShape, octets, MethodType { NullableProduct, UInt64Brand, UInt64Type, BoolType, ProductType, SumType, ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType } }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
 using "./Effects.cod" departure
@@ -23,7 +23,7 @@ using "./Locals.cod" { Environment, borrow_owner, matches_owner, actual, bound_s
 using "./Scalars.cod" { record, Context, slot, bind_component, value_context, delayed_write, scalar_statement, member_test, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
-using "./Links.cod" { return_absence, return_link, receive_product, rebind, bind_field, bind_target, selected_link, read_slot }
+using "./Links.cod" { return_absence, return_link, receive_product, rebind, local_owner, bind_field, bind_target, selected_link, read_slot }
 
 # Choose the scalar operand path before consuming the local. A local
 # array or acquisition still supplies its loan through argument.
@@ -35,7 +35,7 @@ func scalar_input(ctx:const Context in N, env:const Environment in N, value:cons
                 case bound_slot(ctx.facts.slots, use.binder) of {
                     null -> { return false }
                     ref slot:const ValueSlot in N -> {
-                        return case slot.target of { UInt64Brand -> true; UInt64Type -> true; _ -> false }
+                        return case slot.target of { UInt64Brand -> true; UInt64Type -> true; NullableProduct -> true; _ -> false }
                     }
                 }
             }
@@ -57,9 +57,31 @@ func scalar_input(ctx:const Context in N, env:const Environment in N, value:cons
     }
 }
 
+# A nullable local supplies the value in its own slot, independently
+# of any earlier binding of its target in a match arm.
+func link_argument(ctx:Context in N, env:Environment in N, inputs:CallInputs in N,
+    value:const Expression in N, link:const ProductReceipt in N) -> bool ∀[owner N] {
+    if (!bound_value(env, link.slot.declaration, value)) return false
+    case local_owner(link) of {
+        null -> { return false }
+        ref owner_input:const CallInput in N -> {
+            const ref arg = supply(inputs, value, LinkInput:InputForm)
+            arg.link_owner = owner_input
+            arg.computed = read_slot(ctx, link, value)
+            return case arg.computed of { null -> false; _ -> true }
+        }
+    }
+}
+
 func ordinary_inputs(ctx:Context in N, check:Checking in N, env:Environment in N, inputs:CallInputs in N,
     facility:Facility, expression:const Expression in N) -> bool ∀[owner N] {
     return positional_inputs((value) => {{
+        if (value.kind == (Name:ExpressionKind)) {
+            case selected_link(ctx.facts, env) of {
+                null -> {}
+                ref link:const ProductReceipt in N -> { return link_argument(ctx, env, inputs, value, link) }
+            }
+        }
         if (value.kind == (PlacedNull:ExpressionKind)) {
             case value.placement of {
                 null -> { return false }
@@ -68,7 +90,7 @@ func ordinary_inputs(ctx:Context in N, check:Checking in N, env:Environment in N
                         null -> { return false }
                         ref witness:const CallInput in N -> {
                             const ref arg = supply(inputs, value, LinkInput:InputForm)
-                            arg.absent_owner = witness
+                            arg.link_owner = witness
                             return true
                         }
                     }
@@ -506,7 +528,9 @@ func test_link(ctx:Context in N, check:Checking in N, env:Environment in N, name
     case selected_link(ctx.facts, env) of {
         null -> { return false }
         ref link:const ProductReceipt in N -> {
-            if (link.lexical is not ctx.facts) return false
+            if (link.lexical is not ctx.facts) {
+                case local_owner(link) of { null -> { return false }; _ -> {} }
+            }
             if (!bound_value(env, link.slot.declaration, expr)) return false
             case read_slot(ctx, link, expr) of { null -> { return false }; _ -> {} }
         }
@@ -610,9 +634,25 @@ func forwards_target(source:const SourceBytes in N, result:const MethodType in N
     case result of {
         RequiredProduct { const ref target = product, const ref site = role, val readonly <-, } -> {
             if (!same_key(key, target) || (limited && !readonly)) return false
-            return case arg.forwarded of {
-                null -> false
-                ref original:const CallInput in N -> matches_owner(source, original, site)
+            case arg.forwarded of {
+                null -> {}
+                ref original:const CallInput in N -> { return matches_owner(source, original, site) }
+            }
+            # A received result can supply this role without a
+            # same-position formal at the forwarding site.
+            case arg.loan of {
+                null -> { return false }
+                ref loan:const RequiredLoan in N -> {
+                    case loan.owner_input of {
+                        null -> { return false }
+                        ref grant:const CallInput in N -> {
+                            return case grant.forwarded of {
+                                null -> false
+                                ref input:const CallInput in N -> matches_owner(source, input, site)
+                            }
+                        }
+                    }
+                }
             }
         }
         _ -> { return false }
@@ -765,17 +805,8 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                     case selected_link(ctx.facts, env) of {
                         null -> {}
                         ref link:const ProductReceipt in N -> {
-                            # A conditional return of a present target can
-                            # also fall through to the next use of the slot.
                             if (outer && case ctx.result of { RequiredProduct -> true; _ -> false }) {
-                                case item.next of {
-                                    null -> {}
-                                    ref next:const Statement in N -> {
-                                        if (!match_product(ctx, check, env, names, link, expr, binding, false)) return false
-                                        case env.pending of { null -> { env.pending = next }; _ -> {} }
-                                        return true
-                                    }
-                                }
+                                return match_product(ctx, check, env, names, link, expr, binding, false)
                             }
                             return match_product(ctx, check, env, names, link, expr, binding, outer)
                         }
