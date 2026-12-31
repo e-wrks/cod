@@ -265,10 +265,11 @@ func loop(out:StringBuilder in O, step:const Step in G, first:ValueId) -> void �
     }
 }
 
-func arm(out:StringBuilder in O, id:ValueId, ptr body:const Step in G) -> void ∀[owner O, const owner G] {
+func arm(out:StringBuilder in O, id:ValueId, ptr body:const Step in G, repeat:bool) -> void ∀[owner O, const owner G] {
     out.append(":\n")
     if (!steps(out, body)) {
-        tag(out, "  br label %after", id)
+        if (repeat) { tag(out, "  br label %test", id) }
+        else { tag(out, "  br label %after", id) }
         out.append("\n")
     }
 }
@@ -286,9 +287,9 @@ func branch(out:StringBuilder in O, step:const Step in G, condition:ValueId) -> 
     tag(out, ", label %yes", id)
     tag(out, ", label %no", id)
     tag(out, "\nyes", id)
-    arm(out, id, step.group)
+    arm(out, id, step.group, step.kind == (Loop:StatementKind))
     tag(out, "no", id)
-    arm(out, id, step.alternative)
+    arm(out, id, step.alternative, false)
     tag(out, "after", id)
     out.append(":\n")
 }
@@ -302,8 +303,16 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
                 case step.value of {
                     null -> { assert false }
                     ref value:const Term in G -> {
+                        # A while back edge must repeat the entire test, including
+                        # calls and short-circuit operands, after the body stores.
+                        if (step.kind == (Loop:StatementKind)) {
+                            tag(out, "  br label %test", step.id)
+                            tag(out, "\ntest", step.id)
+                            out.append(":\n")
+                        }
                         evaluate(out, value)
                         case step.kind of {
+                            Loop -> { branch(out, step, value.id) }
                             Return -> {
                                 tag(out, "  %result", step.id)
                                 tag(out, " = insertvalue %Scalar { i1 true, i64 0 }, i64 %v", value.id)

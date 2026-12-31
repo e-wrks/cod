@@ -526,6 +526,21 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
                 delivered([output, "x", "a/", "z", *extra], 74, b"", closed=True)
         target.touch()
         (local / "界/start.cod").touch()
+        # Jump back before the test. Reusing the first true answer
+        # runs a fourth trip, skipping the loop leaves ticks at zero.
+        marker = b"    val segment <- start"
+        counted = provider_text.replace(marker, marker + b"""
+    val ticks <- 0:UInt64
+    while (ticks != 3:UInt64) {
+        if (ticks == 3:UInt64) return false
+        ticks <- ticks + 1:UInt64
+    }
+    if (ticks != 3:UInt64) return false""", 1)
+        if counted == provider_text:
+            raise SystemExit("missed the path loop probe")
+        discovery.write_bytes(counted)
+        silent(save, 0)
+        delivered([output, local, "界/__main__.cod", installed], 37, b"")
         # A grouped receiver retains the pointer as well as the byte count.
         grouped = provider_text.replace(b"if (source[i] == 92", b"if ((source)[i] == 92")
         if grouped == provider_text:
