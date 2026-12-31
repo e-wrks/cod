@@ -266,7 +266,15 @@ func binary(ctx:Context in N, expr:const Expression in N, op:const Operation in 
         val operation_kind <- if (named(ctx.source, op.first, op.past, "!=")) { Unequal:ValueAction } else { Equal:ValueAction }
         return record(ctx, expr, operation_kind, make BoolType in N {})
     }
-    if (!word(left.target)) return null in N
+    # An octet is already zero extended. Its ordering shares the
+    # unsigned comparisons, but not the arithmetic width.
+    if (!word(left.target)) {
+        case left.target of { UInt8Type -> {}; _ -> { return null in N } }
+        case use.facility of {
+            StandardAtLeast -> {}; StandardAtMost -> {}; StandardLess -> {}; StandardGreater -> {}
+            _ -> { return null in N }
+        }
+    }
     case use.facility of {
         StandardAddition -> { return record(ctx, expr, Add:ValueAction, left.target) }
         StandardSubtraction -> { return record(ctx, expr, Subtract:ValueAction, left.target) }
@@ -1264,6 +1272,7 @@ func statement(ctx:Context in N, item:const Statement in N, expr:const Expressio
                                     if (value.operation_kind != (PendingCall:ValueAction) || !word_product(ctx.entry, value.target)) return false
                                 }
                                 RuneType -> {}
+                                UInt8Type -> {}
                                 EnumType -> {}
                                 BoolType -> {}
                                 _ -> { if (!word(value.target)) return false }

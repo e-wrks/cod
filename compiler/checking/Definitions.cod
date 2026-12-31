@@ -50,8 +50,8 @@ export func selected_file(entry:const ReachedText in N, call:const Application i
 }
 
 # The entry's call list supplies the initial work. A status returned
-# through a region adds one continuation. A repeat on this path stays
-# pending at its definition, while a separate caller gets its own loans.
+# through a region adds one continuation. A direct self call can
+# reuse the checked interpretation. Other cycles remain pending.
 export data Active {
     ptr caller:const Application,
     const ref body:const MethodBody, ptr parent:const Active,
