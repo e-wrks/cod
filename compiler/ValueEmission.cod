@@ -735,8 +735,19 @@ func assign(out:StringBuilder in O, dest:const Term in G, value:const Term in G)
     }
 }
 
-func deliver(out:StringBuilder in O, id:ValueId, answer:const PlainResult in G)
+func deliver(out:StringBuilder in O, step:const Step in G, answer:const PlainResult in G)
     -> void ∀[owner O, const owner G] {
+    val id <- step.id
+    case answer.saved of {
+        null -> {}
+        ref read:const Term in G -> {
+            tag(out, "  %saved", id)
+            numbered(out, " = load %Plain, ptr %slot", read.binder)
+            tag(out, "\n  ret %Plain %saved", id)
+            out.append("\n")
+            return
+        }
+    }
     tag(out, "  %tag", id)
     out.append(" = insertvalue %Plain { i1 true, i64 0, i64 0, i64 0 }, i64 ")
     decimal(out, answer.variant:UInt64)
@@ -746,11 +757,13 @@ func deliver(out:StringBuilder in O, id:ValueId, answer:const PlainResult in G)
     while (true) {
         case cursor of {
             null -> {
-                out.append("  ret %Plain ")
+                val local <- step.kind == (ValueBinding:StatementKind)
+                out.append(if (local) { "  store %Plain " } else { "  ret %Plain " })
                 case last of {
                     null -> { tag(out, "%tag", id) }
                     ref final:const Component in G -> { tag(out, "%part", final.value.id) }
                 }
+                if (local) { numbered(out, ", ptr %slot", step.binder) }
                 out.append("\n")
                 return
             }
@@ -855,18 +868,22 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                     null -> {}
                     ref first_loan:const LoanSlot in G -> { deliver_loans(out, first_loan) return true }
                 }
-                case step.answer of {
-                    null -> {}
-                    ref answer:const PlainResult in G -> { deliver(out, step.id, answer) return true }
-                }
                 case step.value of {
                     null -> {
-                        case step.kind of {
-                            Deferred -> { out.append("  store i1 true, ptr %registered\n") }
-                            Installation -> { out.append("  %installed = getelementptr i8, ptr %destination, i64 0\n") }
-                            Behavior -> { out.append("  br label %outward\n") return true }
-                            Return -> { out.append("  br label %normal\n") return true }
-                            _ -> { assert false }
+                        case step.answer of {
+                            null -> {
+                                case step.kind of {
+                                    Deferred -> { out.append("  store i1 true, ptr %registered\n") }
+                                    Installation -> { out.append("  %installed = getelementptr i8, ptr %destination, i64 0\n") }
+                                    Behavior -> { out.append("  br label %outward\n") return true }
+                                    Return -> { out.append("  br label %normal\n") return true }
+                                    _ -> { assert false }
+                                }
+                            }
+                            ref answer:const PlainResult in G -> {
+                                deliver(out, step, answer)
+                                if (step.kind == (Return:StatementKind)) return true
+                            }
                         }
                     }
                     ref value:const Term in G -> {
