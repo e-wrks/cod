@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Follow [the next item test](compiler/grammar/heads/publication/Publication.cod#L253) into [the probe for a behavior symbol](compiler/grammar/heads/Names.cod#L94), passing the token boundary on to the scanner.
+- **In progress** `prod-compiler` — Follow [parameter list lookahead](compiler/grammar/heads/callables/Callables.cod#L86) through the two local lists of enclosing delimiters. A popped node must be reusable for the next sibling.
+- **Delivered** `prod-compiler` — [Recursive name lookahead](compiler/Inventory.md#keep-two-tokens-across-recursive-lookahead) keeps the inner word and the following delimiter in separate tokens. The first guard of `following_item` also runs with the caller’s token boundary.
 - **Delivered** `prod-compiler` — [Repeated lookahead calls](compiler/Inventory.md#share-completed-functions-in-one-read) share the prepared scanner for each layout while keeping distinct argument sites and rune predicates.
-- **Delivered** `prod-compiler` — [Declaration lookahead](compiler/Inventory.md#keep-both-lookahead-tokens-live) can read the earlier token after allocating the next one in the same lexical owner.
 
 ### Proof
 
@@ -25,7 +25,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [bad79116](compiler/Inventory.md#share-completed-functions-in-one-read) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [6d80f3b5](compiler/Inventory.md#keep-two-tokens-across-recursive-lookahead) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Production reader built by the Lean seed](compiler/Inventory.md#reserved-words-and-body-openings) | Each entry opened the same 97 sources as its seed translation, including 24 pcl files. The [earlier comparison](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) included two more signature files. | Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |

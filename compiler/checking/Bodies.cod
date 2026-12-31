@@ -14,11 +14,11 @@ using "./Append.cod" append_effect
 using "./Resources.cod" check_provider
 using "./RegionResults.cod" check_construction
 using "./../Formation.cod" { SuppliedGroup, MethodBody, EntryNames, ByteCopy, same_key, FreeUse, DefinitionKey }
-using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, RegionField, MethodType { ProductType, VoidType, BoolType, RegionType, ArrayReference, StringType }, FormalInput }
+using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, RegionField, MethodType { ArrayType, ProductType, VoidType, BoolType, RegionType, ArrayReference, StringType }, FormalInput }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
-using "./Calls.cod" { Application, BodyInvocation, CallInput, Actions, CallPrefix, PredicateBody, selected_result, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
+using "./Calls.cod" { Application, BodyInvocation, CallInput, Actions, CallPrefix, PredicateBody, selected_result, same_array, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
 
 # A placed result alone says nothing about the bytes. Retain a copy
@@ -228,18 +228,35 @@ func link_members(entry:const ReachedText in N, checks:EntryChecks in N, ptr pat
     }
 }
 
-# These closed self calls have a single owner role and product
-# parameters only. Compare the selected declarations in this read.
-# Every call still needs its own checked argument list.
-func product_role(slot:const FormalInput in N, role:ByteSpan) -> ptr const DefinitionKey in N ∀[const owner N] {
-    case slot.binder of {
-        null -> { return null in N }
-        ref binder:const ByteSpan in N -> { if (binder.first != role.first) return null in N }
+# The same selected declaration can have several independent roles.
+# Compare the formal sites in that declaration. Each invocation still
+# passes its own actuals, including both writable tokens in name_run.
+func same_input(left:const FormalInput in N, right:const FormalInput in N)
+    -> bool ∀[const owner N] {
+    if (left.readonly != right.readonly || left.requires_allocation != right.requires_allocation) return false
+    case left.binder of {
+        null -> {
+            case right.binder of { null -> { return same_scalar(left.target, right.target) }; _ -> { return false } }
+        }
+        ref a:const ByteSpan in N -> {
+            case right.binder of {
+                null -> { return false }
+                ref b:const ByteSpan in N -> { if (a.first != b.first || a.past != b.past) return false }
+            }
+        }
     }
-    case slot.target of { ProductType { const ref key = product } -> { return key }; _ -> { return null in N } }
+    case left.target of {
+        ProductType { const ref a = product } -> {
+            return case right.target of { ProductType { const ref b = product } -> same_key(a, b); _ -> false }
+        }
+        ArrayType { const ref a = shape } -> {
+            return case right.target of { ArrayType { const ref b = shape } -> same_array(a, b); _ -> false }
+        }
+        _ -> { return false }
+    }
 }
 
-func same_inputs(ptr first:const FormalInput in N, ptr second:const FormalInput in N, role:ByteSpan)
+func same_inputs(ptr first:const FormalInput in N, ptr second:const FormalInput in N)
     -> bool ∀[const owner N] {
     case first of {
         null -> { return case second of { null -> true; _ -> false } }
@@ -247,17 +264,7 @@ func same_inputs(ptr first:const FormalInput in N, ptr second:const FormalInput 
             case second of {
                 null -> { return false }
                 ref right:const FormalInput in N -> {
-                    if (left.readonly != right.readonly || left.requires_allocation != right.requires_allocation) return false
-                    case product_role(left, role) of {
-                        null -> { return false }
-                        ref a:const DefinitionKey in N -> {
-                            case product_role(right, role) of {
-                                null -> { return false }
-                                ref b:const DefinitionKey in N -> { if (!same_key(a, b)) return false }
-                            }
-                        }
-                    }
-                    return same_inputs(left.next, right.next, role)
+                    return same_input(left, right) && same_inputs(left.next, right.next)
                 }
             }
         }
@@ -289,17 +296,7 @@ func reentry(parent:const Application in N, call:const Application in N)
                         VoidType -> { case right.result of { VoidType -> {}; _ -> { return null in N } } }
                         _ -> { return null in N }
                     }
-                    case left.first of {
-                        null -> { return null in N }
-                        ref head:const FormalInput in N -> {
-                            case head.binder of {
-                                null -> { return null in N }
-                                ref role:const ByteSpan in N -> {
-                                    if (!same_inputs(left.first, right.first, role)) return null in N
-                                }
-                            }
-                        }
-                    }
+                    if (!same_inputs(left.first, right.first)) return null in N
                     return parent.actions
                 }
             }
