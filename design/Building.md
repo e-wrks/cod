@@ -360,6 +360,14 @@ returned 1 at preparation with no successor.
 
 ## Run the protected project read
 
+At [ec4611ee](https://github.com/e-wrks/cod/tree/ec4611ee97323dd53c64ea7b528222533e3e4f6c)
+the [launch comparison](../workloads/launch/commands.py) keeps
+[both calls to note_source](../compiler/Inventory.md#notify-the-selected-source-after-a-file-read).
+Run it with the verified seed as above. Its private input replaces
+the call to `analyze` with `return true` and retains the two outer
+bounds below. The missing arm runs unchanged. The comparison observes
+file presence and I/O failure before parsing the file contents.
+
 At [6e4ac592](https://github.com/e-wrks/cod/tree/6e4ac592977f1bd08d73d4f091734dfd6e60a661)
 the seed-built `cfe` saved both entries through the first project read.
 The [launch comparison](https://github.com/e-wrks/cod/blob/3e1aee629011df9c8aa960f675006bb355b99112/workloads/launch/commands.py)
@@ -406,7 +414,7 @@ the prior base on allocation failure. See CoD v0.12.1
 and [Native handles](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/NativeInterop.md#native-handles).
 
 With the [same verified seed](#run-the-output-guard) and packaged
-`-O2` build, the intact commands each read 122 files including 24 pcl
+`-O2` build at `6e4ac592`, the intact commands each read 122 files including 24 pcl
 files. The traces matched each source through EOF, 1,612,206 bytes
 for `cfe` and 1,612,188 for `cod`. Both returned 1 at preparation
 without producing a successor.

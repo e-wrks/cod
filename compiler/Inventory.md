@@ -13,6 +13,46 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Notify the selected source after a file read
+
+At [ec4611ee](https://github.com/e-wrks/cod/tree/ec4611ee97323dd53c64ea7b528222533e3e4f6c)
+the [protected read](../design/Building.md#run-the-protected-project-read)
+executes the two original [load](Project.cod) arms up to their respective
+returns. [Preparation](FileResponse.cod) associates each statement with
+its checked application. It follows the table back to the lexical
+allocation, the text back to its launch input and the demand back to
+the binding that chose the root. Each arm supplies its own Boolean.
+[Emission](ReadEmission.cod) passes the original relative path to
+[the notification](#execute-publication-updates-and-insertion). Only
+the file provider needs the joined host filename.
+
+For these inputs `read_project` has no lexical width override. Its
+`Sources` starts at offset 8 in a 12-byte backing with 32-bit links
+under CoD v0.12.1 [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement).
+The caller can independently use either document width. Both the
+successful return and the failure exit load the current lexical base
+after the last successful growth.
+
+In a private comparison I relinked the emitted module at `-O1` with
+the packaged driver and allocation wrappers. Each growth moved the
+storage. For both document widths, at release the project entry
+`界/__main__.cod` had state Absent on a miss and Reading on a hit.
+Selecting the installed root and role recorded Bundled. Exchanging
+the Boolean inputs exchanged the states. Passing the bundled root
+only to the notifications changed the stored bytes without changing
+which file opened. A directory with closed stderr returned 74 with
+no publication. Failing each of the three lexical growths separately
+on either normal path kept the head null and released the live
+allocations before the terminal failure.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both intact commands. Their self-input
+traces matched all 126 sources through EOF, including 24 pcl files,
+1,694,726 bytes for `cfe` and 1,694,708 for `cod`. Both returned 1 at
+preparation without publishing a successor. The saved comparison still
+bounds `analyze`, the continuation after `load` and the one after the
+protected read.
+
 ### Execute publication updates and insertion
 
 At [7c014f63](https://github.com/e-wrks/cod/tree/7c014f63741c4cc552a92bad3e77c7daebbe5d85),
@@ -56,8 +96,7 @@ The [verified seed](../translator/README.md#store-target-access-in-a-method-resu
 and packaged Clang++ at `-O2` built both commands. Both self-input traces
 matched 125 files, including 24 pcl, through EOF, with 1,687,426 bytes
 for `cfe` and 1,687,408 for `cod`. Both returned 1 at preparation.
-The observer drives the notification independently. The saved reader
-still needs the two calls in the actual file-result arms.
+That observer drove the notification independently. The [saved reader](#notify-the-selected-source-after-a-file-read) now uses both call sites.
 
 ### Execute the checked publication walk
 
