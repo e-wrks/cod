@@ -459,6 +459,7 @@ func receiver_members(check:const Checking in N, names:const EntryNames in N,
                     if (self_argument(check.env, prior)) {
                         case slot.target of {
                             ViewResult { const ref key = schema } -> { return inferred_members(names, key) }
+                            ProductType { const ref key = product } -> { return inferred_members(names, key) }
                             _ -> { return null in N }
                         }
                     }
@@ -538,7 +539,7 @@ func receiver_call(here prepare(ref inputs:CallInputs in N, ref receiver:const E
                 check.result.gap = expression
                 return false
             }
-            if (use == (BindMember:MemberUse)) {
+            if (use != (ReadAccessor:MemberUse)) {
                 case call.method of {
                     null -> { return false }
                     ref method:const MemberMethod in N -> { call.activation = member_application(call, method) }

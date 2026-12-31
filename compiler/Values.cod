@@ -653,14 +653,6 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
             }
             if (value.operation_kind == (ReadPart:ValueAction)) return component(graph, entry, value)
             if (value.operation_kind == (PendingCall:ValueAction)) {
-                case value.member of {
-                    null -> {}
-                    ref selected:const MemberCall in N -> {
-                        const ref invoke = operation(graph, Invoke:ValueAction)
-                        invoke.called = prepare_member(graph, entry, selected, edge, ScalarResult:ResultForm)
-                        return operands(invoke, graph, entry, source, facts, edge, selected.inputs, false)
-                    }
-                }
                 case value.call of {
                     null -> { return null in G }
                     ref call:const Application in N -> {
@@ -2941,30 +2933,23 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
     return loan_input(graph, facts, arg)
 }
 
-export func prepare_member(graph:Functions in G, entry:const ReachedText in N, call:const MemberCall in N,
-    edge:ByteLength, result:ResultForm) -> ptr const Function in G ∀[owner G, const owner N] {
-    case call.method of {
+# An unused result does not change the selected method's contract.
+# Keep all reached effects and failures before discarding the answer.
+func discarded_member(graph:Functions in G, entry:const ReachedText in N, call:const MemberCall in N,
+    edge:ByteLength, ptr provider:const Actions in N) -> ptr const Function in G ∀[owner G, const owner N] {
+    case call.activation of {
         null -> { return null in G }
-        ref method:const MemberMethod in N -> {
-            case method.header of {
+        ref application:const Application in N -> {
+            case selected_result(application) of {
                 null -> { return null in G }
-                ref header:const MethodHeader in N -> {
-                    case header.result of {
-                        BoolType -> { if (result != (ScalarResult:ResultForm)) return null in G }
-                        VoidType -> { if (result != (VoidResult:ResultForm)) return null in G }
+                ref result:const MethodType in N -> {
+                    case result of {
+                        BoolType -> { return active_result(graph, entry, application, edge, provider) }
+                        VoidType -> { return prepare_update(graph, entry, application, edge, provider) }
                         _ -> { return null in G }
                     }
                 }
             }
-            case call.activation of {
-                null -> {}
-                ref application:const Application in N -> {
-                    if (result != (VoidResult:ResultForm)) return null in G
-                    return prepare_update(graph, entry, application, edge, null in N)
-                }
-            }
-            return selected_function(graph, entry, call.computation, call.body,
-                method.package, method.filename, method.name, edge, edge, null in N, result, null in N, null in G)
         }
     }
 }
@@ -2985,7 +2970,7 @@ func member_statement(graph:Functions in G, entry:const ReachedText in N, source
                         }
                     }
                     const ref invoke = operation(graph, Invoke:ValueAction)
-                    invoke.called = prepare_member(graph, entry, call, edge, VoidResult:ResultForm)
+                    invoke.called = discarded_member(graph, entry, call, edge, available(actions.facts))
                     return operands(invoke, graph, entry, source, actions.facts, edge, call.inputs, false)
                 }
                 members = call.next
