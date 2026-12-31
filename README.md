@@ -21,7 +21,7 @@ None.
 
 ### Production compiler
 
-[Build both readers](design/Building.md#run-the-seed-built-readers) with the [CoD seed translator](design/HaskellSeed.md) and [shared Clang++ toolchain](tools/README.md). The [earlier reader results](design/Bootstrap.md#historical-comparisons) below used the Lean seed.
+[Build both readers](design/Building.md#run-the-seed-built-readers) with the [CoD seed translator](design/HaskellSeed.md) and [shared Clang++ toolchain](tools/README.md). For seed changes, [minimize surprise in the generated C++](design/Bootstrap.md#keep-both-bootstrap-stages-practical) while preserving the behavior of both readers. The [earlier reader results](design/Bootstrap.md#historical-comparisons) below used the Lean seed.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
