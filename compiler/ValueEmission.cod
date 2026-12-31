@@ -166,7 +166,11 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
                     controller(out, expr)
                     comma <- true
                 }
-                if (fn.result == (LexicalResult:ResultForm)) { out.append("ptr %destination") comma <- true }
+                if (fn.result == (LexicalResult:ResultForm)) {
+                    if (expr.forward_destination) { out.append("ptr %destination") }
+                    else { numbered(out, "ptr %view", expr.binder) }
+                    comma <- true
+                }
                 if (fn.result == (GroupResult:ResultForm)) {
                     numbered(out, "ptr %supply", expr.binder)
                     comma <- true
@@ -912,7 +916,10 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                             null -> {
                                 case step.kind of {
                                     Deferred -> { out.append("  store i1 true, ptr %registered\n") }
-                                    Installation -> { out.append("  %installed = getelementptr i8, ptr %destination, i64 0\n") }
+                                    Installation -> {
+                                        numbered(out, "  %installed = getelementptr i8, ptr %view", step.binder)
+                                        out.append(", i64 0\n")
+                                    }
                                     Behavior -> {
                                         out.append("  store i1 true, ptr %transfer\n  br label %failure\n")
                                         return true
@@ -943,7 +950,8 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                             out.append(" = getelementptr i8, ptr %destination, i64 0\n")
                         }
                         if (step.kind == (ViewBinding:StatementKind)) {
-                            out.append("  %destination = alloca { ptr, i64 }, i64 ")
+                            numbered(out, "  %view", step.binder)
+                            out.append(" = alloca { ptr, i64 }, i64 ")
                             decimal(out, value.magnitude)
                             out.append("\n")
                         }
@@ -979,10 +987,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                                 }
                                 store(out, value.id, step.binder)
                             }
-                            ViewBinding -> {
-                                numbered(out, "  %view", step.binder)
-                                out.append(" = getelementptr i8, ptr %destination, i64 0\n")
-                            }
+                            ViewBinding -> {}
                             ExpressionStatement -> {
                                 case value.called of {
                                     null -> {}

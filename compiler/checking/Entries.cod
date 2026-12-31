@@ -5,16 +5,16 @@ using "bytes" ByteOffset
 using "cod/operators" { (==), (<), (>), (-), (*), (+), (/), (%) }
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, matches, same_word, text_escape }
-using "./../formation" { ReceiverMethods, MemberMethod, FormalInput, MethodType { RequiredProduct, ParameterLoan, EnumType, ArrayPointer, ArrayReference, VoidType } }
+using "./../formation" { ReceiverMethods, MemberMethod, FormalInput, MethodType { ViewResult, RequiredProduct, ParameterLoan, EnumType, ArrayPointer, ArrayReference, VoidType } }
 using "./../Syntax.cod" { Unit, Parameter, Statement, StatementKind, Block, BlockForm, CallbackLiteral, Expression, ExpressionKind, Argument, CallClause, Operation }
-using "./../Formation.cod" { SuppliedGroup, EntryNames, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, ReceiverParameter, Facility, CatchBinding, DefinitionKey, same_key }
+using "./../Formation.cod" { SuppliedGroup, EntryNames, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, inferred_members, ReceiverParameter, Facility, CatchBinding, DefinitionKey, same_key }
 using "./../Entry.cod" EntryNames
 using "./../Revision.cod" Revision
 using "./Substitution.cod" specialize
 using "./Views.cod" view_input
 using "./Locals.cod" { Environment, anchor, local_input }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { Application, InstalledHandle, HandleBorrow, covered, application, member_application, OwnerArgument, ResultOwner, permits_owner, selected_result, CapturedSlots, CallInputs, MemberCall, Workspace, MemberUse, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, append_input, supply }
+using "./Calls.cod" { Application, ViewReceipt, InstalledHandle, HandleBorrow, covered, application, member_application, OwnerArgument, ResultOwner, permits_owner, selected_result, CapturedSlots, CallInputs, MemberCall, Workspace, MemberUse, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, append_input, supply }
 
 export data EntryChecks {
     ptr first_member:MemberCall, ptr last_member:MemberCall,
@@ -420,6 +420,22 @@ func receiver_members(source:const SourceBytes in N, names:const EntryNames in N
     loan:const CallInput in N) -> ptr const ReceiverMethods in N ∀[const owner N] {
     case loan.forwarded of {
         null -> {
+            case loan.view_argument of {
+                null -> {}
+                ref receipt:const ViewReceipt in N -> {
+                    case selected_result(receipt.source) of {
+                        null -> { return null in N }
+                        ref result:const MethodType in N -> {
+                            case result of {
+                                ViewResult { const ref key = schema } -> {
+                                    return inferred_members(names, key)
+                                }
+                                _ -> { return null in N }
+                            }
+                        }
+                    }
+                }
+            }
             case loan.workspace of {
                 null -> { return null in N }
                 ref builder:const Workspace in N -> { return builder.local.members }

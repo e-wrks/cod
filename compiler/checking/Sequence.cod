@@ -456,7 +456,9 @@ func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:cons
     # Its creation stays checked even after its name leaves scope.
     ptr previous:const RecordBuild in N = env.records
     ptr prior:const ProductReceipt in N = env.link
+    ptr view_before:const ViewReceipt in N = env.borrowed
     val complete <- arm_body(ctx, check, env, names, group, terminal)
+    env.borrowed = view_before
     env.records = previous
     env.link = prior
     return complete
@@ -520,6 +522,7 @@ func arm_body(ctx:Context in N, check:Checking in N, env:Environment in N, names
                         case item.kind of {
                             ValueBinding -> { case env.handle of { null -> {}; _ -> { return false } } }
                             FixedReference -> {}
+                            ViewBinding -> {}
                             PointerBinding -> { if (expr.kind != (NullLiteral:ExpressionKind)) return false }
                             ReferenceAssignment -> {}
                             ExpressionStatement -> {}
@@ -899,6 +902,10 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         }
     }
     case item.kind of {
+        ViewBinding -> {
+            env.borrowed = view_receipt(ctx, check, env.invocation, item, expr)
+            return case env.borrowed of { null -> false; _ -> true }
+        }
         Assertion -> { return scalar_statement(ctx, check, env, item, expr) }
         ValueTransfer -> { return scalar_statement(ctx, check, env, item, expr) }
         OwnedRegion -> {
@@ -1139,7 +1146,7 @@ func view_inputs(call:const Application in N, role:const ViewRole in N)
     }
 }
 
-func view_receipt(check:Checking in N, ptr site:const BodyInvocation in N, item:const Statement in N, expr:const Expression in N)
+func view_receipt(ctx:Context in N, check:Checking in N, ptr site:const BodyInvocation in N, item:const Statement in N, expr:const Expression in N)
     -> ptr const ViewReceipt in N ∀[owner N] {
     case item.target of { null -> {}; _ -> { return null in N } }
     if (!invocation(check, expr, null in N)) return null in N
@@ -1154,6 +1161,8 @@ func view_receipt(check:Checking in N, ptr site:const BodyInvocation in N, item:
                             case view_inputs(call, roles) of {
                                 null -> { return null in N }
                                 ref first:const ViewInput in N -> {
+                                    const ref read = record(ctx, expr, PendingCall:ValueAction, result)
+                                    read.call = call
                                     return make ViewReceipt in N { invocation = site; declaration = item; source = call; first = first }
                                 }
                             }
@@ -1318,7 +1327,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                 } else {
                                     case item.kind of {
                                         ViewBinding -> {
-                                            borrowed = view_receipt(check, invocation, item, expr)
+                                            borrowed = view_receipt(ctx, check, invocation, item, expr)
                                             case borrowed of { null -> { return null in N }; _ -> {} }
                                             env.borrowed = borrowed
                                             more <- case names.installed of {

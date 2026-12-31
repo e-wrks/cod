@@ -13,6 +13,54 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Select the methods of an inferred reader
+
+At [d4fe2c50](https://github.com/e-wrks/cod/tree/d4fe2c5065084af642695bfc99e35f0c450a2556)
+[primary](Parser.cod#L1378) recognizes an adjacent word after a
+number. [number_end](Parser.cod#L1147) checks whether the word can
+end the number in this context. Only then does the caller receive
+a lexical record and [test the word](grammar/reader/Reader.cod#L36)
+against six spellings. With a space between the tokens the word
+remains separate and the reader never enters that branch.
+
+There is no receiver type spelling at `view r := current_reader(...)`.
+[Formation](Formation.cod#L1113) retains the effective methods for
+visible views once in the body’s name information. The [checked
+receipt](checking/Sequence.cod#L1149) supplies the nominal key for
+[selection](checking/Entries.cod#L419) within that set. Checking
+the producer before following member bodies also makes the four
+returned loans available for component selection. Each binding
+has private delivery storage. Leaving the arm restores the earlier
+visible binding. See CoD v0.12.2 [Member selection and receiver
+access](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Calls.md#member-selection-and-receiver-access)
+and [Reception under a view binder](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/ResultsAndCleanup.md#reception-under-a-view-binder).
+
+A private 128-unit observer kept the terminal forms of `primary`
+and replaced its unrelated final rejection with a failing assertion.
+It shortened [retired_number](Parser.cod#L1163) to return a
+`RetiredSuffix` leaf at the original number’s bounds. Packaged
+LLVM 23.1.7 ran 8,896 comparisons at each of `-O0` and `-O2`.
+They used integer and decimal tokens, adjacent and separated
+words, shared and separate source storage, both link widths
+individually, moving growth and each failed reservation. In a
+call item `42u8` reached the replacement. In a module item the
+same input followed by `+` did not. A failed lookahead preserved
+the earlier number allocation without linking it to the chain.
+
+The same comparisons passed with a second receipt for the last
+five tests, and separately with `Reader` renamed to `Reading`
+beside an unrelated local `Reader`. Two assertion probes at the
+receipt and at the first matching spelling passed 8,320 cases
+each per level. Restoring `saved(r.take())`, the complete suffix
+body or the intact parser withheld preparation.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each reached EOF on 137 sources
+including 24 pcl files, 2,176,826 bytes for `cfe` and 2,176,808
+for `cod`. Both stopped at preparation with status 1. Saving the
+advanced word’s original span, building its message and running
+a successor remain open.
+
 ### Read a scalar escape through a writable slot
 
 At [c02c9ede](https://github.com/e-wrks/cod/tree/c02c9ede2876ecbfff15c78cbbb124d54772a1ae)
@@ -33,7 +81,7 @@ uses the known UInt8 operand for bare numerals when no declared
 candidate can compete. In [hex_value](Lexer.cod#L204) subtraction
 precedes widening. The unsigned underflow test on extended bytes
 is equivalent here because a successful difference fits in one
-byte. See CoD v0.12.2 [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Calls.md#incoming-bindings-and-checked-departures)
+byte. See CoD v0.12.2 [Payload transfer and place selection](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Storage.md#payload-transfer-and-place-selection)
 and [Numeric inference and text literals](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Source.md#numeric-inference-and-text-literals).
 
 A private 128-unit observer followed the checked operand call.
