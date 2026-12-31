@@ -46,10 +46,10 @@ def link_posix(tree, program, level, providers, *, hosted=False):
         driver = ",".join(json.dumps(os.fsdecode(a)) for a in args)
         config = os.environ["LLVM_CONFIG"]
         include = subprocess.check_output([config, "--includedir"], text=True).strip()
-        # The generated image has its own NativeInput ABI. Carry that
+        # The generated image has its own byte loan ABI. Carry that
         # object as bytes, separate from the compiler's installed handle.
-        runtime = provider("compiler/StandardErrorAbi.c")
-        (tree / "stderr_object.inc").write_text(",".join(map(str, runtime.read_bytes())) + "\n")
+        runtime = provider("compiler/ImageAbi.c")
+        (tree / "image_object.inc").write_text(",".join(map(str, runtime.read_bytes())) + "\n")
         objects.append(provider("compiler/HostPosix.c", "-I", include, "-I", tree,
                                 "-DCOD_HOST_CC=" + driver))
         objects.extend(subprocess.check_output([config, "--libs", "core", "bitwriter", "irreader"],

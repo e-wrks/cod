@@ -63,7 +63,7 @@ func slots(fn:Function in G, facts:const Computation in N) -> void ∀[owner G, 
     }
 }
 
-func fact(facts:const Computation in N, expr:const Expression in N)
+export func fact(facts:const Computation in N, expr:const Expression in N)
     -> ptr const CheckedValue in N ∀[const owner N] {
     ptr cursor:const CheckedValue in N = facts.values
     while (true) {

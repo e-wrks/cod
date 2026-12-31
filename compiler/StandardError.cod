@@ -1,31 +1,17 @@
 """Identify the selected native leaves of one complete protected delivery."""
 default {}
 
-using "bytes" ByteOffset
 using "cod/operators" (==)
-using "pcl" SourceBytes
-using "./Spelling.cod" named
-using "./Syntax.cod" { Statement, StatementKind, Block, NativeHead, Routine }
-using "./Formation.cod" { FreeUse, DefinitionKey, Package, MethodBody }
+using "./NativeTarget.cod" { native_target, copied_text }
+using "./Syntax.cod" { Statement, StatementKind, Block, Routine }
+using "./Formation.cod" MethodBody
 using "./checking" { CallInputs, CallInput, Application, CallCheck, StatusBody,
-    ArrayLoan, array_loan_input, OwnerArgument, Delivery, ProviderCheck, ProviderReturn,
+    ArrayLoan, array_loan_input, Delivery, ProviderCheck, ProviderReturn,
     InstalledHandle, HereInvocation }
 
 func native(call:const Application in N, name:const String in T, constructor:bool)
     -> bool ∀[const owner N, const owner T] {
-    const ref key = call.callee.key
-    if (key.package != (Bundled:Package)) return false
-    if (!named(key.filename, 0:ByteOffset, key.filename.size, "os/file/StandardError.cod")) return false
-    if (!named(key.original, 0:ByteOffset, key.original.size, name)) return false
-    case call.body of {
-        null -> { return false }
-        ref body:const MethodBody in N -> {
-            case body.routine.native of {
-                null -> { return false }
-                ref head:const NativeHead in N -> { return head.constructor == constructor }
-            }
-        }
-    }
+    return native_target(call, "os/file/StandardError.cod", name, constructor)
 }
 
 # Provider checking matched both handle loans to the installation
@@ -47,30 +33,6 @@ func supported(provider:const ProviderCheck in N, delivery:const Delivery in N)
                 null -> { return false }
                 ref finish:const ProviderReturn in N -> {
                     return finish.release is active.installed && native(finish.flush, "error_flush", false)
-                }
-            }
-        }
-    }
-}
-
-func forwards_text(call:const Application in N, copy:const Application in N)
-    -> bool ∀[const owner N] {
-    case copy.byte_copy of { null -> { return false }; _ -> {} }
-    case copy.placement of {
-        null -> { return false }
-        ref placement:const OwnerArgument in N -> { if (placement.activation is not call) return false }
-    }
-    case call.inputs.first of {
-        null -> { return false }
-        ref argument:const CallInput in N -> {
-            case argument.next of { null -> {}; _ -> { return false } }
-            case copy.inputs.first of {
-                null -> { return false }
-                ref input:const CallInput in N -> {
-                    case input.forwarded of {
-                        null -> { return false }
-                        ref origin:const CallInput in N -> { return origin is argument }
-                    }
                 }
             }
         }
@@ -125,7 +87,7 @@ export func standard_error(call:const Application in N) -> ptr const Delivery in
                         null -> { return null in N }
                         ref bytes:const ArrayLoan in N -> {
                             if (!complete(call, bytes) || !sends(delivery, bytes)) return null in N
-                            if (!forwards_text(call, bytes.source)) return null in N
+                            case copied_text(call, bytes.source) of { null -> { return null in N }; _ -> {} }
                         }
                     }
                     case status.provider of {

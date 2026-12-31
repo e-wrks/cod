@@ -14,7 +14,7 @@
 #include <llvm-c/IRReader.h>
 
 static const unsigned char runtime[] = {
-#include "stderr_object.inc"
+#include "image_object.inc"
 };
 
 typedef struct {
@@ -133,7 +133,7 @@ static int deliver(HostModule *unit, const char *output, uint64_t *code) {
     if (!mkdtemp(stage)) return errno;
     char bitcode[PATH_MAX], support[PATH_MAX], image[PATH_MAX];
     snprintf(bitcode, sizeof bitcode, "%s/module.bc", stage);
-    snprintf(support, sizeof support, "%s/stderr.o", stage);
+    snprintf(support, sizeof support, "%s/image.o", stage);
     snprintf(image, sizeof image, "%s/program", stage);
     int error = write_bitcode(unit->module, bitcode);
     if (!error) error = write_file(support, runtime, sizeof runtime);
