@@ -1,0 +1,47 @@
+"""The selected text-storage primitive consumes a bounded byte loan synchronously."""
+default {}
+
+using "string/Builder.cod" StringBuilder
+
+# The caller supplies the current base and count. Invalid bounds
+# depart. Empty input or a malformed sequence succeeds with width
+# zero. Only a complete scalar changes the caller's destination.
+export func decoder(out:StringBuilder in O) -> void ∀[owner O] {
+    out.append("define internal %Scalar @decode(ptr %slot, i64 %first, i64 %limit, ptr %bytes, i64 %size) {\n")
+    out.append("  %ordered = icmp ule i64 %first, %limit\n  %within = icmp ule i64 %limit, %size\n")
+    out.append("  %range = and i1 %ordered, %within\n  br i1 %range, label %bounds, label %failure\n")
+    out.append("failure:\n  ret %Scalar zeroinitializer\nbounds:\n")
+    out.append("  %room = sub i64 %limit, %first\n  %empty = icmp eq i64 %room, 0\n")
+    out.append("  br i1 %empty, label %miss, label %start\n")
+    out.append("miss:\n  ret %Scalar { i1 true, i64 0 }\nstart:\n")
+    out.append("  %base = getelementptr i8, ptr %bytes, i64 %first\n  %byte = load i8, ptr %base\n")
+    out.append("  %lead = zext i8 %byte to i64\n  %ascii = icmp ult i64 %lead, 128\n")
+    out.append("  br i1 %ascii, label %single, label %multiple\nsingle:\n")
+    out.append("  store i64 %lead, ptr %slot\n  ret %Scalar { i1 true, i64 1 }\nmultiple:\n")
+    # C2..F4. The minimum for the selected width excludes overlongs.
+    out.append("  %low = icmp uge i64 %lead, 194\n  %high = icmp ule i64 %lead, 244\n")
+    out.append("  %valid = and i1 %low, %high\n  %two = icmp ult i64 %lead, 224\n")
+    out.append("  %four = icmp uge i64 %lead, 240\n  %long = select i1 %four, i64 4, i64 3\n")
+    out.append("  %width = select i1 %two, i64 2, i64 %long\n  %fits = icmp ule i64 %width, %room\n")
+    out.append("  %ready = and i1 %valid, %fits\n  br i1 %ready, label %prefix, label %miss\nprefix:\n")
+    out.append("  %mask = lshr i64 127, %width\n  %initial = and i64 %lead, %mask\n")
+    out.append("  br label %read\nread:\n")
+    out.append("  %index = phi i64 [ 1, %prefix ], [ %next, %append ]\n")
+    out.append("  %prior = phi i64 [ %initial, %prefix ], [ %point, %append ]\n")
+    out.append("  %address = getelementptr i8, ptr %base, i64 %index\n  %part = load i8, ptr %address\n")
+    out.append("  %top = and i8 %part, 192\n  %trail = icmp eq i8 %top, 128\n")
+    out.append("  br i1 %trail, label %append, label %miss\nappend:\n")
+    out.append("  %bottom = and i8 %part, 63\n  %bits = zext i8 %bottom to i64\n")
+    out.append("  %shift = shl i64 %prior, 6\n  %point = or i64 %shift, %bits\n")
+    out.append("  %next = add i64 %index, 1\n  %done = icmp eq i64 %next, %width\n")
+    out.append("  br i1 %done, label %scalar, label %read\nscalar:\n")
+    out.append("  %minimum = select i1 %four, i64 65536, i64 2048\n")
+    out.append("  %floor = select i1 %two, i64 128, i64 %minimum\n")
+    out.append("  %shortest = icmp uge i64 %point, %floor\n  %allowed = icmp ule i64 %point, 1114111\n")
+    out.append("  %canonical = and i1 %shortest, %allowed\n")
+    out.append("  %below = icmp ult i64 %point, 55296\n  %above = icmp uge i64 %point, 57344\n")
+    out.append("  %outside = or i1 %below, %above\n  %ok = and i1 %canonical, %outside\n")
+    out.append("  br i1 %ok, label %publish, label %miss\npublish:\n")
+    out.append("  store i64 %point, ptr %slot\n")
+    out.append("  %result = insertvalue %Scalar { i1 true, i64 0 }, i64 %width, 1\n  ret %Scalar %result\n}\n")
+}
