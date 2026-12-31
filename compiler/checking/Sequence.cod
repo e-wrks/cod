@@ -3,13 +3,13 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
-using "./../Syntax.cod" { Argument, Block, Statement, StatementKind, Routine, Expression, ExpressionKind }
+using "./../Syntax.cod" { Argument, Block, CaseArm, Statement, StatementKind, Routine, Expression, ExpressionKind }
 using "./../Spelling.cod" same_word
-using "./../Formation.cod" { EntryNames, MethodBody, ByteSlot, same_key, FreeUse, DefinitionKey }
+using "./../Formation.cod" { EntryNames, PresenceBinding, MethodBody, ByteSlot, same_key, FreeUse, DefinitionKey }
 using "./../formation" MethodType { ArrayPointer, VoidType }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
-using "./Calls.cod" { Actions, CheckedValue, ByteAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_scalar }
+using "./Calls.cod" { Actions, ArrayMatch, CheckedValue, ByteAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, invocation, void_call, member_statement }
 using "./Locals.cod" { Environment, environment, materialize, bound_value }
 using "./Scalars.cod" { Context, value_context, scalar_statement, bind_call, extent }
@@ -139,22 +139,28 @@ func absent(ctx:Context in N, caller:const Application in N, expr:const Expressi
 # An arm has its own statement sites. The selected predicate determines
 # which of its effects occur. Keep local declarations in the outer block.
 func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
-    ptr group:const Block in N) -> bool ∀[owner N] {
+    ptr group:const Block in N, terminal:bool) -> bool ∀[owner N] {
     ptr cursor:const Statement in N = null
     case group of {
-        null -> { return true }
+        null -> { return !terminal }
         ref block:const Block in N -> { cursor = block.body }
     }
     while (true) {
         case cursor of {
-            null -> { return true }
+            null -> { return !terminal }
             ref item:const Statement in N -> {
                 case item.value of {
                     null -> { return false }
                     ref expr:const Expression in N -> {
                         if (item.kind == (Return:StatementKind)) {
                             case item.next of { null -> {}; _ -> { return false } }
-                            return absent(ctx, env.caller, expr)
+                            if (expr.kind == (PlacedNull:ExpressionKind)) return absent(ctx, env.caller, expr)
+                            if (expr.kind != (Call:ExpressionKind)) return scalar_statement(ctx, check, env, item, expr)
+                            if (!invocation(check, expr, null in N)) return false
+                            case check.last_call of {
+                                null -> { return false }
+                                ref call:const Application in N -> { return bind_call(ctx, env, item, call) }
+                            }
                         }
                         if (item.kind != (ExpressionStatement:StatementKind) || !effect(check, names, env, expr)) return false
                     }
@@ -164,6 +170,35 @@ func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:cons
         }
     }
     return false
+}
+
+# The application that filled the pointer fixes the owner even on
+# absence. The new loan exists only inside the second, returning arm.
+func match_bytes(ctx:Context in N, check:Checking in N, env:Environment in N,
+    names:const EntryNames in N, subject:const ArrayLoan in N, expr:const Expression in N,
+    binding:const PresenceBinding in N) -> bool ∀[owner N] {
+    if (!bound_value(env, subject.declaration, expr)) return false
+    case binding.next of { null -> {}; _ -> { return false } }
+    case names.pointer of {
+        null -> { return false }
+        ref slot:const ByteSlot in N -> {
+            if (slot.declaration is not subject.declaration || !same_key(slot.vector, binding.target)) return false
+            case binding.axis of {
+                null -> { return false }
+                ref axis:const MethodType in N -> { if (!same_scalar(slot.axis, axis)) return false }
+            }
+            if (!same_word(ctx.source, slot.owner_name.first, slot.owner_name.past,
+                binding.owner_name.first, binding.owner_name.past)) return false
+        }
+    }
+    if (!arm(ctx, check, env, names, binding.absent, true)) return false
+    case subject.source.destination of {
+        null -> { return false }
+        ref dest:const ResultOwner in N -> {
+            env.matched = make ArrayMatch in N { subject = subject; binding = binding; owner_input = dest.allocator }
+        }
+    }
+    return arm(ctx, check, env, names, binding.arm.body, true)
 }
 
 func own_resource(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
@@ -190,6 +225,20 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
     item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
     case item.kind of {
         OwnedHandle -> { return own_resource(ctx, check, env, names, item, expr) }
+        Match -> {
+            case item.next of { null -> {}; _ -> { return false } }
+            case env.received of {
+                null -> { return false }
+                ref subject:const ArrayLoan in N -> {
+                    case names.presence of {
+                        null -> { return false }
+                        ref binding:const PresenceBinding in N -> {
+                            return match_bytes(ctx, check, env, names, subject, expr, binding)
+                        }
+                    }
+                }
+            }
+        }
         ValueBinding -> {
             case env.handle of {
                 null -> {}
@@ -238,7 +287,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         ExpressionStatement -> { return effect(check, names, env, expr) }
         Branch -> {
             return scalar_statement(ctx, check, env, item, expr) &&
-                arm(ctx, check, env, names, item.group) && arm(ctx, check, env, names, item.alternative)
+                arm(ctx, check, env, names, item.group, false) && arm(ctx, check, env, names, item.alternative, false)
         }
         _ -> { return false }
     }
@@ -267,7 +316,9 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
                 more <- false
             }
             ref item:const Statement in N -> {
-                if (item.kind == (Match:StatementKind)) {
+                val matches <- item.kind == (Match:StatementKind)
+                val pending <- matches && case env.received of { null -> true; _ -> false }
+                if (pending) {
                     more <- false
                 } else {
                     case item.value of {
@@ -276,7 +327,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
                             if (!step(ctx, check, env, names, item, expr)) return null in N
                         }
                     }
-                    if (item.kind == (Return:StatementKind)) { returned = item }
+                    if (matches || item.kind == (Return:StatementKind)) { returned = item }
                     cursor = item.next
                 }
             }
@@ -284,7 +335,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
     }
     return make Actions in N {
         facts = ctx.facts; calls = nested.calls; members = nested.first_member
-        handle = env.handle; buffer = env.buffer; workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; returned = returned; continuation = cursor
+        matched = env.matched; handle = env.handle; buffer = env.buffer; workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; returned = returned; continuation = cursor
     }
 }
 

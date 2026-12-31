@@ -322,7 +322,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
                         # The handle mode conveys a live selection with
                         # an owner witness and no disposal obligation.
                         HandleType -> { if (!handle || readonly || allocates) return false }
-                        ByteArrayType -> { if (allocates) return false }
+                        ByteArrayType -> {}
                         StringType -> { if (!readonly || allocates) return false }
                         CStringType -> { if (!readonly || allocates) return false }
                         _ -> { return false }

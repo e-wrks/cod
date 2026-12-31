@@ -3,7 +3,7 @@ default {}
 
 using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, PresenceBinding, RecordLocal, byte_slot, byte_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members, resolve_product }
+using "./Formation.cod" { Bindings, EntryNames, arm_binding, PresenceBinding, RecordLocal, byte_slot, byte_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members, resolve_product }
 using "./ByteCopy.cod" zero_filled_size
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
@@ -310,12 +310,9 @@ func presence(names:EntryNames in N, scope:const Bindings in W, source:const Sou
     case ty.owner_name of {
         null -> { return false }
         ref role:const ByteSpan in N -> {
-            case product_key(scope, source, ty.type_name) of {
+            case arm_binding(scope, source, ty.type_name, absent, arm, name, role) of {
                 null -> { return false }
-                ref key:const DefinitionKey in N -> {
-                    const ref binding = make PresenceBinding in N {
-                        absent = absent; arm = arm; name <- name; target = key; owner_name <- role; next = null
-                    }
+                ref binding:PresenceBinding in N -> {
                     case names.last_presence of {
                         null -> { names.presence = binding }
                         ref previous:PresenceBinding in N -> { previous.next = binding }
@@ -375,7 +372,7 @@ func nullable_match(names:EntryNames in N, scope:const Bindings in W, source:con
     case item.value of {
         null -> { return stop(names, item.first, item.past) }
         ref subject:const Expression in N -> {
-            if (subject.kind != (Field:ExpressionKind) && subject.kind != (Call:ExpressionKind)) return stop(names, subject.first, subject.past)
+            if (subject.kind != (Name:ExpressionKind) && subject.kind != (Field:ExpressionKind) && subject.kind != (Call:ExpressionKind)) return stop(names, subject.first, subject.past)
             if (!operand(names, scope, source, locals, subject)) return false
         }
     }

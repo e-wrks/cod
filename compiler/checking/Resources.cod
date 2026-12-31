@@ -28,8 +28,8 @@ func install(entry:const ReachedText in N, result:ProviderCheck in N, symbol:con
                 null -> { return }
                 ref creation:const FreeUse in N -> {
                     const ref call = application(value, creation)
-                    result.outcome <- acquire(entry, result.invocation, call, target)
-                    if (result.outcome != (Accepted:CallCheck)) { return }
+                    val outcome <- acquire(entry, result.invocation, call, target)
+                    if (outcome != (Accepted:CallCheck)) { result.outcome <- outcome return }
                     result.installed = make InstalledHandle in N {
                         statement = item; symbol = symbol; acquisition = call
                     }
