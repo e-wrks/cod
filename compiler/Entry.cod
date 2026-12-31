@@ -7,7 +7,7 @@ using "./Formation.cod" { Bindings, EntryNames, case_candidates, DelayedTransfer
 using "./ByteCopy.cod" array_inputs
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
-using "./Syntax.cod" { Unit, InstallationSite, InstallationInputs, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Transfer, Block, BlockForm, CaseItems, CaseArm, CallbackHead, CallbackParameter, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Alternatives, Argument, Operation, CallClause }
+using "./Syntax.cod" { Unit, InstallationSite, InstallationInputs, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Transfer, Block, BlockForm, CaseItems, CaseArm, Receipt, Receiver, CallbackHead, CallbackParameter, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Alternatives, Argument, Operation, CallClause }
 using "./ByteCopy.cod" resolve_copy
 export EntryNames
 
@@ -475,7 +475,34 @@ func typed_arm(names:EntryNames in N, scope:const Bindings in W, source:const So
     }
 }
 
-func nullable_match(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+# Each receiver enters only its own body. The selected sum supplies
+# the field types later, after the subject has been checked.
+func case_body(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    ptr locals:const Local in N, arm:const CaseArm in N) -> bool ∀[owner N, const owner W] {
+    ptr inside:const Local in N = locals
+    case arm.receipt of {
+        null -> {}
+        ref receipt:const Receipt in N -> {
+            ptr cursor:const Receiver in N = receipt.items
+            val more <- true
+            while (more) {
+                case cursor of {
+                    null -> { more <- false }
+                    ref item:const Receiver in N -> {
+                        inside = make Local in N { receiver <- false; name <- item.name; previous = inside }
+                        cursor = item.next
+                    }
+                }
+            }
+        }
+    }
+    case arm.body of {
+        null -> { return stop(names, arm.head.first, arm.head.past) }
+        ref body:const Block in N -> { return statements(names, scope, source, inside, true, body.body) }
+    }
+}
+
+func match_names(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr locals:const Local in N, item:const Statement in N) -> bool ∀[owner N, const owner W] {
     case item.value of {
         null -> { return stop(names, item.first, item.past) }
@@ -494,11 +521,11 @@ func nullable_match(names:EntryNames in N, scope:const Bindings in W, source:con
                         ptr cursor:const CaseArm in N = absent
                         while (true) {
                             case cursor of {
-                                null -> { return stop(names, item.first, item.past) }
+                                null -> { return true }
                                 ref arm:const CaseArm in N -> {
-                                    if (!named(source, arm.head.first, arm.head.past, "_")) {
-                                        case_candidates(names, scope, source, arm.head):void
-                                    }
+                                    if (!named(source, arm.head.first, arm.head.past, "_") &&
+                                        !case_candidates(names, scope, source, arm.head)) return stop(names, arm.head.first, arm.head.past)
+                                    if (!case_body(names, scope, source, locals, arm)) return false
                                     cursor = arm.next
                                 }
                             }
@@ -602,7 +629,7 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                         statements(names, scope, source, locals, true, item.next)
                 }
                 if (body_scope && item.kind == (Match:StatementKind)) {
-                    return nullable_match(names, scope, source, locals, item) &&
+                    return match_names(names, scope, source, locals, item) &&
                         statements(names, scope, source, locals, true, item.next)
                 }
                 case item.kind of {

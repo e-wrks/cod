@@ -9,7 +9,7 @@ using "./../Entry.cod" grouped_write
 using "./Runes.cod" { scalar_literal, decode_inputs }
 using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
 using "./../Formation.cod" { MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
-using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
+using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" view_input
@@ -101,7 +101,7 @@ func family(ctx:Context in N, first:ByteOffset, past:ByteOffset) -> ptr const Fr
 export func record(ctx:Context in N, expr:const Expression in N, operation_kind:ValueAction, target:const MethodType in N)
     -> ref CheckedValue in N ∀[owner N] {
     const ref checked = make CheckedValue in N {
-        variant = null; expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; presence = null; record = null; member = null; projection = null; part = null; alternatives = null; slot = null; call = null; next = ctx.facts.values
+        bits = null; variant = null; expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; presence = null; record = null; member = null; projection = null; part = null; alternatives = null; slot = null; call = null; next = ctx.facts.values
     }
     ctx.facts.values = checked
     return checked
@@ -131,6 +131,11 @@ func convertible(ctx:Context in N, child:const Expression in N, target:const Met
     case operand(ctx, child) of {
         null -> { return false }
         ref inner:const CheckedValue in N -> {
+            case inner.target of {
+                RuneType -> { return case target of { UInt32Type -> true; _ -> false } }
+                UInt32Type -> { return case target of { UInt64Type -> true; _ -> false } }
+                _ -> {}
+            }
             if (!word(inner.target) || !word(target)) return false
             case target of {
                 UInt64Brand -> {
@@ -713,7 +718,7 @@ func borrowed_field(ctx:Context in N, expr:const Expression in N, label:ByteSpan
 
 # The value receipt currently supports a product of inline words.
 # A product header alone could also describe a loan-bearing record.
-func word_product(entry:const ReachedText in N, ty:const MethodType in N) -> bool ∀[const owner N] {
+export func word_product(entry:const ReachedText in N, ty:const MethodType in N) -> bool ∀[const owner N] {
     ptr cursor:const ProductField in N = null
     case product_type(entry, ty) of {
         null -> { return false }
@@ -1104,7 +1109,7 @@ func statements(ctx:Context in N, block:const Block in N, outer:bool) -> bool �
 export func value_context(entry:const ReachedText in N, inputs:const CallInputs in N, path:const Active in N,
     names:const EntryNames in N, source:const SourceBytes in N, result:const MethodType in N)
     -> ptr Context in N ∀[owner N] {
-    const ref facts = make Computation in N { values = null; slots = null }
+    const ref facts = make Computation in N { decisions = null; values = null; slots = null }
     if (!parameters(facts, path.body.routine, inputs)) return null in N
     return make Context in N {
         sequence_check = null;

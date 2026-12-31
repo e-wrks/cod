@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, copy_bytes, copy_span, matches, same, named, indexed_family, same_word }
-using "./formation" { Package, DefinitionKey, ArrayShape, octets, copy_array, RegionField, copy_type, copy_identity, copy_field, MethodType { RuneType, SumType, UInt8Type, UInt64Type, UInt64Brand, EnumType, Int32Type, BoolType, VoidType, HandleType, ArrayType, StringType, CStringType, RegionType, ViewHead, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, merge_methods, record_method, ReceiverMethods, copy_members, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./formation" { Package, DefinitionKey, ArrayShape, octets, copy_array, RegionField, copy_type, copy_identity, copy_field, MethodType { RuneType, SumType, UInt32Type, UInt8Type, UInt64Type, UInt64Brand, EnumType, Int32Type, BoolType, VoidType, HandleType, ArrayType, StringType, CStringType, RegionType, ViewHead, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, merge_methods, record_method, ReceiverMethods, copy_members, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { Operation, output_head, InstallationInputs, MethodGroup, Statement, CaseArm, Block, CatchClause, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -989,16 +989,10 @@ export func annotate(names:EntryNames in N, scope:const Bindings in W, source:co
     ptr resolved:const MethodType in N = null
     case lookup(scope, source, site.first, site.past) of {
         null -> {
-            if (named(source, site.first, site.past, "UInt64")) {
-                resolved = make UInt64Type in N {}
-            } else {
-                if (named(source, site.first, site.past, "Rune")) {
-                    resolved = make RuneType in N {}
-                } else {
-                    if (!named(source, site.first, site.past, "UInt8")) return false
-                    resolved = make UInt8Type in N {}
-                }
-            }
+            if (named(source, site.first, site.past, "UInt64")) { resolved = make UInt64Type in N {} }
+            if (named(source, site.first, site.past, "UInt32")) { resolved = make UInt32Type in N {} }
+            if (named(source, site.first, site.past, "UInt8")) { resolved = make UInt8Type in N {} }
+            if (named(source, site.first, site.past, "Rune")) { resolved = make RuneType in N {} }
         }
         ref head:const Binding in W -> {
             if (head.kind != (Nominal:Head) || head.nominal_form != (UnsignedForm:NominalForm)) return false
@@ -7668,6 +7662,7 @@ func method_type(scope:Bindings in W, aliases:Synonyms in W, source:const Source
     case lookup(scope, source, site.first, site.past) of {
         null -> {
             if (named(source, site.first, site.past, "UInt64")) return make UInt64Type in W {}
+            if (named(source, site.first, site.past, "Rune")) return make RuneType in W {}
             if (named(source, site.first, site.past, "Int32")) return make Int32Type in W {}
             if (named(source, site.first, site.past, "void")) return make VoidType in W {}
             if (named(source, site.first, site.past, "bool")) return make BoolType in W {}

@@ -32,7 +32,7 @@ data ViewRole { const ref binder:const ByteSpan, ptr next:const ViewRole }
 
 # The definition travels through aliases, including namespace exports.
 export data MethodType =
-    UInt8Type {} | RuneType {} | UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | HereType { const ref signature:const BodySignature } | StringType {} | CStringType {}
+    UInt8Type {} | UInt32Type {} | RuneType {} | UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | HereType { const ref signature:const BodySignature } | StringType {} | CStringType {}
   | SumType { const ref domain:const DefinitionKey }
   | EnumType { const ref domain:const DefinitionKey }
   | UInt64Brand { const ref brand:const DefinitionKey }
@@ -142,6 +142,7 @@ func copy_roles(first:const ViewRole in N) -> ref const ViewRole in W ∀[const 
 export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀[const owner N, owner W] {
     case ty of {
         UInt8Type -> { return make UInt8Type in W {} }
+        UInt32Type -> { return make UInt32Type in W {} }
         RuneType -> { return make RuneType in W {} }
         SumType { const ref key = domain } -> { return make SumType in W { domain = copy_identity(key) where [W -> W] } }
         UInt64Type -> { return make UInt64Type in W {} }
@@ -460,7 +461,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
     case ty.owner_name of {
         null -> {
             case ty.readonly of { null -> {}; _ -> { return false } }
-            case target of { UInt64Type -> {}; UInt64Brand -> {}; EnumType -> {}; BoolType -> {}; _ -> { return false } }
+            case target of { RuneType -> {}; UInt64Type -> {}; UInt64Brand -> {}; EnumType -> {}; BoolType -> {}; _ -> { return false } }
             input(header, label, target, false, false, null in W)
             return true
         }
