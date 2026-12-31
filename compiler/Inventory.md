@@ -13,6 +13,39 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the reader initializers
+
+At [7ae03bb7](https://github.com/e-wrks/cod/tree/7ae03bb7c6886fae50f67dc467bc0addebe5bc9f)
+[read_module](Revision.cod) selects two different ways to allocate
+a result. [new_unit](Parser.cod) takes no ordinary input. Its result
+placement leads back to the document owner through the explicit clause.
+[diagnostic_scratch](../bundled/pcl/WorkingDiagnostics.cod) borrows
+`issue` readonly. The declared owner P supplies its allocation grant.
+
+[Initialization](checking/Initialization.cod) checks both uses of `make` by init. It keeps the selected fields
+in written order. [The return check](checking/Sequence.cod) follows the
+local binding and compares the product key and owner to the selected
+result. It covers an immediate return. Unlike the unit binding, the
+scratch binding allows rebinding. Returning the original allocation
+after a rebind could deliver a different target. See CoD v0.12.1
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement)
+and [Reference assignment and swap](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#reference-assignment-and-swap).
+
+A private 121-source observer matched all 17 null writes to the
+[Unit](Syntax.cod) declaration. Exchanging the two selection fields in
+the declaration changed the layout order. Exchanging just their writes
+changed the final write. The scratch held two null writes and three
+scalar initializers. Changing those scalars retained 4294967301,
+`UnexpectedEnd` (2) and 4294967307. Renaming the locals kept both
+returns. A new scratch assignment before return left its body pending.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Traced reads through
+EOF covered 130 files each including 24 pcl sources, 1,791,601 bytes
+for `cfe` and 1,791,583 for `cod`. This checks the producer bodies.
+Execution through the reader remains open. Both intact commands stopped
+at preparation with status 1 and no successor.
+
 ### Follow the supplied reader
 
 At [04957243](https://github.com/e-wrks/cod/tree/04957243e458ae4f4c8dfb9f4a94d24e9ccee111)
@@ -38,7 +71,7 @@ a sibling taking a niladic callback preserved the selection. Swapping
 the two diagnostic arguments displaced the scratch loan at position
 eight despite their shared type and owner. The next statement,
 `val usable`, remains pending. This checks the call and its receipt.
-The constructors, parser and callback still need execution.
+The producers, parser and callback still need execution.
 
 The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
 and packaged Clang++ at `-O2` built both commands. Each read 130 sources
