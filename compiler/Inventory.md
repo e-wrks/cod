@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Pass an element through Reader methods
+
+At [b7545108](https://github.com/e-wrks/cod/tree/b75451085de15b7fd1045c61ac293741c8d5dd80),
+[round](grammar/reader/Reader.cod#L184) saves the opening position from
+the first expect and the end from the second. In `make Link (界, ) after`
+the token has reached `after` by the time the extent returns. Each
+[projection](Values.cod#L613) selects its field from the one successful
+answer. In `(x unseen)` the closing check rejects at `unseen` and
+delivers no extent.
+
+[Trailing groups](checking/Entries.cod#L658) and explicit callback
+arguments use the same supplied input after the receiver. The two
+[commas methods](grammar/reader/Reader.cod#L142) pass on the element,
+supply the Boolean close test and supply the refresh. Each [invocation](Values.cod#L1745)
+uses its own supplier's names, including those of a member body.
+The [supply record](Values.cod#L2886) follows the visible fixed record
+chain. The counted close text can cross these calls because [its
+source](GroupCalls.cod#L80) traces back through the actual inputs
+to an image literal. Readonly access alone would permit a moving
+backing. See CoD v0.13.1 [immutable text](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/String.md#immutable-text)
+and [effect installations in here callbacks](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#effect-installations-in-here-callbacks).
+
+The private 128-unit observer kept the [earlier bounds](#return-to-the-outer-initializer-list)
+and restored the positional choice in [construction](Parser.cod#L955).
+The shortened element advanced one token or rejected `bad` expecting
+an item. A separate result exposed the opening position. At each of
+packaged `-O0` and `-O2`, 2,472 comparisons checked empty lists, trivia,
+successive elements, trailing commas, both rejections and each failed
+reservation. They compared both backings, status, restored cuts and
+token at release with moving storage, shared or separate input bytes
+and matching 32- or 64-bit links. Another 3,264 nested and 1,520 earlier
+list comparisons passed per level. The actual option decisions and
+mutable captures remain open. The intact caller still withheld output.
+
+With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `6b528c01` and cod `37ecf02d` each read 137
+sources including 24 pcl through EOF, 2,239,225 and 2,239,207 bytes.
+Both stopped at preparation with status 1.
+
 ### Return to the outer initializer list
 
 At [32bae4a1](https://github.com/e-wrks/cod/tree/32bae4a143955a1428739d23abcfd33e2aacb61d)
