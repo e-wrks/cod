@@ -75,10 +75,11 @@ func bind(names:EntryNames in N, scope:const Bindings in W, source:const SourceB
 }
 
 # A group has its own use lists. The enclosing routine's formals
-# already have the member views of this interpretation.
+# and any retained receiver rows belong to this interpretation.
 func supplied_names(names:EntryNames in N, value:const Expression in N) -> ref EntryNames in N ∀[owner N] {
     const ref body = empty_names() where [N -> N]
     body.parameters = names.parameters
+    body.receivers = names.receivers
     names.groups = make SuppliedGroup in N { expression = value; names = body; next = names.groups }
     return body
 }

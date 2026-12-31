@@ -179,22 +179,23 @@ func check_predicates(entry:const ReachedText in N, ptr first:Application in N) 
 }
 
 # Link the calls checked in a method under its own activation. Keep
-# the receiver on the member call throughout the nested checks.
+# the receiver on the member call throughout the nested checks. A
+# free ancestor can recur through a method and its supplied body.
 func check_member_body(entry:const ReachedText in N, ptr path:const Active in N, call:MemberCall in N,
-    body:const MethodBody in N) -> void ∀[owner N] {
+    body:const MethodBody in N, ptr trail:Trail in N) -> void ∀[owner N] {
     if (entered(path, body)) { return }
     case call.activation of {
         null -> {}
         ref application:Application in N -> {
             application.body = body
             const ref frame = make Active in N { caller = application; installed = null; body = body; parent = path }
-            follow_actions(entry, application, frame, null in N)
+            follow_actions(entry, application, frame, trail)
             return
         }
     }
 }
 
-func link_members(entry:const ReachedText in N, checks:EntryChecks in N, ptr path:const Active in N)
+func link_members(entry:const ReachedText in N, checks:EntryChecks in N, ptr path:const Active in N, ptr trail:Trail in N)
     -> void ∀[owner N] {
     ptr cursor:MemberCall in N = checks.first_member
     while (true) {
@@ -214,7 +215,7 @@ func link_members(entry:const ReachedText in N, checks:EntryChecks in N, ptr pat
                             ref body:const MethodBody in N -> {
                                 call.primitive = append_effect(body, call.inputs)
                                 case call.primitive of {
-                                    null -> { check_member_body(entry, path, call, body) }
+                                    null -> { check_member_body(entry, path, call, body, trail) }
                                     _ -> {}
                                 }
                             }
@@ -563,10 +564,11 @@ func check_group(entry:const ReachedText in N, path:const Active in N, site:Body
                         null -> {}
                         ref checked:Actions in N -> {
                             link_calls(entry, nested)
-                            link_members(entry, nested, path)
+                            const ref frame = enter_scope(checked, null in N, trail)
+                            link_members(entry, nested, path, frame)
                             if (nested.outcome == (Accepted:CallCheck)) {
                                 site.scope = checked
-                                check_actions(entry, nested.calls, path, enter_scope(checked, null in N, trail))
+                                check_actions(entry, nested.calls, path, frame)
                                 if (!effects(checked)) { site.scope = null in N }
                             }
                         }
@@ -644,7 +646,7 @@ func follow_actions(entry:const ReachedText in N, call:Application in N, path:co
                                 call.actions = checked
                                 const ref trail = enter_scope(checked, call, outer)
                                 check_actions(entry, nested.calls, path, trail)
-                                link_members(entry, nested, path)
+                                link_members(entry, nested, path, trail)
                                 if (nested.outcome != (Accepted:CallCheck) || !effects(checked) || !checked_installation(checked)) { call.actions = null in N; return }
                                 follow_groups(entry, path, checked, trail)
                                 if (!complete_path(trail)) { call.actions = null in N }
@@ -675,7 +677,7 @@ func check_status(entry:const ReachedText in N, call:Application in N, body:cons
         null -> { assert false }
         ref file:const ReachedText in N -> {
             val complete <- status_body(file.revision.source, call, body, names, result, nested)
-            link_members(entry, nested, null in N)
+            link_members(entry, nested, null in N, null in N)
             result.first_member = nested.first_member
             if (nested.outcome == (Accepted:CallCheck)) {
                 link_calls(entry, nested)

@@ -67,7 +67,7 @@ func scalar_input(ctx:const Context in N, env:const Environment in N, value:cons
                     case slot.target of { ProductType -> { return true }; _ -> {} }
                 }
             }
-            return case fixed_at(env, use.binder) of { null -> false; _ -> true }
+            return case fixed_at(env.loan, use.binder) of { null -> false; _ -> true }
         }
     }
 }
@@ -825,7 +825,7 @@ func return_record(ctx:Context in N, env:Environment in N, expr:const Expression
     case env.current of {
         null -> { return false }
         ref use:const LocalUse in N -> {
-            case fixed_at(env, use.binder) of {
+            case fixed_at(env.loan, use.binder) of {
                 null -> {}
                 ref loan:const RequiredLoan in N -> {
                     case loan.source.destination of {
@@ -857,7 +857,7 @@ func return_record(ctx:Context in N, env:Environment in N, expr:const Expression
                     return true
                 }
             }
-            case record_at(env, use.binder) of {
+            case record_at(env.records, use.binder) of {
                 null -> { return false }
                 ref build:const RecordBuild in N -> {
                     if (!same_key(build.fields.product.key, key) || !bound_value(env, build.declaration, expr)) return false
@@ -1415,16 +1415,22 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                             }
                         }
                     }
-                    # Only the receiving invocation can lend its new
-                    # record to the following call.
+                    # Continue the supplied element through its own local
+                    # result, guards and writes. A received view is still
+                    # limited to the following call in this invocation.
                     case enclosing of {
                         null -> {}
                         _ -> {
                             case item.next of {
                                 null -> {}
                                 ref next:const Statement in N -> {
-                                    more <- item.kind == (ValueBinding:StatementKind) || next.kind == (FixedReference:StatementKind) ||
-                                        (item.kind == (ViewBinding:StatementKind) && next.kind == (ExpressionStatement:StatementKind))
+                                    more <- case next.kind of {
+                                        FixedReference -> true
+                                        ExpressionStatement -> true
+                                        Branch -> true
+                                        ValueTransfer -> true
+                                        _ -> item.kind == (ValueBinding:StatementKind)
+                                    }
                                 }
                             }
                         }
