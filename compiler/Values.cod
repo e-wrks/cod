@@ -9,12 +9,12 @@ using "./Message.cod" literal
 using "./Spelling.cod" { text_bytes, copy_bytes }
 using "./Syntax.cod" { Routine, Block, CaseArm, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
 using "./Revision.cod" { ReachedText, Revision }
-using "./Formation.cod" { MethodBody, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
-using "./formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodType { ProductType, NullableProduct, VoidType, StringType, ArrayType } }
+using "./Formation.cod" { MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
+using "./formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodType { UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, StringType, ArrayType } }
 using "./ProductStorage.cod" { FieldLocation, locate }
 using "./Project.cod" reached_file
 using "./checking/Definitions.cod" selected_file
-using "./checking/Calls.cod" { Application, Actions, ResultOwner, RecordBuild, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, selected_result, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, selected_result, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -26,7 +26,7 @@ export data Slot {
 }
 export data Function {
     id:ValueId, package:Package, const ref file:const SourceBytes, site:ByteSpan,
-    procedure:bool, ptr slots:const Slot, ptr body:Step, ptr next:const Function,
+    procedure:bool, placed:bool, ptr slots:const Slot, ptr body:Step, ptr next:const Function,
 }
 export data Step {
     kind:StatementKind, id:ValueId, binder:ByteOffset, ptr value:Term, ptr limit:Term,
@@ -48,11 +48,11 @@ export func fresh(graph:Functions in G) -> ValueId ∀[const owner G] {
 }
 
 func counted(target:const MethodType in N) -> bool ∀[const owner N] {
-    return case target of { StringType -> true; ArrayType { const ref vector = shape } -> octets(vector); _ -> false }
+    return case target of { StringType -> true; ArrayType -> true; _ -> false }
 }
 
 # A managed incoming pair is a controller and offset. A synchronous
-# scalar consumer receives the current byte span at the call.
+# scalar consumer of bytes receives the current span at the call.
 func managed(target:const MethodType in N, edge:ByteLength) -> bool ∀[const owner N] {
     if (edge == 0:ByteLength) return false
     return case target of { ProductType -> true; ArrayType -> true; _ -> false }
@@ -65,9 +65,10 @@ func slots(fn:Function in G, facts:const Computation in N, edge:ByteLength) -> b
         case cursor of {
             null -> { return true }
             ref item:const ValueSlot in N -> {
-                # The scalar emitter has only a byte span ABI today.
+                # A direct span still describes bytes. A managed array
+                # instead supplies its controller and count offset.
                 case item.target of {
-                    ArrayType { const ref vector = shape } -> { if (!octets(vector)) return false }
+                    ArrayType { const ref vector = shape } -> { if (edge == 0:ByteLength && !octets(vector)) return false }
                     _ -> {}
                 }
                 val formal <- case item.input of { null -> false; _ -> true }
@@ -164,7 +165,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
         ref value:const CheckedValue in N -> {
             if (value.operation_kind == (PendingCall:ValueAction) || value.operation_kind == (ElementPlace:ValueAction)) return null in G
             case value.target of {
-                ArrayType { const ref vector = shape } -> { if (!octets(vector)) return null in G }
+                ArrayType { const ref vector = shape } -> { if (edge == 0:ByteLength && !octets(vector)) return null in G }
                 _ -> {}
             }
             case value.record of {
@@ -317,6 +318,35 @@ func increment(step:Step in G, graph:Functions in G, entry:const ReachedText in 
     }
 }
 
+# The checked receiver is a direct array parameter. Keep its slot,
+# not a pointer into storage. The index is an independent computation.
+func element(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
+    facts:const Computation in N, edge:ByteLength, dest:const CheckedValue in N)
+    -> ptr const Term in G ∀[owner G, const owner N] {
+    if (edge == 0:ByteLength) return null in G
+    case dest.target of { UInt64Brand -> {}; UInt64Type -> {}; _ -> { return null in G } }
+    const ref place = operation(graph, ElementPlace:ValueAction)
+    case dest.expression.child of {
+        null -> { return null in G }
+        ref receiver:const Expression in N -> {
+            case fact(facts, receiver) of {
+                null -> { return null in G }
+                ref array:const CheckedValue in N -> {
+                    case array.slot of {
+                        null -> { return null in G }
+                        ref slot:const ValueSlot in N -> { place.binder <- slot.binder.first }
+                    }
+                }
+            }
+        }
+    }
+    case dest.expression.arguments of {
+        null -> { return null in G }
+        ref arg:const Argument in N -> { place.first = term(graph, entry, source, facts, edge, arg.value) }
+    }
+    case place.first of { null -> { return null in G }; _ -> { return place } }
+}
+
 func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N, item:const Statement in N)
     -> bool ∀[owner G, const owner N] {
@@ -333,11 +363,16 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                     case dest.slot of {
                         null -> {
                             case routine of { null -> { return false }; _ -> {} }
-                            step.destination = term(graph, entry, source, facts, edge, write.destination)
-                            case step.destination of {
-                                null -> { return false }
-                                ref target:const Term in G -> {
-                                    case target.field of { null -> { return false }; _ -> {} }
+                            if (dest.operation_kind == (ElementPlace:ValueAction)) {
+                                step.destination = element(graph, entry, source, facts, edge, dest)
+                                case step.destination of { null -> { return false }; _ -> {} }
+                            } else {
+                                step.destination = term(graph, entry, source, facts, edge, write.destination)
+                                case step.destination of {
+                                    null -> { return false }
+                                    ref target:const Term in G -> {
+                                        case target.field of { null -> { return false }; _ -> {} }
+                                    }
                                 }
                             }
                         }
@@ -358,6 +393,23 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
             if (item.kind == (FixedReference:StatementKind)) {
                 step.value = construction(graph, entry, source, actions, item, edge)
                 return case step.value of { null -> false; _ -> true }
+            }
+            if (item.kind == (ExpressionStatement:StatementKind)) {
+                step.value = statement_call(graph, entry, actions, item, edge)
+                return case step.value of { null -> false; _ -> true }
+            }
+            if (item.kind == (Return:StatementKind)) {
+                case actions.buffer of {
+                    null -> {}
+                    ref buffer:const ArrayAllocation in N -> {
+                        case actions.returned of {
+                            null -> { return false }
+                            ref returned:const Statement in N -> { if (item is not returned) return false }
+                        }
+                        step.value = fixed_read(graph, buffer.site.declaration)
+                        return case step.value of { null -> false; _ -> true }
+                    }
+                }
             }
             if (item.kind == (PointerBinding:StatementKind)) {
                 step.value = lookup_call(graph, entry, actions, item, edge)
@@ -454,7 +506,17 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     -> ptr const Function in G ∀[owner G, const owner N] {
     const ref fn = make Function in G {
         id <- fresh(graph); package <- package; file = copy_bytes(filename) where [G -> S]
-        site <- site; procedure <- case routine of { null -> false; _ -> true }; slots = null; body = null; next = null
+        site <- site; procedure <- case routine of { null -> false; _ -> true }; placed <- false
+        slots = null; body = null; next = null
+    }
+    case routine of {
+        null -> {}
+        ref actions:const Actions in N -> {
+            case actions.buffer of {
+                null -> {}
+                _ -> { fn.placed <- true }
+            }
+        }
     }
     if (!slots(fn, facts, edge)) return null in G
     fn.body = steps(graph, entry, source, facts, edge, routine, block)
@@ -595,7 +657,7 @@ export func decision(graph:Functions in G, entry:const ReachedText in N, call:co
                         ref method:const FreeMethod in N -> {
                             const ref fn = make Function in G {
                                 id <- fresh(graph); package <- method.package; file = copy_bytes(method.filename) where [G -> S]
-                                site <- make ByteSpan { first <- expr.first; past <- expr.past }; procedure <- false
+                                site <- make ByteSpan { first <- expr.first; past <- expr.past }; procedure <- false; placed <- false
                                 slots = make Slot in G { binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
                                 body = make Step in G {
                                     kind <- Return:StatementKind; id <- fresh(graph); binder <- 0:ByteOffset; value = value
@@ -726,6 +788,24 @@ func placed_copy(graph:Functions in G, facts:const Computation in N, edge:ByteLe
 func construction(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     actions:const Actions in N, item:const Statement in N, edge:ByteLength)
     -> ptr Term in G ∀[owner G, const owner N] {
+    case actions.buffer of {
+        null -> {}
+        ref buffer:const ArrayAllocation in N -> {
+            if (buffer.site.declaration is item) {
+                case buffer.site.shape.element of { UInt64Brand -> {}; UInt64Type -> {}; _ -> { return null in G } }
+                const ref result = operation(graph, NewWords:ValueAction)
+                result.edge <- edge
+                case term(graph, entry, source, actions.facts, edge, buffer.extent.expression) of {
+                    null -> { return null in G }
+                    ref size:Term in G -> {
+                        result.first = size
+                        size.next = term(graph, entry, source, actions.facts, edge, buffer.fill.expression)
+                        case size.next of { null -> { return null in G }; _ -> { return result } }
+                    }
+                }
+            }
+        }
+    }
     case actions.path of {
         null -> {}
         ref bytes:const ArrayLoan in N -> {
@@ -751,26 +831,26 @@ func construction(graph:Functions in G, entry:const ReachedText in N, source:con
     }
 }
 
-func lookup_input(graph:Functions in G, facts:const Computation in N, arg:const CallInput in N)
+func loan_input(graph:Functions in G, facts:const Computation in N, arg:const CallInput in N)
     -> ptr Term in G ∀[owner G, const owner N] {
     case arg.slot of {
         null -> {}
         ref slot:const ValueSlot in N -> { return slot_read(graph, slot.binder.first) }
     }
-    case arg.bytes of {
+    case arg.buffer of {
         null -> {}
-        ref bytes:const ArrayLoan in N -> {
-            if (arg.form != (ArrayInput:InputForm)) return null in G
-            return fixed_read(graph, bytes.declaration)
+        ref buffer:const ArrayAllocation in N -> {
+            if (arg.form != (ArrayStorage:InputForm)) return null in G
+            return fixed_read(graph, buffer.site.declaration)
         }
     }
     case arg.forwarded of {
-        null -> { return null in G }
+        null -> {}
         ref original:const CallInput in N -> {
             case formal(facts, original) of {
                 null -> { return null in G }
                 ref slot:const ValueSlot in N -> {
-                    case slot.target of { ProductType -> {}; _ -> { return null in G } }
+                    case slot.target of { ProductType -> {}; ArrayType -> {}; _ -> { return null in G } }
                     const ref read = slot_read(graph, slot.binder.first)
                     read.managed <- true
                     return read
@@ -778,6 +858,63 @@ func lookup_input(graph:Functions in G, facts:const Computation in N, arg:const 
             }
         }
     }
+    case arg.bytes of {
+        null -> { return null in G }
+        ref bytes:const ArrayLoan in N -> {
+            if (arg.form != (ArrayInput:InputForm)) return null in G
+            return fixed_read(graph, bytes.declaration)
+        }
+    }
+}
+
+func arguments(graph:Functions in G, actions:const Actions in N, call:const Application in N,
+    invoke:Term in G) -> ptr Term in G ∀[owner G, const owner N] {
+    case invoke.called of { null -> { return null in G }; _ -> {} }
+    ptr cursor:const CallInput in N = call.inputs.first
+    ptr last:Term in G = null
+    while (true) {
+        case cursor of {
+            null -> { return invoke }
+            ref arg:const CallInput in N -> {
+                case loan_input(graph, actions.facts, arg) of {
+                    null -> { return null in G }
+                    ref value:Term in G -> {
+                        case last of {
+                            null -> { invoke.first = value }
+                            ref prior:Term in G -> { prior.next = value }
+                        }
+                        last = value
+                    }
+                }
+                cursor = arg.next
+            }
+        }
+    }
+    return null in G
+}
+
+func statement_call(graph:Functions in G, entry:const ReachedText in N, actions:const Actions in N,
+    item:const Statement in N, edge:ByteLength) -> ptr Term in G ∀[owner G, const owner N] {
+    ptr cursor:const Application in N = actions.calls
+    while (true) {
+        case cursor of {
+            null -> { return null in G }
+            ref call:const Application in N -> {
+                case item.value of {
+                    null -> { return null in G }
+                    ref expr:const Expression in N -> {
+                        if (call.expression is expr) {
+                            const ref invoke = operation(graph, Invoke:ValueAction)
+                            invoke.called = update(graph, entry, call, edge)
+                            return arguments(graph, actions, call, invoke)
+                        }
+                    }
+                }
+                cursor = call.next
+            }
+        }
+    }
+    return null in G
 }
 
 func lookup_call(graph:Functions in G, entry:const ReachedText in N, actions:const Actions in N,
@@ -791,27 +928,7 @@ func lookup_call(graph:Functions in G, entry:const ReachedText in N, actions:con
                 ref call:const Application in N -> {
                     const ref invoke = operation(graph, Invoke:ValueAction)
                     invoke.called = walk(graph, entry, call, edge)
-                    case invoke.called of { null -> { return null in G }; _ -> {} }
-                    ptr cursor:const CallInput in N = call.inputs.first
-                    ptr last:Term in G = null
-                    while (true) {
-                        case cursor of {
-                            null -> { return invoke }
-                            ref arg:const CallInput in N -> {
-                                case lookup_input(graph, actions.facts, arg) of {
-                                    null -> { return null in G }
-                                    ref value:Term in G -> {
-                                        case last of {
-                                            null -> { invoke.first = value }
-                                            ref prior:Term in G -> { prior.next = value }
-                                        }
-                                        last = value
-                                    }
-                                }
-                                cursor = arg.next
-                            }
-                        }
-                    }
+                    return arguments(graph, actions, call, invoke)
                 }
             }
         }
@@ -826,9 +943,37 @@ export func update(graph:Functions in G, entry:const ReachedText in N, call:cons
         null -> { return null in G }
         ref result:const MethodType in N -> { case result of { VoidType -> {}; _ -> { return null in G } } }
     }
+    return routine_body(graph, entry, call, edge, false)
+}
+
+# A checked return of the fresh array delivers its offset in the
+# selected destination. The input owner can be distinct or the same.
+export func array_producer(graph:Functions in G, entry:const ReachedText in N,
+    call:const Application in N, edge:ByteLength) -> ptr const Function in G ∀[owner G, const owner N] {
+    if (edge != 4:ByteLength && edge != 8:ByteLength) return null in G
+    case selected_result(call) of {
+        null -> { return null in G }
+        ref result:const MethodType in N -> { case result of { ArrayReference -> {}; _ -> { return null in G } } }
+    }
+    return routine_body(graph, entry, call, edge, true)
+}
+
+func routine_body(graph:Functions in G, entry:const ReachedText in N, call:const Application in N,
+    edge:ByteLength, placed:bool) -> ptr const Function in G ∀[owner G, const owner N] {
     case call.actions of {
         null -> { return null in G }
         ref actions:const Actions in N -> {
+            case actions.buffer of {
+                null -> { if (placed) return null in G }
+                ref buffer:const ArrayAllocation in N -> {
+                    if (!placed) return null in G
+                    case actions.returned of { null -> { return null in G }; _ -> {} }
+                    case call.destination of {
+                        null -> { return null in G }
+                        ref dest:const ResultOwner in N -> { if (buffer.destination is not dest) return null in G }
+                    }
+                }
+            }
             case actions.continuation of { null -> {}; _ -> { return null in G } }
             case call.method of {
                 null -> { return null in G }

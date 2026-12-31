@@ -1,4 +1,4 @@
-"""Lower the closed scalar functions. Values are words or counted bytes.
+"""Lower the closed scalar functions. Values include words, counted spans and owner-relative loans.
 The success bit keeps a failed assertion distinct from a Boolean answer.
 """
 default {}
@@ -26,12 +26,16 @@ func succeed(out:StringBuilder in O, id:ValueId) -> void ∀[owner O] {
     out.append(":\n")
 }
 
-func read_byte(out:StringBuilder in O, id:ValueId, bytes:ValueId, index:ValueId) -> void ∀[owner O] {
+func bounds(out:StringBuilder in O, id:ValueId, count:ValueId, index:ValueId) -> void ∀[owner O] {
     tag(out, "  %ok", id)
     tag(out, " = icmp ult i64 %v", index)
-    tag(out, ", %v", bytes)
+    tag(out, ", %v", count)
     out.append("\n")
     succeed(out, id)
+}
+
+func read_byte(out:StringBuilder in O, id:ValueId, bytes:ValueId, index:ValueId) -> void ∀[owner O] {
+    bounds(out, id, bytes, index)
     tag(out, "  %at", id)
     tag(out, " = getelementptr i8, ptr %p", bytes)
     tag(out, ", i64 %v", index)
@@ -315,9 +319,32 @@ func copy_text(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O
     }
 }
 
+func new_words(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
+    case expr.first of {
+        null -> { assert false }
+        ref count:const Term in G -> {
+            evaluate(out, count)
+            case count.next of {
+                null -> { assert false }
+                ref fill:const Term in G -> {
+                    evaluate(out, fill)
+                    tag(out, "  %v", expr.id)
+                    out.append(" = call i64 @words(ptr %destination")
+                    limit(out, expr.edge)
+                    tag(out, ", i64 %v", count.id)
+                    tag(out, ", i64 %v", fill.id)
+                    out.append(")\n")
+                    allocated(out, expr.id)
+                }
+            }
+        }
+    }
+}
+
 func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
     val id <- expr.id
     val kind <- expr.operation_kind
+    if (kind == (NewWords:ValueAction)) { new_words(out, expr) return }
     if (kind == (NewRecord:ValueAction)) { construct(out, expr) return }
     if (kind == (CopyText:ValueAction)) { copy_text(out, expr) return }
     if (kind == (ReadRecord:ValueAction)) {
@@ -467,10 +494,42 @@ func branch(out:StringBuilder in O, step:const Step in G, condition:ValueId) -> 
     out.append(":\n")
 }
 
+# Check the index before evaluating the RHS. A reserve can move the
+# array, so reload the base before addressing its eight-byte element.
+func write_word(out:StringBuilder in O, dest:const Term in G, index:const Term in G, value:const Term in G)
+    -> void ∀[owner O, const owner G] {
+    val id <- dest.id
+    tag(out, "  %offset", id)
+    numbered(out, " = load i64, ptr %slot", dest.binder)
+    out.append("\n")
+    evaluate(out, index)
+    base(out, id, dest.binder)
+    array_value(out, id)
+    bounds(out, id, id, index.id)
+    evaluate(out, value)
+    tag(out, "  %current", id)
+    numbered(out, " = load ptr, ptr %data", dest.binder)
+    tag(out, "\n  %array", id)
+    tag(out, " = getelementptr i8, ptr %current", id)
+    tag(out, ", i64 %offset", id)
+    tag(out, "\n  %items", id)
+    tag(out, " = getelementptr i64, ptr %array", id)
+    tag(out, ", i64 1\n  %at", id)
+    tag(out, " = getelementptr i64, ptr %items", id)
+    tag(out, ", i64 %v", index.id)
+    tag(out, "\n  store i64 %v", value.id)
+    tag(out, ", ptr %at", id)
+    out.append("\n")
+}
+
 func assign(out:StringBuilder in O, dest:const Term in G, value:const Term in G) -> void ∀[owner O, const owner G] {
     case dest.first of {
         null -> { assert false }
         ref receiver:const Term in G -> {
+            if (dest.operation_kind == (ElementPlace:ValueAction)) {
+                write_word(out, dest, receiver, value)
+                return
+            }
             evaluate(out, receiver)
             case dest.field of {
                 null -> { assert false }
@@ -513,9 +572,14 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
                             Branch -> { branch(out, step, value.id) }
                             Match -> { branch(out, step, value.id) }
                             PointerBinding -> { store(out, value.id, step.binder) }
+                            ExpressionStatement -> {}
                             FixedReference -> {
                                 numbered(out, "  %data", step.binder)
-                                numbered(out, " = getelementptr i8, ptr %data", value.binder)
+                                if (value.operation_kind == (NewWords:ValueAction)) {
+                                    out.append(" = getelementptr i8, ptr %destination")
+                                } else {
+                                    numbered(out, " = getelementptr i8, ptr %data", value.binder)
+                                }
                                 numbered(out, ", i64 0\n  %ref", step.binder)
                                 tag(out, " = add i64 0, %v", value.id)
                                 out.append("\n")
@@ -541,7 +605,8 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
 
 func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> void ∀[owner O, const owner G] {
     ptr cursor:const Slot in G = fn.slots
-    val comma <- false
+    val comma <- header && fn.placed
+    if (comma) { out.append("ptr %destination") }
     while (true) {
         case cursor of {
             null -> { return }
