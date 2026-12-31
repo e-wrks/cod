@@ -7,15 +7,20 @@ using "pcl" ByteSpan
 using "./Syntax.cod" { Statement, StatementKind, Expression, Block }
 using "./Revision.cod" ReachedText
 using "./checking/Calls.cod" { Application, Actions, CallInput, CallInputs, InputForm, RecordBuild, ValueSlot, ValueAction, CheckedValue }
-using "./Values.cod" { Functions, Function, fact, update }
+using "./Values.cod" { Functions, Function, fact, update, array_producer }
+using "./RegionStorage.cod" region_storage
+using "./Tree.cod" TreeLayout
+using "./Formation.cod" RegionLocal
+using "./checking/Calls.cod" { ArrayMatch, ArrayLoan, Acquisition, ResultOwner }
 using "./Launch.cod" { ArgumentLoad, ArgumentSource }
 using "./Filename.cod" launch
-using "./InputOperation.cod" { first_statement, invokes }
+using "./InputOperation.cod" { first_statement, invokes, follows, begins }
 
 export data Notification {
     const ref routine:const Function, const ref path:const ArgumentLoad, present:bool,
 }
-export data Response { ptr notification:const Notification, answer:bool }
+export data Analysis { const ref run:const TreeLayout, const ref lines:const Function }
+export data Response { ptr notification:const Notification, ptr analysis:const Analysis, answer:bool }
 
 # Refer to the same demand value used to choose the source root.
 func demand(load:const Application in N, input:const CallInput in N) -> bool ∀[const owner N] {
@@ -106,7 +111,8 @@ func application(steps:const Actions in N, item:const Statement in N)
 
 export func response(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
     loads:const ArgumentLoad in G, load:const Application in N, sources:const RecordBuild in N,
-    steps:const Actions in N, block:const Block in N, edge:ByteLength)
+    steps:const Actions in N, block:const Block in N, edge:ByteLength, document_edge:ByteLength,
+    ptr selection:const ArrayMatch in N)
     -> ptr const Response in G ∀[owner G, const owner N] {
     ptr cursor:const Statement in N = block.body
     ptr sent:const Notification in G = null
@@ -133,13 +139,145 @@ export func response(graph:Functions in G, entry:const ReachedText in N, caller:
             case item.value of {
                 null -> { return null in G }
                 ref expr:const Expression in N -> {
+                    case application(steps, item) of {
+                        null -> {}
+                        ref call:const Application in N -> {
+                            case selection of {
+                                null -> { return null in G }
+                                ref input:const ArrayMatch in N -> {
+                                    return analysis(graph, entry, sent, call, input, document_edge)
+                                }
+                            }
+                        }
+                    }
                     case fact(steps.facts, expr) of {
                         null -> { return null in G }
                         ref literal:const CheckedValue in N -> {
                             if (literal.operation_kind != (Truth:ValueAction)) return null in G
-                            return make Response in G { notification = sent; answer <- literal.magnitude != 0 }
+                            return make Response in G { notification = sent; analysis = null; answer <- literal.magnitude != 0 }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+# Check the actual borrowed bytes and the independent document grant.
+# The other inputs here are already available values and loans.
+func line_inputs(call:const Application in N, input:const ArrayMatch in N, lines:const Application in N)
+    -> bool ∀[const owner N] {
+    case lines.inputs.first of {
+        null -> { return false }
+        ref source:const CallInput in N -> {
+            case source.next of { null -> {}; _ -> { return false } }
+            case source.forwarded of {
+                null -> { return false }
+                ref arg:const CallInput in N -> {
+                    case arg.matched of {
+                        null -> { return false }
+                        ref actual:const ArrayMatch in N -> { if (actual is not input) return false }
+                    }
+                }
+            }
+        }
+    }
+    case lines.destination of {
+        null -> { return false }
+        ref dest:const ResultOwner in N -> {
+            if (dest.caller is not call) return false
+            case dest.allocator.forwarded of {
+                null -> { return false }
+                ref actual:const CallInput in N -> { if (actual is not input.owner_input) return false }
+            }
+        }
+    }
+    ptr cursor:const CallInput in N = call.inputs.first
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref arg:const CallInput in N -> {
+                case arg.form of {
+                    MatchedArray -> {}
+                    RootLoan -> {}
+                    RecordLoan -> {}
+                    BuilderLoan -> {}
+                    LaunchText -> {}
+                    EnumLiteral -> {}
+                    _ -> { return false }
+                }
+                cursor = arg.next
+            }
+        }
+    }
+    return false
+}
+
+func completed(graph:Functions in G, entry:const ReachedText in N, ptr sent:const Notification in G,
+    acquired:const Acquisition in N, lines:const ArrayLoan in N, edge:ByteLength, answer:bool)
+    -> ptr const Response in G ∀[owner G, const owner N] {
+    case region_storage(acquired) where [G -> G] of {
+        null -> { return null in G }
+        ref run:const TreeLayout in G -> {
+            case array_producer(graph, entry, lines.source, edge) of {
+                null -> { return null in G }
+                ref producer:const Function in G -> {
+                    return make Response in G {
+                        notification = sent; answer <- answer
+                        analysis = make Analysis in G { run = run; lines = producer }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# A live continuation after the line table still needs its own lowering.
+func analysis(graph:Functions in G, entry:const ReachedText in N, ptr sent:const Notification in G,
+    call:const Application in N, input:const ArrayMatch in N, edge:ByteLength)
+    -> ptr const Response in G ∀[owner G, const owner N] {
+    case call.actions of {
+        null -> { return null in G }
+        ref steps:const Actions in N -> {
+            case steps.continuation of { null -> {}; _ -> { return null in G } }
+            case steps.returned of {
+                null -> { return null in G }
+                ref tail:const Statement in N -> {
+                    if (tail.kind != (Return:StatementKind)) return null in G
+                    case tail.value of {
+                        null -> { return null in G }
+                        ref expr:const Expression in N -> {
+                            return analyze_sequence(graph, entry, sent, call, input, steps, edge, tail, expr)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func analyze_sequence(graph:Functions in G, entry:const ReachedText in N, ptr sent:const Notification in G,
+    call:const Application in N, input:const ArrayMatch in N, steps:const Actions in N, edge:ByteLength,
+    tail:const Statement in N, expr:const Expression in N)
+    -> ptr const Response in G ∀[owner G, const owner N] {
+    val answer <- false
+    case fact(steps.facts, expr) of {
+        null -> { return null in G }
+        ref literal:const CheckedValue in N -> {
+            if (literal.operation_kind != (Truth:ValueAction)) return null in G
+            answer <- literal.magnitude != 0
+        }
+    }
+    case steps.acquired of {
+        null -> { return null in G }
+        ref acquired:const Acquisition in N -> {
+            if (!begins(call, acquired.local.declaration)) return null in G
+            case steps.path of {
+                null -> { return null in G }
+                ref lines:const ArrayLoan in N -> {
+                    if (!follows(lines.declaration, acquired.local.declaration) || !follows(tail, lines.declaration)) return null in G
+                    if (!line_inputs(call, input, lines.source)) return null in G
+                    return completed(graph, entry, sent, acquired, lines, edge, answer)
                 }
             }
         }

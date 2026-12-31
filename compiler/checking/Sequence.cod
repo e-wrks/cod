@@ -368,6 +368,10 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         }
         Return -> {
             case item.next of { null -> {}; _ -> { return false } }
+            case env.acquired of {
+                null -> {}
+                _ -> { return scalar_statement(ctx, check, env, item, expr) }
+            }
             case env.link of {
                 null -> {}
                 ref link:const ProductReceipt in N -> { return return_link(ctx, env, expr, link) }
@@ -434,7 +438,17 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
                     # the acquisition. Keep its statement pending.
                     case env.acquired of {
                         null -> {}
-                        _ -> { case env.bytes of { null -> {}; _ -> { more <- false } } }
+                        _ -> {
+                            case env.bytes of {
+                                null -> {}
+                                _ -> {
+                                    case item.next of {
+                                        null -> {}
+                                        ref next:const Statement in N -> { more <- next.kind == (Return:StatementKind) }
+                                    }
+                                }
+                            }
+                        }
                     }
                     # Only the absent arm of the product match continues.
                     if ((matches && !open_match) || item.kind == (Return:StatementKind)) { returned = item }

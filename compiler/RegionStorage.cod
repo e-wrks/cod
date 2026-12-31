@@ -1,0 +1,152 @@
+"""Place the checked roots in declaration order. Keep the writes in
+construction order, descending through inline products only.
+"""
+default {}
+
+using "bytes" { ByteOffset, ByteLength, (+), byte_distance }
+using "cod/operators" { (==), (>) }
+using "./Syntax.cod" { Expression, ExpressionKind, Argument }
+using "./formation" RegionField
+using "./checking/Calls.cod" { Acquisition, Application, RegionStart, RegionBuild, Initializers, FieldWrite,
+    GraphFormat, ValueAction, CheckedValue, Computation }
+using "./ProductStorage.cod" { aligned, dimensions, position, FieldLocation }
+using "./Tree.cod" { TreeLayout, store }
+using "./Values.cod" fact
+
+func scalar(tree:TreeLayout in G, at:ByteOffset, width:ByteLength, facts:const Computation in N,
+    value:const CheckedValue in N) -> bool ∀[owner G, const owner N] {
+    if (value.operation_kind == (Number:ValueAction)) {
+        store(tree, at, width, value.magnitude)
+        return true
+    }
+    if (value.operation_kind != (Conversion:ValueAction)) return false
+    case value.expression.child of {
+        null -> { return false }
+        ref child:const Expression in N -> {
+            case fact(facts, child) of {
+                null -> { return false }
+                ref number:const CheckedValue in N -> {
+                    if (number.operation_kind != (Number:ValueAction)) return false
+                    store(tree, at, width, number.magnitude)
+                    return true
+                }
+            }
+        }
+    }
+}
+
+func initialize(tree:TreeLayout in G, base:ByteOffset, facts:const Computation in N,
+    fields:const Initializers in N) -> bool ∀[owner G, const owner N] {
+    ptr cursor:const FieldWrite in N = fields.first
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref write:const FieldWrite in N -> {
+                case position(fields.product, write.field, tree.edge, fields) where [G -> G] of {
+                    null -> { return false }
+                    ref cell:const FieldLocation in G -> {
+                        val at <- base + byte_distance(0:ByteOffset, cell.at)
+                        case write.nested of {
+                            null -> {
+                                case write.value of {
+                                    null -> {
+                                        if (write.input.value.kind != (NullLiteral:ExpressionKind)) return false
+                                        store(tree, at, cell.width, 0)
+                                    }
+                                    ref value:const CheckedValue in N -> {
+                                        if (!scalar(tree, at, cell.width, facts, value)) return false
+                                    }
+                                }
+                            }
+                            ref child:const Initializers in N -> {
+                                if (!initialize(tree, at, facts, child)) return false
+                            }
+                        }
+                    }
+                }
+                cursor = write.next
+            }
+        }
+    }
+    return false
+}
+
+func construction(ptr cursor:const RegionBuild in N, field:const RegionField in N)
+    -> ptr const RegionBuild in N ∀[const owner N] {
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref build:const RegionBuild in N -> {
+                if (build.field is field) return build
+                cursor = build.next
+            }
+        }
+    }
+    return null in N
+}
+
+# The check paired each declaration with one initializer. Walk the
+# declarations up to the selected root to recover its aligned start.
+func place(tree:TreeLayout in G, first:const RegionBuild in N, selected:const RegionBuild in N)
+    -> bool ∀[owner G, const owner N] {
+    ptr cursor:const RegionField in N = first.start.field
+    val at <- 8:ByteOffset
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref field:const RegionField in N -> {
+                case construction(first, field) of {
+                    null -> { return false }
+                    ref build:const RegionBuild in N -> {
+                        case dimensions(build.fields, tree.edge) where [G -> G] of {
+                            null -> { return false }
+                            ref shape:const FieldLocation in G -> {
+                                val start <- aligned(at, shape.alignment)
+                                at <- start + shape.extent
+                                if (tree.edge == 4:ByteLength && at:UInt64 > 4294967296:UInt64) return false
+                                if (build is selected) {
+                                    val extent <- byte_distance(0:ByteOffset, at)
+                                    if (extent > tree.extent) { tree.extent <- extent }
+                                    if (shape.alignment > tree.alignment) { tree.alignment <- shape.alignment }
+                                    return initialize(tree, start, first.start.facts, build.fields)
+                                }
+                            }
+                        }
+                    }
+                }
+                cursor = field.next
+            }
+        }
+    }
+    return false
+}
+
+export func region_storage(acquired:const Acquisition in N)
+    -> ptr const TreeLayout in G ∀[owner G, const owner N] {
+    case acquired.initializer.construction of {
+        null -> { return null in G }
+        ref first:const RegionBuild in N -> {
+            val edge <- 4:ByteLength
+            case first.start.format of {
+                Offset32 -> {}
+                Offset64 -> { edge <- 8:ByteLength }
+                WidthFailure -> { return null in G }
+            }
+            const ref tree = make TreeLayout in G {
+                edge <- edge; root <- 8:ByteOffset; extent <- 8:ByteLength; alignment <- edge
+                first = null; last = null
+            }
+            ptr cursor:const RegionBuild in N = first
+            while (true) {
+                case cursor of {
+                    null -> { return tree }
+                    ref build:const RegionBuild in N -> {
+                        if (!place(tree, first, build)) return null in G
+                        cursor = build.next
+                    }
+                }
+            }
+        }
+    }
+    return null in G
+}

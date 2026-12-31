@@ -5,12 +5,12 @@ using "bytes" { ByteOffset, ByteLength }
 using "cod/operators" (==)
 using "string/Builder.cod" StringBuilder
 using "./Tree.cod" TreeLayout
-using "./TreeEmission.cod" { decimal, numbered, acquire, initialize }
+using "./TreeEmission.cod" { decimal, numbered, acquire, header, initialize }
 using "./InputEmission.cod" input_operation
 using "./Values.cod" Function
 using "./ValueEmission.cod" tag
 using "./Launch.cod" ArgumentLoad
-using "./FileResponse.cod" { Response, Notification }
+using "./FileResponse.cod" { Response, Notification, Analysis }
 using "./ProjectInput.cod" ProjectInput
 using "./Filename.cod" { Filename, Piece }
 
@@ -106,7 +106,7 @@ func records(out:StringBuilder in O, read:const ProjectInput in G) -> void ∀[o
 func notify(out:StringBuilder in O, arm:const Response in G, layout:const TreeLayout in G)
     -> void ∀[owner O, const owner G] {
     case arm.notification of {
-        null -> { out.append("  br label %answered\n") }
+        null -> {}
         ref notice:const Notification in G -> {
             val id <- notice.routine.id
             tag(out, "  %size", id)
@@ -122,9 +122,29 @@ func notify(out:StringBuilder in O, arm:const Response in G, layout:const TreeLa
             tag(out, ")\n  %notified", id)
             tag(out, " = extractvalue %Scalar %sent", id)
             tag(out, ", 0\n  br i1 %notified", id)
-            out.append(", label %answered, label %failed_join\n")
+            tag(out, ", label %after_notice", id)
+            tag(out, ", label %failed_join\nafter_notice", id)
+            out.append(":\n")
         }
     }
+    case arm.analysis of {
+        null -> { out.append("  br label %answered\n") }
+        ref analysis:const Analysis in G -> { analyze(out, analysis) }
+    }
+}
+
+# Only the present branch has the source offset. The run is independent
+# of the document whose current base the line allocation may replace.
+func analyze(out:StringBuilder in O, analysis:const Analysis in G) -> void ∀[owner O, const owner G] {
+    out.append("  %run = call ptr @malloc(i64 ")
+    decimal(out, analysis.run.extent:UInt64)
+    out.append(")\n  %missing_run = icmp eq ptr %run, null\n")
+    out.append("  br i1 %missing_run, label %failed_join, label %acquired\nacquired:\n")
+    header(out, analysis.run.edge, analysis.run.alignment, "%run")
+    initialize(out, analysis.run, "%run")
+    tag(out, "  %lines = call %Scalar @fn", analysis.lines.id)
+    out.append("(ptr %doc, ptr %doc, i64 %offset)\n  %indexed = extractvalue %Scalar %lines, 0\n")
+    out.append("  call void @free(ptr %run)\n  br i1 %indexed, label %answered, label %failed_join\n")
 }
 
 # The completed builder stays immutable until load returns. Its bytes

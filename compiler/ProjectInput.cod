@@ -29,10 +29,10 @@ func responses(graph:Functions in G, entry:const ReachedText in N, caller:const 
     case binding.arm.body of {
         null -> { return null in G }
         ref arm:const Block in N -> {
-            case response(graph, entry, caller, loads, load, first, steps, arm, sources.edge) of {
+            case response(graph, entry, caller, loads, load, first, steps, arm, sources.edge, reached.edge, steps.matched) of {
                 null -> { return null in G }
                 ref yes:const Response in G -> {
-                    case response(graph, entry, caller, loads, load, first, steps, binding.absent, sources.edge) of {
+                    case response(graph, entry, caller, loads, load, first, steps, binding.absent, sources.edge, reached.edge, null in N) of {
                         null -> { return null in G }
                         ref no:const Response in G -> {
                             return make ProjectInput in G {

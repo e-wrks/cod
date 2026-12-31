@@ -476,15 +476,15 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
     delivered(image, 71, b"", closed=True)
     if args:
         # Keep compile through the protected read and its handler. Bound
-        # analyze and the continuations after load and try. Both file
-        # notifications still run on their respective normal paths.
+        # analyze after the parse run and line table, and the callers
+        # after load and try. Keep both notifications and the actual load.
         before, tail = body.split(b"    case project.texts of", 1)
         project_source = edited / "compiler/Project.cod"
         original = project_source.read_bytes()
         trimmed = original
-        start = trimmed.index(b"            return analyze(source, dest, path, role,")
-        end = trimmed.index(b"\n        }", start)
-        trimmed = trimmed[:start] + b"            return true" + trimmed[end:]
+        start = trimmed.index(b"    const ref reports = read_module", trimmed.index(b"proc analyze("))
+        end = trimmed.index(b"\n}", start)
+        trimmed = trimmed[:start] + b"    return true" + trimmed[end:]
         start = trimmed.index(b"    case dest.revision of", trimmed.index(b"export proc read_project"))
         end = trimmed.index(b"    return clean", start)
         project_source.write_bytes(trimmed[:start] + trimmed[end:])

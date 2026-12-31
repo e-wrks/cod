@@ -8,9 +8,9 @@ using "./Formation.cod" { ProductField, RootProduct }
 using "./formation" { MethodType { ProductType }, RegionField }
 using "./checking" { Application, Initializers, RegionBuild, RegionStart, Acquisition, FieldWrite, GraphFormat }
 
-export data ZeroStore { at:ByteOffset, ptr next:ZeroStore }
+export data InitialStore { at:ByteOffset, width:ByteLength, value:UInt64, ptr next:InitialStore }
 export data TreeLayout {
-    edge:ByteLength, root:ByteOffset, extent:ByteLength, ptr first:ZeroStore, ptr last:ZeroStore,
+    edge:ByteLength, root:ByteOffset, extent:ByteLength, alignment:ByteLength, ptr first:InitialStore, ptr last:InitialStore,
 }
 
 # Fields in this product are all same-owner links. The first eight
@@ -24,7 +24,7 @@ func layout(product:const RootProduct in N, edge:ByteLength, start:ByteOffset)
             null -> {
                 if (past == start) return null in G
                 return make TreeLayout in G {
-                    edge <- edge; root <- start; extent <- byte_distance(0:ByteOffset, past)
+                    edge <- edge; alignment <- edge; root <- start; extent <- byte_distance(0:ByteOffset, past)
                     first = null; last = null
                 }
             }
@@ -40,6 +40,16 @@ func layout(product:const RootProduct in N, edge:ByteLength, start:ByteOffset)
     return null in G
 }
 
+export func store(tree:TreeLayout in G, at:ByteOffset, width:ByteLength, value:UInt64)
+    -> void ∀[owner G] {
+    const ref write = make InitialStore in G { at <- at; width <- width; value <- value; next = null }
+    case tree.last of {
+        null -> { tree.first = write }
+        ref prior:InitialStore in G -> { prior.next = write }
+    }
+    tree.last = write
+}
+
 # The declaration determines the offset. Initializer order determines
 # the order in which those slots receive zero.
 func initialize(tree:TreeLayout in G, product:const RootProduct in N, dest:const ProductField in N)
@@ -51,12 +61,7 @@ func initialize(tree:TreeLayout in G, product:const RootProduct in N, dest:const
             null -> { return false }
             ref field:const ProductField in N -> {
                 if (field is dest) {
-                    const ref write = make ZeroStore in G { at <- at; next = null }
-                    case tree.last of {
-                        null -> { tree.first = write }
-                        ref prior:ZeroStore in G -> { prior.next = write }
-                    }
-                    tree.last = write
+                    store(tree, at, tree.edge, 0)
                     return true
                 }
                 at <- at + tree.edge
