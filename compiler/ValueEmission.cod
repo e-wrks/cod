@@ -73,7 +73,7 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
         case cursor of {
             null -> { more <- false }
             ref item:const Term in G -> {
-                evaluate(out, item)
+                if (item.operation_kind != (RelayGroup:ValueAction)) { evaluate(out, item) }
                 cursor = item.next
             }
         }
@@ -97,6 +97,9 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
                         case expr.first of { null -> {}; _ -> { out.append(", ") } }
                     }
                 }
+                if (fn.result == (GroupResult:ResultForm)) {
+                    numbered(out, "ptr %supply", expr.binder)
+                }
                 if (fn.result == (LexicalResult:ResultForm)) {
                     out.append("ptr %destination")
                     case expr.first of { null -> {}; _ -> { out.append(", ") } }
@@ -110,11 +113,20 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
         case cursor of {
             null -> { more <- false }
             ref item:const Term in G -> {
-                if (item.counted) { tag(out, "ptr %p", item.id) out.append(", ") }
-                else {
-                    if (item.managed) { numbered(out, "ptr %data", item.binder) out.append(", ") }
+                if (item.operation_kind == (RelayGroup:ValueAction)) {
+                    numbered(out, "ptr %supply", item.binder)
+                } else {
+                    if (item.operation_kind == (ReadCapture:ValueAction)) {
+                        tag(out, "ptr %controller", item.id)
+                        out.append(", ")
+                    } else {
+                        if (item.counted) { tag(out, "ptr %p", item.id) out.append(", ") }
+                        else {
+                            if (item.managed) { numbered(out, "ptr %data", item.binder) out.append(", ") }
+                        }
+                    }
+                    tag(out, "i64 %v", item.id)
                 }
-                tag(out, "i64 %v", item.id)
                 case item.next of { null -> {}; _ -> { out.append(", ") } }
                 cursor = item.next
             }
@@ -427,6 +439,15 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
     if (kind == (NewWords:ValueAction)) { new_words(out, expr) return }
     if (kind == (NewRecord:ValueAction)) { construct(out, expr) return }
     if (kind == (CopyText:ValueAction)) { copy_text(out, expr) return }
+    if (kind == (ReadCapture:ValueAction)) {
+        load_loan(out, id, expr.component, false)
+        tag(out, "\n  %controller", id)
+        tag(out, " = extractvalue { ptr, i64 } %loan", id)
+        tag(out, ", 0\n  %v", id)
+        tag(out, " = extractvalue { ptr, i64 } %loan", id)
+        out.append(", 1\n")
+        return
+    }
     if (kind == (ReadRecord:ValueAction)) {
         tag(out, "  %v", id)
         numbered(out, " = add i64 0, %ref", expr.binder)
@@ -769,6 +790,11 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
                             numbered(out, "  %data", value.binder)
                             out.append(" = getelementptr i8, ptr %destination, i64 0\n")
                         }
+                        if (step.kind == (ViewBinding:StatementKind)) {
+                            out.append("  %destination = alloca { ptr, i64 }, i64 ")
+                            decimal(out, value.magnitude)
+                            out.append("\n")
+                        }
                         case step.destination of {
                             null -> { evaluate(out, value) }
                             ref dest:const Term in G -> { assign(out, dest, value) }
@@ -791,6 +817,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
                                 }
                             }
                             PointerBinding -> { store(out, value.id, step.binder) }
+                            ViewBinding -> {}
                             ExpressionStatement -> {}
                             FixedReference -> {
                                 numbered(out, "  %data", step.binder)
@@ -834,6 +861,16 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
 
 # Unpack the component descriptors, never an address into the movable
 # backing. Each field access still resolves the controller at that use.
+func load_loan(out:StringBuilder in O, id:ValueId, index:ComponentIndex, installed:bool) -> void ∀[owner O] {
+    tag(out, "  %component", id)
+    out.append(" = getelementptr { ptr, i64 }, ptr ")
+    if (installed) { out.append("%installed") } else { out.append("%environment") }
+    out.append(", i64 ")
+    decimal(out, index:UInt64)
+    tag(out, "\n  %loan", id)
+    tag(out, " = load { ptr, i64 }, ptr %component", id)
+}
+
 func capture_loans(out:StringBuilder in O, first:const LoanSlot in G) -> void ∀[owner O, const owner G] {
     ptr cursor:const LoanSlot in G = first
     while (true) {
@@ -841,11 +878,7 @@ func capture_loans(out:StringBuilder in O, first:const LoanSlot in G) -> void �
             null -> { return }
             ref item:const LoanSlot in G -> {
                 val id <- item.id
-                tag(out, "  %component", id)
-                out.append(" = getelementptr { ptr, i64 }, ptr %installed, i64 ")
-                decimal(out, item.index:UInt64)
-                tag(out, "\n  %loan", id)
-                tag(out, " = load { ptr, i64 }, ptr %component", id)
+                load_loan(out, id, item.index, true)
                 numbered(out, "\n  %data", item.binder)
                 tag(out, " = extractvalue { ptr, i64 } %loan", id)
                 tag(out, ", 0\n  %offset", id)
@@ -864,6 +897,10 @@ func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> 
     ptr cursor:const Slot in G = fn.slots
     val comma <- header && (fn.result == (PlacedResult:ResultForm) || fn.result == (LexicalResult:ResultForm))
     if (comma) { out.append("ptr %destination") }
+    if (header && fn.result == (GroupResult:ResultForm)) {
+        out.append("ptr %environment")
+        comma <- true
+    }
     case fn.captures of {
         null -> {}
         ref first:const LoanSlot in G -> {
@@ -882,13 +919,17 @@ func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> 
                 if (header) {
                     if (!item.parameter) return;
                     if (comma) { out.append(", ") }
-                    if (item.counted || item.managed) {
-                        numbered(out, "ptr %data", name)
-                        out.append(", ")
+                    if (item.group) { numbered(out, "ptr %supply", name) }
+                    else {
+                        if (item.counted || item.managed) {
+                            numbered(out, "ptr %data", name)
+                            out.append(", ")
+                        }
+                        numbered(out, "i64 %arg", name)
                     }
-                    numbered(out, "i64 %arg", name)
                     comma <- true
-                } else {
+                }
+                if (!header && !item.group) {
                     numbered(out, "  %slot", name)
                     if (item.pair) { out.append(" = alloca %Plain\n") }
                     else { out.append(" = alloca i64\n") }
