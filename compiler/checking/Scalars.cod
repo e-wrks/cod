@@ -14,7 +14,7 @@ using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" { view_input, formal_component }
 using "./Locals.cod" { Environment, matches_owner, bound_slot, local_input, fixed_input, relay }
-using "./Entries.cod" { Checking, EntryChecks, check_invocation, member_invocation, remember_call, magnitude, command_text, annotation_at }
+using "./Entries.cod" { Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
@@ -602,6 +602,12 @@ func fixed_argument(ctx:Context in N, expr:const Expression in N)
 
 func actual(ctx:Context in N, inputs:CallInputs in N, expr:const Expression in N)
     -> bool ∀[owner N] {
+    if (expr.kind == (Callback:ExpressionKind)) {
+        case ctx.sequence_check of {
+            null -> { return false }
+            ref check:Checking in N -> { return supplied(check, inputs, expr) }
+        }
+    }
     if (expr.kind == (Name:ExpressionKind)) {
         case fixed_argument(ctx, expr) of {
             null -> {}
@@ -1225,18 +1231,17 @@ export func word_product(entry:const ReachedText in N, ty:const MethodType in N)
     return true
 }
 
-# Read a saved value from its own slot, independently of any loans
-# passed to the producer.
-func part(ctx:Context in N, expr:const Expression in N, label:ByteSpan, slot:const ValueSlot in N)
+# Select the same declared component on a saved pair or a fresh
+# answer. The base expression owns the read or invocation.
+func part(ctx:Context in N, expr:const Expression in N, label:ByteSpan, target:const MethodType in N)
     -> ptr const CheckedValue in N ∀[owner N] {
-    case product_type(ctx.entry, slot.target) of {
+    case product_type(ctx.entry, target) of {
         null -> { return null in N }
         ref product:const RootProduct in N -> {
             case product_member(ctx.source, product, label) of {
                 null -> { return null in N }
                 ref field:const ProductField in N -> {
                     const ref read = record(ctx, expr, ReadPart:ValueAction, field.target)
-                    read.slot = slot
                     read.part = field
                     return read
                 }
@@ -1322,6 +1327,15 @@ func fixed_member(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
 func project(ctx:Context in N, expr:const Expression in N, base:const Expression in N, label:ByteSpan)
     -> ptr const CheckedValue in N ∀[owner N] {
     if (base.kind == (SymbolRead:ExpressionKind)) return installed_component(ctx, expr, base)
+    if (base.kind == (Call:ExpressionKind)) {
+        case operand(ctx, base) of {
+            null -> { return null in N }
+            ref answer:const CheckedValue in N -> {
+                if (!word_product(ctx.entry, answer.target)) return null in N
+                return part(ctx, expr, label, answer.target)
+            }
+        }
+    }
     if (base.kind == (Field:ExpressionKind)) {
         case operand(ctx, base) of {
             null -> { return null in N }
@@ -1399,6 +1413,11 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
                 ArrayType -> { return parameter_member(ctx, expr, base, label, slot) }
                 _ -> {}
             }
+            if (copied_product(slot)) {
+                const ref read = record(ctx, base, ReadBits:ValueAction, slot.target)
+                read.slot = slot
+                return part(ctx, expr, label, slot.target)
+            }
             case slot.input of {
                 null -> {
                     case slot.matched_field of {
@@ -1408,11 +1427,9 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
                                 match.binding.readonly, null in N, null in N, match)
                         }
                     }
-                    case slot.initializer of { null -> { return null in N }; _ -> {} }
-                    return part(ctx, expr, label, slot)
+                    return null in N
                 }
                 ref arg:const CallInput in N -> {
-                    if (arg.form == (BitsInput:InputForm)) return part(ctx, expr, label, slot)
                     case arg.formal of {
                         null -> { return null in N }
                         ref formal:const FormalInput in N -> {
@@ -1426,7 +1443,7 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
 }
 
 export func receiver_input(ctx:Context in N, check:Checking in N, env:Environment in N,
-    inputs:CallInputs in N, receiver:const Expression in N) -> bool ∀[owner N] {
+    inputs:CallInputs in N, receiver:const Expression in N, expr:const Expression in N) -> bool ∀[owner N] {
     case receiver.kind of {
         Name -> { if (!local_input(env, check.source, inputs, receiver)) return false }
         Field -> {
@@ -1437,13 +1454,13 @@ export func receiver_input(ctx:Context in N, check:Checking in N, env:Environmen
         }
         _ -> { return false }
     }
-    return true
+    return trailing(check, inputs, expr)
 }
 
 func select_value(ctx:Context in N, check:Checking in N, env:Environment in N,
     expr:const Expression in N) -> bool ∀[owner N] {
     return member_invocation((inputs, receiver) => {{
-        if (!receiver_input(ctx, check, env, inputs, receiver)) return false
+        if (!receiver_input(ctx, check, env, inputs, receiver, expr)) return false
         ctx.local = env.current
         ctx.free = check.current
         return operands(ctx, inputs, expr.arguments)

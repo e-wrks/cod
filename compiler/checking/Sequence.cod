@@ -167,7 +167,7 @@ func ordinary_inputs(ctx:Context in N, check:Checking in N, env:Environment in N
 func member(ctx:Context in N, check:Checking in N, names:const EntryNames in N, env:Environment in N,
     expr:const Expression in N, use:MemberUse) -> bool ∀[owner N] {
     return member_invocation((inputs, receiver) => {{
-        if (!receiver_input(ctx, check, env, inputs, receiver)) return false
+        if (!receiver_input(ctx, check, env, inputs, receiver, expr)) return false
         return ordinary_inputs(ctx, check, env, inputs, Ordinary:Facility, expr)
     }}, check, names, expr, use)
 }

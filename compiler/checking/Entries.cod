@@ -234,7 +234,7 @@ func annotated_input(check:Checking in N, inputs:CallInputs in N, value:const Ex
     }
 }
 
-func supplied(check:Checking in N, inputs:CallInputs in N, value:const Expression in N) -> bool ∀[owner N] {
+export func supplied(check:Checking in N, inputs:CallInputs in N, value:const Expression in N) -> bool ∀[owner N] {
     case check.env of {
         null -> { return false }
         ref env:const Environment in N -> {
@@ -487,6 +487,7 @@ export func member_statement(check:Checking in N, names:const EntryNames in N, e
         if (receiver.kind != (Name:ExpressionKind) || !local_input(env, check.source, inputs, receiver)) {
             return stop(check, receiver)
         }
+        if (!trailing(check, inputs, expression)) return false
         return positional_inputs((item) => {{
             return argument(check, inputs, Ordinary:Facility, item, null in N)
         }}, check, expression)
@@ -498,7 +499,10 @@ export func member_invocation(here prepare(ref inputs:CallInputs in N, ref recei
     expression:const Expression in N, use:MemberUse) -> bool ∀[owner N] {
     if (expression.kind != (Call:ExpressionKind)) return stop(check, expression)
     case expression.clause of { null -> {}; _ -> { return stop(check, expression) } }
-    case expression.literal of { null -> {}; _ -> { return stop(check, expression) } }
+    case expression.literal of {
+        null -> {}
+        ref literal:const CallbackLiteral in N -> { if (literal.body.form != (FullScope:BlockForm)) return stop(check, expression) }
+    }
     case expression.child of {
         null -> { return stop(check, expression) }
         ref field:const Expression in N -> {
@@ -649,27 +653,33 @@ func propagates(check:const Checking in N, call:const Application in N) -> bool 
     }
 }
 
-func arguments(here prepare(ref call:Application in N) -> bool,
-    check:Checking in N, call:Application in N)
+# A trailing body occupies the first explicit slot, after self
+# for a method. It is invoked only at a checked here use.
+export func trailing(check:Checking in N, inputs:CallInputs in N, expression:const Expression in N)
     -> bool ∀[owner N] {
-    # A trailing body supplies slot one. Its invocation is separate
-    # from evaluating the ordinary operands in written order.
-    case call.expression.literal of {
+    case expression.literal of {
         null -> {}
         ref body:const CallbackLiteral in N -> {
             case check.env of {
-                null -> { return stop(check, call.expression) }
+                null -> { return stop(check, expression) }
                 ref env:const Environment in N -> {
                     if (body.body.form == (FullScope:BlockForm)) {
-                        if (!supplied(check, call.inputs, call.expression)) return stop(check, call.expression)
+                        if (!supplied(check, inputs, expression)) return stop(check, expression)
                     } else {
-                        const ref input = supply(call.inputs, call.expression, SuppliedBody:InputForm)
+                        const ref input = supply(inputs, expression, SuppliedBody:InputForm)
                         input.supplier = env.caller
                     }
                 }
             }
         }
     }
+    return true
+}
+
+func arguments(here prepare(ref call:Application in N) -> bool,
+    check:Checking in N, call:Application in N)
+    -> bool ∀[owner N] {
+    if (!trailing(check, call.inputs, call.expression)) return false
     if (!prepare(call)) return false
     check.result.outcome <- select_call(call)
     if (check.result.outcome != (Accepted:CallCheck)) {
