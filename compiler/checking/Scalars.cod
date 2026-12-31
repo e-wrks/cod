@@ -18,7 +18,7 @@ using "./Entries.cod" { Checking, EntryChecks, body_check, remember_call, magnit
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { prepared_input, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { FieldMatch, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     ptr sequence_check:Checking,
@@ -29,15 +29,23 @@ export data Context {
 
 export func slot(facts:Computation in N, binder:ByteSpan, target:const MethodType in N,
     ptr input:const CallInput in N, writable:bool) -> void ∀[owner N] {
-    bind_slot(facts, binder, target, input, writable, null in N, null in N)
+    bind_slot(facts, binder, target, input, writable, null in N, null in N, null in N)
+}
+
+export func matched_slot(facts:Computation in N, binding:const PresenceBinding in N,
+    value:const CheckedValue in N, owner_input:const CallInput in N) -> void ∀[owner N] {
+    const ref match = make FieldMatch in N { subject = value; binding = binding; owner_input = owner_input }
+    const ref target = make ProductType in N { product = binding.target }
+    bind_slot(facts, binding.name, target, null in N, false, null in N, null in N, match)
 }
 
 # A copied product and a present target can have the same nominal
 # type. Only the former takes its bits from a value initializer.
 func bind_slot(facts:Computation in N, binder:ByteSpan, target:const MethodType in N,
     ptr input:const CallInput in N, writable:bool, ptr initializer:const CheckedValue in N,
-    ptr component:const ViewLoan in N) -> void ∀[owner N] {
+    ptr component:const ViewLoan in N, ptr matched_field:const FieldMatch in N) -> void ∀[owner N] {
     facts.slots = make ValueSlot in N {
+        matched_field = matched_field;
         component = component; initializer = initializer; binder <- binder; target = target; input = input; writable <- writable; next = facts.slots
     }
 }
@@ -348,6 +356,7 @@ func relay_slot(ptr caller:const Application in N, inputs:CallInputs in N, value
     case value.slot of {
         null -> { return false }
         ref slot:const ValueSlot in N -> {
+            if (pass_match(inputs, value.expression, slot)) return true
             case slot.input of {
                 null -> { return false }
                 ref received:const CallInput in N -> { return relay(caller, inputs, value.expression, received) }
@@ -374,7 +383,7 @@ export func pass_component(inputs:CallInputs in N, value:const CheckedValue in N
     }
 }
 
-func argument(ctx:Context in N, inputs:CallInputs in N, value:const CheckedValue in N) -> bool ∀[owner N] {
+export func argument(ctx:Context in N, inputs:CallInputs in N, value:const CheckedValue in N) -> bool ∀[owner N] {
     if (pass_component(inputs, value)) return true
     if (value.operation_kind == (TextLiteral:ValueAction)) {
         supply(inputs, value.expression, ImageText:InputForm):void
@@ -521,6 +530,11 @@ func needs_sequence(ctx:const Context in N, inputs:const CallInputs in N) -> boo
             null -> { return false }
             ref arg:const CallInput in N -> {
                 if (arg.form == (SelectedFunction:InputForm)) return true
+                # The arm has lent a fixed target. Check its uses in
+                # the receiving activation, including further relays.
+                if (arg.form == (PresentLoan:InputForm)) {
+                    case arg.slot of { null -> {}; _ -> { return true } }
+                }
                 # A relay already received the component as an ordinary
                 # parameter. Only the original selection needs this path.
                 if (arg.form == (ViewReference:InputForm)) {
@@ -829,7 +843,7 @@ func array_field(ctx:Context in N, expr:const Expression in N, base:const Expres
 export func bind_component(ctx:Context in N, origin:const CallInput in N, loan:const ViewLoan in N) -> void ∀[owner N] {
     const ref site = origin.expression
     bind_slot(ctx.facts, make ByteSpan { first <- site.first; past <- site.past },
-        loan.selected.field.target, origin, false, null in N, loan)
+        loan.selected.field.target, origin, false, null in N, loan, null in N)
 }
 
 func installed_component(ctx:Context in N, expr:const Expression in N, symbol:const Expression in N)
@@ -1254,7 +1268,7 @@ func statement(ctx:Context in N, item:const Statement in N, expr:const Expressio
                                 BoolType -> {}
                                 _ -> { if (!word(value.target)) return false }
                             }
-                            bind_slot(ctx.facts, site, value.target, null in N, true, value, null in N)
+                            bind_slot(ctx.facts, site, value.target, null in N, true, value, null in N, null in N)
                             return true
                         }
                     }

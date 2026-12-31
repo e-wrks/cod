@@ -4,28 +4,55 @@ default {}
 using "cod/operators" (==)
 using "pcl" ByteSpan
 using "./../Syntax.cod" { Expression, ExpressionKind, Statement, Transfer, Member, FieldMode }
-using "./../Formation.cod" { links_to, same_key, ProductSlot, ProductField, PresenceBinding, LocalUse }
+using "./../Formation.cod" { links_to, same_key, DefinitionKey, ProductSlot, ProductField, PresenceBinding, LocalUse }
 using "./../formation" MethodType { NullableProduct, ProductType }
 using "./Calls.cod" { ProductReceipt, ProductMatch, Projection, Computation, ValueSlot, ValueAction, Application, CallInput, CheckedValue, selected_result }
 using "./Entries.cod" { Checking, invocation }
 using "./Locals.cod" { Environment, borrow_owner, bound_slot, matches_owner, bound_value }
 using "./Regions.cod" result_input
-using "./Scalars.cod" { Context, checked_operand, slot as local_slot, record }
+using "./Scalars.cod" { Context, matched_slot, checked_operand, slot as local_slot, record }
 
-func field_link(ctx:Context in N, check:Checking in N, env:Environment in N,
-    slot:const ProductSlot in N, expr:const Expression in N) -> ptr const Projection in N ∀[owner N] {
+# Both an explicit pointer local and a direct match take the owner
+# from the selected nullable field.
+func nullable_field(ctx:Context in N, check:Checking in N, env:Environment in N,
+    expr:const Expression in N, target:const DefinitionKey in N, role:ByteSpan, readonly:bool)
+    -> ptr const CheckedValue in N ∀[owner N] {
     case checked_operand(ctx, check, env, expr) of {
         null -> { return null in N }
         ref value:const CheckedValue in N -> {
             case value.projection of {
                 null -> { return null in N }
                 ref link:const Projection in N -> {
-                    if (link.field.declaration.mode != (Nullable:FieldMode) || !links_to(link.field, slot.target)) return null in N
-                    if (link.readonly && !slot.readonly) return null in N
-                    if (!matches_owner(ctx.source, link.owner_input, slot.owner_name)) return null in N
-                    return link
+                    if (link.field.declaration.mode != (Nullable:FieldMode) || !links_to(link.field, target)) return null in N
+                    if (link.readonly && !readonly) return null in N
+                    if (!matches_owner(ctx.source, link.owner_input, role)) return null in N
+                    return value
                 }
             }
+        }
+    }
+}
+
+func field_link(ctx:Context in N, check:Checking in N, env:Environment in N,
+    slot:const ProductSlot in N, expr:const Expression in N) -> ptr const Projection in N ∀[owner N] {
+    case nullable_field(ctx, check, env, expr, slot.target, slot.owner_name, slot.readonly) of {
+        null -> { return null in N }
+        ref value:const CheckedValue in N -> { return value.projection }
+    }
+}
+
+export func bind_field(ctx:Context in N, check:Checking in N, env:Environment in N,
+    expr:const Expression in N, binding:const PresenceBinding in N) -> bool ∀[owner N] {
+    case binding.axis of { null -> {}; _ -> { return false } }
+    case nullable_field(ctx, check, env, expr, binding.target, binding.owner_name, binding.readonly) of {
+        null -> { return false }
+        ref value:const CheckedValue in N -> {
+            case value.projection of {
+                null -> { return false }
+                ref field:const Projection in N -> { matched_slot(ctx.facts, binding, value, field.owner_input) }
+            }
+            env.slots = ctx.facts.slots
+            return true
         }
     }
 }

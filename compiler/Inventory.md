@@ -13,6 +13,43 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Borrow the matched continuation
+
+At [25347e82](https://github.com/e-wrks/cod/tree/25347e82b03aeb24ee2d7f3b8638f75cbe755663)
+[`include_continuation`](../bundled/pcl/Choice.cod#L119) can pass the
+current item to [`add_missing`](../bundled/pcl/WorkingDiagnostics.cod#L126).
+The two offset comparisons guard the match. The present arm borrows the
+item readonly in P. The diagnostic grants allocation in the same P.
+Clearing the continuation changes the session field. Rereading that
+field for the argument would lose the target.
+
+[Checking](checking/Sequence.cod) associates each arm with its own
+subject. [Preparation](Values.cod) keeps the received offset in a local
+slot and passes the original controller with it. A projected array going
+to `prepend_item` also needs its offset, even for an empty spelling.
+A synchronous byte comparison can use the current span. See CoD v0.12.1
+[Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#matching-and-control)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement).
+
+A private 128-unit observer prepared `end_of_input` with only the body
+of `merge_items` reduced to `prepend_item(diagnostic, item.kind, item.bytes)`.
+With packaged `-O0` and `-O2`, both P widths and shared or separate
+source storage, equality changed only the outcome to EmptySuccess.
+On remaining input a missing hint or a different hint offset skipped
+the third reservation and cleared the continuation. A matching hint
+prepended its label ahead of EndOfInput. Every successful reservation
+moved P. Failing the third left EndOfInput at the head and skipped the
+final clear. Adding a clear before `add_missing` kept that earlier clear
+on failure and still delivered the same label on success. The intact
+recursive merge stopped preparation before emission.
+
+The [bounded collect](#supply-the-reader-from-collect) and its three
+write variants passed. Both `-O2` commands built with
+[the verified seed](../translator/README.md#store-target-access-in-a-method-result)
+read 137 sources including 24 pcl to EOF, 2,048,417 bytes for `cfe`
+and 2,048,399 for `cod`. Both returned 1 at preparation without a
+successor.
+
 ### Copy the spelling into the diagnostic owner
 
 At [2de905dc](https://github.com/e-wrks/cod/tree/2de905dc9af918306874cda9ee953a0fd778ff4f)

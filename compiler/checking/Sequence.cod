@@ -3,7 +3,7 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
-using "./../Syntax.cod" { Argument, CallbackLiteral, BlockForm, Block, CaseArm, Receiver, Statement, StatementKind, Routine, Operation, Transfer, Expression, ExpressionKind }
+using "./../Syntax.cod" { Argument, CallbackLiteral, BlockForm, Block, CaseItems, CaseArm, Receiver, Statement, StatementKind, Routine, Operation, Transfer, Expression, ExpressionKind }
 using "./../Spelling.cod" { named, same_word }
 using "./../Entry.cod" grouped_write
 using "./../Formation.cod" { ProductField, Facility, LocalUse, ViewInstallation, DelayedTransfer, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
@@ -20,10 +20,10 @@ using "./Initialization.cod" { construct_local, assign_record, bits_return }
 using "./Calls.cod" { MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Locals.cod" { Environment, actual, anchor, environment, materialize, bound_value }
-using "./Scalars.cod" { Context, slot, bind_component, value_context, delayed_write, scalar_statement, member_test, bind_call, pass_component, computed, checked_operand, cell_literal }
+using "./Scalars.cod" { Context, slot, bind_component, value_context, delayed_write, scalar_statement, member_test, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
-using "./Links.cod" { return_absence, return_link, receive_product, rebind, bind_target }
+using "./Links.cod" { return_absence, return_link, receive_product, rebind, bind_field, bind_target }
 
 # Decide before consuming the local. A field of a parameter can supply
 # an evaluated scalar. A local array or acquisition uses its loan instead.
@@ -48,8 +48,7 @@ func effect_inputs(ctx:Context in N, check:Checking in N, env:Environment in N, 
             case checked_operand(ctx, check, env, value) of {
                 null -> { return false }
                 ref read:const CheckedValue in N -> {
-                    if (!pass_component(inputs, read)) { computed(inputs, read) }
-                    return true
+                    return scalar_argument(ctx, inputs, read)
                 }
             }
         }
@@ -419,6 +418,36 @@ func match_bytes(ctx:Context in N, check:Checking in N, env:Environment in N,
     return arm(ctx, check, env, names, binding.arm.body, true)
 }
 
+# An activation can have several matches, even on the same product.
+# Use the arm selected by this statement, independent of spelling.
+func binding_at(names:const EntryNames in N, item:const Statement in N)
+    -> ptr const PresenceBinding in N ∀[const owner N] {
+    case item.arms of {
+        null -> { return null in N }
+        ref arms:const CaseItems in N -> {
+            case arms.first of {
+                null -> { return null in N }
+                ref absent:const CaseArm in N -> { return binding_for(names, absent.next) }
+            }
+        }
+    }
+}
+
+func binding_for(names:const EntryNames in N, ptr selected:const CaseArm in N)
+    -> ptr const PresenceBinding in N ∀[const owner N] {
+    ptr cursor:const PresenceBinding in N = names.presence
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref binding:const PresenceBinding in N -> {
+                if (binding.arm is selected) return binding
+                cursor = binding.next
+            }
+        }
+    }
+    return null in N
+}
+
 # Only the typed arm has a loan. At the outer match it returns
 # before the continuation. Inside the walk it may advance the slot.
 func match_product(ctx:Context in N, check:Checking in N, env:Environment in N,
@@ -568,9 +597,14 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         OwnedHandle -> { return own_resource(ctx, check, env, names, item, expr) }
         Match -> {
             if (expr.kind == (Call:ExpressionKind)) return match_call(ctx, check, env, item)
-            case names.presence of {
+            case binding_at(names, item) of {
                 null -> { return false }
                 ref binding:const PresenceBinding in N -> {
+                    if (expr.kind == (Field:ExpressionKind)) {
+                        return bind_field(ctx, check, env, expr, binding) &&
+                            arm(ctx, check, env, names, binding.absent, false) &&
+                            arm(ctx, check, env, names, binding.arm.body, false)
+                    }
                     case env.link of {
                         null -> {}
                         ref link:const ProductReceipt in N -> {
@@ -837,8 +871,8 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                     case item.value of {
                         null -> { return null in N }
                         ref subject:const Expression in N -> {
-                            if (subject.kind == (Call:ExpressionKind)) {
-                                if (!match_call(ctx, check, env, item)) return null in N
+                            if (subject.kind == (Call:ExpressionKind) || subject.kind == (Field:ExpressionKind)) {
+                                if (!step(ctx, check, env, names, item, subject, true)) return null in N
                                 case env.pending of {
                                     null -> { cursor = item.next }
                                     ref pending:const Statement in N -> { cursor = pending; more <- false }

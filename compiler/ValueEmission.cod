@@ -641,6 +641,18 @@ func branch(out:StringBuilder in O, step:const Step in G, condition:ValueId) -> 
     tag(out, "\nyes", id)
     if (step.kind == (Match:StatementKind)) {
         out.append(":\n")
+        # A present field supplies a fixed offset under the original
+        # controller. The next access can follow a backing movement.
+        case step.value of {
+            null -> { assert false }
+            ref subject:const Term in G -> {
+                if (subject.operation_kind == (ReadField:ValueAction)) {
+                    numbered(out, "  %data", step.binder)
+                    numbered(out, " = getelementptr i8, ptr %data", subject.binder)
+                    out.append(", i64 0\n")
+                }
+            }
+        }
         store(out, condition, step.binder)
         if (!steps(out, step.group, false)) {
             tag(out, "  br label %after", id)
