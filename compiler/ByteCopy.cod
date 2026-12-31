@@ -1,0 +1,269 @@
+"""Resolve a placed byte copy before the defining scope is released."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" { SourceBytes, ByteSpan }
+using "./Formation.cod" { Bindings, ByteCopy, array_copy, builtin_name, resolve_free, Facility, FreeUse }
+using "./Spelling.cod" { same_word, named }
+using "./Syntax.cod" { Routine, Parameter, Block, Statement, StatementKind, Expression, ExpressionKind, Operation, Transfer, Argument }
+
+# This straight-line subset has one input, one local array and one
+# iteration binding. Reject shadowing rather than confuse the two uses.
+func same(source:const SourceBytes in N, a:ByteSpan, b:ByteSpan) -> bool ∀[const owner N] {
+    return same_word(source, a.first, a.past, b.first, b.past)
+}
+
+func local(source:const SourceBytes in N, ptr expr:const Expression in N, binding:ByteSpan) -> bool ∀[const owner N] {
+    case expr of {
+        null -> { return false }
+        ref value:const Expression in N -> {
+            return value.kind == (Name:ExpressionKind) &&
+                same_word(source, value.first, value.past, binding.first, binding.past)
+        }
+    }
+}
+
+func plain(item:const Argument in N) -> bool ∀[const owner N] {
+    case item.marker of { null -> {}; _ -> { return false } }
+    case item.ellipsis of { null -> {}; _ -> { return false } }
+    case item.mode of { null -> {}; _ -> { return false } }
+    case item.quantity of { null -> {}; _ -> { return false } }
+    return true
+}
+
+func zero(source:const SourceBytes in N, ptr expr:const Expression in N) -> bool ∀[const owner N] {
+    case expr of {
+        null -> { return false }
+        ref value:const Expression in N -> {
+            return value.kind == (Integer:ExpressionKind) && named(source, value.first, value.past, "0")
+        }
+    }
+}
+
+# The size call takes text alone. The byte call additionally takes
+# the current index converted to the storage primitive's UInt64.
+func primitive(scope:const Bindings in W, source:const SourceBytes in N,
+    ptr expr:const Expression in N, text:ByteSpan, ptr index:const ByteSpan in N)
+    -> ptr const FreeUse in N ∀[const owner W, owner N] {
+    case expr of {
+        null -> { return null in N }
+        ref call:const Expression in N -> {
+            if (call.kind != (Call:ExpressionKind)) return null in N
+            case call.clause of { null -> {}; _ -> { return null in N } }
+            case call.literal of { null -> {}; _ -> { return null in N } }
+            case call.arguments of {
+                null -> { return null in N }
+                ref arg:const Argument in N -> {
+                    if (!plain(arg) || !local(source, arg.value, text)) return null in N
+                    case index of {
+                        null -> { case arg.next of { null -> {}; _ -> { return null in N } } }
+                        ref item:const ByteSpan in N -> {
+                            if (!position(scope, source, arg.next, item)) return null in N
+                        }
+                    }
+                }
+            }
+            case call.child of {
+                null -> { return null in N }
+                ref name:const Expression in N -> {
+                    if (name.kind != (Name:ExpressionKind)) return null in N
+                    val site <- make ByteSpan { first <- name.first; past <- name.past }
+                    if (same(source, site, text)) return null in N
+                    return resolve_free(scope, source, site, Name:ExpressionKind)
+                }
+            }
+        }
+    }
+}
+
+func position(scope:const Bindings in W, source:const SourceBytes in N,
+    ptr arg:const Argument in N, index:ByteSpan) -> bool ∀[const owner W, const owner N] {
+    case arg of {
+        null -> { return false }
+        ref item:const Argument in N -> {
+            if (!plain(item) || item.value.kind != (Annotation:ExpressionKind)) return false
+            case item.next of { null -> {}; _ -> { return false } }
+            case item.value.label of {
+                null -> { return false }
+                ref ty:const ByteSpan in N -> {
+                    return builtin_name(scope, source, ty, "UInt64") && local(source, item.value.child, index)
+                }
+            }
+        }
+    }
+}
+
+func bounds(source:const SourceBytes in N, array:ByteSpan, axis:ByteSpan, ptr expr:const Expression in N)
+    -> bool ∀[const owner N] {
+    case expr of {
+        null -> { return false }
+        ref value:const Expression in N -> {
+            if (value.kind != (Binary:ExpressionKind)) return false
+            case value.operation of {
+                null -> { return false }
+                ref op:const Operation in N -> {
+                    case op.stride of { null -> {}; _ -> { return false } }
+                    if (!named(source, op.first, op.past, "..")) return false
+                    if (op.left.kind != (Annotation:ExpressionKind) || !zero(source, op.left.child)) return false
+                    case op.left.label of {
+                        null -> { return false }
+                        ref ty:const ByteSpan in N -> { if (!same(source, ty, axis)) return false }
+                    }
+                    if (op.right.kind != (Field:ExpressionKind) || !local(source, op.right.child, array)) return false
+                    case op.right.label of {
+                        null -> { return false }
+                        ref field:const ByteSpan in N -> { return named(source, field.first, field.past, "size") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func destination(source:const SourceBytes in N, transfer:const Transfer in N, array:ByteSpan, index:ByteSpan)
+    -> bool ∀[const owner N] {
+    if (!named(source, transfer.marker.first, transfer.marker.past, "<-")) return false
+    if (transfer.destination.kind != (Brackets:ExpressionKind)) return false
+    if (!local(source, transfer.destination.child, array)) return false
+    case transfer.destination.arguments of {
+        null -> { return false }
+        ref arg:const Argument in N -> {
+            case arg.next of { null -> {}; _ -> { return false } }
+            return plain(arg) && local(source, arg.value, index)
+        }
+    }
+}
+
+func write_byte(scope:const Bindings in W, source:const SourceBytes in N, loop:const Statement in N,
+    text:ByteSpan, array:ByteSpan, index:const ByteSpan in N) -> ptr const FreeUse in N ∀[const owner W, owner N] {
+    if (same(source, text, index) || same(source, array, index)) return null in N
+    case loop.group of {
+        null -> { return null in N }
+        ref block:const Block in N -> {
+            case block.body of {
+                null -> { return null in N }
+                ref item:const Statement in N -> {
+                    if (item.kind != (ValueTransfer:StatementKind)) return null in N
+                    case item.next of { null -> {}; _ -> { return null in N } }
+                    case item.transfer of {
+                        null -> { return null in N }
+                        ref transfer:const Transfer in N -> {
+                            if (!destination(source, transfer, array, index)) return null in N
+                        }
+                    }
+                    return primitive(scope, source, item.value, text, index)
+                }
+            }
+        }
+    }
+}
+
+func traversal(scope:const Bindings in W, source:const SourceBytes in N, loop:const Statement in N,
+    text:ByteSpan, array:ByteSpan, axis:ByteSpan) -> ptr const FreeUse in N ∀[const owner W, owner N] {
+    if (same(source, text, array) || !bounds(source, array, axis, loop.value)) return null in N
+    case loop.next of {
+        null -> { return null in N }
+        ref tail:const Statement in N -> {
+            if (tail.kind != (Return:StatementKind) || !local(source, tail.value, array)) return null in N
+            case tail.next of { null -> {}; _ -> { return null in N } }
+        }
+    }
+    case loop.binding of {
+        null -> { return null in N }
+        ref index:const ByteSpan in N -> {
+            case write_byte(scope, source, loop, text, array, index) of {
+                null -> { return null in N }
+                ref use:const FreeUse in N -> {
+                    if (use.facility != (TextByte:Facility)) return null in N
+                    if (same(source, use.site, index) || same(source, use.site, array)) return null in N
+                    case use.methods of { null -> { return use }; _ -> { return null in N } }
+                }
+            }
+        }
+    }
+}
+
+func allocation(scope:const Bindings in W, source:const SourceBytes in N,
+    text:ByteSpan, array:ByteSpan, head:ByteSpan, owner_name:ByteSpan,
+    length:const Expression in N, loop:const Statement in N) -> ptr const ByteCopy in N ∀[const owner W, owner N] {
+    if (length.kind != (Annotation:ExpressionKind)) return null in N
+    case primitive(scope, source, length.child, text, null in N) of {
+        null -> { return null in N }
+        ref size_call:const FreeUse in N -> {
+            if (size_call.facility != (TextSize:Facility)) return null in N
+            case size_call.methods of { null -> {}; _ -> { return null in N } }
+            case length.label of {
+                null -> { return null in N }
+                ref axis:const ByteSpan in N -> {
+                    case traversal(scope, source, loop, text, array, axis) of {
+                        null -> { return null in N }
+                        ref byte_call:const FreeUse in N -> {
+                            return array_copy(scope, source, head, axis, owner_name, size_call, byte_call)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func initialized(scope:const Bindings in W, source:const SourceBytes in N, text:ByteSpan,
+    array:ByteSpan, value:const Expression in N, loop:const Statement in N)
+    -> ptr const ByteCopy in N ∀[const owner W, owner N] {
+    if (value.kind != (Positional:ExpressionKind)) return null in N
+    case value.manager of { null -> {}; _ -> { return null in N } }
+    case value.type_arguments of { null -> {}; _ -> { return null in N } }
+    case value.arguments of {
+        null -> { return null in N }
+        ref count:const Argument in N -> {
+            if (!plain(count)) return null in N
+            case count.next of {
+                null -> { return null in N }
+                ref fill:const Argument in N -> {
+                    if (!plain(fill) || !zero(source, fill.value)) return null in N
+                    case fill.next of { null -> {}; _ -> { return null in N } }
+                }
+            }
+            case value.placement of {
+                null -> { return null in N }
+                ref owner_name:const ByteSpan in N -> {
+                    case value.label of {
+                        null -> { return null in N }
+                        ref head:const ByteSpan in N -> {
+                            return allocation(scope, source, text, array, head, owner_name, count.value, loop)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export func resolve_copy(scope:const Bindings in W, source:const SourceBytes in N, routine:const Routine in N,
+    item:const Statement in N) -> ptr const ByteCopy in N ∀[const owner W, owner N] {
+    case item.target of { null -> {}; _ -> { return null in N } }
+    case routine.receiver of { null -> {}; _ -> { return null in N } }
+    case item.next of {
+        null -> { return null in N }
+        ref loop:const Statement in N -> {
+            if (loop.kind != (Iteration:StatementKind)) return null in N
+            case routine.parameters of {
+                null -> { return null in N }
+                ref param:const Parameter in N -> {
+                    case param.next of { null -> {}; _ -> { return null in N } }
+                    case item.binding of {
+                        null -> { return null in N }
+                        ref array:const ByteSpan in N -> {
+                            case item.value of {
+                                null -> { return null in N }
+                                ref value:const Expression in N -> {
+                                    return initialized(scope, source, param.name, array, value, loop)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -330,7 +330,7 @@ func receiver_call(check:Checking in N, result:StatusBody in N, env:Environment 
                 ref builder:const Workspace in N -> {
                     if (!positional_inputs(check, inputs, Ordinary:Facility, expression, null in N)) return false
                     const ref call = make MemberCall in N {
-                        expression = expression; inputs = inputs; method = null; body = null; next = null
+                        expression = expression; inputs = inputs; method = null; body = null; primitive = null; next = null
                     }
                     check.result.outcome <- select_member(call, builder.local.members, check.source, name)
                     if (check.result.outcome != (Accepted:CallCheck)) {

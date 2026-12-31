@@ -149,7 +149,7 @@ data Reduction {
 
 # Only a defining catalog can introduce these operations. Preserve them
 # through aliases and publication independently of the receiving name.
-export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality, TextSize, BuilderStorage, IoException }
+export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality, TextSize, BuilderStorage, IoException, TextByte, AppendUtf8 }
 
 data Binding {
     facility:Facility, ptr methods:FreeMethods, ptr region_field:const RegionField, ptr builder:BuilderMethods, ptr byte_axis:const DefinitionKey,
@@ -303,7 +303,14 @@ export data PresenceBinding {
     const ref absent:const Block, const ref arm:const CaseArm, name:ByteSpan,
     const ref target:const DefinitionKey, owner_name:ByteSpan, ptr next:PresenceBinding,
 }
+# An array allocation resolves where the body was read. Its caller
+# must still match the selected result head and destination role.
+export data ByteCopy {
+    const ref array:const DefinitionKey, const ref axis:const DefinitionKey,
+    owner_name:ByteSpan, const ref size_call:const FreeUse, const ref byte_call:const FreeUse,
+}
 export data EntryNames {
+    ptr byte_copy:const ByteCopy,
     ptr presence:PresenceBinding, ptr last_presence:PresenceBinding,
     ptr handler:const CatchBinding, ptr text:const Statement,
     ptr first:FreeUse, ptr last:FreeUse, ptr gap:const ByteSpan,
@@ -315,7 +322,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -437,11 +444,42 @@ export func handler_type(scope:const Bindings in W, source:const SourceBytes in 
     }
 }
 
+export func builtin_name(scope:const Bindings in W, source:const SourceBytes in N, site:ByteSpan, name:const String in S)
+    -> bool ∀[const owner W, const owner N, const owner S] {
+    case lookup(scope, source, site.first, site.past) of {
+        null -> { return named(source, site.first, site.past, name) }
+        _ -> { return false }
+    }
+}
+
 export func builtin_string(scope:const Bindings in W, source:const SourceBytes in N, site:ByteSpan)
     -> bool ∀[const owner W, const owner N] {
+    return builtin_name(scope, source, site, "String")
+}
+
+export func array_copy(scope:const Bindings in W, source:const SourceBytes in N,
+    site:ByteSpan, axis:ByteSpan, owner_name:ByteSpan, size_call:const FreeUse in N, byte_call:const FreeUse in N)
+    -> ptr const ByteCopy in N ∀[const owner W, owner N] {
     case lookup(scope, source, site.first, site.past) of {
-        null -> { return named(source, site.first, site.past, "String") }
-        _ -> { return false }
+        null -> { return null in N }
+        ref array:const Binding in W -> {
+            case array.byte_axis of {
+                null -> { return null in N }
+                ref expected:const DefinitionKey in W -> {
+                    case lookup(scope, source, axis.first, axis.past) of {
+                        null -> { return null in N }
+                        ref index:const Binding in W -> {
+                            const ref actual = retained_key(index) where [N -> D]
+                            if (!same_key(actual, expected)) return null in N
+                            return make ByteCopy in N {
+                                array = retained_key(array) where [N -> D]; axis = actual
+                                owner_name <- owner_name; size_call = size_call; byte_call = byte_call
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -2374,14 +2412,14 @@ func select_resource(scope:Bindings in W, source:const SourceBytes in I, request
     # Bootstrap text linkage used privately by the string library.
     resource_head(entries, resource, "result_in_scope", Family:Head)
     resource_head(entries, resource, "prepare_display_operands", Family:Head)
-    resource_head(entries, resource, "utf8_byte", Family:Head)
+    catalog_head(entries, resource, "utf8_byte", Family:Head, TextByte:Facility)
     catalog_head(entries, resource, "utf8_size", Family:Head, TextSize:Facility)
     resource_head(entries, resource, "utf8_rune_at", Family:Head)
     resource_head(entries, resource, "utf8_width_at", Family:Head)
     resource_head(entries, resource, "utf8_slice", Family:Head)
     resource_head(entries, resource, "try_decode_utf8", Family:Head)
     catalog_head(entries, resource, "Utf8BuilderStorage", Nominal:Head, BuilderStorage:Facility)
-    resource_head(entries, resource, "append_utf8", Family:Head)
+    catalog_head(entries, resource, "append_utf8", Family:Head, AppendUtf8:Facility)
     resource_head(entries, resource, "try_append_utf8_span", Family:Head)
     select_catalog(entries, scope, source, request, run, issue)
 }

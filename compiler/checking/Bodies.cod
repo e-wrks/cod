@@ -6,14 +6,49 @@ using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Expression, Statement, Routine }
 using "./Definitions.cod" { declared_body, member_body }
 using "./Regions.cod" status_body
+using "./Append.cod" append_effect
 using "./Resources.cod" check_provider
 using "./Construction.cod" check_construction
-using "./../Formation.cod" { MethodBody, EntryNames, FreeUse, DefinitionKey }
-using "./../formation" { FreeMethod, MemberMethod, MethodHeader, RegionField, MethodType { RegionType } }
+using "./../Formation.cod" { MethodBody, EntryNames, ByteCopy, same_key, FreeUse, DefinitionKey }
+using "./../formation" { FreeMethod, MemberMethod, MethodHeader, RegionField, MethodType { RegionType, ArrayReference, StringType }, FormalInput }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
+using "./../Spelling.cod" same_word
 using "./Calls.cod" { Application, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
+
+# A placed result alone says nothing about the bytes. Retain a copy
+# operation only for a matching body, input, result and allocation role.
+func copy_result(entry:const ReachedText in N, call:Application in N, body:const MethodBody in N,
+    header:const MethodHeader in N, head:const DefinitionKey in N, axis:const DefinitionKey in N, role:ByteSpan)
+    -> void ∀[owner N] {
+    case header.first of {
+        null -> { return }
+        ref input:const FormalInput in N -> {
+            case input.next of { null -> {}; _ -> { return } }
+            case input.target of { StringType -> {}; _ -> { return } }
+        }
+    }
+    case body.names of {
+        null -> {}
+        ref names:const EntryNames in N -> {
+            case names.byte_copy of {
+                null -> {}
+                ref copy:const ByteCopy in N -> {
+                    if (!same_key(head, copy.array) || !same_key(axis, copy.axis)) return;
+                    case reached_file(entry, call.callee.key.package, call.callee.key.filename) of {
+                        null -> {}
+                        ref file:const ReachedText in N -> {
+                            if (same_word(file.revision.source, role.first, role.past, copy.owner_name.first, copy.owner_name.past)) {
+                                call.byte_copy = copy
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 func check_result(entry:const ReachedText in N, call:Application in N, method:const FreeMethod in N,
     body:const MethodBody in N) -> bool ∀[owner N] {
@@ -21,6 +56,10 @@ func check_result(entry:const ReachedText in N, call:Application in N, method:co
         null -> { return false }
         ref header:const MethodHeader in N -> {
             case header.result of {
+                ArrayReference { const ref vector = head, const ref index = axis, const ref binder = role } -> {
+                    copy_result(entry, call, body, header, vector, index, binder)
+                    return true
+                }
                 RegionType { const ref field = member } -> {
                     case reached_file(entry, call.callee.key.package, call.callee.key.filename) of {
                         null -> { return false }
@@ -84,7 +123,7 @@ func link_members(entry:const ReachedText in N, checks:EntryChecks in N, result:
                         checks.outcome <- MissingDefinition:CallCheck
                         return
                     }
-                    _ -> {}
+                    ref body:const MethodBody in N -> { call.primitive = append_effect(body, call.inputs) }
                 }
                 cursor = call.next
             }
