@@ -757,6 +757,12 @@ func deliver(out:StringBuilder in O, step:const Step in G, answer:const PlainRes
     case answer.saved of {
         null -> {}
         ref read:const Term in G -> {
+            if (read.operation_kind == (Invoke:ValueAction)) {
+                invoke(out, read)
+                tag(out, "  ret %Plain %answer", read.id)
+                out.append("\n")
+                return
+            }
             tag(out, "  %saved", id)
             numbered(out, " = load %Plain, ptr %slot", read.binder)
             tag(out, "\n  ret %Plain %saved", id)
