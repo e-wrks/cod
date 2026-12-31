@@ -618,12 +618,18 @@ func arguments(check:Checking in N, call:Application in N, ptr guard:const Count
             }
         }
     }
+    remember_call(check, call)
+    return true
+}
+
+# This is the order of body demands. Execution still follows the
+# original grouped expressions, including short-circuit operations.
+export proc remember_call(check:Checking in N, call:Application in N) -> void ∀[owner N] {
     case check.last_call of {
         null -> { check.result.calls = call }
         ref last:Application in N -> { last.next = call }
     }
     check.last_call = call
-    return true
 }
 
 func statements(check:Checking in N, ptr first:const Statement in N, ptr guard:const CountTest in N)

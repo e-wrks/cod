@@ -336,7 +336,7 @@ export func field_receiver(env:Environment in N, source:const SourceBytes in N,
     }
 }
 
-func relay(caller:const Application in N, actuals:CallInputs in N, value:const Expression in N, source:const CallInput in N)
+export func relay(caller:const Application in N, actuals:CallInputs in N, value:const Expression in N, source:const CallInput in N)
     -> bool ∀[owner N] {
     case source.form of {
         LaunchText -> {}

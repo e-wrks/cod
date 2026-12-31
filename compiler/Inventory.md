@@ -13,6 +13,34 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the child acceptance test
+
+At [25649c11](https://github.com/e-wrks/cod/tree/25649c117ca6ea9429bb1e29e1b73979989b0e72)
+the checker follows [child](../bundled/pcl/Parsing.cod) through
+`val entry <- offset()` and `val accepted <- delivered(parse) && !failed()`.
+[Checking](checking/Scalars.cod) links each selected procedure once at its
+expression. All three require body checks. Only a true result from
+`delivered` reaches the test of `failed()` at execution. The original
+group remains supplied by `collect` through `item` and `child`.
+See CoD v0.12.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access) and [Symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#symbolic-tokens-and-operations).
+
+A private 122-source observer found the three calls in that order
+and the short-circuit conjunction. The word spelling `and` and a
+renamed callback preserved those facts. Changing `&&` to `||`
+changed the checked operation. The active session loan led through
+the inline `ParseState` to its `offset`. Reading `error.recovery`
+instead changed the selected field. Returning `0:ByteOffset`
+removed the projection.
+
+[Preparation](Values.cod) still withholds `PendingCall` and has no
+load for this inline path. This comparison checks the two local
+bindings. The following branch, the rejection handler in `delivered`
+and actual execution remain open. Both commands built with the
+[verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` read 131 files including 24 pcl through
+EOF. The totals were 1,844,018 bytes for `cfe` and 1,844,000 for `cod`.
+Both returned 1 at preparation without producing a successor.
+
 ### Select the active session
 
 At [a8823fd1](https://github.com/e-wrks/cod/tree/a8823fd10c4ec66a2b3d6e712f2a67a1221543c9)

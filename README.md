@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check [`child`’s offset and acceptance test](bundled/pcl/Parsing.cod) and the body forwarded to `delivered`.
+- **In progress** `prod-compiler` — Follow [`delivered`](bundled/pcl/Parsing.cod) through its rejection handler and the forwarded parser group.
+- **Delivered** `prod-compiler` — [The checker follows the offset and acceptance test in `child`](compiler/Inventory.md#check-the-child-acceptance-test), retaining the conditional call to `failed`.
 - **Delivered** `prod-compiler` — [The checker follows `item`](compiler/Inventory.md#select-the-active-session) to the installed session and preserves the original parser group through `child(parse)`.
-- **Delivered** `prod-compiler` — [The checker connects the installed parser view to the supplied body](compiler/Inventory.md#borrow-the-live-parser-view) and selects the nested `item` call.
 
 ### Proof
 
@@ -25,7 +25,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [a8823fd1](compiler/Inventory.md#select-the-active-session) each read 131 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [25649c11](compiler/Inventory.md#check-the-child-acceptance-test) each read 131 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Production reader built by the Lean seed](compiler/Inventory.md#reserved-words-and-body-openings) | Each entry opened the same 97 sources as its seed translation, including 24 pcl files. The [earlier comparison](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) included two more signature files. | Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |

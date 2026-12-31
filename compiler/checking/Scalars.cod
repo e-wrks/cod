@@ -7,17 +7,19 @@ using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" named
 using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
 using "./../Formation.cod" { MethodBody, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
-using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
+using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_body, member_body, selected_file, Active, entered }
-using "./Locals.cod" { Environment, bound_slot }
-using "./Entries.cod" { Checking, magnitude, command_text, annotation_at }
+using "./Views.cod" view_input
+using "./Locals.cod" { Environment, bound_slot, relay }
+using "./Entries.cod" { Checking, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { ProductReceipt, ProductMatch, Projection, MemberCall, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
+    ptr sequence_check:Checking,
     const ref entry:const ReachedText, const ref source:const SourceBytes, const ref path:const Active,
     const ref result:const MethodType, const ref facts:Computation, ptr annotations:const ScalarAnnotation,
     ptr parameters:const ReceiverParameter, ptr receiver:const ProductMatch, ptr local:const LocalUse, ptr free:const FreeUse,
@@ -276,12 +278,33 @@ func operation(ctx:Context in N, expr:const Expression in N, op:const Operation 
     }
 }
 
-func argument(inputs:CallInputs in N, value:const CheckedValue in N) -> bool ∀[owner N] {
+func argument(ctx:Context in N, inputs:CallInputs in N, value:const CheckedValue in N) -> bool ∀[owner N] {
     if (value.operation_kind == (TextLiteral:ValueAction)) {
         supply(inputs, value.expression, ImageText:InputForm):void
         return true
     }
     case value.target of {
+        HereType -> {
+            case ctx.sequence_check of {
+                null -> { return false }
+                ref check:const Checking in N -> {
+                    case check.env of {
+                        null -> { return false }
+                        ref env:const Environment in N -> {
+                            case value.slot of {
+                                null -> { return false }
+                                ref formal:const ValueSlot in N -> {
+                                    case formal.input of {
+                                        null -> { return false }
+                                        ref input:const CallInput in N -> { return relay(env.caller, inputs, value.expression, input) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         StringType -> {}
         ArrayType -> {
             case value.projection of {
@@ -342,6 +365,23 @@ func text_byte(inputs:const CallInputs in N) -> bool ∀[const owner N] {
     }
 }
 
+# A procedure can observe an installation or transfer through a
+# supplied group. Follow its own statement sequence under this caller.
+func procedure_result(ctx:Context in N, call:Application in N, header:const MethodHeader in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    case header.departure of { null -> {}; _ -> { return null in N } }
+    case header.result of { BoolType -> {}; _ -> { if (!word(header.result)) return null in N } }
+    case ctx.sequence_check of {
+        null -> { return null in N }
+        ref check:Checking in N -> {
+            remember_call(check, call)
+            const ref value = record(ctx, call.expression, PendingCall:ValueAction, header.result)
+            value.call = call
+            return value
+        }
+    }
+}
+
 func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     if (use.role != (FreeFamily:FreeRole)) return null in N
@@ -355,7 +395,7 @@ func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse 
                 if (!positional(arg)) return null in N
                 case operand(ctx, arg.value) of {
                     null -> { return null in N }
-                    ref value:const CheckedValue in N -> { if (!argument(call.inputs, value)) return null in N }
+                    ref value:const CheckedValue in N -> { if (!argument(ctx, call.inputs, value)) return null in N }
                 }
                 cursor = arg.next
             }
@@ -372,6 +412,17 @@ func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse 
         const ref size = record(ctx, expr, TextLength:ValueAction, make UInt64Type in N {})
         size.call = call
         return size
+    }
+    case call.method of {
+        null -> { return null in N }
+        ref selected:const FreeMethod in N -> {
+            case selected.header of {
+                null -> { return null in N }
+                ref header:const MethodHeader in N -> {
+                    if (header.procedure) return procedure_result(ctx, call, header)
+                }
+            }
+        }
     }
     case invoke(ctx, call) of {
         null -> {}
@@ -497,9 +548,13 @@ func member_value(ctx:Context in N, expr:const Expression in N, label:ByteSpan, 
     case product_member(ctx.source, product, label) of {
         null -> { return null in N }
         ref field:const ProductField in N -> {
-            # A stored product value does not read a link.
+            # Only the borrowed view path currently keeps inline
+            # subobjects. It has no prepared field load.
             if (field.declaration.mode == (Plain:FieldMode)) {
-                case field.target of { ProductType -> { return null in N }; _ -> {} }
+                case field.target of {
+                    ProductType -> { case origin.component of { null -> { return null in N }; _ -> {} } }
+                    _ -> {}
+                }
             }
             val limited <- readonly || case field.declaration.readonly of { null -> false; _ -> true }
             const ref read = record(ctx, expr, ReadField:ValueAction, field.target)
@@ -539,7 +594,7 @@ func accessor(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
     base:const CheckedValue in N, methods:const ReceiverMethods in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     const ref inputs = make CallInputs in N { first = null; last = null }
-    if (!argument(inputs, base)) return null in N
+    if (!argument(ctx, inputs, base)) return null in N
     const ref call = make MemberCall in N {
         expression = expr; inputs = inputs; method = null; body = null; primitive = null; computation = null; next = null
     }
@@ -583,16 +638,50 @@ func array_field(ctx:Context in N, expr:const Expression in N, base:const Expres
     return null in N
 }
 
+func borrowed_field(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
+    base:const Expression in N, symbol:const Expression in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    const ref inputs = make CallInputs in N { first = null; last = null }
+    case ctx.sequence_check of {
+        null -> { return null in N }
+        ref check:const Checking in N -> {
+            case check.env of {
+                null -> { return null in N }
+                ref env:const Environment in N -> {
+                    if (!view_input(env, ctx.source, inputs, base, symbol)) return null in N
+                }
+            }
+        }
+    }
+    case inputs.first of {
+        null -> { return null in N }
+        ref origin:const CallInput in N -> {
+            case origin.component of {
+                null -> { return null in N }
+                ref loan:const ViewLoan in N -> {
+                    return projected(ctx, expr, label, loan.selected.field.target, origin, loan.readonly, null in N, null in N)
+                }
+            }
+        }
+    }
+}
+
 func project(ctx:Context in N, expr:const Expression in N, base:const Expression in N, label:ByteSpan)
     -> ptr const CheckedValue in N ∀[owner N] {
     if (base.kind == (Field:ExpressionKind)) {
+        case base.child of {
+            null -> { return null in N }
+            ref symbol:const Expression in N -> {
+                if (symbol.kind == (SymbolRead:ExpressionKind)) return borrowed_field(ctx, expr, label, base, symbol)
+            }
+        }
         case operand(ctx, base) of {
             null -> { return null in N }
             ref value:const CheckedValue in N -> {
                 case value.projection of {
                     null -> { return null in N }
                     ref prior:const Projection in N -> {
-                        if (prior.field.declaration.mode != (Required:FieldMode)) return null in N
+                        if (prior.field.declaration.mode != (Required:FieldMode) && prior.field.declaration.mode != (Plain:FieldMode)) return null in N
                         return projected(ctx, expr, label, value.target, prior.owner_input, prior.readonly, prior, null in N)
                     }
                 }
@@ -894,6 +983,7 @@ export func value_context(entry:const ReachedText in N, inputs:const CallInputs 
     const ref facts = make Computation in N { values = null; slots = null }
     if (!parameters(facts, path.body.routine, inputs)) return null in N
     return make Context in N {
+        sequence_check = null;
         entry = entry; source = source; path = path; result = result; facts = facts
         parameters = names.parameters; receiver = null; annotations = names.annotations; local = names.locals; free = names.first
     }
