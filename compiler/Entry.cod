@@ -74,7 +74,15 @@ func bind(names:EntryNames in N, scope:const Bindings in W, source:const SourceB
     }
 }
 
-# A body gets the supplier's lexical bindings and its own sequence of uses.
+# A group has its own use lists. The enclosing routine's formals
+# already have the member views of this interpretation.
+func supplied_names(names:EntryNames in N, value:const Expression in N) -> ref EntryNames in N ∀[owner N] {
+    const ref body = empty_names() where [N -> N]
+    body.parameters = names.parameters
+    names.groups = make SuppliedGroup in N { expression = value; names = body; next = names.groups }
+    return body
+}
+
 func callback(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr outer:const Local in N, value:const Expression in N) -> bool ∀[owner N, const owner W] {
     case value.literal of {
@@ -91,8 +99,7 @@ func callback(names:EntryNames in N, scope:const Bindings in W, source:const Sou
                             locals = make Local in N { receiver <- false; name <- param.name; previous = outer }
                         }
                     }
-                    const ref body = empty_names() where [N -> N]
-                    names.groups = make SuppliedGroup in N { expression = value; names = body; next = names.groups }
+                    const ref body = supplied_names(names, value)
                     statements(body, scope, source, locals, true, supplied.body.body):void
                     return true
                 }
@@ -223,8 +230,7 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
                         if (!type_arguments(names, scope, source, clause)) return stop(names, clause.first, clause.past)
                     }
                 }
-                const ref body = empty_names() where [N -> N]
-                names.groups = make SuppliedGroup in N { expression = value; names = body; next = names.groups }
+                const ref body = supplied_names(names, value)
                 statements(body, scope, source, locals, true, supplied.body.body):void
                 return true
             }
@@ -843,7 +849,15 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                             # A bare null takes its target and owner from the slot.
                             if (item.kind == (ExpressionStatement:StatementKind) && value.kind == (Discard:ExpressionKind)) {
                                 case grouped_write(value) of {
-                                    null -> { return stop(names, value.first, value.past) }
+                                    null -> {
+                                        case value.child of {
+                                            null -> { return stop(names, value.first, value.past) }
+                                            ref call:const Expression in N -> {
+                                                if (call.kind != (Call:ExpressionKind)) return stop(names, call.first, call.past)
+                                                if (!operand(names, scope, source, locals, call)) return false
+                                            }
+                                        }
+                                    }
                                     ref write:const Operation in N -> {
                                         if (!write_names(names, scope, source, locals, write)) return stop(names, value.first, value.past)
                                     }

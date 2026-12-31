@@ -37,7 +37,8 @@ export data FunctionValue {
     const ref use:const FreeUse, const ref method:const FreeMethod,
 }
 export data CallInput {
-    # A nullable actual keeps its owner even at offset zero.
+    # Links retain their owner even at offset zero. A nested required
+    # result can also take its owner from a selected argument.
     ptr link_owner:const CallInput, ptr function:const FunctionValue,
     ptr view_argument:const ViewReceipt, ptr component:const ViewLoan,
     const ref expression:const Expression, form:InputForm, magnitude:UInt64,
@@ -85,6 +86,7 @@ export data SumBuild {
     const ref selected:const SumCase, ptr first:FieldWrite,
 }
 export data CheckedValue {
+    ptr invocation:const BodyInvocation,
     ptr bits:const Initializers, ptr variant:const SumBuild,
     const ref expression:const Expression, operation_kind:ValueAction, const ref target:const MethodType,
     ptr presence:const PresenceBinding, ptr record:const RecordBuild, ptr loan:const RequiredLoan, ptr member:const MemberCall, ptr projection:const Projection, ptr part:const ProductField, ptr alternatives:const SumSchema, magnitude:UInt64, ptr slot:const ValueSlot, ptr call:const Application, ptr next:const CheckedValue,
@@ -856,7 +858,22 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
         case arg.nested of {
             null -> { return false }
             ref call:const Application in N -> {
-                case call.destination of { null -> { return false }; _ -> {} }
+                case call.destination of {
+                    null -> {
+                        case arg.link_owner of {
+                            null -> { return false }
+                            ref owner_input:const CallInput in N -> {
+                                case owner_input.formal of {
+                                    null -> { return false }
+                                    ref role:const FormalInput in N -> {
+                                        if (slot.requires_allocation && !role.requires_allocation) return false
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    _ -> {}
+                }
                 return required_input(call, target, slot)
             }
         }
@@ -1116,6 +1133,16 @@ func callback_signature(input:const CallInput in N) -> ptr const BodySignature i
                 HereType { const ref body = signature } -> { return body }
                 _ -> { return null in N }
             }
+        }
+    }
+}
+
+export func niladic_result(input:const CallInput in N) -> ptr const MethodType in N ∀[const owner N] {
+    if (input.form != (SuppliedBody:InputForm)) return null in N
+    case callback_signature(input) of {
+        null -> { return null in N }
+        ref signature:const BodySignature in N -> {
+            case signature.first of { null -> { return signature.result }; _ -> { return null in N } }
         }
     }
 }

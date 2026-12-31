@@ -18,10 +18,10 @@ using "./Entries.cod" { Checking, EntryChecks, check_invocation, member_invocati
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { BodyInvocation, niladic_result, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
-    ptr sequence_check:Checking,
+    ptr sequence_check:Checking, ptr current:const Statement, ptr first_site:BodyInvocation, ptr last_site:BodyInvocation,
     const ref entry:const ReachedText, const ref source:const SourceBytes, const ref path:const Active,
     const ref result:const MethodType, const ref facts:Computation, ptr annotations:const ScalarAnnotation,
     ptr parameters:const ReceiverParameter, ptr receiver:const ProductMatch, ptr local:const LocalUse, ptr free:const FreeUse,
@@ -124,7 +124,7 @@ func family(ctx:Context in N, first:ByteOffset, past:ByteOffset) -> ptr const Fr
 export func record(ctx:Context in N, expr:const Expression in N, operation_kind:ValueAction, target:const MethodType in N)
     -> ref CheckedValue in N ∀[owner N] {
     const ref checked = make CheckedValue in N {
-        bits = null; variant = null; expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; presence = null; record = null; loan = null; member = null; projection = null; part = null; alternatives = null; slot = null; call = null; next = ctx.facts.values
+        invocation = null; bits = null; variant = null; expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; presence = null; record = null; loan = null; member = null; projection = null; part = null; alternatives = null; slot = null; call = null; next = ctx.facts.values
     }
     ctx.facts.values = checked
     return checked
@@ -441,6 +441,23 @@ export func argument(ctx:Context in N, inputs:CallInputs in N, value:const Check
         return true
     }
     case value.target of {
+        RequiredProduct { const ref role = role } -> {
+            case value.call of {
+                null -> { return false }
+                ref call:const Application in N -> {
+                    case call.destination of { null -> {}; _ -> { return false } }
+                    case result_input(call, role) of {
+                        null -> { return false }
+                        ref input:const CallInput in N -> {
+                            const ref arg = supply(inputs, value.expression, NestedCall:InputForm)
+                            arg.nested = call
+                            arg.link_owner = input
+                            return true
+                        }
+                    }
+                }
+            }
+        }
         NullableProduct -> {
             case value.slot of {
                 null -> { return false }
@@ -528,7 +545,7 @@ func text_byte(inputs:const CallInputs in N) -> bool ∀[const owner N] {
 func sequence_result(ctx:Context in N, call:Application in N, header:const MethodHeader in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     case header.departure of { null -> {}; _ -> { return null in N } }
-    case header.result of { NullableProduct -> {}; VoidType -> {}; BoolType -> {}; EnumType -> {}; ProductType -> {}; SumType -> {}; _ -> { if (!word(header.result)) return null in N } }
+    case header.result of { RequiredProduct -> {}; NullableProduct -> {}; VoidType -> {}; BoolType -> {}; EnumType -> {}; ProductType -> {}; SumType -> {}; _ -> { if (!word(header.result)) return null in N } }
     case ctx.sequence_check of {
         null -> { return null in N }
         ref check:Checking in N -> {
@@ -639,12 +656,50 @@ export func placed_value(ctx:Context in N, check:Checking in N, env:Environment 
     }
 }
 
+# A single ordered list drives body checking. Each value use also
+# retains its own invocation inside the surrounding expression.
+export func remember_site(ctx:Context in N, site:BodyInvocation in N) -> void ∀[owner N] {
+    case ctx.last_site of {
+        null -> { ctx.first_site = site }
+        ref prior:BodyInvocation in N -> { prior.next = site }
+    }
+    ctx.last_site = site
+}
+
+func body_answer(ctx:Context in N, expr:const Expression in N, input:const CallInput in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    case expr.arguments of { null -> {}; _ -> { return null in N } }
+    case ctx.current of {
+        null -> { return null in N }
+        ref item:const Statement in N -> {
+            case niladic_result(input) of {
+                null -> { return null in N }
+                ref result:const MethodType in N -> {
+                    case result of { BoolType -> {}; _ -> { return null in N } }
+                    const ref site = make BodyInvocation in N {
+                        statement = item; expression = expr; input = input; result = result
+                        scope = null; next = null
+                    }
+                    remember_site(ctx, site)
+                    const ref answer = record(ctx, expr, PendingCall:ValueAction, result)
+                    answer.invocation = site
+                    return answer
+                }
+            }
+        }
+    }
+}
+
 func invoke_slot(ctx:Context in N, expr:const Expression in N, slot:const ValueSlot in N)
     -> ptr const CheckedValue in N ∀[owner N] {
-    case slot.target of { RunePredicate -> {}; _ -> { return null in N } }
     case slot.input of {
         null -> { return null in N }
         ref input:const CallInput in N -> {
+            case slot.target of {
+                HereType -> { return body_answer(ctx, expr, input) }
+                RunePredicate -> {}
+                _ -> { return null in N }
+            }
             case input.function of {
                 null -> { return null in N }
                 ref chosen:const FunctionValue in N -> {
@@ -1753,7 +1808,7 @@ export func value_context(entry:const ReachedText in N, inputs:const CallInputs 
     const ref facts = make Computation in N { supply = null; installation = null; decisions = null; values = null; slots = null }
     if (!parameters(facts, path.body.routine, inputs)) return null in N
     return make Context in N {
-        sequence_check = null;
+        sequence_check = null; current = null; first_site = null; last_site = null;
         entry = entry; source = source; path = path; result = result; facts = facts
         parameters = names.parameters; receiver = null; annotations = names.annotations; local = names.locals; free = names.first
     }
@@ -1796,7 +1851,10 @@ export func scalar_statement(ctx:Context in N, check:Checking in N, env:Environm
     item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
     ctx.local = env.current
     ctx.free = check.current
-    if (!statement(ctx, item, expr)) return false
+    ctx.current = item
+    val accepted <- statement(ctx, item, expr)
+    ctx.current = null
+    if (!accepted) return false
     env.current = ctx.local
     env.slots = ctx.facts.slots
     check.current = ctx.free

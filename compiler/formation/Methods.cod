@@ -380,7 +380,11 @@ func parameter(here resolve(name:ByteSpan) -> ref const MethodType in W, header:
                 }
             }
             const ref output = resolve(callback.result)
-            case output of { VoidType -> {}; _ -> { return false } }
+            case output of {
+                VoidType -> {}
+                BoolType -> { case formal of { null -> {}; _ -> { return false } } }
+                _ -> { return false }
+            }
             input(header, label, make HereType in W { signature = make BodySignature in W { first = formal; result = output } }, false, false, null in W)
             return true
         }
