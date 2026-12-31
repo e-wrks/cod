@@ -1480,7 +1480,7 @@ export func bind_function(call:Application in N, slot:const ValueSlot in N,
     }
 }
 
-export enum MemberUse:UInt8 { ReadAccessor, CallMember, BindMember, ValueMember }
+export enum MemberUse:UInt8 { ReadAccessor, CallMember, DiscardMember, BindMember, ValueMember }
 
 # Examine every declaration of the requested member in the effective
 # view. Check the result and departure only after input selection.
@@ -1532,6 +1532,9 @@ export func select_member(call:MemberCall in N, methods:const ReceiverMethods in
                     }
                     if (use == (BindMember:MemberUse)) {
                         case header.result of { RequiredProduct -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
+                    }
+                    if (use == (DiscardMember:MemberUse)) {
+                        case header.result of { BoolType -> { return Accepted:CallCheck }; _ -> {} }
                     }
                     case header.result of { VoidType -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
                 }

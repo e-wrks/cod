@@ -10,7 +10,7 @@ using "./../formation" { FormalInput, ArrayShape, octets, MethodType { ArrayRefe
 using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, formal, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
 using "./Locals.cod" { Environment, owner_role, matches_owner, anchor, loan_anchor, bound_value, fixed_input, record_at }
 using "./Entries.cod" Checking
-using "./Scalars.cod" { Context, checked_operand, record, save_value, word_product, cell_literal }
+using "./Scalars.cod" { Context, checked_operand, placed_value, record, save_value, word_product, cell_literal }
 using "./Records.cod" selected_product
 using "./Construction.cod" field_writes
 using "./Links.cod" selected_link
@@ -216,11 +216,44 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
     return case write.value of { null -> false; _ -> true }
 }
 
+# Both a saved loan and a producer at the field site must preserve
+# target identity and access. Their owner witnesses are checked separately.
+func admits_loan(field:const ProductField in N, result:const MethodType in N) -> bool ∀[const owner N] {
+    case result of {
+        RequiredProduct { const ref key = product, val readonly <-, } -> {
+            if (!links_to(field, key)) return false
+            if (readonly) { case field.declaration.readonly of { null -> { return false }; _ -> {} } }
+            return true
+        }
+        _ -> { return false }
+    }
+}
+
 # The same link may be initialized in a make or assigned through
 # a writable projection. Its owner is independent of its offset.
 func product_link(ctx:Context in N, check:Checking in N, env:Environment in N,
     field:const ProductField in N, owner_input:const CallInput in N, expr:const Expression in N)
     -> ptr const CheckedValue in N ∀[owner N] {
+    if (expr.kind == (Call:ExpressionKind)) {
+        case placed_value(ctx, check, env, expr) of {
+            null -> { return null in N }
+            ref placed:const CheckedValue in N -> {
+                if (!admits_loan(field, placed.target)) return null in N
+                case placed.call of {
+                    null -> { return null in N }
+                    ref call:const Application in N -> {
+                        case call.destination of {
+                            null -> { return null in N }
+                            ref grant:const ResultOwner in N -> {
+                                if (!shares_owner(ctx, grant.allocator, owner_input)) return null in N
+                                return placed
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     case fixed_source(env, expr) of {
         null -> {}
         ref input:const CallInput in N -> { return fixed_link(ctx, env, field, owner_input, expr, input) }
@@ -492,17 +525,10 @@ func fixed_link(ctx:Context in N, env:Environment in N, dest:const ProductField 
             case selected_result(source.source) of {
                 null -> { return null in N }
                 ref result:const MethodType in N -> {
-                    case result of {
-                        RequiredProduct { const ref key = product, val readonly <-, } -> {
-                            if (!links_to(dest, key)) return null in N
-                            if (readonly) { case dest.declaration.readonly of { null -> { return null in N }; _ -> {} } }
-                            if (!bound_value(env, source.declaration, expr)) return null in N
-                            const ref read = record(ctx, expr, ReadRecord:ValueAction, dest.target)
-                            read.loan = source
-                            return read
-                        }
-                        _ -> { return null in N }
-                    }
+                    if (!admits_loan(dest, result) || !bound_value(env, source.declaration, expr)) return null in N
+                    const ref read = record(ctx, expr, ReadRecord:ValueAction, dest.target)
+                    read.loan = source
+                    return read
                 }
             }
         }

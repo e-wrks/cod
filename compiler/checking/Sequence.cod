@@ -20,7 +20,7 @@ using "./Initialization.cod" { initialized, construct_local, assign_record, assi
 using "./Calls.cod" { copied_product, Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Locals.cod" { Environment, borrow_owner, matches_owner, actual, bound_slot, fixed_at, loan_anchor, record_at, anchor, environment, materialize, bound_value }
-using "./Scalars.cod" { record, Context, slot, receiver_input, bind_component, value_context, delayed_write, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
+using "./Scalars.cod" { record, Context, slot, required_result, receiver_input, bind_component, value_context, delayed_write, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
 using "./Links.cod" { return_absence, return_link, receive_product, rebind, local_owner, bind_field, bind_target, selected_link, read_slot }
@@ -36,7 +36,7 @@ func scalar_input(ctx:const Context in N, env:const Environment in N, value:cons
                     null -> { return false }
                     ref slot:const ValueSlot in N -> {
                         if (copied_product(slot)) return true
-                        return case slot.target of { UInt64Brand -> true; UInt64Type -> true; NullableProduct -> true; _ -> false }
+                        return case slot.target of { UInt64Brand -> true; UInt64Type -> true; BoolType -> true; NullableProduct -> true; _ -> false }
                     }
                 }
             }
@@ -183,15 +183,7 @@ func required_call(ctx:Context in N, check:Checking in N, env:Environment in N, 
     case check.last_call of {
         null -> { return null in N }
         ref call:const Application in N -> {
-            case selected_result(call) of {
-                null -> { return null in N }
-                ref result:const MethodType in N -> {
-                    case result of { RequiredProduct -> {}; _ -> { return null in N } }
-                    const ref read = record(ctx, expr, PendingCall:ValueAction, result)
-                    read.call = call
-                    return call
-                }
-            }
+            case required_result(ctx, call) of { null -> { return null in N }; _ -> { return call } }
         }
     }
 }
@@ -202,7 +194,7 @@ func effect(ctx:Context in N, check:Checking in N, names:const EntryNames in N, 
         null -> { return false }
         ref callee:const Expression in N -> {
             if (callee.kind == (Field:ExpressionKind)) {
-                return member(ctx, check, names, env, expr, CallMember:MemberUse)
+                return member(ctx, check, names, env, expr, DiscardMember:MemberUse)
             }
         }
     }

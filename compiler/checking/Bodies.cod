@@ -8,7 +8,7 @@ using "./Definitions.cod" { declared_body, member_body, selected_file, Active, e
 using "./Sequence.cod" { actions, group_actions }
 using "./Views.cod" checked_installation
 using "./Records.cod" call_prefix
-using "./Scalars.cod" { check_values, member_computation }
+using "./Scalars.cod" { check_values }
 using "./Regions.cod" { status_body, predicate_body }
 using "./Append.cod" append_effect
 using "./Resources.cod" check_provider
@@ -18,7 +18,7 @@ using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHea
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
-using "./Calls.cod" { Application, member_application, ExitUse, ExitHandler, BodyInvocation, CallInput, Actions, CallPrefix, PredicateBody, selected_result, same_array, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
+using "./Calls.cod" { Application, ExitUse, ExitHandler, BodyInvocation, CallInput, Actions, CallPrefix, PredicateBody, selected_result, same_array, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
 
 # A placed result alone says nothing about the bytes. Retain a copy
@@ -181,24 +181,8 @@ func check_predicates(entry:const ReachedText in N, ptr first:Application in N) 
 # Link the calls checked in a method under its own activation. Keep
 # the receiver on the member call throughout the nested checks.
 func check_member_body(entry:const ReachedText in N, ptr path:const Active in N, call:MemberCall in N,
-    method:const MemberMethod in N, body:const MethodBody in N) -> void ∀[owner N] {
+    body:const MethodBody in N) -> void ∀[owner N] {
     if (entered(path, body)) { return }
-    # Fixed product bindings and their initializers need the same
-    # activation as in a free routine, including the selected self.
-    case body.names of {
-        null -> {}
-        ref names:const EntryNames in N -> {
-            case names.records of {
-                null -> {}
-                _ -> {
-                    case call.activation of {
-                        null -> { call.activation = member_application(call, method) }
-                        _ -> {}
-                    }
-                }
-            }
-        }
-    }
     case call.activation of {
         null -> {}
         ref application:Application in N -> {
@@ -206,16 +190,6 @@ func check_member_body(entry:const ReachedText in N, ptr path:const Active in N,
             const ref frame = make Active in N { caller = application; installed = null; body = body; parent = path }
             follow_actions(entry, application, frame)
             return
-        }
-    }
-    const ref frame = make Active in N { caller = null; installed = null; body = body; parent = path }
-    const ref nested = new_checks() where [N -> N]
-    case member_computation(entry, frame, call, method, nested) of {
-        null -> {}
-        _ -> {
-            link_calls(entry, nested)
-            if (nested.outcome == (Accepted:CallCheck)) { check_actions(entry, nested.calls, frame) }
-            else { call.computation = null in N }
         }
     }
 }
@@ -240,7 +214,7 @@ func link_members(entry:const ReachedText in N, checks:EntryChecks in N, ptr pat
                             ref body:const MethodBody in N -> {
                                 call.primitive = append_effect(body, call.inputs)
                                 case call.primitive of {
-                                    null -> { check_member_body(entry, path, call, method, body) }
+                                    null -> { check_member_body(entry, path, call, body) }
                                     _ -> {}
                                 }
                             }
