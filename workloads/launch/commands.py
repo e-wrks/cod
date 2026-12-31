@@ -498,6 +498,14 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
                 for path in ("", "a/", "a/.", "..", "a\\__main__.cod", "a//__main__.cod", "__Main__.cod"):
                     delivered([output, "x", path, "z", *extra], 1, invalid)
                 delivered([output, "x", "a/", "z", *extra], 74, b"", closed=True)
+        # A grouped receiver retains the pointer as well as the byte count.
+        grouped = provider_text.replace(b"if (source[i] == 92", b"if ((source)[i] == 92")
+        if grouped == provider_text:
+            raise SystemExit("missed the first path byte test")
+        discovery.write_bytes(grouped)
+        silent(save, 0)
+        delivered([output, "x", "界/__main__.cod", "z"], 37, b"")
+        delivered([output, "x", "a\\__main__.cod", "z"], 1, invalid)
         # Change just the comparison literal in the selected definition.
         discovery.write_bytes(provider_text.replace(b'"__main__.cod"', b'"start.cod"'))
         silent(save, 0)

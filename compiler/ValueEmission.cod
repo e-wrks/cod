@@ -180,7 +180,13 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
             evaluate(out, left)
             case left.next of {
                 null -> {
-                    # A group, word conversion or measured length.
+                    # A group preserves the complete counted loan.
+                    # Length and word conversions yield a scalar alone.
+                    if (expr.counted) {
+                        tag(out, "  %p", id)
+                        tag(out, " = getelementptr i8, ptr %p", left.id)
+                        out.append(", i64 0\n")
+                    }
                     tag(out, "  %v", id)
                     tag(out, " = add i64 0, %v", left.id)
                     out.append("\n")
