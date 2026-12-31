@@ -117,14 +117,15 @@ proc cap_inclusion(view r:Reader[I,P,L])
     return member
 }
 
-proc callable_member(view r:Reader[I,P,L], member:CapMember in N, kind:MemberKind, keyword:ByteSpan)
+proc callable_member(view r:Reader[I,P,L], member:CapMember in N, kind:MemberKind, keyword:ByteSpan,
+    ptr symbol:const ByteSpan in N)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     const ref inputs = make Parameters in N { first = null; last = null }
     val extent <- method_inputs(r, inputs)
     check_cap_inputs(r, kind, extent, inputs)
     if (kind == (Procedure:MemberKind)) {
         const ref signature = make ProcedureMember in N {
-            keyword <- keyword; parentheses <- extent; inputs = inputs.first; result = null
+            symbol = symbol; keyword <- keyword; parentheses <- extent; inputs = inputs.first; result = null
         }
         member.procedure = signature
         member.past <- extent.past
@@ -199,6 +200,15 @@ proc cap_member(view r:Reader[I,P,L])
         return new_member(doclet, first, false, r.missing("cap member")) where [N -> N]
     }
     val published <- r.accept("export")
+    if (r.at("symbol")) {
+        val word <- r.take()
+        const ref mark = make ByteSpan in N { first <- word.first; past <- word.past }
+        const ref member = new_member(doclet, first, published, r.symbol_name()) where [N -> N]
+        r.expect(":"):void
+        val keyword <- r.expect("proc")
+        callable_member(r, member, Procedure:MemberKind, keyword, mark)
+        return member
+    }
     val kind <- member_keyword(r)
     val keyword <- r.take()
     val callable <- kind == (Procedure:MemberKind) || kind == (Exit:MemberKind)
@@ -206,7 +216,7 @@ proc cap_member(view r:Reader[I,P,L])
     val label <- if (unnamed) { r.missing("symbol name") } else { r.symbol_name() }
     const ref member = new_member(doclet, first, published, label) where [N -> N]
     if (callable) {
-        callable_member(r, member, kind, keyword)
+        callable_member(r, member, kind, keyword, null in N)
         return member
     }
     if (kind == (Function:MemberKind)) { function_member(r, member, keyword) }

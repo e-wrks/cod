@@ -1397,11 +1397,24 @@ func cap_contract(out:StringBuilder in D, text:const String in S, member:const C
             case member.callback of { null -> {}; _ -> { assert false } }
             case member.view_type of { null -> {}; _ -> { assert false } }
             case member.owners of { null -> {}; _ -> { assert false } }
-            assert member.first <= signature.keyword.first && signature.keyword.past <= member.name.first
-            assert member.name.past <= signature.parentheses.first
-            append_written(out, text, signature.keyword.first, signature.keyword.past)
-            out.append(" ")
-            cap_symbol(out, text, member, 40)
+            case signature.symbol of {
+                null -> {
+                    assert member.first <= signature.keyword.first && signature.keyword.past <= member.name.first
+                    assert member.name.past <= signature.parentheses.first
+                    append_written(out, text, signature.keyword.first, signature.keyword.past)
+                    out.append(" ")
+                    cap_symbol(out, text, member, 40)
+                }
+                ref mark:const ByteSpan in N -> {
+                    assert member.first <= mark.first && mark.past <= member.name.first
+                    assert member.name.past < signature.keyword.first && signature.keyword.past <= signature.parentheses.first
+                    append_written(out, text, mark.first, mark.past)
+                    out.append(" ")
+                    cap_symbol(out, text, member, 58)
+                    out.append(":")
+                    append_written(out, text, signature.keyword.first, signature.keyword.past)
+                }
+            }
             append_written(out, text, signature.parentheses.first, signature.parentheses.first + 1:ByteLength)
             case signature.inputs of {
                 null -> {};
