@@ -4,11 +4,13 @@ default {}
 using "cod/operators" (==)
 using "./Revision.cod" { ReachedText, Revision }
 using "./Syntax.cod" { Unit, Statement, StatementKind, Block, Expression, Routine, Operation }
-using "./checking" { EntryChecks, LaunchCount, CountTest, Application, CallForm, CallInputs, CallInput, InputForm, CallCheck, StatusBody, LiteralReturn, TextReturn, TextCopy, Delivery, EarlyReturn, Condition { LengthEquals, Disjunction }, RegionReturn, Acquisition }
+using "./checking" { EntryChecks, LaunchCount, CountTest, Application, CallForm, CallInputs, CallInput, InputForm, CallCheck, StatusBody, LiteralReturn, TextReturn, TextCopy, Delivery, EarlyReturn, Condition { LengthEquals, Disjunction, PredicateCall, Negated }, RegionReturn, Acquisition }
 using "pcl" { ByteSpan, SourceBytes }
 using "./Formation.cod" { Package, MethodBody, FreeUse, DefinitionKey, RegionLocal }
 using "./Spelling.cod" { copy_bytes, text_bytes }
 using "./Message.cod" { snapshot, literal }
+using "./Values.cod" { Functions, ValueId }
+using "./Predicate.cod" { prepare_predicate, Predicate }
 using "./Tree.cod" { prepare_tree, TreeLayout }
 using "./Launch.cod" { arguments, measured, ArgumentLoad, relay }
 using "./Project.cod" reached_file
@@ -28,18 +30,19 @@ export data ExitStep {
     ptr prefix:const LaunchPrefix,
 }
 export data LaunchPrefix {
-    const ref loads:const ArgumentLoad, ptr first:LengthGuard, ptr last:LengthGuard,
+    const ref functions:Functions, const ref loads:const ArgumentLoad, ptr first:EarlyGuard, ptr last:EarlyGuard,
     ptr region:const RegionCall,
 }
 export data RegionCall {
     const ref layout:const TreeLayout, site:ByteSpan, const ref inner:const LaunchPrefix,
 }
-export data LengthTest {
-    site:ByteSpan, const ref input:const ArgumentLoad, expected:ByteLength,
-}
-export data LengthGuard {
-    const ref test:const LengthTest, ptr second:const LengthTest,
-    const ref matched:const ExitStep, ptr next:LengthGuard,
+export data GuardOperation =
+    LengthIs { const ref input:const ArgumentLoad, expected:ByteLength }
+  | Rejects { const ref predicate:const Predicate }
+export data GuardTest { site:ByteSpan, const ref operation:const GuardOperation }
+export data EarlyGuard {
+    const ref test:const GuardTest, ptr second:const GuardTest,
+    const ref matched:const ExitStep, ptr next:EarlyGuard,
 }
 export data CountGuard {
     site:ByteSpan, expected:LaunchCount, const ref matched:const ExitStep,
@@ -132,16 +135,16 @@ func direct_report(entry:const ReachedText in N, caller:const Application in N, 
 }
 
 func comparison(prefix:LaunchPrefix in G, call:const Application in N, condition:const Condition in N)
-    -> ptr const LengthTest in G ∀[owner G, const owner N] {
+    -> ptr const GuardTest in G ∀[owner G, const owner N] {
     case condition of {
         LengthEquals { const ref op = test, const ref size = measure, const ref equal = equality, val expected <-, } -> {
             case equal.methods of { null -> {}; _ -> { return null in G } }
             case measured(call, size, prefix.loads) of {
                 null -> { return null in G }
                 ref input:const ArgumentLoad in G -> {
-                    return make LengthTest in G {
+                    return make GuardTest in G {
                         site <- make ByteSpan { first <- op.first; past <- op.past }
-                        input = input; expected <- expected
+                        operation = make LengthIs in G { input = input; expected <- expected }
                     }
                 }
             }
@@ -152,9 +155,25 @@ func comparison(prefix:LaunchPrefix in G, call:const Application in N, condition
 
 func add_guard(prefix:LaunchPrefix in G, entry:const ReachedText in N, call:const Application in N,
     edge:const EarlyReturn in N) -> bool ∀[owner G, const owner N] {
-    ptr first:const LengthTest in G = null
-    ptr second:const LengthTest in G = null
+    ptr first:const GuardTest in G = null
+    ptr second:const GuardTest in G = null
     case edge.condition of {
+        Negated { const ref expr = prefix, const ref inner = operand } -> {
+            case inner of {
+                PredicateCall { const ref invoked = call } -> {
+                    case prepare_predicate(prefix.functions, entry, call, prefix.loads, invoked) of {
+                        null -> { return false }
+                        ref test:const Predicate in G -> {
+                            first = make GuardTest in G {
+                                site <- make ByteSpan { first <- expr.first; past <- expr.past }
+                                operation = make Rejects in G { predicate = test }
+                            }
+                        }
+                    }
+                }
+                _ -> { return false }
+            }
+        }
         Disjunction { const ref a = left, const ref b = right } -> {
             first = comparison(prefix, call, a)
             second = comparison(prefix, call, b)
@@ -164,16 +183,16 @@ func add_guard(prefix:LaunchPrefix in G, entry:const ReachedText in N, call:cons
     }
     case first of {
         null -> { return false }
-        ref test:const LengthTest in G -> {
+        ref test:const GuardTest in G -> {
             case direct_report(entry, call, edge.status) where [G -> G] of {
                 null -> { return false }
                 ref matched:const ExitStep in G -> {
-                    const ref guard = make LengthGuard in G {
+                    const ref guard = make EarlyGuard in G {
                         test = test; second = second; matched = matched; next = null
                     }
                     case prefix.last of {
                         null -> { prefix.first = guard }
-                        ref last:LengthGuard in G -> { last.next = guard }
+                        ref last:EarlyGuard in G -> { last.next = guard }
                     }
                     prefix.last = guard
                     return true
@@ -263,7 +282,7 @@ func region_step(entry:const ReachedText in N, call:const Application in N, site
             case relay(call, file.revision.source, finish.release, prefix.loads, finish.status.inputs) of {
                 null -> { return null in G }
                 ref loads:const ArgumentLoad in G -> {
-                    const ref inner = make LaunchPrefix in G { loads = loads; first = null; last = null; region = null }
+                    const ref inner = make LaunchPrefix in G { functions = prefix.functions; loads = loads; first = null; last = null; region = null }
                     case layout of {
                         null -> { return null in G }
                         ref tree:const TreeLayout in G -> {
@@ -303,7 +322,8 @@ func entered(entry:const ReachedText in N, call:const Application in N, site:Byt
                     case arguments(first, proof) where [G -> G] of {
                         null -> { return null in G }
                         ref loads:const ArgumentLoad in G -> {
-                            prefix = make LaunchPrefix in G { loads = loads; first = null; last = null; region = null }
+                            const ref graph = make Functions in G { literals = null; failed <- false; first = null; last <- 0:ValueId }
+                            prefix = make LaunchPrefix in G { functions = graph; loads = loads; first = null; last = null; region = null }
                         }
                     }
                 }

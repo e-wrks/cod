@@ -475,9 +475,10 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
     delivered(image, 17, "args: two 界\n".encode())
     delivered(image, 71, b"", closed=True)
     if args:
-        # Keep both entry points, save/run and the root guard in compile.
-        # Bound the input only from its next (path) guard onward.
-        before, tail = body.split(b"    if (!command_entry(entry))", 1)
+        # Keep both commands through the entry check. Only the continuation
+        # starting with the diagnostic builder is still bounded here.
+        before, tail = body.rsplit(b"    const ref messages = make StringBuilder()", 1)
+        invalid = b"error: expected a project-relative __main__.cod entry\n"
         bounded = before + b"    return 37\n}\n\nexport proc save(" + tail.split(b"export proc save(", 1)[1]
         missing = b"error: missing executable path\n"
         roots = b"error: missing source root\n"
@@ -493,7 +494,16 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
                 delivered([output, "", "y", "z", *extra], 1, roots)
                 delivered([output, "x", "y", "", *extra], 1, roots)
                 delivered([output, "x", "y", "", *extra], 74, b"", closed=True)
-                delivered([output, "x", "", "界", *extra], 37, b"", closed=True)
+                delivered([output, "x", "界/__main__.cod", "z", *extra], 37, b"", closed=True)
+                for path in ("", "a/", "a/.", "..", "a\\__main__.cod", "a//__main__.cod", "__Main__.cod"):
+                    delivered([output, "x", path, "z", *extra], 1, invalid)
+                delivered([output, "x", "a/", "z", *extra], 74, b"", closed=True)
+        # Change just the comparison literal in the selected definition.
+        discovery.write_bytes(provider_text.replace(b'"__main__.cod"', b'"start.cod"'))
+        silent(save, 0)
+        delivered([output, "x", "界/start.cod", "z"], 37, b"")
+        delivered([output, "x", "界/__main__.cod", "z"], 1, invalid)
+        discovery.write_bytes(provider_text)
         # The same selected report runs in independent sibling branches.
         # One UTF-8 scalar measures three bytes. The first true test wins.
         acquire = b"    own region tree:SyntaxTree <- new_tree(64)"
@@ -503,7 +513,7 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
         silent([binary, edited, "compiler/cfe/__main__.cod", "bundled", output], 0)
         delivered([output, "", "y", "z", "界"], 1, missing)
         delivered([output, "", "y", "z", "a"], 1, b"root!\n")
-        delivered([output, "x", "y", "z", ""], 37, b"")
+        delivered([output, "x", "__main__.cod", "z", ""], 37, b"")
         command.write_bytes(body)
     print(cmd, "read its sources, preserved failures and delivered checked exits and usage")
 

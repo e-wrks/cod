@@ -32,7 +32,7 @@ func launch_input(input:const CallInput in N, test:const CountTest in N, load:Ar
 
 # Match a forwarded parameter to its actual by identity, independently
 # of repeated positions or renaming in the method body.
-func parameter(call:const Application in N, input:const CallInput in N,
+export func parameter(call:const Application in N, input:const CallInput in N,
     loads:const ArgumentLoad in G) -> ptr const ArgumentLoad in G ∀[const owner N, const owner G] {
     case input.forwarded of {
         null -> { return null in G }
