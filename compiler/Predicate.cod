@@ -1,0 +1,106 @@
+"""Close the lexical byte copy and the Boolean call that consumes it."""
+default {}
+
+using "cod/operators" (==)
+using "./Values.cod" { Functions, Function, function }
+using "./Launch.cod" { ArgumentLoad, parameter }
+using "./Revision.cod" ReachedText
+using "./checking/Calls.cod" { CallInputs, CallInput, InputForm, Application, PredicateBody, ArrayLoan, OwnerArgument }
+using "bytes" ByteOffset
+
+export data Predicate {
+    const ref input:const ArgumentLoad, const ref target:const Function,
+    first:ByteOffset, flag:bool,
+}
+
+func same_bytes(arg:const CallInput in N, form:InputForm, bytes:const ArrayLoan in N) -> bool ∀[const owner N] {
+    if (arg.form != form) return false
+    return case arg.bytes of { null -> false; ref actual:const ArrayLoan in N -> actual is bytes }
+}
+
+func copy_input(call:const Application in N, copy:const Application in N) -> ptr const CallInput in N ∀[const owner N] {
+    case copy.byte_copy of { null -> { return null in N }; _ -> {} }
+    case copy.placement of {
+        null -> { return null in N }
+        ref placement:const OwnerArgument in N -> { if (placement.activation is not call) return null in N }
+    }
+    case call.inputs.first of {
+        null -> { return null in N }
+        ref input:const CallInput in N -> {
+            case input.next of { null -> {}; _ -> { return null in N } }
+            case copy.inputs.first of {
+                null -> { return null in N }
+                ref text:const CallInput in N -> {
+                    case text.next of { null -> {}; _ -> { return null in N } }
+                    case text.forwarded of {
+                        null -> { return null in N }
+                        ref original:const CallInput in N -> { if (original is input) return input }
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+# Only the four checked inputs below are representable here. In
+# particular the extent must measure the very loan passed first.
+func inputs(graph:Functions in G, entry:const ReachedText in N, load:const ArgumentLoad in G,
+    body:const PredicateBody in N) -> ptr const Predicate in G ∀[owner G, const owner N] {
+    ptr cursor:const CallInput in N = body.result.inputs.first
+    case cursor of {
+        null -> { return null in G }
+        ref source:const CallInput in N -> {
+            if (!same_bytes(source, ArrayInput:InputForm, body.bytes)) return null in G
+            cursor = source.next
+        }
+    }
+    val first <- 0:ByteOffset
+    case cursor of {
+        null -> { return null in G }
+        ref start:const CallInput in N -> {
+            if (start.form != (BrandedLiteral:InputForm)) return null in G
+            first <- start.magnitude:ByteOffset
+            cursor = start.next
+        }
+    }
+    case cursor of {
+        null -> { return null in G }
+        ref limit:const CallInput in N -> {
+            if (!same_bytes(limit, ArraySize:InputForm, body.bytes)) return null in G
+            cursor = limit.next
+        }
+    }
+    case cursor of {
+        null -> { return null in G }
+        ref mode:const CallInput in N -> {
+            if (mode.form != (BooleanInput:InputForm)) return null in G
+            case mode.next of { null -> {}; _ -> { return null in G } }
+            case function(graph, entry, body.result) of {
+                null -> { return null in G }
+                ref target:const Function in G -> {
+                    return make Predicate in G { input = load; target = target; first <- first; flag <- mode.flag }
+                }
+            }
+        }
+    }
+}
+
+export func prepare_predicate(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
+    loads:const ArgumentLoad in G, call:const Application in N)
+    -> ptr const Predicate in G ∀[owner G, const owner N] {
+    case call.predicate of {
+        null -> { return null in G }
+        ref body:const PredicateBody in N -> {
+            case copy_input(call, body.bytes.source) of {
+                null -> { return null in G }
+                ref input:const CallInput in N -> {
+                    case parameter(caller, input, loads) of {
+                        null -> { return null in G }
+                        ref load:const ArgumentLoad in G -> { return inputs(graph, entry, load, body) }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,422 @@
+"""Lower the closed scalar functions. Values are words or counted bytes.
+The success bit keeps a failed assertion distinct from a Boolean answer.
+"""
+default {}
+
+using "cod/operators" { (==), (+) }
+using "bytes" ByteOffset
+using "pcl" SourceBytes
+using "string/Builder.cod" StringBuilder
+using "./TreeEmission.cod" { decimal, numbered }
+using "./Values.cod" { Functions, Function, Slot, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
+using "./Predicate.cod" Predicate
+using "./Launch.cod" ArgumentLoad
+
+func tag(out:StringBuilder in O, prefix:const String in T, id:ValueId)
+    -> void ∀[owner O, const owner T] {
+    out.append(prefix)
+    decimal(out, id:UInt64)
+}
+
+func succeed(out:StringBuilder in O, id:ValueId) -> void ∀[owner O] {
+    tag(out, "  br i1 %ok", id)
+    tag(out, ", label %continue", id)
+    tag(out, ", label %failure\ncontinue", id)
+    out.append(":\n")
+}
+
+func read_byte(out:StringBuilder in O, id:ValueId, bytes:ValueId, index:ValueId) -> void ∀[owner O] {
+    tag(out, "  %ok", id)
+    tag(out, " = icmp ult i64 %v", index)
+    tag(out, ", %v", bytes)
+    out.append("\n")
+    succeed(out, id)
+    tag(out, "  %at", id)
+    tag(out, " = getelementptr i8, ptr %p", bytes)
+    tag(out, ", i64 %v", index)
+    tag(out, "\n  %byte", id)
+    tag(out, " = load i8, ptr %at", id)
+    tag(out, "\n  %v", id)
+    tag(out, " = zext i8 %byte", id)
+    out.append(" to i64\n")
+}
+
+func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
+    ptr cursor:const Term in G = expr.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref item:const Term in G -> {
+                evaluate(out, item)
+                cursor = item.next
+            }
+        }
+    }
+    val id <- expr.id
+    tag(out, "  %answer", id)
+    case expr.called of {
+        null -> { assert false }
+        ref fn:const Function in G -> { tag(out, " = call %Scalar @fn", fn.id) }
+    }
+    out.append("(")
+    cursor = expr.first
+    more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref item:const Term in G -> {
+                if (item.counted) { tag(out, "ptr %p", item.id) out.append(", ") }
+                tag(out, "i64 %v", item.id)
+                case item.next of { null -> {}; _ -> { out.append(", ") } }
+                cursor = item.next
+            }
+        }
+    }
+    tag(out, ")\n  %ok", id)
+    tag(out, " = extractvalue %Scalar %answer", id)
+    out.append(", 0\n")
+    succeed(out, id)
+    tag(out, "  %v", id)
+    tag(out, " = extractvalue %Scalar %answer", id)
+    out.append(", 1\n")
+}
+
+func logical(out:StringBuilder in O, expr:const Term in G, left:ValueId, right:const Term in G)
+    -> void ∀[owner O, const owner G] {
+    val id <- expr.id
+    val both <- expr.operation_kind == (Both:ValueAction)
+    tag(out, "  %again", id)
+    if (both) { tag(out, " = icmp ne i64 %v", left) }
+    else { tag(out, " = icmp eq i64 %v", left) }
+    tag(out, ", 0\n  br i1 %again", id)
+    tag(out, ", label %rhs", id)
+    tag(out, ", label %skip", id)
+    tag(out, "\nskip", id)
+    tag(out, ":\n  br label %join", id)
+    tag(out, "\nrhs", id)
+    out.append(":\n")
+    evaluate(out, right)
+    # The right input can have internal branches. Its final block
+    # hands the result to a known predecessor of the join.
+    tag(out, "  br label %done", id)
+    tag(out, "\ndone", id)
+    tag(out, ":\n  br label %join", id)
+    tag(out, "\njoin", id)
+    tag(out, ":\n  %v", id)
+    tag(out, " = phi i64 [ %v", left)
+    tag(out, ", %skip", id)
+    tag(out, " ], [ %v", right.id)
+    tag(out, ", %done", id)
+    out.append(" ]\n")
+}
+
+func binary(out:StringBuilder in O, expr:const Term in G, left:ValueId, right:const Term in G)
+    -> void ∀[owner O, const owner G] {
+    val id <- expr.id
+    val kind <- expr.operation_kind
+    if (kind == (Both:ValueAction) || kind == (Either:ValueAction)) {
+        logical(out, expr, left, right)
+        return
+    }
+    evaluate(out, right)
+    if (kind == (LoadByte:ValueAction) || kind == (TextByteAt:ValueAction)) {
+        read_byte(out, id, left, right.id)
+        return
+    }
+    val compare <- kind != (Add:ValueAction) && kind != (Subtract:ValueAction)
+    if (compare) { tag(out, "  %test", id) }
+    else { tag(out, "  %v", id) }
+    case kind of {
+        Add -> { out.append(" = add") }
+        Subtract -> { out.append(" = sub") }
+        Less -> { out.append(" = icmp ult") }
+        AtMost -> { out.append(" = icmp ule") }
+        Equal -> { out.append(" = icmp eq") }
+        Unequal -> { out.append(" = icmp ne") }
+        _ -> { assert false }
+    }
+    tag(out, " i64 %v", left)
+    tag(out, ", %v", right.id)
+    if (compare) {
+        tag(out, "\n  %v", id)
+        tag(out, " = zext i1 %test", id)
+        out.append(" to i64")
+    }
+    out.append("\n")
+}
+
+func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
+    val id <- expr.id
+    val kind <- expr.operation_kind
+    if (kind == (Invoke:ValueAction)) {
+        invoke(out, expr)
+        return
+    }
+    if (kind == (ReadSlot:ValueAction)) {
+        if (expr.counted) {
+            tag(out, "  %p", id)
+            numbered(out, " = getelementptr i8, ptr %data", expr.binder)
+            out.append(", i64 0\n")
+        }
+        tag(out, "  %v", id)
+        numbered(out, " = load i64, ptr %slot", expr.binder)
+        out.append("\n")
+        return
+    }
+    if (kind == (TextLiteral:ValueAction)) {
+        tag(out, "  %p", id)
+        tag(out, " = getelementptr i8, ptr @text", id)
+        out.append(", i64 0\n")
+    }
+    case expr.first of {
+        null -> {
+            tag(out, "  %v", id)
+            out.append(" = add i64 0, ")
+            decimal(out, expr.magnitude)
+            out.append("\n")
+        }
+        ref left:const Term in G -> {
+            evaluate(out, left)
+            case left.next of {
+                null -> {
+                    # A group preserves the complete counted loan.
+                    # Length and word conversions yield a scalar alone.
+                    if (expr.counted) {
+                        tag(out, "  %p", id)
+                        tag(out, " = getelementptr i8, ptr %p", left.id)
+                        out.append(", i64 0\n")
+                    }
+                    tag(out, "  %v", id)
+                    tag(out, " = add i64 0, %v", left.id)
+                    out.append("\n")
+                }
+                ref right:const Term in G -> { binary(out, expr, left.id, right) }
+            }
+        }
+    }
+}
+
+func store(out:StringBuilder in O, value:ValueId, binder:ByteOffset) -> void ∀[owner O] {
+    tag(out, "  store i64 %v", value)
+    numbered(out, ", ptr %slot", binder)
+    out.append("\n")
+}
+
+func loop(out:StringBuilder in O, step:const Step in G, first:ValueId) -> void ∀[owner O, const owner G] {
+    val id <- step.id
+    case step.limit of {
+        null -> { assert false }
+        ref limit:const Term in G -> {
+            evaluate(out, limit)
+            store(out, first, step.binder)
+            tag(out, "  br label %loop", id)
+            tag(out, "\nloop", id)
+            tag(out, ":\n  %index", id)
+            numbered(out, " = load i64, ptr %slot", step.binder)
+            tag(out, "\n  %more", id)
+            tag(out, " = icmp ult i64 %index", id)
+            tag(out, ", %v", limit.id)
+            tag(out, "\n  br i1 %more", id)
+            tag(out, ", label %body", id)
+            tag(out, ", label %after", id)
+            tag(out, "\nbody", id)
+            out.append(":\n")
+            if (!steps(out, step.group)) {
+                tag(out, "  %v", id)
+                tag(out, " = add i64 1, %index", id)
+                out.append("\n")
+                store(out, id, step.binder)
+                tag(out, "  br label %loop", id)
+                out.append("\n")
+            }
+            tag(out, "after", id)
+            out.append(":\n")
+        }
+    }
+}
+
+func arm(out:StringBuilder in O, id:ValueId, ptr body:const Step in G) -> void ∀[owner O, const owner G] {
+    out.append(":\n")
+    if (!steps(out, body)) {
+        tag(out, "  br label %after", id)
+        out.append("\n")
+    }
+}
+
+func branch(out:StringBuilder in O, step:const Step in G, condition:ValueId) -> void ∀[owner O, const owner G] {
+    val id <- step.id
+    tag(out, "  %ok", id)
+    tag(out, " = icmp ne i64 %v", condition)
+    out.append(", 0\n")
+    if (step.kind == (Assertion:StatementKind)) {
+        succeed(out, id)
+        return
+    }
+    tag(out, "  br i1 %ok", id)
+    tag(out, ", label %yes", id)
+    tag(out, ", label %no", id)
+    tag(out, "\nyes", id)
+    arm(out, id, step.group)
+    tag(out, "no", id)
+    arm(out, id, step.alternative)
+    tag(out, "after", id)
+    out.append(":\n")
+}
+
+func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner O, const owner G] {
+    ptr cursor:const Step in G = first
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref step:const Step in G -> {
+                case step.value of {
+                    null -> { assert false }
+                    ref value:const Term in G -> {
+                        evaluate(out, value)
+                        case step.kind of {
+                            Return -> {
+                                tag(out, "  %result", step.id)
+                                tag(out, " = insertvalue %Scalar { i1 true, i64 0 }, i64 %v", value.id)
+                                tag(out, ", 1\n  ret %Scalar %result", step.id)
+                                out.append("\n")
+                                return true
+                            }
+                            Iteration -> { loop(out, step, value.id) }
+                            Branch -> { branch(out, step, value.id) }
+                            Assertion -> { branch(out, step, value.id) }
+                            ValueBinding -> { store(out, value.id, step.binder) }
+                            ValueTransfer -> { store(out, value.id, step.binder) }
+                            _ -> { assert false }
+                        }
+                    }
+                }
+                cursor = step.next
+            }
+        }
+    }
+    return false
+}
+
+func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> void ∀[owner O, const owner G] {
+    ptr cursor:const Slot in G = fn.slots
+    val comma <- false
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref item:const Slot in G -> {
+                val name <- item.binder
+                if (header) {
+                    if (!item.parameter) return;
+                    if (comma) { out.append(", ") }
+                    if (item.counted) {
+                        numbered(out, "ptr %data", name)
+                        out.append(", ")
+                    }
+                    numbered(out, "i64 %arg", name)
+                    comma <- true
+                } else {
+                    numbered(out, "  %slot", name)
+                    out.append(" = alloca i64\n")
+                    if (item.parameter) {
+                        numbered(out, "  store i64 %arg", name)
+                        numbered(out, ", ptr %slot", name)
+                        out.append("\n")
+                    }
+                }
+                cursor = item.next
+            }
+        }
+    }
+}
+
+func literals(out:StringBuilder in O, graph:const Functions in G) -> void ∀[owner O, const owner G] {
+    ptr cursor:const LiteralData in G = graph.literals
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref item:const LiteralData in G -> {
+                tag(out, "@text", item.id)
+                out.append(" = private constant [")
+                decimal(out, item.bytes.size:UInt64 + 1:UInt64)
+                out.append(" x i8] [")
+                for (i in 0:ByteOffset .. item.bytes.size) {
+                    out.append("i8 ")
+                    decimal(out, item.bytes[i]:UInt64)
+                    out.append(", ")
+                }
+                out.append("i8 0]\n")
+                cursor = item.next
+            }
+        }
+    }
+}
+
+export func functions(out:StringBuilder in O, graph:const Functions in G) -> void ∀[owner O, const owner G] {
+    ptr cursor:const Function in G = graph.first
+    case cursor of { null -> { return }; _ -> {} }
+    out.append("%Scalar = type { i1, i64 }\n")
+    out.append("declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1 immarg)\n")
+    literals(out, graph)
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref fn:const Function in G -> {
+                tag(out, "define internal %Scalar @fn", fn.id)
+                out.append("(")
+                parameters(out, fn, true)
+                out.append(") {\n")
+                parameters(out, fn, false)
+                val finished <- steps(out, fn.body)
+                assert finished
+                out.append("failure:\n  ret %Scalar zeroinitializer\n}\n")
+                cursor = fn.next
+            }
+        }
+    }
+}
+
+# The copy never moves or escapes. Reserve one spare byte even at
+# length zero. A failed call releases it before propagating failure.
+export func rejected(out:StringBuilder in O, test:const Predicate in G, id:ByteOffset)
+    -> void ∀[owner O, const owner G] {
+    numbered(out, "  %size", id)
+    numbered(out, " = call i64 @strlen(ptr %arg", test.input.site.first)
+    numbered(out, ")\n  %space", id)
+    numbered(out, " = add i64 1, %size", id)
+    numbered(out, "\n  %bytes", id)
+    numbered(out, " = call ptr @malloc(i64 %space", id)
+    numbered(out, ")\n  %missing", id)
+    numbered(out, " = icmp eq ptr %bytes", id)
+    numbered(out, ", null\n  br i1 %missing", id)
+    numbered(out, ", label %failed", id)
+    numbered(out, ", label %copy", id)
+    numbered(out, "\ncopy", id)
+    numbered(out, ":\n  call void @llvm.memcpy.p0.p0.i64(ptr %bytes", id)
+    numbered(out, ", ptr %arg", test.input.site.first)
+    numbered(out, ", i64 %size", id)
+    numbered(out, ", i1 false)\n  %check", id)
+    tag(out, " = call %Scalar @fn", test.target.id)
+    numbered(out, "(ptr %bytes", id)
+    numbered(out, ", i64 %size", id)
+    out.append(", i64 ")
+    decimal(out, test.first:UInt64)
+    numbered(out, ", i64 %size", id)
+    if (test.flag) { out.append(", i64 1)") } else { out.append(", i64 0)") }
+    numbered(out, "\n  call void @free(ptr %bytes", id)
+    numbered(out, ")\n  %success", id)
+    numbered(out, " = extractvalue %Scalar %check", id)
+    numbered(out, ", 0\n  br i1 %success", id)
+    numbered(out, ", label %answer", id)
+    numbered(out, ", label %failed", id)
+    numbered(out, "\nfailed", id)
+    numbered(out, ":\n  ret %Result { i32 2, i32 0 }\nanswer", id)
+    numbered(out, ":\n  %flag", id)
+    numbered(out, " = extractvalue %Scalar %check", id)
+    numbered(out, ", 1\n  %rejected", id)
+    numbered(out, " = icmp eq i64 %flag", id)
+    numbered(out, ", 0\n  br i1 %rejected", id)
+    numbered(out, ", label %early", id)
+    numbered(out, ", label %next", id)
+    out.append("\n")
+}

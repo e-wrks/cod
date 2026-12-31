@@ -1,0 +1,293 @@
+"""Close a checked invocation over its slots, operations and literal bytes."""
+default {}
+
+using "cod/operators" { (==), (+) }
+using "bytes" ByteOffset
+using "pcl" { ByteSpan, SourceBytes }
+using "string/Builder.cod" StringBuilder
+using "./Message.cod" literal
+using "./Spelling.cod" { text_bytes, copy_bytes }
+using "./Syntax.cod" { Routine, Block, Statement, StatementKind, Transfer, Expression, Argument, Operation }
+using "./Revision.cod" { ReachedText, Revision }
+using "./Formation.cod" { MethodBody, Package }
+using "./formation" { FreeMethod, MethodType { StringType, ByteArrayType } }
+using "./checking/Definitions.cod" selected_file
+using "./checking/Calls.cod" { Application, CallInput, CallInputs, Computation, CheckedValue, ValueSlot, ValueAction }
+export ValueAction
+export StatementKind
+
+# A binder offset identifies a slot only inside this function.
+# Number the invocations separately even when their spans coincide.
+export type ValueId =: UInt64
+export data Slot {
+    binder:ByteOffset, parameter:bool, counted:bool, ptr next:const Slot,
+}
+export data Function {
+    id:ValueId, package:Package, const ref file:const SourceBytes, site:ByteSpan,
+    ptr slots:const Slot, ptr body:Step, ptr next:const Function,
+}
+export data Step {
+    kind:StatementKind, id:ValueId, binder:ByteOffset, ptr value:Term, ptr limit:Term,
+    ptr group:Step, ptr alternative:Step, ptr next:Step,
+}
+export data Term {
+    id:ValueId, operation_kind:ValueAction, magnitude:UInt64, binder:ByteOffset, counted:bool,
+    ptr called:const Function, ptr first:Term, ptr next:Term,
+}
+export data LiteralData { id:ValueId, const ref bytes:const SourceBytes, ptr next:const LiteralData }
+export data Functions { ptr literals:const LiteralData, failed:bool, last:ValueId, ptr first:const Function }
+
+func fresh(graph:Functions in G) -> ValueId ∀[const owner G] {
+    graph.last <- graph.last + 1:ValueId
+    return graph.last
+}
+
+func counted(target:const MethodType in N) -> bool ∀[const owner N] {
+    return case target of { StringType -> true; ByteArrayType -> true; _ -> false }
+}
+
+func slots(fn:Function in G, facts:const Computation in N) -> void ∀[owner G, const owner N] {
+    # Checking pushes each parameter, then each local. Reverse once.
+    ptr cursor:const ValueSlot in N = facts.slots
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref item:const ValueSlot in N -> {
+                val formal <- case item.input of { null -> false; _ -> true }
+                fn.slots = make Slot in G {
+                    binder <- item.binder.first; parameter <- formal; counted <- counted(item.target); next = fn.slots
+                }
+                cursor = item.next
+            }
+        }
+    }
+}
+
+func fact(facts:const Computation in N, expr:const Expression in N)
+    -> ptr const CheckedValue in N ∀[const owner N] {
+    ptr cursor:const CheckedValue in N = facts.values
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref item:const CheckedValue in N -> {
+                if (item.expression is expr) return item
+                cursor = item.next
+            }
+        }
+    }
+    return null in N
+}
+
+func term(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
+    facts:const Computation in N, expr:const Expression in N)
+    -> ptr Term in G ∀[owner G, const owner N] {
+    case fact(facts, expr) of {
+        null -> { return null in G }
+        ref value:const CheckedValue in N -> {
+            const ref result = make Term in G {
+                id <- fresh(graph); operation_kind <- value.operation_kind; magnitude <- value.magnitude
+                binder <- 0:ByteOffset; counted <- counted(value.target)
+                called = null; first = null; next = null
+            }
+            case value.slot of {
+                null -> {}
+                ref slot:const ValueSlot in N -> { result.binder <- slot.binder.first }
+            }
+            if (value.operation_kind == (TextLiteral:ValueAction)) {
+                const ref out = make StringBuilder()
+                if (!literal(out, source, expr)) return null in G
+                const ref text = make String(out)
+                const ref bytes = text_bytes(text) where [G -> W]
+                result.magnitude <- bytes.size:UInt64
+                graph.literals = make LiteralData in G { id <- result.id; bytes = bytes; next = graph.literals }
+            }
+            case value.call of {
+                null -> {}
+                ref call:const Application in N -> {
+                    if (value.operation_kind == (Invoke:ValueAction)) {
+                        result.called = function(graph, entry, call)
+                        case result.called of { null -> { return null in G }; _ -> {} }
+                    }
+                    ptr cursor:const CallInput in N = call.inputs.first
+                    ptr last:Term in G = null
+                    while (true) {
+                        case cursor of {
+                            null -> { return result }
+                            ref arg:const CallInput in N -> {
+                                case term(graph, entry, source, facts, arg.expression) of {
+                                    null -> { return null in G }
+                                    ref input:Term in G -> {
+                                        case last of {
+                                            null -> { result.first = input }
+                                            ref prior:Term in G -> { prior.next = input }
+                                        }
+                                        last = input
+                                    }
+                                }
+                                cursor = arg.next
+                            }
+                        }
+                    }
+                }
+            }
+            case expr.operation of {
+                null -> {}
+                ref op:const Operation in N -> {
+                    result.first = term(graph, entry, source, facts, op.left)
+                    case result.first of {
+                        null -> { return null in G }
+                        ref left:Term in G -> {
+                            left.next = term(graph, entry, source, facts, op.right)
+                            case left.next of { null -> { return null in G }; _ -> { return result } }
+                        }
+                    }
+                }
+            }
+            case expr.child of {
+                null -> {}
+                ref child:const Expression in N -> {
+                    result.first = term(graph, entry, source, facts, child)
+                    case result.first of {
+                        null -> { return null in G }
+                        ref base:Term in G -> {
+                            if (value.operation_kind == (LoadByte:ValueAction)) {
+                                case expr.arguments of {
+                                    null -> { return null in G }
+                                    ref arg:const Argument in N -> {
+                                        base.next = term(graph, entry, source, facts, arg.value)
+                                        case base.next of { null -> { return null in G }; _ -> {} }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            return result
+        }
+    }
+}
+
+func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
+    source:const SourceBytes in N, facts:const Computation in N, item:const Statement in N)
+    -> bool ∀[owner G, const owner N] {
+    case item.binding of {
+        null -> {}
+        ref name:const ByteSpan in N -> { step.binder <- name.first }
+    }
+    case item.transfer of {
+        null -> {}
+        ref write:const Transfer in N -> {
+            case fact(facts, write.destination) of {
+                null -> { return false }
+                ref dest:const CheckedValue in N -> {
+                    case dest.slot of {
+                        null -> { return false }
+                        ref slot:const ValueSlot in N -> { step.binder <- slot.binder.first }
+                    }
+                }
+            }
+        }
+    }
+    case item.value of {
+        null -> { return false }
+        ref expr:const Expression in N -> {
+            if (item.kind == (Iteration:StatementKind)) {
+                case expr.operation of {
+                    null -> { return false }
+                    ref range:const Operation in N -> {
+                        step.value = term(graph, entry, source, facts, range.left)
+                        step.limit = term(graph, entry, source, facts, range.right)
+                        case step.limit of { null -> { return false }; _ -> {} }
+                    }
+                }
+            } else {
+                step.value = term(graph, entry, source, facts, expr)
+            }
+        }
+    }
+    return case step.value of { null -> false; _ -> true }
+}
+
+func steps(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
+    facts:const Computation in N, block:const Block in N)
+    -> ptr Step in G ∀[owner G, const owner N] {
+    ptr cursor:const Statement in N = block.body
+    ptr first:Step in G = null
+    ptr last:Step in G = null
+    while (!graph.failed) {
+        case cursor of {
+            null -> { return first }
+            ref item:const Statement in N -> {
+                const ref step = make Step in G {
+                    kind <- item.kind; id <- fresh(graph); binder <- 0:ByteOffset; value = null; limit = null
+                    group = null; alternative = null; next = null
+                }
+                if (!operand(step, graph, entry, source, facts, item)) {
+                    graph.failed <- true
+                    return null in G
+                }
+                case item.group of {
+                    null -> {}
+                    ref body:const Block in N -> { step.group = steps(graph, entry, source, facts, body) }
+                }
+                case item.alternative of {
+                    null -> {}
+                    ref other:const Block in N -> { step.alternative = steps(graph, entry, source, facts, other) }
+                }
+                case last of {
+                    null -> { first = step }
+                    ref prior:Step in G -> { prior.next = step }
+                }
+                last = step
+                cursor = item.next
+            }
+        }
+    }
+    return null in G
+}
+
+func body(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
+    facts:const Computation in N, method:const FreeMethod in N, block:const Block in N)
+    -> ptr const Function in G ∀[owner G, const owner N] {
+    const ref fn = make Function in G {
+        id <- fresh(graph); package <- method.package; file = copy_bytes(method.filename) where [G -> S]
+        site <- method.name; slots = null; body = null; next = null
+    }
+    slots(fn, facts)
+    fn.body = steps(graph, entry, source, facts, block)
+    if (graph.failed) return null in G
+    fn.next = graph.first
+    graph.first = fn
+    return fn
+}
+
+export func function(graph:Functions in G, entry:const ReachedText in N, call:const Application in N)
+    -> ptr const Function in G ∀[owner G, const owner N] {
+    case call.computation of {
+        null -> { return null in G }
+        ref facts:const Computation in N -> {
+            case call.body of {
+                null -> { return null in G }
+                ref selected:const MethodBody in N -> {
+                    case selected.routine.block of {
+                        null -> { return null in G }
+                        ref block:const Block in N -> {
+                            case call.method of {
+                                null -> { return null in G }
+                                ref method:const FreeMethod in N -> {
+                                    case selected_file(entry, call) of {
+                                        null -> { return null in G }
+                                        ref file:const ReachedText in N -> {
+                                            return body(graph, entry, file.revision.source, facts, method, block)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

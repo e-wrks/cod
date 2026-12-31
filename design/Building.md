@@ -313,7 +313,50 @@ The [same seed and build commands](#run-the-output-guard) on the full
 sources gave 110 paths per command including 24 pcl. Tracing reads
 through EOF matched the per-file lengths, 1,411,542 bytes for `cfe`
 and 1,411,524 for `cod`. Both full inputs still returned 1 at preparation
-without a successor. The next demand is the selected entry predicate.
+without a successor.
+
+## Run the entry name check
+
+At [45064e68](https://github.com/e-wrks/cod/tree/45064e683a16431c587c17f116801d10aa0246b6),
+the [launch comparison](../workloads/launch/commands.py) saved both
+entries with the actual `!command_entry(entry)` guard. In a private
+input it replaced the remainder of [compile](../compiler/Command.cod)
+from the diagnostic builder onward with `return 37`. The resulting
+programs do not read the supplied project yet.
+
+[Preparation](../compiler/Predicate.cod) requires the checked lexical
+copy and matches the bound to that copy. Each [prepared function](../compiler/Values.cod)
+owns its slot numbering, defining file and ordered operations. Literal
+bytes are copied before the read tree can go away. [LLVM emission](../compiler/ValueEmission.cod)
+uses unsigned bounds before each byte load and zero extends the octet.
+The success bit is independent of the 64-bit answer. A short circuit
+skips the entire right operand. See [checked arithmetic](../compiler/Inventory.md#check-the-path-arithmetic)
+and CoD v0.12.1 [Iteration](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Iteration.md).
+
+With both tree widths, `界/__main__.cod` reached 37 even with closed
+stderr. Empty, trailing slash, dot components and a different spelling
+gave `error: expected a project-relative __main__.cod entry` with LF and
+status 1, or 74 on failed delivery. Changing only the compared literal
+to `start.cod` reversed the answers for the two final spellings.
+
+At [7d737416](https://github.com/e-wrks/cod/tree/7d737416e0115234f64df779996a4fd28c8e37ce)
+changing just the first indexed receiver to `(source)[i]` failed to build
+either program. Grouping copied only the count and the load used an
+undefined LLVM pointer. At `45064e68` the group carries both the pointer
+and count. The launch comparison repeats that spelling.
+
+A private link with the [allocator wrappers](#return-through-tree-release)
+observed a live copy even for empty input. Both answers released that
+copy before the tree. Forced failure of the copy allocation released
+only the tree. Replacing the assertion in `byte_distance` with
+`assert false` caused `__main__.cod` to release both in order before
+termination. A leading slash alone still produced the normal diagnostic.
+This path has no handler distinguishing the uncaught failures.
+
+The [same verified seed](#run-the-output-guard) built the full readers
+at `-O2`. Both self-input traces matched all 114 sources including 24 pcl
+through EOF, 1,493,251 bytes for `cfe` and 1,493,233 for `cod`. Both
+returned 1 at preparation with no successor.
 
 ## What establishes readiness
 

@@ -9,8 +9,10 @@ using "pcl" SourceBytes
 using "bytes" { ByteOffset, ByteLength }
 using "./Spelling.cod" text_bytes
 using "./Launch.cod" ArgumentLoad
+using "./Predicate.cod" Predicate
+using "./ValueEmission.cod" { functions, rejected }
 using "./TreeEmission.cod" { decimal, numbered, acquire, parameters }
-using "./Preparation.cod" { LaunchPrefix, RegionCall, LengthGuard, LengthTest, ExitProgram, CountGuard, ExitStep, ErrorRecord, StatusMagnitude }
+using "./Preparation.cod" { LaunchPrefix, RegionCall, EarlyGuard, GuardTest, GuardOperation { LengthIs, Rejects }, ExitProgram, CountGuard, ExitStep, ErrorRecord, StatusMagnitude }
 
 using "./checking" { LaunchCount, LaunchPosition }
 
@@ -99,12 +101,12 @@ func answer(out:StringBuilder in O, step:const ExitStep in G, name:const String 
 
 func records(out:StringBuilder in O, prefix:const LaunchPrefix in G, stem:const String in T)
     -> bool ∀[owner O, const owner G, const owner T] {
-    ptr cursor:const LengthGuard in G = prefix.first
+    ptr cursor:const EarlyGuard in G = prefix.first
     val needed <- false
     while (true) {
         case cursor of {
             null -> { return needed }
-            ref test:const LengthGuard in G -> {
+            ref test:const EarlyGuard in G -> {
                 const ref name = make StringBuilder()
                 numbered(name, stem, test.test.site.first)
                 const ref label = make String(name)
@@ -137,15 +139,23 @@ func launch(out:StringBuilder in O, prefix:const LaunchPrefix in G) -> void ∀[
     }
 }
 
-func compare_length(out:StringBuilder in O, test:const LengthTest in G, yes:ByteOffset, no:const String in T)
+func compare_guard(out:StringBuilder in O, test:const GuardTest in G, yes:ByteOffset, no:const String in T)
     -> void ∀[owner O, const owner G, const owner T] {
     val id <- test.site.first
-    numbered(out, "  %size", id)
-    numbered(out, " = call i64 @strlen(ptr %arg", test.input.site.first)
-    numbered(out, ")\n  %equal", id)
-    numbered(out, " = icmp eq i64 %size", id)
-    out.append(", ")
-    decimal(out, test.expected:UInt64)
+    case test.operation of {
+        Rejects { const ref check = predicate } -> {
+            rejected(out, check, id)
+            return
+        }
+        LengthIs { const ref input = input, val expected <-, } -> {
+            numbered(out, "  %size", id)
+            numbered(out, " = call i64 @strlen(ptr %arg", input.site.first)
+            numbered(out, ")\n  %equal", id)
+            numbered(out, " = icmp eq i64 %size", id)
+            out.append(", ")
+            decimal(out, expected:UInt64)
+        }
+    }
     numbered(out, "\n  br i1 %equal", id)
     numbered(out, ", label %early", yes)
     out.append(", label %")
@@ -155,19 +165,19 @@ func compare_length(out:StringBuilder in O, test:const LengthTest in G, yes:Byte
 
 func guards(out:StringBuilder in O, prefix:const LaunchPrefix in G, stem:const String in T)
     -> void ∀[owner O, const owner G, const owner T] {
-    ptr remaining:const LengthGuard in G = prefix.first
+    ptr remaining:const EarlyGuard in G = prefix.first
     while (true) {
         case remaining of {
             null -> { return }
-            ref edge:const LengthGuard in G -> {
+            ref edge:const EarlyGuard in G -> {
                 val id <- edge.test.site.first
                 case edge.second of {
-                    null -> { compare_length(out, edge.test, id, "next") }
-                    ref right:const LengthTest in G -> {
-                        compare_length(out, edge.test, id, "right")
+                    null -> { compare_guard(out, edge.test, id, "next") }
+                    ref right:const GuardTest in G -> {
+                        compare_guard(out, edge.test, id, "right")
                         numbered(out, "right", id)
                         out.append(":\n")
-                        compare_length(out, right, id, "next")
+                        compare_guard(out, right, id, "next")
                     }
                 }
                 numbered(out, "early", id)
@@ -230,11 +240,12 @@ func emit(out:StringBuilder in O, program:const ExitProgram in G) -> void ∀[ow
                 null -> {}
                 ref prefix:const LaunchPrefix in G -> {
                     out.append("declare i64 @strlen(ptr)\n")
+                    out.append("declare ptr @malloc(i64) nobuiltin\ndeclare void @free(ptr) nobuiltin\n")
+                    functions(out, prefix.functions)
                     if (records(out, prefix, "@message")) { needed <- true }
                     case prefix.region of {
                         null -> {}
                         ref region:const RegionCall in G -> {
-                            out.append("declare ptr @malloc(i64) nobuiltin\ndeclare void @free(ptr) nobuiltin\n")
                             out.append("@empty = private constant [1 x i8] zeroinitializer\n")
                             if (records(out, region.inner, "@inner_message")) { needed <- true }
                             continuation(out, region, guard.matched)
