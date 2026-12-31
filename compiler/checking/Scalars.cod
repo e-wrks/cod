@@ -9,7 +9,7 @@ using "./../Entry.cod" { grouped_write, binding_for }
 using "./Runes.cod" { scalar_literal, decode_inputs }
 using "./../Syntax.cod" { Expression, ExpressionKind, CaseItems, CaseArm, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
 using "./../Formation.cod" { same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
-using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { NullableProduct, RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
+using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { WordReference, NullableProduct, RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" { view_input, formal_component }
@@ -83,7 +83,10 @@ func parameters(facts:Computation in N, routine:const Routine in N, inputs:const
                         case arg.formal of {
                             null -> { return false }
                             ref formal:const FormalInput in N -> {
-                                slot(facts, parameter.name, formal.target, arg, false)
+                                case formal.target of {
+                                    WordReference -> { slot(facts, parameter.name, make UInt64Type in N {}, arg, true) }
+                                    _ -> { slot(facts, parameter.name, formal.target, arg, false) }
+                                }
                             }
                         }
                         actual = arg.next
@@ -270,12 +273,12 @@ func binary(ctx:Context in N, expr:const Expression in N, op:const Operation in 
         val operation_kind <- if (named(ctx.source, op.first, op.past, "!=")) { Unequal:ValueAction } else { Equal:ValueAction }
         return record(ctx, expr, operation_kind, make BoolType in N {})
     }
-    # An octet is already zero extended. Its ordering shares the
-    # unsigned comparisons, but not the arithmetic width.
+    # For zero-extended octets the checked difference is either
+    # within 0..255 or takes the same underflow edge as a word.
     if (!word(left.target)) {
         case left.target of { UInt8Type -> {}; _ -> { return null in N } }
         case use.facility of {
-            StandardAtLeast -> {}; StandardAtMost -> {}; StandardLess -> {}; StandardGreater -> {}
+            StandardAtLeast -> {}; StandardAtMost -> {}; StandardLess -> {}; StandardGreater -> {}; StandardSubtraction -> {}
             _ -> { return null in N }
         }
     }
@@ -293,17 +296,49 @@ func binary(ctx:Context in N, expr:const Expression in N, op:const Operation in 
     }
 }
 
-# A contributed overload could accept the bare literal under a
-# different type. Only the uncontested intrinsic gives this context.
-func unsigned_comparison(use:const FreeUse in N, target:const MethodType in N)
+# A bare numeral cannot hide a declared candidate. For example
+# bytes supplies (-) on a ByteOffset, which a UInt8 cannot match.
+# Keep the literal open if the known operand could select a method.
+func uncontested(methods:const FreeMethods in N, target:const MethodType in N, leading:bool)
     -> bool ∀[const owner N] {
-    case target of { UInt64Type -> {}; _ -> { return false } }
+    ptr cursor:const FreeMethod in N = methods.first
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref method:const FreeMethod in N -> {
+                case method.header of {
+                    null -> { return false }
+                    ref header:const MethodHeader in N -> {
+                        ptr slot:const FormalInput in N = header.first
+                        if (leading) {
+                            case slot of { null -> {}; ref left:const FormalInput in N -> { slot = left.next } }
+                        }
+                        case slot of {
+                            null -> {}
+                            ref known:const FormalInput in N -> {
+                                case known.target of { WordReference -> { return false }; _ -> {} }
+                                if (same_scalar(known.target, target)) return false
+                            }
+                        }
+                    }
+                }
+                cursor = method.next
+            }
+        }
+    }
+    return false
+}
+
+func unsigned_context(use:const FreeUse in N, target:const MethodType in N, leading:bool)
+    -> bool ∀[const owner N] {
+    case target of { UInt64Type -> {}; UInt8Type -> {}; _ -> { return false } }
     case use.methods of {
         null -> {}
-        ref methods:const FreeMethods in N -> { case methods.first of { null -> {}; _ -> { return false } } }
+        ref methods:const FreeMethods in N -> { if (!uncontested(methods, target, leading)) return false }
     }
     return case use.facility of {
-        StandardAtMost -> true; StandardAtLeast -> true
+        StandardAtMost -> true; StandardAtLeast -> true; StandardEquality -> true
+        StandardAddition -> true; StandardSubtraction -> true; StandardProduct -> true
         StandardLess -> true; StandardGreater -> true
         _ -> false
     }
@@ -317,7 +352,7 @@ func leading_number(ctx:Context in N, expr:const Expression in N, op:const Opera
             case operand(ctx, op.right) of {
                 null -> { return null in N }
                 ref right:const CheckedValue in N -> {
-                    if (!unsigned_comparison(use, right.target)) return null in N
+                    if (!unsigned_context(use, right.target, true)) return null in N
                     case number(ctx, op.left, right.target) of {
                         null -> { return null in N }
                         ref left:const CheckedValue in N -> { return binary(ctx, expr, op, left, use, right) }
@@ -347,10 +382,7 @@ func operation(ctx:Context in N, expr:const Expression in N, op:const Operation 
         ref use:const FreeUse in N -> {
             ptr result:const CheckedValue in N = null
             if (op.right.kind == (Integer:ExpressionKind)) {
-                case left.target of {
-                    UInt8Type -> {}
-                    _ -> { if (!unsigned_comparison(use, left.target)) return null in N }
-                }
+                if (!unsigned_context(use, left.target, false)) return null in N
                 result = number(ctx, op.right, left.target)
             } else {
                 result = operand(ctx, op.right)
@@ -1490,6 +1522,10 @@ func statement(ctx:Context in N, item:const Statement in N, expr:const Expressio
                 return transfer(ctx, write.destination, expr)
             }
         }
+    }
+    if (item.kind == (Return:StatementKind) && expr.kind == (Integer:ExpressionKind)) {
+        case ctx.result of { UInt64Type -> {}; _ -> { return false } }
+        return case number(ctx, expr, ctx.result) of { null -> false; _ -> true }
     }
     case operand(ctx, expr) of {
         null -> { return false }

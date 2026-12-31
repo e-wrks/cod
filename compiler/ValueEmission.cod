@@ -136,7 +136,7 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
             null -> { more <- false }
             ref item:const Term in G -> {
                 if (item.operation_kind != (RelayGroup:ValueAction) && item.operation_kind != (RelayView:ValueAction) &&
-                    item.operation_kind != (SupplyGroup:ValueAction)) { evaluate(out, item) }
+                    item.operation_kind != (PassSlot:ValueAction) && item.operation_kind != (SupplyGroup:ValueAction)) { evaluate(out, item) }
                 cursor = item.next
             }
         }
@@ -192,6 +192,7 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
             null -> { more <- false }
             ref item:const Term in G -> {
                 case item.operation_kind of {
+                    PassSlot -> { numbered(out, "ptr %slot", item.binder) }
                     SupplyGroup -> { out.append("ptr %environment") }
                     RelayGroup -> { numbered(out, "ptr %supply", item.binder) }
                     RelayView -> { numbered(out, "ptr %view", item.binder) }
@@ -1102,6 +1103,7 @@ func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> 
                     if (!item.parameter) return;
                     if (comma) { out.append(", ") }
                     case item.passing of {
+                        WordSlot -> { numbered(out, "ptr %slot", name) }
                         GroupSlot -> { numbered(out, "ptr %supply", name) }
                         ViewSlot -> { numbered(out, "ptr %view", name) }
                         OrdinarySlot -> {
