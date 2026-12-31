@@ -13,6 +13,49 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Restore the cut count after the supplied body
+
+At [2ef708eb](https://github.com/e-wrks/cod/tree/2ef708eb02e7a9a5dcdbff6a589869297b74a32b),
+[during](../bundled/pcl/Parsing.cod) reads `run.cuts` into
+`previous`, registers a grouped write and receives the current
+input. After successful receipt it installs that record for
+the invocation. The outer body supplied by [collect](Parser.cod)
+passes the installation to `item`. The inner body uses the same
+lexical environment because [preparation](GroupCalls.cod)
+establishes the same supplying activation and visible fixed loans.
+
+[Emission](ValueEmission.cod) preserves the pending result at
+the scope exit. If registration ran, the write reads the current
+slot and resolves the target through its current controller.
+The association remains available through this work. Returning
+leaves the caller's own association intact. This covers one
+nonfailing field write in the installing scope. Further registrations
+and cleanup that can itself fail remain open. See CoD v0.12.1
+[Effect installations in here callbacks](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#effect-installations-in-here-callbacks)
+and [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+A private 128-unit observer prepared the selected call with
+the outer body ending after `item` and the inner one after
+`view r := reader(source, run, issue, token)`. The harness
+provided the supplier's loans and ordinary inputs to `during`.
+Both session link widths passed at packaged `-O0` and `-O2`.
+
+- The real read preserved the previous token and session observations
+  with distinct or shared runs. Starting beyond the end failed after
+  the two token bounds changed. The read did not publish a view.
+- In a private variant `succeed` wrote 91 to the installed session's
+  cut count. The caller saw its original 4,294,967,367 after the read,
+  a handled rejection or an assertion failure. Assigning 31 to
+  `previous` just after registration gave 31 on all three paths.
+  A directly annotated literal in the deferred write stayed pending.
+
+Both commands built with the [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2`. Each read 137 sources including
+24 pcl through EOF, 1,991,126 bytes for `cfe` and 1,991,108 for
+`cod`. Each returned 1 before publication. Preparing the supplier's
+own storage and the continuations through `declarations`,
+`note_syntax` and the final walk in `collect` remains open.
+
 ### Carry the supplier’s fixed loans into the reader
 
 At [ebd232da](https://github.com/e-wrks/cod/tree/ebd232dae643d121c8dfd4956b86f22abe6d5fcf),

@@ -6,12 +6,12 @@ using "bytes" { ByteOffset, ByteLength }
 using "pcl" { ByteSpan, SourceBytes }
 using "string/Builder.cod" StringBuilder
 using "./Message.cod" literal
-using "./GroupCalls.cod" { initial_handler, invoked_site, supply_position }
+using "./GroupCalls.cod" { initial_handler, invoked_site, supply_position, shares_supply }
 using "./ResultSlots.cod" { ComponentIndex, component_index, AlternativeIndex, Part, position, variant_index }
 using "./Spelling.cod" { text_bytes, copy_bytes }
 using "./Syntax.cod" { CallbackLiteral, BlockForm, Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
 using "./Revision.cod" { ReachedText, Revision }
-using "./Formation.cod" { ViewSchema, SuppliedGroup, EntryNames, ExitInstallation, SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
+using "./Formation.cod" { ViewInstallation, DelayedTransfer, ViewSchema, SuppliedGroup, EntryNames, ExitInstallation, SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
 using "./formation" { DefinitionKey, ArrayShape, octets, FreeMethod, MemberMethod, FormalInput, MethodType { HereType, BoolType, RequiredProduct, ViewResult, SumType, RunePredicate, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, StringType, ArrayType } }
 using "./ProductStorage.cod" { FieldLocation, locate, projected_position }
 using "./Project.cod" reached_file
@@ -35,7 +35,7 @@ export enum ResultForm:UInt8 { ScalarResult, VoidResult, PlacedResult, Immediate
 export data Handler { id:ValueId, answer:bool }
 export data Function {
     id:ValueId, package:Package, const ref file:const SourceBytes, site:ByteSpan,
-    result:ResultForm, ptr handler:const Handler, ptr captures:LoanSlot, ptr slots:const Slot, ptr body:Step, ptr next:const Function,
+    result:ResultForm, installed:bool, ptr cleanup:const Step, ptr handler:const Handler, ptr captures:LoanSlot, ptr slots:const Slot, ptr body:Step, ptr next:const Function,
 }
 # Immediate results have a separate tag and at most two scalar
 # components. Keep the terms in evaluation order, recording the
@@ -88,6 +88,7 @@ func managed(target:const MethodType in N, edge:ByteLength) -> bool ∀[const ow
 func capture(graph:Functions in G, fn:Function in G, binder:ByteOffset,
     loan:const ViewLoan in N, provider:const Actions in N) -> bool ∀[owner G, const owner N] {
     if (loan.provider is not provider) return false
+    fn.installed <- true
     fn.captures = make LoanSlot in G {
         id <- fresh(graph); binder <- binder
         index <- component_index(loan.record.schema, loan.selected.field); next = fn.captures
@@ -101,7 +102,7 @@ func available(facts:const Computation in N) -> ptr const Actions in N ∀[const
     ptr cursor:const ValueSlot in N = facts.slots
     while (true) {
         case cursor of {
-            null -> { return null in N }
+            null -> { return facts.installation }
             ref slot:const ValueSlot in N -> {
                 case slot.component of {
                     null -> { cursor = slot.next }
@@ -277,7 +278,7 @@ func field_read(result:Term in G, graph:Functions in G, entry:const ReachedText 
 # An incoming array can instead supply a span at a synchronous use.
 func pass_input(input:Term in G, dest:const Slot in G) -> bool ∀[const owner G] {
     if (!dest.parameter) return false
-    if (input.operation_kind == (RelayGroup:ValueAction)) return dest.group
+    if (input.operation_kind == (RelayGroup:ValueAction) || input.operation_kind == (SupplyGroup:ValueAction)) return dest.group
     if (dest.group) return false
     if (input.operation_kind == (ReadCapture:ValueAction)) return dest.managed
     if (input.operation_kind == (ReadRecord:ValueAction)) return dest.managed && dest.counted
@@ -808,7 +809,7 @@ func return_loans(step:Step in G, graph:Functions in G, facts:const Computation 
 # Reserve the private result by its declared components. The producer
 # still evaluates its operands in written order and publishes on return.
 func receive_view(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
-    facts:const Computation in N, edge:ByteLength, call:const Application in N)
+    facts:const Computation in N, edge:ByteLength, call:const Application in N, captured:bool)
     -> ptr Term in G ∀[owner G, const owner N] {
     const ref invoke = operation(graph, Invoke:ValueAction)
     invoke.called = lexical_result(graph, entry, call, edge)
@@ -826,7 +827,7 @@ func receive_view(graph:Functions in G, entry:const ReachedText in N, source:con
                                     ptr cursor:const ProductField in N = schema.first
                                     while (true) {
                                         case cursor of {
-                                            null -> { return operands(invoke, graph, entry, source, facts, edge, call.inputs, true) }
+                                            null -> { return operands(invoke, graph, entry, source, facts, edge, call.inputs, captured) }
                                             ref field:const ProductField in N -> {
                                                 invoke.magnitude <- invoke.magnitude + 1:UInt64
                                                 cursor = field.next
@@ -848,8 +849,26 @@ func receive_view(graph:Functions in G, entry:const ReachedText in N, source:con
 func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N, result:ResultForm, item:const Statement in N)
     -> bool ∀[owner G, const owner N] {
+    if (item.kind == (Installation:StatementKind) || item.kind == (Deferred:StatementKind)) {
+        if (result != (VoidResult:ResultForm)) return false
+        case routine of {
+            null -> { return false }
+            ref actions:const Actions in N -> {
+                if (item.kind == (Deferred:StatementKind)) {
+                    return case actions.delayed of {
+                        null -> false
+                        ref delayed:const DelayedTransfer in N -> delayed.registration is item
+                    }
+                }
+                return case actions.installed of {
+                    null -> false
+                    ref installed:const ViewInstallation in N -> installed.statement is item
+                }
+            }
+        }
+    }
     if (item.kind == (ViewBinding:StatementKind)) {
-        if (result != (GroupResult:ResultForm)) return false
+        if (result != (GroupResult:ResultForm) && result != (VoidResult:ResultForm)) return false
         case routine of {
             null -> { return false }
             ref actions:const Actions in N -> {
@@ -857,7 +876,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                     null -> { return false }
                     ref receipt:const ViewReceipt in N -> {
                         if (item is not receipt.declaration) return false
-                        step.value = receive_view(graph, entry, source, facts, edge, receipt.source)
+                        step.value = receive_view(graph, entry, source, facts, edge, receipt.source, result == (GroupResult:ResultForm))
                         return case step.value of { null -> false; _ -> true }
                     }
                 }
@@ -1093,7 +1112,7 @@ func supplied_function(graph:Functions in G, entry:const ReachedText in N, site:
 }
 
 func invoke_body(graph:Functions in G, entry:const ReachedText in N, facts:const Computation in N, site:const BodyInvocation in N,
-    target:const Handler in G, edge:ByteLength) -> ptr Term in G ∀[owner G, const owner N] {
+    ptr target:const Handler in G, edge:ByteLength) -> ptr Term in G ∀[owner G, const owner N] {
     case site.scope of {
         null -> { return null in G }
         ref scope:const Actions in N -> {
@@ -1109,6 +1128,18 @@ func invoke_body(graph:Functions in G, entry:const ReachedText in N, facts:const
                     invoke.called = fn
                     return invoke
                 }
+            }
+        }
+    }
+}
+
+func under_installation(actions:const Actions in N, site:const BodyInvocation in N) -> bool ∀[const owner N] {
+    case site.scope of {
+        null -> { return false }
+        ref scope:const Actions in N -> {
+            return case scope.facts.installation of {
+                null -> false
+                ref provider:const Actions in N -> provider is actions
             }
         }
     }
@@ -1146,9 +1177,17 @@ func steps(graph:Functions in G, entry:const ReachedText in N, source:const Sour
                     }
                     ref site:const BodyInvocation in N -> {
                         case target of {
-                            null -> { graph.failed <- true; return null in G }
-                            ref handler:const Handler in G -> { step.value = invoke_body(graph, entry, facts, site, handler, edge) }
+                            null -> {
+                                case routine of {
+                                    null -> { graph.failed <- true; return null in G }
+                                    ref actions:const Actions in N -> {
+                                        if (!under_installation(actions, site)) { graph.failed <- true; return null in G }
+                                    }
+                                }
+                            }
+                            _ -> {}
                         }
+                        step.value = invoke_body(graph, entry, facts, site, target, edge)
                         case step.value of { null -> { graph.failed <- true; return null in G }; _ -> {} }
                     }
                 }
@@ -1174,6 +1213,57 @@ func steps(graph:Functions in G, entry:const ReachedText in N, source:const Sour
     return null in G
 }
 
+# A registered write runs at exit. For now the receiver must be a
+# fixed product loan and the value a live scalar slot or literal.
+# Neither operation can replace the pending departure with a failure.
+func restoration(write:const Step in G) -> bool ∀[const owner G] {
+    case write.next of { null -> {}; _ -> { return false } }
+    if (write.kind != (ValueTransfer:StatementKind)) return false
+    case write.destination of {
+        null -> { return false }
+        ref dest:const Term in G -> {
+            case dest.field of { null -> { return false }; _ -> {} }
+            case dest.first of {
+                null -> { return false }
+                ref base:const Term in G -> { if (base.operation_kind != (ReadSlot:ValueAction)) return false }
+            }
+        }
+    }
+    case write.value of {
+        null -> { return false }
+        ref value:const Term in G -> {
+            return value.operation_kind == (ReadSlot:ValueAction) || value.operation_kind == (Number:ValueAction)
+        }
+    }
+}
+
+func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const owner G, const owner N] {
+    case actions.delayed of { null -> { return true }; _ -> {} }
+    case actions.installed of { null -> { return false }; _ -> {} }
+    case actions.returned of { null -> {}; _ -> { return false } }
+    if (fn.installed || fn.result != (VoidResult:ResultForm)) return false
+    ptr cursor:const Step in G = fn.body
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref step:const Step in G -> {
+                if (step.kind == (Deferred:StatementKind)) {
+                    case step.group of {
+                        null -> { return false }
+                        ref write:const Step in G -> {
+                            if (!restoration(write)) return false
+                            fn.cleanup = write
+                            return true
+                        }
+                    }
+                }
+                cursor = step.next
+            }
+        }
+    }
+    return false
+}
+
 func body(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N, package:Package, filename:const SourceBytes in N,
     site:ByteSpan, block:const Block in N, result:ResultForm, ptr provider:const Actions in N)
@@ -1181,11 +1271,17 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     const ref fn = make Function in G {
         id <- fresh(graph); package <- package; file = copy_bytes(filename) where [G -> S]
         site <- site; result <- result
-        handler = null; captures = null; slots = null; body = null; next = null
+        installed <- false; cleanup = null; handler = null; captures = null; slots = null; body = null; next = null
     }
     if (!slots(graph, fn, facts, edge, provider)) return null in G
+    # An installed record can be needed only by the next call.
+    case facts.installation of { null -> {}; _ -> { fn.installed <- true } }
     fn.body = steps(graph, entry, source, facts, edge, routine, result, block)
     if (graph.failed) return null in G
+    case routine of {
+        null -> {}
+        ref actions:const Actions in N -> { if (!activation(fn, actions)) return null in G }
+    }
     fn.next = graph.first
     graph.first = fn
     return fn
@@ -1361,7 +1457,7 @@ export func decision(graph:Functions in G, entry:const ReachedText in N, call:co
                             const ref fn = make Function in G {
                                 id <- fresh(graph); package <- method.package; file = copy_bytes(method.filename) where [G -> S]
                                 result <- ScalarResult:ResultForm; site <- make ByteSpan { first <- expr.first; past <- expr.past }
-                                handler = null; captures = null; slots = make Slot in G { group <- false; pair <- false; binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
+                                installed <- false; cleanup = null; handler = null; captures = null; slots = make Slot in G { group <- false; pair <- false; binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
                                 body = make Step in G {
                                     loans = null; arms = null; answer = null; kind <- Return:StatementKind; id <- fresh(graph); binder <- 0:ByteOffset; value = value
                                     limit = null; destination = null; group = null; alternative = null; next = null
@@ -1596,7 +1692,15 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
     if (arg.form == (SuppliedBody:InputForm)) {
         if (!supplied(arg)) return null in G
         case arg.forwarded of {
-            null -> { return null in G }
+            null -> {
+                case facts.supply of {
+                    null -> { return null in G }
+                    ref outer:const CallInput in N -> {
+                        if (!shares_supply(outer, arg)) return null in G
+                        return operation(graph, SupplyGroup:ValueAction)
+                    }
+                }
+            }
             ref prior:const CallInput in N -> {
                 case formal(facts, prior) of {
                     null -> { return null in G }
@@ -1764,6 +1868,13 @@ func routine_body(graph:Functions in G, entry:const ReachedText in N, call:const
     case call.actions of {
         null -> { return null in G }
         ref actions:const Actions in N -> {
+            case actions.installed of {
+                null -> {}
+                _ -> {
+                    case actions.delayed of { null -> { return null in G }; _ -> {} }
+                    case actions.invocations of { null -> { return null in G }; _ -> {} }
+                }
+            }
             case actions.handler of {
                 null -> {}
                 ref selected:const ExitHandler in N -> {
