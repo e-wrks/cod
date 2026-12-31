@@ -293,6 +293,22 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
     expect(PENDING, edited, entry)
     expect(b"error: expected a project-relative __main__.cod entry\n", path="../__main__.cod")
     expect(b"missing/__main__.cod: missing entry\n", path="missing/__main__.cod")
+    # The client needs only the contract. Its handler is local. Each
+    # spelling ends before a new procedure, without a semicolon.
+    fees = work / "fees"
+    fees.mkdir()
+    (fees / "__main__.cod").write_text(
+        'symbol from "./Fees.cod" @quote\n'
+        'proc total() -> UInt64 {\n'
+        '    effect @quote(n:UInt64) -> UInt64 { return n }\n'
+        '    return behave @quote(42)\n'
+        '}\n'
+    )
+    for header in ("export symbol @quote:proc(n:UInt64) -> UInt64",
+                   "proc @quote(n:UInt64) -> UInt64\nexport symbol @quote"):
+        (fees / "Fees.cod").write_text(header + "\nproc later() -> UInt64 { return 1 }\n")
+        expect(PENDING, fees)
+
     provider.write_text("export func rate() -> UInt64 { return 42 }\n")
     expect(PENDING)
     output.write_bytes(b"#!/bin/sh\necho stale\n")

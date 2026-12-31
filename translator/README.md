@@ -48,6 +48,36 @@ obstacle early and continue work on the actual caller.
 
 <a id="correct-the-shared-tables-before-extending-translation"></a>
 
+## Read the output stream symbol
+
+[CoD v0.13.0](https://github.com/e-wrks/cod-lang/blob/v0.13.0/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
+puts `ref` immediately before [@sout](../bundled/string/Output.cod).
+The [seed reader](src/CoD/Declaration.hs) keeps that mode and the
+type-led handle declarations. It still allows the ordinary name
+`symbol` in pcl exports. With only the stream spelling migrated,
+the generated cfe C++ sources matched the earlier spelling.
+[Pricing and the reuse vocabulary](../workloads/projects/README.md)
+also use the new syntax as production reader inputs. The seed does
+not implement general symbolic procedure families or publication
+checking for those projects.
+
+At [eab4ad1c](https://github.com/e-wrks/cod/tree/eab4ad1c6daa646d97817044ae90b22dc8c16192)
+two clean archives using [the pinned tools](#prepare-ghc) produced
+the same `cod-seed-translator`. The previous bce9f32e executable
+stopped at the new stream declaration. Each new executable passed
+[discovery](check-sources.py) and [built both commands](#build-both-production-readers)
+with packaged Clang++ at `-O2`. SHA-256 results follow.
+
+| Product | Both builds |
+| --- | --- |
+| cod-seed-translator | `e4e68735299fc7653c01159ac3b2b38a7d55090e581ac585f1b887fe84741990` |
+| cfe | `cbaf6f7f357c39e4d06f5e9e48b235510689cd92a047632b28609aa9fd693954` |
+| cod | `2df6009a93b97e798ebcfa18d44b54ca65c946de49c4b7465a0cce1666e56da3` |
+
+The meaning, launch and delivery comparisons passed on this seed.
+See [the production read](../compiler/Inventory.md#read-free-symbols-by-kind-or-type)
+for the remaining boundary.
+
 ## Historical counterexample at 047b336b
 
 At [047b336b](https://github.com/e-wrks/cod/blob/047b336b7ee892736c1b4c858bd7cc70b71da902/translator/src/CoD/World.hs#L29-L76)

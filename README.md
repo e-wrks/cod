@@ -9,9 +9,10 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Follow [the make dispatch](compiler/Parser.cod#L1344) to the [ordinary name](compiler/Parser.cod#L934). Keep the document and session layouts distinct through the callback.
+- **In progress** `seed-translator` — Use [thread-local bindings](design/Bootstrap.md#keep-both-bootstrap-stages-practical) across separately compiled units. Check nested restoration and the two real command launches.
+- **In progress** `prod-compiler` — Separate [symbol and family publication](compiler/Inventory.md#read-free-symbols-by-kind-or-type) during formation. Resume [the make dispatch](compiler/Parser.cod#L1344) with document and session layouts kept distinct.
+- **Delivered** `prod-compiler` — Both readers [accept direct symbol declarations](compiler/Inventory.md#read-free-symbols-by-kind-or-type) and a separate symbol-only export before the following procedure.
 - **Delivered** `prod-compiler` — The [bounded family reader](compiler/Inventory.md#keep-the-selected-family-spelling) saved the inner spelling through the closing delimiter and withheld it when the delimiter was missing.
-- **Delivered** `prod-compiler` — The [bounded operand](compiler/Inventory.md#return-the-retired-suffix-expression) linked the original numeral and suffix. A failed final allocation preserved the registered diagnostic and left the operand unattached.
 
 ### Proof
 

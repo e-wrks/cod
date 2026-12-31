@@ -2,7 +2,14 @@
 
 [Project reader](../../compiler/__modu__.cod) · [Project and bundled lookup](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#resolution-and-conflicts) · [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#direct-lexical-access) · [Supplied project](../worlds/README.md)
 
-The current [v0.12.1 reader](../../compiler/Inventory.md#reserved-words-and-body-openings)
+The [v0.13.0 intake](../../compiler/Inventory.md#read-free-symbols-by-kind-or-type)
+uses direct kind-led declarations. [Pricing](writers/Pricing.cod)
+and [Replay](writers/Replay.cod) publish procedure families for their
+clients. The [command comparison](../launch/commands.py) requests only
+the typed symbol and installs a handler locally. The reader still
+needs to enforce that difference during selection.
+
+The [v0.12.1 reader](../../compiler/Inventory.md#reserved-words-and-body-openings)
 checks 41 reserved words and byte-adjacent double openings. For older
 revision comparisons use the [fixtures at the measured baseline](https://github.com/e-wrks/cod/blob/9e7368136bca567dfa04097fd8f48c3afca79028/workloads/projects/README.md).
 
@@ -2107,7 +2114,7 @@ The [supplied read](Read.cod) retains the complete installed
 [Output.cod](../../bundled/string/Output.cod), with its 15 routines and
 four declaration-only relations. A separate project discovers the same
 file through [Field.cod](../output/Field.cod) and [Relay.cod](../output/Relay.cod). The retained tree distinguishes
-the published `ref symbol` and owner binder, the grouped `(@sout)` receiver
+the published `ref @sout` and owner binder, the grouped `(@sout)` receiver
 and the installation in `during`. [Writers.cod](writers/Writers.cod) selects
 one identity through both the declaration and the re-export. The ordinary
 `log` and the alias `@log` coexist. [WriterConflict.cod](writers/WriterConflict.cod)
@@ -2126,7 +2133,7 @@ and [Symbol declarations and installations](https://github.com/e-wrks/cod-lang/b
 [Cursor.cod](writers/Cursor.cod) selects the installed
 [RuneIter](../../bundled/string/__modu__.cod). Its source is a readonly
 string in `O`. Its `advance` method updates the separate `offset` slot.
-In `view symbol @cursor:const RuneIter[O] ∀[const owner O]` the first
+In `view @cursor:const RuneIter[O] ∀[const owner O]` the first
 `const` applies to the record. Removing it leaves the owner binder
 unchanged. [Results.cod](Results.cod) reads both sites separately.
 
@@ -2143,7 +2150,7 @@ and [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modul
 ## Read a nullable limit
 
 [Limit.cod](writers/Limit.cod) declares
-`export ptr symbol @limit:const UInt64 in O ∀[owner O];`.
+`export ptr @limit:const UInt64 in O ∀[owner O];`.
 [Results.cod](Results.cod) checks the pointer mode separately from
 the reference mode on `@sout` and the unmarked `@fs_root_parent` below.
 The target keeps `const`, `UInt64` and the occurrence of `O` independently
@@ -2183,7 +2190,7 @@ Installation, type resolution and checking access remain open.
 ## Include a borrowed target in a cap
 
 [Bounds.cod](writers/Bounds.cod) includes three free variables. Its
-`ref symbol @cell` requires a target even though that target holds a plain
+`ref @cell` requires a target even though that target holds a plain
 `UInt64`. The nullable [pointer](writers/Limit.cod) `@limit` can be
 null. It has a readonly target and a separate `owner O` binder.
 The [stream](../../bundled/string/Output.cod) `@sout` requires a
@@ -2248,13 +2255,11 @@ requires a lexical owner there.
 `ArenaLimit.cod @limit`. [LimitConflict.cod](writers/LimitConflict.cod)
 selects them both as `@bound`. The defining files distinguish them.
 
-After `export ptr symbol @limit:const UInt64`, the reader recognizes
-`in @arena` as part of the pointer declaration. With `in O;` the reader
-marks the name `ptr` for publication and reads
-`symbol @limit:const UInt64 in O;`
-as a separate private variable. The existing selector and
-alias boundaries also remain. End a preceding request with a semicolon
-or close its selector group to start a separate pointer declaration.
+After `export ptr @limit:const UInt64`, the reader recognizes
+`in @arena` as part of the pointer declaration. The leading
+`ptr` and the colon after `@limit` identify the declaration before
+the reader visits the owner. No lookahead through the owner clause
+is needed to distinguish a publication of the ordinary name `ptr`.
 
 The examples exercise syntax and the published variable identities.
 They leave `@arena` unresolved. Whole-region resource declarations,
@@ -2665,13 +2670,13 @@ checking remain separate. See CoD v0.8.8
 and [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 
 [OtherScore.cod](writers/OtherScore.cod) uses the other spelling,
-`export func symbol @score() -> UInt64;`. The same written `func`
-locates both the mode and the type name. The input list follows
+`export func @score() -> UInt64;`. The same written `func`
+locates the leading keyword and the type name. The input list follows
 `@score` directly. [ScoreConflict.cod](writers/ScoreConflict.cod)
 selects both variables. Their distinct defining files make this a
 conflict even though the contracts agree.
 
-The reader looks through `func symbol @name (` before treating the
+The reader looks through `func @name (` before treating the
 leading word as the variable's mode. This leaves `func symbol = isEmpty`
 on the local function path. After a selector ending in `as func`, a
 separate `symbol @q:UInt64;` can still begin a private declaration.
@@ -2778,8 +2783,8 @@ stops short of the rest of path lookup. The bootstrap names
 linked by CoD v0.8.6 [BuiltinModules](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/BuiltinModules.md).
 
 The public `symbol @fs_root_parent:RootParentMode` uses the bare
-type-based form. The syntax distinguishes it from explicit `val symbol`
-and `ref symbol`. [Traversal.cod](writers/Traversal.cod) selects the
+type-based form. The syntax distinguishes it from the explicit kinds `val`
+and `ref`. [Traversal.cod](writers/Traversal.cod) selects the
 variable directly and through [PolicyName.cod](writers/PolicyName.cod).
 The two paths retain one identity under `@policy`. The separate
 installation keeps the written `<-` and grouped enumeration operand.
@@ -2893,7 +2898,7 @@ its own [defaults](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Modules.m
 
 ## Distinguish a free exit from a cap member
 
-[Exits.cod](writers/Exits.cod) declares `here symbol @quitApp() -> ⊥;`
+[Exits.cod](writers/Exits.cod) declares `here @quitApp() -> ⊥;`
 and `symbol @reject:here (site:UInt64) -> ⊥;`. [Read.cod](Read.cod)
 checks both declarations with the original keyword order, the optional
 colon, the written input and the bottom result. Each `SymbolHead` records
@@ -2933,8 +2938,8 @@ the earlier colon. In `(T,x:U,T)` the named input conflicts with
 the first type. The reader keeps all three items. An incomplete
 or mixed list cannot supply a contract for inclusion.
 
-This positional subset accepts plain names. The leading
-`here symbol` form and ordinary callback formals retain their
+This positional subset accepts plain names. The direct
+`here @name` form and ordinary callback formals retain their
 named grammar. See CoD v0.8.8 [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#bottom-returning-here-symbols)
 and [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#comma-separated-lists).
 
@@ -2987,11 +2992,11 @@ and [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.8
 
 [Read.cod](Read.cod) reads [cod/lang](../../bundled/cod/lang/__modu__.cod)
 under its installed name and retains the public abstract `Reuse` and
-the complete bodyless `proc symbol @reuse` declaration. In
+the complete bodyless `proc @reuse` declaration. In
 [OtherPolicy.cod](writers/OtherPolicy.cod) a standalone `export proc @reuse`
 precedes `symbol @reuse:proc(...)`. Both routines retain the name, inputs
 in `O`, result, binders and terminating semicolon. `SymbolHead` locates
-both keywords and the optional colon. [Results.cod](Results.cod) renders
+the leading keyword and, in type-led syntax, the colon and kind. [Results.cod](Results.cod) renders
 them in written order. The `(` after `proc` distinguishes a procedure
 contract from a variable whose type is spelled `proc` or `proc[T]`.
 A procedure family starts with zero methods.
@@ -3660,7 +3665,7 @@ and binders](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#cap-d
 
 [Pricing.cod](writers/Pricing.cod) includes the free `@quote` declared
 later in the same file. Both `symbol @quote:proc(n:UInt64) -> UInt64;`
-and `proc symbol @quote(n:UInt64) -> UInt64;` give that spelling the
+and `proc @quote(n:UInt64) -> UInt64;` give that spelling the
 same contract. The reader retains the result alongside the ordered
 labels and type names, even for a client selecting only the symbol.
 An explicit `void` stays distinct from a procedure member with no
@@ -7744,13 +7749,14 @@ selectors still fail at the symbol tokens.
 locally. The description of the stream belongs to `@sout` and the
 procedure has its own description before `@flush`. Each declaration
 begins with `default export` after its doclet and ends
-with the semicolon required by this reader. There is no default
+with a semicolon in these examples. There is no default
 group. [PublishHooks.cod](writers/PublishHooks.cod) omits the selector
 and can publish both names. Its output table has no default marks
 of its own. A forwarded alias also needs its own mark.
 
-The same procedure declaration can be written
-`default export symbol @flush:proc() -> void;`. The reader keeps
+The type-led `default export symbol @flush:proc() -> void;` would
+publish only the symbol under [CoD v0.13.0](https://github.com/e-wrks/cod-lang/blob/v0.13.0/spec/Modules.md#publishing-a-symbol-and-its-family).
+The reader keeps
 the prefix span and each keyword in source order. A request ending
 in `X as default` keeps the alias before a following `export`.
 Use a semicolon after a path or a closed selector group to start a
