@@ -505,37 +505,46 @@ func nullable_match(names:EntryNames in N, scope:const Bindings in W, source:con
     }
 }
 
-# For defer { (place <- value):void }, resolve the two uses in
-# the scope of the registration. No call arguments are prepared here.
+# (place <- value):void and (slot = null):void share their shape
+# whether executed immediately or registered in a delayed group.
+export func grouped_write(discard:const Expression in N) -> ptr const Operation in N ∀[const owner N] {
+    if (discard.kind != (Discard:ExpressionKind)) return null in N
+    case discard.child of {
+        null -> { return null in N }
+        ref group:const Expression in N -> {
+            if (group.kind != (Group:ExpressionKind)) return null in N
+            case group.child of {
+                null -> { return null in N }
+                ref expr:const Expression in N -> {
+                    if (expr.kind != (Binary:ExpressionKind)) return null in N
+                    return expr.operation
+                }
+            }
+        }
+    }
+}
+
+func write_names(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    ptr locals:const Local in N, write:const Operation in N) -> bool ∀[owner N, const owner W] {
+    case write.stride of { null -> {}; _ -> { return false } }
+    if (!operand(names, scope, source, locals, write.left)) return false
+    if (named(source, write.first, write.past, "=")) return write.right.kind == (NullLiteral:ExpressionKind)
+    return named(source, write.first, write.past, "<-") && operand(names, scope, source, locals, write.right)
+}
+
+# Resolve both uses at registration. The delayed group reads them at drain.
 func delayed_transfer(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr locals:const Local in N, item:const Statement in N, effect:const Statement in N) -> bool ∀[owner N, const owner W] {
     if (effect.kind != (ExpressionStatement:StatementKind)) return false
     case effect.next of { null -> {}; _ -> { return false } }
-    ptr cursor:const Expression in N = effect.value
-    case cursor of {
+    case effect.value of {
         null -> { return false }
-        ref discard:const Expression in N -> {
-            if (discard.kind != (Discard:ExpressionKind)) return false
-            cursor = discard.child
-        }
-    }
-    case cursor of {
-        null -> { return false }
-        ref group:const Expression in N -> {
-            if (group.kind != (Group:ExpressionKind)) return false
-            cursor = group.child
-        }
-    }
-    case cursor of {
-        null -> { return false }
-        ref expression:const Expression in N -> {
-            if (expression.kind != (Binary:ExpressionKind)) return false
-            case expression.operation of {
+        ref expr:const Expression in N -> {
+            case grouped_write(expr) of {
                 null -> { return false }
                 ref write:const Operation in N -> {
-                    if (!named(source, write.first, write.past, "<-")) return false
-                    if (!operand(names, scope, source, locals, write.left) ||
-                        !operand(names, scope, source, locals, write.right)) return false
+                    if (!named(source, write.first, write.past, "<-") ||
+                        !write_names(names, scope, source, locals, write)) return false
                     names.delayed = make DelayedTransfer in N { registration = item; write = write }
                     return true
                 }
@@ -667,8 +676,18 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                             if (!construction(names, scope, source, locals, item, value)) return stop(names, value.first, value.past)
                         } else {
                             # A bare null takes its target and owner from the slot.
-                            if (item.kind != (PointerBinding:StatementKind) || value.kind != (NullLiteral:ExpressionKind)) {
-                                if (!operand(names, scope, source, locals, value)) return false
+                            if (item.kind == (ExpressionStatement:StatementKind) && value.kind == (Discard:ExpressionKind)) {
+                                case grouped_write(value) of {
+                                    null -> { return stop(names, value.first, value.past) }
+                                    ref write:const Operation in N -> {
+                                        if (!write_names(names, scope, source, locals, write)) return stop(names, value.first, value.past)
+                                    }
+                                }
+                            } else {
+                                if (value.kind != (NullLiteral:ExpressionKind) ||
+                                    (item.kind != (PointerBinding:StatementKind) && item.kind != (ReferenceAssignment:StatementKind))) {
+                                    if (!operand(names, scope, source, locals, value)) return false
+                                }
                             }
                         }
                     }
