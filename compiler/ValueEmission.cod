@@ -11,6 +11,7 @@ using "string/Builder.cod" StringBuilder
 using "./TreeEmission.cod" { decimal, numbered }
 using "./Values.cod" { Functions, Function, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
 using "./Predicate.cod" Predicate
+using "./RuneEmission.cod" decoder
 using "./Launch.cod" ArgumentLoad
 
 export func tag(out:StringBuilder in O, prefix:const String in T, id:ValueId)
@@ -60,11 +61,16 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
     }
     val id <- expr.id
     tag(out, "  %answer", id)
-    case expr.called of {
-        null -> { assert false }
-        ref fn:const Function in G -> { tag(out, " = call %Scalar @fn", fn.id) }
+    if (expr.operation_kind == (DecodeRune:ValueAction)) {
+        numbered(out, " = call %Scalar @decode(ptr %slot", expr.binder)
+        out.append(", ")
+    } else {
+        case expr.called of {
+            null -> { assert false }
+            ref fn:const Function in G -> { tag(out, " = call %Scalar @fn", fn.id) }
+        }
+        out.append("(")
     }
-    out.append("(")
     cursor = expr.first
     more <- true
     while (more) {
@@ -383,7 +389,7 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
         out.append("\n")
         return
     }
-    if (kind == (Invoke:ValueAction)) {
+    if (kind == (Invoke:ValueAction) || kind == (DecodeRune:ValueAction)) {
         invoke(out, expr)
         return
     }
@@ -692,6 +698,7 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
     ptr cursor:const Function in G = graph.first
     case cursor of { null -> { return }; _ -> {} }
     out.append("%Scalar = type { i1, i64 }\n")
+    decoder(out)
     out.append("declare { i64, i1 } @llvm.uadd.with.overflow.i64(i64, i64)\n")
     out.append("declare { i64, i1 } @llvm.usub.with.overflow.i64(i64, i64)\n")
     out.append("declare { i64, i1 } @llvm.umul.with.overflow.i64(i64, i64)\n")

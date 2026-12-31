@@ -152,7 +152,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     case fact(facts, expr) of {
         null -> { return null in G }
         ref value:const CheckedValue in N -> {
-            if (value.operation_kind == (BuildBits:ValueAction) || value.operation_kind == (DecodeRune:ValueAction) ||
+            if (value.operation_kind == (BuildBits:ValueAction) ||
                 value.operation_kind == (BuildSum:ValueAction) || value.operation_kind == (PendingCall:ValueAction) || value.operation_kind == (ClearLink:ValueAction) ||
                 value.operation_kind == (ReadPart:ValueAction) || value.operation_kind == (ElementPlace:ValueAction)) return null in G
             case value.target of {
@@ -219,6 +219,21 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                         case result.called of { null -> { return null in G }; _ -> {} }
                     }
                     ptr cursor:const CallInput in N = call.inputs.first
+                    # Keep the writable slot separate from the three values.
+                    # Resolving the place does not read its initial Rune.
+                    if (value.operation_kind == (DecodeRune:ValueAction)) {
+                        case cursor of {
+                            null -> { return null in G }
+                            ref dest:const CallInput in N -> {
+                                if (dest.form != (RunePlace:InputForm)) return null in G
+                                case dest.slot of {
+                                    null -> { return null in G }
+                                    ref slot:const ValueSlot in N -> { result.binder <- slot.binder.first }
+                                }
+                                cursor = dest.next
+                            }
+                        }
+                    }
                     ptr last:Term in G = null
                     while (true) {
                         case cursor of {

@@ -13,6 +13,48 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Decode one bounded scalar
+
+At [59948552](https://github.com/e-wrks/cod/tree/599485528de3cecaf84372a6458db5a10625d00d)
+[preparation](Values.cod) keeps the writable Rune slot apart from
+the three value operands of the selected `try_decode_utf8`.
+[Invocation](ValueEmission.cod) evaluates the two offsets and the
+counted source in order. The [decoder](RuneEmission.cod) uses the
+current bytes for this call only. It checks the range before reading
+a lead byte and the width before any continuation byte. It stores a
+scalar only on success. A zero width leaves the slot alone. A failed
+bounds check takes the existing uncaught failure path.
+
+[The pcl caller](../bundled/pcl/RuneDecode.cod) checks the range
+itself and returns `AtEnd` at equality before reaching this operation.
+Its aggregate result and the scanner's match still need lowering.
+See CoD v0.12.1 [Bounded input](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Parser.md#bounded-input).
+
+A private [bounded command](../design/Building.md#run-the-protected-project-read)
+returned 37 after the entry guard. In `logical_file` the guard
+called the primitive as `decode` with a Rune initialized to A.
+Starting at byte one after a question mark, the full and one-byte
+short ranges gave 37 for x, é, 界, U+1F680 and U+10FFFF. The full
+range had to give the scalar and its byte width. The shorter range
+had to keep A and give zero. An empty interior range also kept A.
+On three bytes, [2,1) and [0,4) aborted without delivery. A true
+left operand of `||` skipped the second call and returned 37.
+
+Separately, a private relink captured the LLVM input at verification.
+The emitted decoder with a test entry agreed with strict UTF-8
+decoding on the first scalar, its width and the retained destination
+on misses. The 65,607 cases per level at packaged `-O0`, `-O1`
+and `-O2` included every lead and second byte pair followed by
+two continuation bytes, U+0000, surrogates, overlongs, truncation
+and bounds failures. This isolated comparison bypassed command
+argument encoding.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. They read
+134 sources each including 24 pcl through EOF, 1,914,582 bytes
+for `cfe` and 1,914,564 for `cod`. Both returned 1 at preparation
+without publishing a successor.
+
 ### Follow the selected Rune predicates
 
 At [3510dc5f](https://github.com/e-wrks/cod/tree/3510dc5f3ab7031f86e704d12ab0561a983c4e02)
