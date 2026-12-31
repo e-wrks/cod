@@ -6,7 +6,7 @@ using "bytes" { ByteOffset, ByteLength }
 using "pcl" { ByteSpan, SourceBytes }
 using "string/Builder.cod" StringBuilder
 using "./Message.cod" literal
-using "./GroupCalls.cod" { product_role, supplier_roles, uses_receipt, call_width, captured_layout, initial_handler, invoked_site, supply_position, uses_flag, shares_supply }
+using "./GroupCalls.cod" { product_role, supplier_roles, uses_receipt, call_width, captured_layout, initial_handler, invoked_site, supply_position, view_position, uses_flag, shares_supply }
 using "./ResultSlots.cod" { ComponentIndex, component_index, AlternativeIndex, Part, position, variant_index }
 using "./Spelling.cod" { text_bytes, copy_bytes, same }
 using "./Syntax.cod" { CallbackLiteral, BlockForm, Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
@@ -18,7 +18,7 @@ using "./Project.cod" reached_file
 using "./checking/Definitions.cod" { selected_file, declared_product, declared_body }
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
-using "./checking/Locals.cod" { loan_anchor, fixed_at, record_at, bound_slot, visible_slot, live_flag }
+using "./checking/Locals.cod" { loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_flag }
 using "./checking/Calls.cod" { copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
@@ -165,12 +165,40 @@ func unpack_slot(graph:Functions in G, fn:Function in G, facts:const Computation
         }
     }
     val position <- supply_position(supply, slot.input, null in N, null in N, slot)
+    return unpack_position(graph, fn, slot.binder.first, position, origin)
+}
+
+func unpack_position(graph:Functions in G, fn:Function in G, binder:ByteOffset,
+    position:ComponentIndex, origin:LoanSource) -> bool ∀[owner G] {
     if (position == 0:ComponentIndex) return false
     fn.captures = make LoanSlot in G {
         origin <- origin; receiver = null; id <- fresh(graph)
-        binder <- slot.binder.first; index <- position - 1:ComponentIndex; next = fn.captures
+        binder <- binder; index <- position - 1:ComponentIndex; next = fn.captures
     }
     return true
+}
+
+func unpack_binding(graph:Functions in G, fn:Function in G, actions:const Actions in N,
+    supply:const CallInput in N, site:ByteSpan) -> bool ∀[owner G, const owner N] {
+    case supply.captured of {
+        null -> { return false }
+        ref saved:const CapturedSlots in N -> {
+            case saved.borrowed of {
+                null -> {}
+                ref receipt:const ViewReceipt in N -> {
+                    if (bound_by(receipt.declaration, site)) {
+                        if (unpacked(fn.captures, site.first)) return true
+                        return unpack_position(graph, fn, site.first, view_position(supply, receipt), SuppliedView:LoanSource)
+                    }
+                }
+            }
+        }
+    }
+    # A fixed result belongs to this invocation or is read at the operand.
+    case fixed_at(actions.loan, site) of {
+        null -> { return case record_at(actions.records, site) of { null -> false; _ -> true } }
+        ref loan:const RequiredLoan in N -> { return loan.lexical is actions.facts }
+    }
 }
 
 func unpack_inputs(graph:Functions in G, fn:Function in G, actions:const Actions in N,
@@ -181,12 +209,7 @@ func unpack_inputs(graph:Functions in G, fn:Function in G, actions:const Actions
             ref use:const LocalUse in N -> {
                 case visible_slot(actions.facts, use.binder) of {
                     null -> {
-                        # A fixed result is bound in the invocation or read
-                        # from its supplier at the actual operand.
-                        case fixed_at(actions.loan, use.binder) of {
-                            null -> { case record_at(actions.records, use.binder) of { null -> { return false }; _ -> {} } }
-                            ref loan:const RequiredLoan in N -> { if (loan.lexical is not actions.facts) return false }
-                        }
+                        if (!unpack_binding(graph, fn, actions, supply, use.binder)) return false
                     }
                     ref slot:const ValueSlot in N -> {
                         if (!unpack_slot(graph, fn, actions.facts, supply, slot)) return false
@@ -2968,9 +2991,10 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
                 }
             }
             ptr flags:const ValueSlot in N = saved.slots
-            while (true) {
+            more <- true
+            while (more) {
                 case flags of {
-                    null -> { return result }
+                    null -> { more <- false }
                     ref slot:const ValueSlot in N -> {
                         if (uses_flag(supply, slot)) {
                             val position <- supply_position(supply, null in N, null in N, null in N, slot)
@@ -2983,6 +3007,28 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
                             result.magnitude <- position:UInt64
                         }
                         flags = slot.next
+                    }
+                }
+            }
+            case saved.borrowed of {
+                null -> {}
+                ref receipt:const ViewReceipt in N -> {
+                    val position <- view_position(supply, receipt)
+                    if (position == 0:ComponentIndex) return result
+                    case fact(facts, receipt.source.expression) of {
+                        null -> { return null in G }
+                        ref read:const CheckedValue in N -> { if (read.call is not receipt.source) return null in G }
+                    }
+                    case receipt.declaration.binding of {
+                        null -> { return null in G }
+                        ref name:const ByteSpan in N -> {
+                            const ref pass = operation(graph, RelayView:ValueAction)
+                            pass.binder <- name.first
+                            pass.component <- position - 1:ComponentIndex
+                            pass.next = result.first
+                            result.first = pass
+                            result.magnitude <- position:UInt64
+                        }
                     }
                 }
             }

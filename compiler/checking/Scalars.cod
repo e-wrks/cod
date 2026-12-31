@@ -495,6 +495,7 @@ export func argument(ctx:Context in N, inputs:CallInputs in N, value:const Check
                 ref env:const Environment in N -> { return relay_slot(env.caller, inputs, value) }
             }
         }
+        ViewResult -> {}
         StringType -> {}
         ArrayType -> {
             case value.projection of {

@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Lend the [local Reader](compiler/Parser.cod#L940) to each positional element so the [label rule](compiler/Parser.cod#L532) can follow the updated token.
+- **In progress** `prod-compiler` — Follow [type arguments](compiler/grammar/types/Applications.cod#L114) through the two supplied bodies of [Reader.squares](compiler/grammar/reader/Reader.cod#L177). Keep the enclosing boundary available on a missing close.
+- **Delivered** `prod-compiler` — [Positional labels](compiler/Inventory.md#use-the-lexical-reader-for-a-positional-label) use the live Reader. In the bounded caller a missing ordinary label leaves the separator, and region options retain their own list when roots are added.
 - **Delivered** `prod-compiler` — [Positional values and gaps](compiler/Inventory.md#append-a-value-or-gap-inside-round) survive document movement. A gap returns to the list and a rejected nested value skips its outer attachment in the bounded caller.
-- **Delivered** `prod-compiler` — [Live construction flags](compiler/Inventory.md#keep-the-first-written-elements-decision) carry the first written element’s decision through later invocations and back to the caller in a shortened rule.
 
 ### Proof
 
@@ -25,7 +25,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [b8c20980](compiler/Inventory.md#append-a-value-or-gap-inside-round) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [dd0e9d75](compiler/Inventory.md#use-the-lexical-reader-for-a-positional-label) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Production reader built by the Lean seed](compiler/Inventory.md#reserved-words-and-body-openings) | Each entry opened the same 97 sources as its seed translation, including 24 pcl files. The [earlier comparison](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) included two more signature files. | Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |

@@ -98,9 +98,33 @@ export func uses_flag(supply:const CallInput in N, slot:const ValueSlot in N) ->
 
 # The full body keeps the supplier's input positions, then fixed loans
 # and the live flags it uses. Zero is a miss before component selection.
-export func supply_position(supply:const CallInput in N, ptr input:const CallInput in N, ptr fixed:const RequiredLoan in N, ptr record:const RecordBuild in N,
-    ptr flag:const ValueSlot in N)
+export func supply_position(supply:const CallInput in N, ptr input:const CallInput in N,
+    ptr fixed:const RequiredLoan in N, ptr record:const RecordBuild in N, ptr flag:const ValueSlot in N)
     -> ComponentIndex ∀[const owner N] {
+    return position_of(supply, input, fixed, record, flag, null in N)
+}
+
+# An optional lexical view follows the common positions. An outer
+# group may have it even when a nested group needs only the prefix.
+export func view_position(supply:const CallInput in N, receipt:const ViewReceipt in N)
+    -> ComponentIndex ∀[const owner N] {
+    case receipt.declaration.binding of {
+        null -> { return 0:ComponentIndex }
+        ref name:const ByteSpan in N -> {
+            case supply.group of {
+                null -> { return 0:ComponentIndex }
+                ref group:const SuppliedGroup in N -> {
+                    if (unused(group.names, name)) return 0:ComponentIndex
+                }
+            }
+        }
+    }
+    return position_of(supply, null in N, null in N, null in N, null in N, receipt)
+}
+
+func position_of(supply:const CallInput in N, ptr input:const CallInput in N,
+    ptr fixed:const RequiredLoan in N, ptr record:const RecordBuild in N, ptr flag:const ValueSlot in N,
+    ptr borrowed:const ViewReceipt in N) -> ComponentIndex ∀[const owner N] {
     ptr cursor:const CallInput in N = null
     case supply.supplier of {
         null -> { return 0:ComponentIndex }
@@ -156,6 +180,12 @@ export func supply_position(supply:const CallInput in N, ptr input:const CallInp
                 }
             }
             locals = saved.loan
+            case borrowed of {
+                null -> {}
+                ref selected:const ViewReceipt in N -> {
+                    if (saved.borrowed is not selected || saved.invocation is not selected.invocation) return 0:ComponentIndex
+                }
+            }
             flags = saved.slots
         }
     }
@@ -177,7 +207,7 @@ export func supply_position(supply:const CallInput in N, ptr input:const CallInp
     }
     while (true) {
         case flags of {
-            null -> { return 0:ComponentIndex }
+            null -> { return case borrowed of { null -> 0:ComponentIndex; _ -> position + 1:ComponentIndex } }
             ref slot:const ValueSlot in N -> {
                 if (uses_flag(supply, slot)) {
                     position <- position + 1:ComponentIndex
@@ -231,6 +261,13 @@ export func shares_supply(outer:const CallInput in N, inner:const CallInput in N
                     # A nested group may use the same prefix without
                     # needing the outer group's flag slots.
                     if (!shared_flags(outer, inner, b.slots)) return false
+                    case b.borrowed of {
+                        null -> {}
+                        ref receipt:const ViewReceipt in N -> {
+                            val position <- view_position(inner, receipt)
+                            if (position != 0:ComponentIndex && position != view_position(outer, receipt)) return false
+                        }
+                    }
                     case a.loan of {
                         null -> { return case b.loan of { null -> true; _ -> false } }
                         ref first:const RequiredLoan in N -> {
