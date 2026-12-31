@@ -1,0 +1,137 @@
+"""Follow scalar decisions and ordinary builder calls in the selected body."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" SourceBytes
+using "./../Syntax.cod" { Block, Statement, StatementKind, Routine, Expression, ExpressionKind }
+using "./../Formation.cod" { EntryNames, MethodBody }
+using "./../formation" MethodType { VoidType }
+using "./../Revision.cod" ReachedText
+using "./Definitions.cod" Active
+using "./Calls.cod" { Actions, Application, selected_result }
+using "./Entries.cod" { Checking, EntryChecks, invocation, void_call, member_statement }
+using "./Locals.cod" { Environment, environment, materialize }
+using "./Scalars.cod" { Context, value_context, scalar_statement }
+using "./Regions.cod" builder_local
+
+func effect(check:Checking in N, names:const EntryNames in N, env:Environment in N,
+    expr:const Expression in N) -> bool ∀[owner N] {
+    case expr.child of {
+        null -> { return false }
+        ref callee:const Expression in N -> {
+            if (callee.kind == (Field:ExpressionKind)) return member_statement(check, names, env, expr)
+        }
+    }
+    if (!invocation(check, expr, null in N)) return false
+    return case void_call(check) of { null -> false; _ -> true }
+}
+
+func fixed(env:Environment in N, names:const EntryNames in N, item:const Statement in N) -> bool ∀[owner N] {
+    case names.text of {
+        null -> {}
+        ref copy:const Statement in N -> {
+            if (copy is item) {
+                env.text = materialize(env, item)
+                return case env.text of { null -> false; _ -> true }
+            }
+        }
+    }
+    return builder_local(env, names, item)
+}
+
+# An arm has its own statement sites. The selected predicate determines
+# which of its effects occur. Keep local declarations in the outer block.
+func arm(check:Checking in N, env:Environment in N, names:const EntryNames in N,
+    ptr group:const Block in N) -> bool ∀[owner N] {
+    ptr cursor:const Statement in N = null
+    case group of {
+        null -> { return true }
+        ref block:const Block in N -> { cursor = block.body }
+    }
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref item:const Statement in N -> {
+                if (item.kind != (ExpressionStatement:StatementKind)) return false
+                case item.value of {
+                    null -> { return false }
+                    ref expr:const Expression in N -> { if (!effect(check, names, env, expr)) return false }
+                }
+                cursor = item.next
+            }
+        }
+    }
+    return false
+}
+
+func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
+    item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
+    case item.kind of {
+        ValueBinding -> { return scalar_statement(ctx, check, env, item, expr) }
+        FixedReference -> { return fixed(env, names, item) }
+        ExpressionStatement -> { return effect(check, names, env, expr) }
+        Branch -> {
+            return scalar_statement(ctx, check, env, item, expr) &&
+                arm(check, env, names, item.group) && arm(check, env, names, item.alternative)
+        }
+        _ -> { return false }
+    }
+}
+
+func sequence(ctx:Context in N, caller:const Application in N, names:const EntryNames in N,
+    nested:EntryChecks in N, block:const Block in N) -> ptr const Actions in N ∀[owner N] {
+    const ref env = environment(caller, ctx.path.body.routine, names.locals)
+    const ref check = make Checking in N {
+        source = ctx.source; result = nested; env = env; handler = null; installed = null; current = names.first
+        last_test = null; last_read = null; last_call = null
+    }
+    ptr cursor:const Statement in N = block.body
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> {
+                case ctx.result of { VoidType -> {}; _ -> { return null in N } }
+                case names.gap of { null -> {}; _ -> { return null in N } }
+                case check.current of { null -> {}; _ -> { return null in N } }
+                case env.current of { null -> {}; _ -> { return null in N } }
+                more <- false
+            }
+            ref item:const Statement in N -> {
+                if (item.kind == (PointerBinding:StatementKind)) {
+                    more <- false
+                } else {
+                    case item.value of {
+                        null -> { return null in N }
+                        ref expr:const Expression in N -> {
+                            if (!step(ctx, check, env, names, item, expr)) return null in N
+                        }
+                    }
+                    cursor = item.next
+                }
+            }
+        }
+    }
+    return make Actions in N {
+        facts = ctx.facts; calls = nested.calls; members = nested.first_member
+        workspace = env.workspace; text = env.text; continuation = cursor
+    }
+}
+
+export func actions(entry:const ReachedText in N, source:const SourceBytes in N, path:const Active in N,
+    caller:const Application in N, names:const EntryNames in N, nested:EntryChecks in N)
+    -> ptr const Actions in N ∀[owner N] {
+    case selected_result(caller) of {
+        null -> { return null in N }
+        ref result:const MethodType in N -> {
+            case value_context(entry, caller, path, names, source, result) of {
+                null -> { return null in N }
+                ref ctx:Context in N -> {
+                    case path.body.routine.block of {
+                        null -> { return null in N }
+                        ref block:const Block in N -> { return sequence(ctx, caller, names, nested, block) }
+                    }
+                }
+            }
+        }
+    }
+}

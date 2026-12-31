@@ -5,6 +5,7 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Expression, Statement, Routine }
 using "./Definitions.cod" { declared_body, member_body, selected_file, Active, entered }
+using "./Sequence.cod" actions
 using "./Records.cod" call_prefix
 using "./Scalars.cod" check_values
 using "./Regions.cod" { status_body, predicate_body }
@@ -16,7 +17,7 @@ using "./../formation" { FreeMethod, MemberMethod, MethodHeader, RegionField, Me
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
-using "./Calls.cod" { Application, CallPrefix, PredicateBody, selected_result, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, returns_status }
+using "./Calls.cod" { Application, Actions, CallPrefix, PredicateBody, selected_result, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
 
 # A placed result alone says nothing about the bytes. Retain a copy
@@ -130,7 +131,10 @@ func check_predicate(entry:const ReachedText in N, call:Application in N, body:c
                                 null -> {}
                                 ref prefix:const CallPrefix in N -> {
                                     link_calls(entry, nested)
-                                    if (nested.outcome == (Accepted:CallCheck)) { call.prefix = prefix }
+                                    if (nested.outcome == (Accepted:CallCheck)) {
+                                        call.prefix = prefix
+                                        check_actions(entry, nested.calls, null in N)
+                                    }
                                 }
                             }
                             return
@@ -173,9 +177,9 @@ func check_predicates(entry:const ReachedText in N, ptr first:Application in N) 
     }
 }
 
-func link_members(entry:const ReachedText in N, checks:EntryChecks in N, result:StatusBody in N)
+func link_members(entry:const ReachedText in N, checks:EntryChecks in N)
     -> void ∀[owner N] {
-    ptr cursor:MemberCall in N = result.first_member
+    ptr cursor:MemberCall in N = checks.first_member
     while (true) {
         case cursor of {
             null -> { return }
@@ -198,10 +202,58 @@ func link_members(entry:const ReachedText in N, checks:EntryChecks in N, result:
     }
 }
 
+func check_actions(entry:const ReachedText in N, ptr first:Application in N,
+    ptr parent:const Active in N) -> void ∀[owner N] {
+    ptr cursor:Application in N = first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref call:Application in N -> {
+                case call.body of {
+                    null -> {}
+                    ref body:const MethodBody in N -> {
+                        if (!entered(parent, body)) {
+                            const ref path = make Active in N { body = body; parent = parent }
+                            follow_actions(entry, call, path)
+                        }
+                    }
+                }
+                cursor = call.next
+            }
+        }
+    }
+}
+
+func follow_actions(entry:const ReachedText in N, call:Application in N, path:const Active in N)
+    -> void ∀[owner N] {
+    case path.body.names of {
+        null -> {}
+        ref names:const EntryNames in N -> {
+            case selected_file(entry, call) of {
+                null -> {}
+                ref file:const ReachedText in N -> {
+                    const ref nested = new_checks() where [N -> N]
+                    case actions(entry, file.revision.source, path, call, names, nested) of {
+                        null -> {}
+                        ref checked:const Actions in N -> {
+                            link_calls(entry, nested)
+                            link_members(entry, nested)
+                            if (nested.outcome == (Accepted:CallCheck)) {
+                                call.actions = checked
+                                check_actions(entry, nested.calls, path)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func request(call:Application in N, body:const MethodBody in N) -> ref StatusBody in N ∀[owner N] {
     val name <- body.routine.name
     const ref result = make StatusBody in N {
-        workspace = null; bytes = null; reported = null; first_member = null; last_member = null; protected = null; presence = null; matched = null; status_test = null
+        workspace = null; bytes = null; reported = null; first_member = null; protected = null; presence = null; matched = null; status_test = null
         early = null; completion = null; provider = null; delivery = null; literal = null; outcome <- OutsideSubset:CallCheck
         gap = make ByteSpan in N { first <- name.first; past <- name.past }
     }
@@ -216,7 +268,8 @@ func check_status(entry:const ReachedText in N, call:Application in N, body:cons
         null -> { assert false }
         ref file:const ReachedText in N -> {
             val complete <- status_body(file.revision.source, call, body, names, result, nested)
-            link_members(entry, nested, result)
+            link_members(entry, nested)
+            result.first_member = nested.first_member
             if (nested.outcome == (Accepted:CallCheck)) {
                 link_calls(entry, nested)
                 if (complete && nested.outcome == (Accepted:CallCheck)) {

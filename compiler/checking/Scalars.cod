@@ -5,15 +5,16 @@ using "cod/operators" { (==), (>) }
 using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" named
-using "./../Syntax.cod" { Expression, ExpressionKind, Operation, Argument, Statement, StatementKind, Block, Parameter, Routine, Transfer }
+using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Operation, Argument, Statement, StatementKind, Block, Parameter, Routine, Transfer }
 using "./../Formation.cod" { MethodBody, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility, same_key }
-using "./../formation" { FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { UInt8Type, UInt64Type, UInt64Brand, BoolType, ByteArrayType, StringType } }
+using "./../formation" { FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ByteArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_body, selected_file, Active, entered }
-using "./Entries.cod" { magnitude, command_text, annotation_at }
+using "./Locals.cod" { Environment, bound_slot }
+using "./Entries.cod" { Checking, magnitude, command_text, annotation_at }
 using "./Calls.cod" { Application, application, CallInput, CallInputs, InputForm, supply, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
-data Context {
+export data Context {
     const ref entry:const ReachedText, const ref source:const SourceBytes, const ref path:const Active,
     const ref result:const MethodType, const ref facts:Computation, ptr annotations:const ScalarAnnotation,
     ptr local:const LocalUse, ptr free:const FreeUse,
@@ -59,19 +60,9 @@ func local(ctx:Context in N, expr:const Expression in N) -> ptr const ValueSlot 
         ref use:const LocalUse in N -> {
             if (use.site.first != expr.first || use.site.past != expr.past) return null in N
             ctx.local = use.next
-            ptr cursor:const ValueSlot in N = ctx.facts.slots
-            while (true) {
-                case cursor of {
-                    null -> { return null in N }
-                    ref item:const ValueSlot in N -> {
-                        if (item.binder.first == use.binder.first && item.binder.past == use.binder.past) return item
-                        cursor = item.next
-                    }
-                }
-            }
+            return bound_slot(ctx.facts.slots, use.binder)
         }
     }
-    return null in N
 }
 
 func family(ctx:Context in N, first:ByteOffset, past:ByteOffset) -> ptr const FreeUse in N ∀[const owner N] {
@@ -134,6 +125,14 @@ func annotation(ctx:Context in N, expr:const Expression in N, child:const Expres
     case annotation_at(ctx.annotations, expr) of {
         null -> { return null in N }
         ref site:const ScalarAnnotation in N -> {
+            case site.target of {
+                EnumType -> {
+                    const ref literal = record(ctx, expr, Number:ValueAction, site.target)
+                    literal.magnitude <- site.code
+                    return literal
+                }
+                _ -> {}
+            }
             if (!convertible(ctx, child, site.target)) return null in N
             return record(ctx, expr, Conversion:ValueAction, site.target)
         }
@@ -352,6 +351,33 @@ func indexed(ctx:Context in N, expr:const Expression in N, child:const Expressio
     }
 }
 
+func conditional(ctx:Context in N, expr:const Expression in N, test:const Expression in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    case operand(ctx, test) of {
+        null -> { return null in N }
+        ref condition:const CheckedValue in N -> {
+            case condition.target of { BoolType -> {}; _ -> { return null in N } }
+        }
+    }
+    case expr.alternatives of {
+        null -> { return null in N }
+        ref arms:const Alternatives in N -> {
+            case operand(ctx, arms.yes) of {
+                null -> { return null in N }
+                ref yes:const CheckedValue in N -> {
+                    case operand(ctx, arms.no) of {
+                        null -> { return null in N }
+                        ref no:const CheckedValue in N -> {
+                            if (!same_scalar(yes.target, no.target)) return null in N
+                            return record(ctx, expr, Choice:ValueAction, yes.target)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func operand(ctx:Context in N, expr:const Expression in N) -> ptr const CheckedValue in N ∀[owner N] {
     case expr.kind of {
         Name -> {
@@ -396,6 +422,7 @@ func operand(ctx:Context in N, expr:const Expression in N) -> ptr const CheckedV
                         ref inner:const CheckedValue in N -> { return record(ctx, expr, Grouping:ValueAction, inner.target) }
                     }
                 }
+                Conditional -> { return conditional(ctx, expr, child) }
                 Annotation -> { return annotation(ctx, expr, child) }
                 Brackets -> { return indexed(ctx, expr, child) }
                 Call -> {
@@ -473,7 +500,10 @@ func statement(ctx:Context in N, item:const Statement in N, expr:const Expressio
                     case item.binding of {
                         null -> { return false }
                         ref site:const ByteSpan in N -> {
-                            if (!word(value.target)) return false
+                            case value.target of {
+                                EnumType -> {}
+                                _ -> { if (!word(value.target)) return false }
+                            }
                             slot(ctx.facts, site, value.target, null in N, true)
                             return true
                         }
@@ -511,24 +541,46 @@ func statements(ctx:Context in N, block:const Block in N, outer:bool) -> bool �
     return false
 }
 
+export func value_context(entry:const ReachedText in N, call:const Application in N, path:const Active in N,
+    names:const EntryNames in N, source:const SourceBytes in N, result:const MethodType in N)
+    -> ptr Context in N ∀[owner N] {
+    const ref facts = make Computation in N { values = null; slots = null }
+    if (!parameters(facts, path.body.routine, call.inputs)) return null in N
+    return make Context in N {
+        entry = entry; source = source; path = path; result = result; facts = facts
+        annotations = names.annotations; local = names.locals; free = names.first
+    }
+}
+
+# Scalar expressions and calls consume one stream of resolved uses.
+export func scalar_statement(ctx:Context in N, check:Checking in N, env:Environment in N,
+    item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
+    ctx.local = env.current
+    ctx.free = check.current
+    if (!statement(ctx, item, expr)) return false
+    env.current = ctx.local
+    env.slots = ctx.facts.slots
+    check.current = ctx.free
+    return true
+}
+
 func complete(entry:const ReachedText in N, call:Application in N, path:const Active in N,
     names:const EntryNames in N, source:const SourceBytes in N, result:const MethodType in N)
     -> bool ∀[owner N] {
     case names.gap of { null -> {}; _ -> { return false } }
-    const ref facts = make Computation in N { values = null; slots = null }
-    if (!parameters(facts, path.body.routine, call.inputs)) return false
-    const ref ctx = make Context in N {
-        entry = entry; source = source; path = path; result = result; facts = facts
-        annotations = names.annotations; local = names.locals; free = names.first
-    }
-    case path.body.routine.block of {
+    case value_context(entry, call, path, names, source, result) of {
         null -> { return false }
-        ref block:const Block in N -> { if (!statements(ctx, block, true)) return false }
+        ref ctx:Context in N -> {
+            case path.body.routine.block of {
+                null -> { return false }
+                ref block:const Block in N -> { if (!statements(ctx, block, true)) return false }
+            }
+            case ctx.local of { null -> {}; _ -> { return false } }
+            case ctx.free of { null -> {}; _ -> { return false } }
+            call.computation = ctx.facts
+            return true
+        }
     }
-    case ctx.local of { null -> {}; _ -> { return false } }
-    case ctx.free of { null -> {}; _ -> { return false } }
-    call.computation = facts
-    return true
 }
 
 func result_type(call:const Application in N) -> ptr const MethodType in N ∀[const owner N] {

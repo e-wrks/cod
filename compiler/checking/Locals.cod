@@ -7,17 +7,17 @@ using "./../Spelling.cod" { named, matches, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statement }
 using "./../Formation.cod" { RegionLocal, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
-using "./Calls.cod" { Application, RecordBuild, Acquisition, Workspace, ArrayLoan, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply }
+using "./Calls.cod" { Application, ValueSlot, RecordBuild, Acquisition, Workspace, ArrayLoan, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply }
 
 export data Environment {
     const ref caller:const Application, const ref routine:const Routine,
-    ptr records:const RecordBuild, ptr current:const LocalUse, ptr acquired:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy, ptr bytes:const ArrayLoan, ptr presence:const PresenceTest, ptr returned:const ResultLoan,
+    ptr slots:const ValueSlot, ptr records:const RecordBuild, ptr current:const LocalUse, ptr acquired:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy, ptr bytes:const ArrayLoan, ptr presence:const PresenceTest, ptr returned:const ResultLoan,
 }
 
 export func environment(caller:const Application in N, routine:const Routine in N, ptr first:const LocalUse in N)
     -> ref Environment in N ∀[owner N] {
     return make Environment in N {
-        caller = caller; routine = routine; current = first; records = null; acquired = null; workspace = null; text = null; bytes = null; presence = null; returned = null
+        caller = caller; routine = routine; current = first; slots = null; records = null; acquired = null; workspace = null; text = null; bytes = null; presence = null; returned = null
     }
 }
 
@@ -60,10 +60,38 @@ export func materialize(env:Environment in N, declaration:const Statement in N)
     }
 }
 
+export func bound_slot(ptr first:const ValueSlot in N, site:ByteSpan) -> ptr const ValueSlot in N ∀[const owner N] {
+    ptr cursor:const ValueSlot in N = first
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref item:const ValueSlot in N -> {
+                if (item.binder.first == site.first && item.binder.past == site.past) return item
+                cursor = item.next
+            }
+        }
+    }
+    return null in N
+}
+
 # A local use already identifies its formal by its binding site.
 # These positional calls pair each formal with its actual on selection.
 func forward(env:Environment in N, actuals:CallInputs in N, value:const Expression in N, site:ByteSpan)
     -> bool ∀[owner N] {
+    case bound_slot(env.slots, site) of {
+        null -> {}
+        ref item:const ValueSlot in N -> {
+            case item.input of {
+                null -> {
+                    const ref arg = supply(actuals, value, LocalValue:InputForm)
+                    arg.slot = item
+                    return true
+                }
+                # Preserve the actual loan when forwarding a formal.
+                _ -> {}
+            }
+        }
+    }
     ptr records:const RecordBuild in N = env.records
     val more <- true
     while (more) {

@@ -642,14 +642,13 @@ func protected_block(check:Checking in N, env:Environment in N, result:StatusBod
     }
 }
 
-func builder_local(env:Environment in N, result:StatusBody in N, names:const EntryNames in N,
+export func builder_local(env:Environment in N, names:const EntryNames in N,
     item:const Statement in N) -> bool ∀[owner N] {
     case names.builder of {
         null -> { return false }
         ref local:const BuilderLocal in N -> {
             if (local.declaration is not item) return false
-            result.workspace = make Workspace in N { local = local; activation = env.caller }
-            env.workspace = result.workspace
+            env.workspace = make Workspace in N { local = local; activation = env.caller }
             return true
         }
     }
@@ -742,7 +741,7 @@ func locals(check:Checking in N, env:Environment in N, result:StatusBody in N,
                         case item.value of {
                             null -> { return true }
                             ref expression:const Expression in N -> {
-                                if (!member_statement(check, result, env, expression)) return false
+                                if (!member_statement(check, names, env, expression)) return false
                             }
                         }
                     }
@@ -769,7 +768,8 @@ func locals(check:Checking in N, env:Environment in N, result:StatusBody in N,
                                     case result.bytes of { null -> { return false }; _ -> {} }
                                     env.bytes = result.bytes
                                 } else {
-                                    if (!builder_local(env, result, names, item)) return true
+                                    if (!builder_local(env, names, item)) return true
+                                    result.workspace = env.workspace
                                 }
                             }
                         }
