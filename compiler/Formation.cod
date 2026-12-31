@@ -348,9 +348,9 @@ export data ValueInstallation {
 # Registration captures the activation. Both operands belong to the
 # delayed group and are evaluated only when that activation drains.
 export data DelayedTransfer { const ref registration:const Statement, const ref write:const Operation }
-export data ViewRead {
+export data EffectRead {
     const ref expression:const Expression, const ref capability:const DefinitionKey,
-    declaration:ByteSpan, ptr next:const ViewRead,
+    declaration:ByteSpan, ptr next:const EffectRead,
 }
 
 export data ViewInstallation {
@@ -370,7 +370,7 @@ export data CaseCandidate {
 export data EntryNames {
     ptr candidates:const CaseCandidate,
     ptr handler_site:const ExitInstallation,
-    ptr installed:const ViewInstallation, ptr views:const ViewRead,
+    ptr installed:const ViewInstallation, ptr views:const EffectRead, ptr exits:const EffectRead,
     ptr delayed:const DelayedTransfer,
     ptr installation:const ValueInstallation,
     ptr groups:const SuppliedGroup, ptr handle:const DefinitionKey,
@@ -388,7 +388,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { candidates = null; handler_site = null; installed = null; views = null; delayed = null; installation = null; groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { candidates = null; handler_site = null; installed = null; views = null; exits = null; delayed = null; installation = null; groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -485,11 +485,18 @@ export func resolve_read(scope:const Bindings in W, names:EntryNames in N, value
     case selected_value(scope, value.qualification) of {
         null -> { return false }
         ref selected:const QualifiedValue in W -> {
-            case selected.member.contract of { LexicalView -> {}; _ -> { return false } }
-            names.views = make ViewRead in N {
-                expression = value; capability = copy_identity(selected.capability) where [N -> W]
-                declaration <- selected.member.declaration; next = names.views
+            val exits <- false
+            case selected.member.contract of {
+                LexicalView -> {}
+                EmptyExit -> { exits <- true }
+                _ -> { return false }
             }
+            const ref read = make EffectRead in N {
+                expression = value; capability = copy_identity(selected.capability) where [N -> W]
+                declaration <- selected.member.declaration; next = null
+            }
+            if (exits) { read.next = names.exits; names.exits = read }
+            else { read.next = names.views; names.views = read }
             return true
         }
     }
@@ -6825,11 +6832,14 @@ func qualify_call(head:const Binding in W, file:const SourceBytes in W, package:
     }
 }
 
-# Both contracts carry a spelling in the declaring file. Resolve only
-# local declarations here. An imported name needs its own resolution.
+# Value and view contracts still carry a spelling in the declaring file.
+# The admitted niladic bottom symbol has no such name to resolve.
 func qualified_value(scope:Bindings in W, file:const SourceBytes in W, package:Package,
     key:const DefinitionKey in W, member:const Requirement in W, site:ByteSpan) -> void ∀[owner W] {
-    if (key.package != package || !same(key.filename, file)) { return }
+    case member.contract of {
+        EmptyExit -> {}
+        _ -> { if (key.package != package || !same(key.filename, file)) { return } }
+    }
     ptr target:const Binding in W = null
     case member.contract of {
         PlainValue { const ref name = spelling } -> {

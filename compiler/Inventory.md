@@ -13,6 +13,59 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Return to the installing call on rejection
+
+At [8bf83742](https://github.com/e-wrks/cod/tree/8bf83742651c64b618caebb4a3ea39883a282766),
+[delivered](../bundled/pcl/Parsing.cod) installs a single-brace
+body for `Parsing::@reject`. Its return goes to this invocation
+of `delivered`. A return in the double-brace body supplied by
+[collect](Parser.cod) completes that body and resumes the statement
+after `parse()`.
+
+[Formation](Formation.cod) retains the admitted niladic bottom
+symbol's declaring cap and member site. It has no product spelling
+to resolve. The local resolution limit for typed value and view
+contracts remains. [Checking](checking/Effects.cod) searches the
+invocation path for the nearest matching completed installation,
+as it does for active view reads. [Preparation](GroupCalls.cod)
+matches the invoked formal at its statement and the live handler
+at the selected departure.
+
+Each prepared [full group](Values.cod) has its own function and
+local slots. Its [exit](ValueEmission.cod) joins failure, normal
+completion and outward return. The caller checks success first.
+Only a successful zero destination resumes the normal continuation.
+A matching nonzero destination selects the installed answer. This
+uses a fresh identifier per prepared installation on the current
+nonrecursive path. A recursive activation needs its own destination.
+The group has no deferred work in this subset. See CoD v0.12.1
+[Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#bottom-returning-here-symbols),
+[Effect installations in here callbacks](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#effect-installations-in-here-callbacks)
+and [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+A private observer built with intact pcl kept `item`, `child` and
+`delivered` intact in the compiler input. It replaced the innermost
+supplied body in `collect`, selecting Parsing for the qualified use.
+The harness supplied the active record. Both widths passed at
+packaged `-O0` and `-O2`.
+
+- Empty completion, a bare return and a conditional early return
+  gave EmptySuccess. A terminal `behave Parsing::@reject()` gave
+  EmptyFailure, also under a cap alias. Reversing the handler and
+  continuation literals reversed the corresponding results.
+  A failing assertion bypassed both answers in either version.
+- Direct and nested local declarations both ran after a correction
+  to keep group locals when excluding the supplier's parameters.
+  A different cap's `@reject`, a conditional rejection and the
+  unedited body with lexical captures remained pending.
+
+With the [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2`, both commands read 137 sources
+including 24 pcl through EOF, 1,973,719 bytes for `cfe` and
+1,973,701 for `cod`. Both returned 1 before publication.
+The next call needs the supplier's source, run, issue and token
+for the [lexical reader](grammar/reader/Reader.cod).
+
 ### Pass the active session into item and child
 
 At [cb6bdcd0](https://github.com/e-wrks/cod/tree/cb6bdcd04b4086d11b78287418d43d48a8d4d13c),

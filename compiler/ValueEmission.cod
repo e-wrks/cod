@@ -10,7 +10,7 @@ using "pcl" SourceBytes
 using "string/Builder.cod" StringBuilder
 using "./TreeEmission.cod" { decimal, numbered }
 using "./ResultSlots.cod" ComponentIndex
-using "./Values.cod" { LoanSlot, ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
+using "./Values.cod" { Handler, LoanSlot, ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
 using "./Predicate.cod" Predicate
 using "./RuneEmission.cod" decoder
 using "./Launch.cod" ArgumentLoad
@@ -46,6 +46,20 @@ func read_byte(out:StringBuilder in O, id:ValueId, bytes:ValueId, index:ValueId)
     tag(out, "\n  %v", id)
     tag(out, " = zext i8 %byte", id)
     out.append(" to i64\n")
+}
+
+# Called only after testing success. The ordinary continuation and
+# the installed body's outward return can both yield a false value.
+func resume(out:StringBuilder in O, id:ValueId, handler:const Handler in G) -> void ∀[owner O, const owner G] {
+    tag(out, "  switch i64 %v", id)
+    tag(out, ", label %failure [ i64 0, label %resume", id)
+    tag(out, " i64 ", handler.id)
+    tag(out, ", label %leave", id)
+    tag(out, " ]\nleave", id)
+    out.append(":\n  ret %Scalar { i1 true, i64 ")
+    out.append(if (handler.answer) { "1" } else { "0" })
+    tag(out, " }\nresume", id)
+    out.append(":\n")
 }
 
 func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
@@ -115,6 +129,15 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
     if (plain) { tag(out, " = extractvalue %Plain %answer", id) }
     else { tag(out, " = extractvalue %Scalar %answer", id) }
     out.append(", 1\n")
+    case expr.called of {
+        null -> {}
+        ref fn:const Function in G -> {
+            case fn.handler of {
+                null -> {}
+                ref handler:const Handler in G -> { resume(out, id, handler) }
+            }
+        }
+    }
 }
 
 # The right operand starts the selected arm. A choice also has an
@@ -729,7 +752,11 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
                     ref answer:const PlainResult in G -> { deliver(out, step.id, answer) return true }
                 }
                 case step.value of {
-                    null -> { assert false }
+                    null -> {
+                        if (step.kind == (Behavior:StatementKind)) { out.append("  br label %outward\n") }
+                        else { assert step.kind == (Return:StatementKind) out.append("  br label %normal\n") }
+                        return true
+                    }
                     ref value:const Term in G -> {
                         # A while back edge must repeat the entire test, including
                         # calls and short-circuit operands, after the body stores.
@@ -899,6 +926,16 @@ func literals(out:StringBuilder in O, graph:const Functions in G) -> void ∀[ow
     }
 }
 
+# A full group drains before its caller can consume the transfer.
+# This first subset has no registrations of its own.
+func drain(out:StringBuilder in O, finished:bool, handler:const Handler in G) -> void ∀[owner O, const owner G] {
+    if (!finished) { out.append("  br label %normal\n") }
+    out.append("normal:\n  br label %drain\noutward:\n  br label %drain\nfailure:\n  br label %drain\n")
+    out.append("drain:\n  %pending = phi %Scalar [ zeroinitializer, %failure ], [ { i1 true, i64 0 }, %normal ], [ { i1 true, i64 ")
+    decimal(out, handler.id:UInt64)
+    out.append(" }, %outward ]\n  ret %Scalar %pending\n}\n")
+}
+
 export func functions(out:StringBuilder in O, graph:const Functions in G) -> void ∀[owner O, const owner G] {
     ptr cursor:const Function in G = graph.first
     case cursor of { null -> { return }; _ -> {} }
@@ -922,12 +959,17 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
                 out.append(") {\n")
                 parameters(out, fn, false)
                 val finished <- steps(out, fn.body)
-                if (!finished) {
-                    assert fn.result == (VoidResult:ResultForm)
-                    out.append("  ret %Scalar { i1 true, i64 0 }\n")
+                case fn.handler of {
+                    null -> {
+                        if (!finished) {
+                            assert fn.result == (VoidResult:ResultForm)
+                            out.append("  ret %Scalar { i1 true, i64 0 }\n")
+                        }
+                        if (plain) { out.append("failure:\n  ret %Plain zeroinitializer\n}\n") }
+                        else { out.append("failure:\n  ret %Scalar zeroinitializer\n}\n") }
+                    }
+                    ref handler:const Handler in G -> { drain(out, finished, handler) }
                 }
-                if (plain) { out.append("failure:\n  ret %Plain zeroinitializer\n}\n") }
-                else { out.append("failure:\n  ret %Scalar zeroinitializer\n}\n") }
                 cursor = fn.next
             }
         }

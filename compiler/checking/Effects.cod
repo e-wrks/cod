@@ -1,0 +1,93 @@
+"""Select qualified symbol uses on the invocation's dynamic path."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" ByteSpan
+using "./../Syntax.cod" { Expression, ExpressionKind }
+using "./../Formation.cod" { EntryNames, EffectRead, ExitInstallation, ViewInstallation, same_key }
+using "./../formation" DefinitionKey
+using "./Calls.cod" { Actions, ExitHandler, ExitUse }
+using "./Definitions.cod" Active
+
+export func effect_read(ptr uses:const EffectRead in N, symbol:const Expression in N)
+    -> ptr const EffectRead in N ∀[const owner N] {
+    ptr cursor:const EffectRead in N = uses
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref read:const EffectRead in N -> {
+                if (read.expression is symbol) return read
+                cursor = read.next
+            }
+        }
+    }
+    return null in N
+}
+
+func selects(read:const EffectRead in N, capability:const DefinitionKey in N, declaration:ByteSpan)
+    -> bool ∀[const owner N] {
+    return declaration.first == read.declaration.first && declaration.past == read.declaration.past &&
+        same_key(capability, read.capability)
+}
+
+# A forwarded group keeps its lexical supplier but sees the nearest
+# completed installation of the original cap member at invocation.
+export func installing_scope(ptr dynamic:const Active in N, read:const EffectRead in N)
+    -> ptr const Actions in N ∀[const owner N] {
+    ptr cursor:const Active in N = dynamic
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref frame:const Active in N -> {
+                case frame.installed of {
+                    null -> {}
+                    ref scope:const Actions in N -> {
+                        case scope.installed of {
+                            null -> {}
+                            ref site:const ViewInstallation in N -> {
+                                if (selects(read, site.capability, site.declaration)) return scope
+                            }
+                        }
+                        case scope.handler of {
+                            null -> {}
+                            ref exit:const ExitHandler in N -> {
+                                if (selects(read, exit.installation.capability, exit.installation.declaration)) return scope
+                            }
+                        }
+                    }
+                }
+                cursor = frame.parent
+            }
+        }
+    }
+    return null in N
+}
+
+export func departure(names:const EntryNames in N, dynamic:const Active in N, expr:const Expression in N)
+    -> ptr const ExitUse in N ∀[owner N] {
+    if (expr.kind != (BehaveCall:ExpressionKind)) return null in N
+    case expr.arguments of { null -> {}; _ -> { return null in N } }
+    case expr.clause of { null -> {}; _ -> { return null in N } }
+    case expr.literal of { null -> {}; _ -> { return null in N } }
+    case expr.child of {
+        null -> { return null in N }
+        ref symbol:const Expression in N -> {
+            case effect_read(names.exits, symbol) of {
+                null -> { return null in N }
+                ref read:const EffectRead in N -> {
+                    case installing_scope(dynamic, read) of {
+                        null -> { return null in N }
+                        ref scope:const Actions in N -> {
+                            case scope.handler of {
+                                null -> { return null in N }
+                                ref target:const ExitHandler in N -> {
+                                    return make ExitUse in N { expression = expr; read = read; handler = target }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
