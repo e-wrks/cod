@@ -13,6 +13,53 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Return to the outer initializer list
+
+At [32bae4a1](https://github.com/e-wrks/cod/tree/32bae4a143955a1428739d23abcfd33e2aacb61d)
+an element of `make Link {a, - make Box {x}, c}` can call
+[primary](Parser.cod#L1224) again before the outer call has returned.
+[initial_atom](Parser.cod#L1659) returns a simple primary directly.
+With the prefix, [operand](Parser.cod#L1430) first gets the primary
+for the step, then attaches it. In `- make T {a,;}` the step stays
+linked with no operand. The rejection skips the outer attachment
+as well. A reservation failure before rejection still fails the call.
+
+[Bodies](checking/Bodies.cod#L287) matches the active method body,
+its formal roles and access, and the required result's nominal key,
+role and access. It records the intervening scopes, including the
+supplied element. After the remaining calls have been checked, a
+single visit to those scopes passes on the required installation
+and rejection destination. This lets a later sibling supply evidence
+without checking the statements twice. Direct Boolean and void
+recursion retain their earlier restriction to self calls.
+
+[Values](Values.cod#L1280) finds the private function on the active
+preparation path. Each call still prepares its own ordered inputs and
+enters with fresh locals. The nullable result path also passes the
+installed input. If preparation of the ancestor fails, its descendants
+cannot stay in the completed list. This covers one recursive target
+per segment, matching layouts and ordinary calls without an intervening
+installer. Member recursion and overlapping cycles remain open.
+See CoD v0.13.1 [argument binding](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults)
+and [effect installations in here callbacks](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#effect-installations-in-here-callbacks).
+
+The private 128-unit observer used the [previous bounds](#append-initializer-elements-through-the-supplied-rule)
+with module_statement entering primary after new_draft. It restored
+the make branch ahead of the terminal forms and substituted a leaf
+for make_exception. At each of packaged `-O0` and `-O2`, 3,264
+comparisons checked both routes, up to four nested constructions,
+subsequent siblings, rejection before and after a completed inner
+value, moving growth and every failed reservation. They compared
+both backings, the token at release and the returned status with
+matching 32- or 64-bit links and source bytes shared with the
+document or separate. Another 1,520 earlier list comparisons passed
+per level. The intact caller still withheld output.
+
+With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `bcffe7e3` and cod `2f88c789` read 137
+sources each including 24 pcl through EOF, 2,235,932 and 2,235,914
+bytes. Both stopped at preparation with status 1.
+
 ### Append initializer elements through the supplied rule
 
 At [92ebb374](https://github.com/e-wrks/cod/tree/92ebb3747ff5fcec82c0eeb8d972b54cc0aacff4),
