@@ -13,6 +13,39 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the initial scan inputs
+
+At [bfe40ba6](https://github.com/e-wrks/cod/tree/bfe40ba61a8aa02a27b4443e88436b5ddc41ebc3)
+the full group supplied by [collect](Parser.cod) reaches
+[reader](grammar/reader/Reader.cod). The checker follows
+[look](TokenReader.cod) before the return of `current_reader`.
+[View forwarding](checking/Views.cod) checks the selected record and
+relates each owner to the caller through the actual input. The four
+returned components retain their individual targets. The lexical
+token remains writable without granting allocation in its owner.
+
+Both middle operands of [scan](Lexer.cod) are `ByteOffset` values.
+The [positional loop](checking/Entries.cod) visits each argument in
+order. [Scalar checking](checking/Scalars.cod) follows the inline
+`run.state` to `offset` and gets the element count from `source`.
+The source and token themselves are loans. See CoD v0.12.1
+[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#argument-binding-and-defaults)
+and [Lexical record results](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#lexical-record-results).
+
+A private 122-source comparison retained all four targets after
+independent owner renames and reordered binders. Changing the written
+return order changed the first selected component. Removing `look`
+made `current_reader` the first call. Putting `source.size` second
+made that operand a count instead of a projection. The branch after
+`scan`, the scanner body and execution of this path remain open.
+Preparing a field load still requires its layout, including any
+inline products.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each read 131 sources
+including 24 pcl files through EOF, 1,859,563 bytes for `cfe` and
+1,859,545 for `cod`. Both returned 1 at preparation without a successor.
+
 ### Follow the forwarded parser group
 
 At [65b992b2](https://github.com/e-wrks/cod/tree/65b992b2285bf659e7331d1aaea7f78036fa7baf)
