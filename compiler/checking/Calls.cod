@@ -6,8 +6,8 @@ using "./../Spelling.cod" matches
 using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, Operation, Argument, Statement }
-using "./../Formation.cod" { Facility, ProductSlot, ArraySlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
-using "./../formation" { ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereVoid, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
+using "./../Formation.cod" { Facility, ProductSlot, ArraySlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, SuppliedGroup, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
+using "./../formation" { ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereType, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
@@ -17,8 +17,8 @@ export data CallInput {
     const ref expression:const Expression, form:InputForm, magnitude:UInt64,
     flag:bool, ptr slot:const ValueSlot, ptr computed:const CheckedValue, ptr annotation:const ScalarAnnotation,
     ptr read:const LaunchRead, ptr nested:const Application,
-    ptr record:const RecordBuild, ptr forwarded:const CallInput, ptr acquisition:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy,
-    ptr matched:const ArrayMatch, ptr buffer:const ArrayAllocation, ptr bytes:const ArrayLoan, ptr borrow:const HandleBorrow, ptr supplier:const Application,
+    ptr record:const RecordBuild, ptr forwarded:const CallInput, ptr acquisition:const Acquisition, ptr root:const RegionField, ptr workspace:const Workspace, ptr text:const TextCopy,
+    ptr matched:const ArrayMatch, ptr buffer:const ArrayAllocation, ptr bytes:const ArrayLoan, ptr borrow:const HandleBorrow, ptr supplier:const Application, ptr group:const SuppliedGroup,
     ptr presence:const PresenceTest, ptr returned:const ResultLoan, ptr formal:const FormalInput, ptr next:CallInput,
 }
 
@@ -72,6 +72,10 @@ export data OwnerArgument {
 # A selected Boolean call can forward a locally placed array to a
 # returned application. Its callee still has a separate body demand.
 export data PredicateBody { const ref bytes:const ArrayLoan, const ref result:const Application }
+# A required product returned under an input role can be lent without a new placement.
+export data RequiredLoan {
+    const ref declaration:const Statement, const ref source:const Application, const ref owner_input:const CallInput,
+}
 export data ArrayLoan { const ref declaration:const Statement, const ref source:const Application }
 # Statement and expression links in the selected body determine order.
 # A present continuation is the first statement still to check.
@@ -108,7 +112,7 @@ export data Actions {
     ptr handle:const LocalHandle, ptr buffer:const ArrayAllocation,
     const ref facts:const Computation, ptr calls:const Application, ptr members:const MemberCall,
     ptr workspace:const Workspace, ptr text:const TextCopy, ptr path:const ArrayLoan,
-    ptr received:const ArrayLoan, ptr returned:const Statement, ptr continuation:const Statement,
+    ptr received:const ArrayLoan, ptr loan:const RequiredLoan, ptr returned:const Statement, ptr continuation:const Statement,
 }
 export data MemberCall {
     const ref expression:const Expression, const ref inputs:CallInputs,
@@ -267,8 +271,8 @@ export data StatusBody {
 export func supply(inputs:CallInputs in N, value:const Expression in N, form:InputForm)
     -> ref CallInput in N ∀[owner N] {
     const ref item = make CallInput in N {
-        expression = value; form <- form; magnitude <- 0; flag <- false; slot = null; computed = null; annotation = null; read = null; nested = null; forwarded = null; record = null; acquisition = null; workspace = null; text = null
-        matched = null; buffer = null; bytes = null; borrow = null; supplier = null; presence = null; returned = null; formal = null; next = null
+        expression = value; form <- form; magnitude <- 0; flag <- false; slot = null; computed = null; annotation = null; read = null; nested = null; forwarded = null; record = null; acquisition = null; root = null; workspace = null; text = null
+        matched = null; buffer = null; bytes = null; borrow = null; supplier = null; group = null; presence = null; returned = null; formal = null; next = null
     }
     case inputs.last of {
         null -> { inputs.first = item }
@@ -525,10 +529,10 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
         }
     }
     if (arg.form != (RootLoan:InputForm)) return false
-    case arg.acquisition of {
+    case arg.root of {
         null -> { return false }
-        ref tree:const Acquisition in N -> {
-            return !tree.field.readonly && same_key(tree.field.target, target)
+        ref field:const RegionField in N -> {
+            return (!field.readonly || slot.readonly) && same_key(field.target, target)
         }
     }
 }
@@ -553,7 +557,16 @@ func array_input(arg:const CallInput in N, expected:const ArrayShape in N, slot:
             }
         }
     }
-    if (slot.requires_allocation) return false
+    if (slot.requires_allocation) {
+        case witness(arg) of {
+            null -> { return false }
+            ref anchor:const CallInput in N -> { if (!grants(anchor, slot)) return false }
+        }
+        case arg.forwarded of {
+            null -> {}
+            ref prior:const CallInput in N -> { if (!grants(prior, slot)) return false }
+        }
+    }
     case arg.buffer of {
         null -> {}
         ref allocated:const ArrayAllocation in N -> {
@@ -691,7 +704,13 @@ func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:
         UInt64Type -> { if (arg.form != (StatusLiteral:InputForm) && arg.form != (WideLiteral:InputForm)) return false }
         StringType -> { if (!text_input(arg) || !loan_owner(header, inputs, slot, arg)) return false }
         CStringType -> { if (!text_input(arg) || !loan_owner(header, inputs, slot, arg) || !cstring(arg)) return false }
-        HereVoid -> { if (arg.form != (SuppliedBody:InputForm)) return false }
+        HereType { const ref body = signature } -> {
+            if (arg.form != (SuppliedBody:InputForm)) return false
+            # A trailing niladic group or the explicit one-parameter
+            # literal. Select by arity before checking its statements.
+            val unary <- case body.first of { null -> false; _ -> true }
+            return case arg.group of { null -> !unary; _ -> unary }
+        }
         HandleType { const ref target = resource } -> {
             if (slot.requires_allocation || !handle_input(arg, target)) return false
             if (!loan_owner(header, inputs, slot, arg)) return false

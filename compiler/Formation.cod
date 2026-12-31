@@ -327,8 +327,11 @@ export data ProductSlot {
 export data RecordLocal {
     const ref expression:const Expression, const ref product:const DefinitionKey, ptr next:const RecordLocal,
 }
+export data SuppliedGroup {
+    const ref expression:const Expression, const ref names:const EntryNames, ptr next:const SuppliedGroup,
+}
 export data EntryNames {
-    ptr handle:const DefinitionKey,
+    ptr groups:const SuppliedGroup, ptr handle:const DefinitionKey,
     ptr allocated:const ArraySlot, ptr pointer:const ArraySlot, ptr link:const ProductSlot, ptr records:const RecordLocal, ptr parameters:const ReceiverParameter,
     ptr annotations:const ScalarAnnotation,
     ptr byte_copy:const ByteCopy,
@@ -343,7 +346,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
