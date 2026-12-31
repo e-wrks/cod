@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check the [path loop](compiler/Discovery.cod) and [spelling comparison](compiler/Spelling.cod). Keep the selected byte arithmetic and its defining bodies through publication.
-- **Delivered** `prod-compiler` — [Production checking](compiler/Inventory.md#select-the-entry-predicate) selected `logical_file` with the placed array, a branded zero, the size of that same array and the actual Boolean. Its loop still needs execution.
-- **Delivered** `prod-compiler` — [Both saved entries](design/Building.md#return-through-tree-release) ran the real acquisition and source-root guard with a temporary return after it. Each released the tree before delivery of the status or termination on native failure.
+- **In progress** `prod-compiler` — Select the mixed arithmetic in the [path loop](compiler/Discovery.cod). Check its assertion, declared body and the intrinsic operations on its converted operands.
+- **Delivered** `prod-compiler` — The [loop and spelling comparison](compiler/Inventory.md#locate-the-byte-operators) found the same addition method in `bytes/Storage.cod`, including through a renamed re-export.
+- **Delivered** `prod-compiler` — [Production checking](compiler/Inventory.md#select-the-entry-predicate) selected `logical_file` with the placed array, a branded zero, the size of that same array and the actual Boolean.
 
 ### Proof
 
@@ -25,7 +25,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [4a6106ab](compiler/Inventory.md#select-the-entry-predicate) each read 110 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [b250d647](compiler/Inventory.md#locate-the-byte-operators) each read 110 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Production reader built by the Lean seed](compiler/Inventory.md#reserved-words-and-body-openings) | Each entry opened the same 97 sources as its seed translation, including 24 pcl files. The [earlier comparison](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) included two more signature files. | Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |

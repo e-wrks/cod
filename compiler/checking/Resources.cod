@@ -53,7 +53,7 @@ func acquire(entry:const ReachedText in N, result:ProviderCheck in N, creation:c
     }
     case call.method of {
         null -> { return null in N }
-        ref method:const FreeMethod in N -> { call.body = declared_body(entry, creation, method) }
+        ref method:const FreeMethod in N -> { call.body = declared_body(entry, method) }
     }
     case call.body of {
         null -> { result.outcome <- MissingDefinition:CallCheck; return null in N }

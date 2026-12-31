@@ -47,7 +47,7 @@ proc check_headers(entry:const ReachedText in N, names:const EntryNames in N) ->
                 case unsupported_method(use.methods) of {
                     null -> {}
                     ref method:const FreeMethod in N -> {
-                        case reached_file(entry, use.key.package, use.key.filename) of {
+                        case reached_file(entry, method.package, method.filename) of {
                             null -> { return report("error: missing method source\n") }
                             ref file:const ReachedText in N -> {
                                 return unavailable(file, method.name, ": error: unsupported free method header\n")

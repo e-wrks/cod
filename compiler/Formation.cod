@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, copy_bytes, copy_span, matches, same, named, indexed_family, same_word }
-using "./formation" { Package, DefinitionKey, RegionField, copy_identity, copy_field, MethodType { UInt64Type, UInt64Brand, Int32Type, BoolType, VoidType, HandleType, ByteArrayType, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, record_method, BuilderMethods, copy_builder, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./formation" { Package, DefinitionKey, RegionField, copy_identity, copy_field, MethodType { UInt64Type, UInt64Brand, Int32Type, BoolType, VoidType, HandleType, ByteArrayType, StringType, CStringType, RegionType, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, merge_methods, record_method, BuilderMethods, copy_builder, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { output_head, Statement, CaseArm, Block, CatchClause, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -149,7 +149,7 @@ data Reduction {
 
 # Only a defining catalog can introduce these operations. Preserve them
 # through aliases and publication independently of the receiving name.
-export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality, TextSize, BuilderStorage, IoException, TextByte, AppendUtf8 }
+export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality, StandardAddition, StandardSubtraction, StandardAtMost, StandardLess, TextSize, BuilderStorage, IoException, TextByte, AppendUtf8 }
 
 data Binding {
     facility:Facility, ptr methods:FreeMethods, ptr region_field:const RegionField, ptr builder:BuilderMethods, ptr byte_axis:const DefinitionKey,
@@ -984,8 +984,21 @@ func share_operations(dest:Bindings in W, head:Binding in W) -> void ∀[const o
     }
 }
 
+func arithmetic(item:const Binding in W) -> bool ∀[const owner W] {
+    return item.facility == (StandardAddition:Facility) || item.facility == (StandardSubtraction:Facility) ||
+        item.facility == (StandardAtMost:Facility) || item.facility == (StandardLess:Facility)
+}
+
+func contribute(methods:FreeMethods in W, item:const Binding in D) -> void ∀[owner W, const owner D] {
+    case item.methods of {
+        null -> {}
+        ref offered:const FreeMethods in D -> { merge_methods(methods, offered) }
+    }
+}
+
 func merge_view(dest:Bindings in W, target:Binding in W, origin:const Binding in O)
     -> void ∀[owner W, const owner O] {
+    if (arithmetic(target)) { contribute(method_list(target), origin) }
     case target.builder of {
         null -> {}
         ref builder:BuilderMethods in W -> {
@@ -1679,7 +1692,9 @@ data Grant { const ref item:Binding, extend:bool, published:bool, ptr next:Grant
 data Visibility { const ref head:Binding, const ref slot:Binding, ptr next:Visibility }
 data Contribution { const ref item:Binding, const ref parent:Parent, ptr next:Contribution }
 data BuilderUpdate { const ref item:Binding, const ref combined:BuilderMethods, ptr next:BuilderUpdate }
+data OperatorUpdate { const ref item:Binding, const ref combined:FreeMethods, ptr next:OperatorUpdate }
 data Admission {
+    ptr operators:OperatorUpdate,
     ptr builders:BuilderUpdate,
     ptr first_measure:const ByteSpan,
     const ref admitted:Bindings, const ref rows:Bindings, ptr grants:Grant, ptr visible:Visibility,
@@ -1739,6 +1754,61 @@ func pending_builder(group:Admission in W, item:Binding in W, original:const Bui
     const ref combined = copy_builder(original, false) where [W -> W]
     group.builders = make BuilderUpdate in W { item = item; combined = combined; next = group.builders }
     return combined
+}
+
+# Stage one ordered set per arithmetic family. A publication-only
+# selection has its own spelling and never changes the local set.
+func prepare_operator(group:Admission in W, item:Binding in W, other:const Binding in D, forwarding:bool)
+    -> void ∀[owner W, const owner D] {
+    if (!arithmetic(item)) return;
+    ptr cursor:OperatorUpdate in W = group.operators
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref change:OperatorUpdate in W -> {
+                if (change.item is item || (!forwarding && same_head(change.item, item))) {
+                    contribute(change.combined, other)
+                    return
+                }
+                cursor = change.next
+            }
+        }
+    }
+    const ref combined = make FreeMethods in W { first = null; last = null }
+    if (forwarding) {
+        contribute(combined, item)
+    } else {
+        ptr prior:const Binding in W = group.admitted.first
+        more <- true
+        while (more) {
+            case prior of {
+                null -> { more <- false }
+                ref head:const Binding in W -> {
+                    if (same_head(head, item)) {
+                        contribute(combined, head)
+                        more <- false
+                    }
+                    prior = head.next
+                }
+            }
+        }
+    }
+    contribute(combined, other)
+    group.operators = make OperatorUpdate in W { item = item; combined = combined; next = group.operators }
+}
+
+func install_methods(table:Bindings in W, change:OperatorUpdate in W) -> void ∀[const owner W] {
+    ptr cursor:Binding in W = table.first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref item:Binding in W -> {
+                if (same_head(item, change.item)) { item.methods = change.combined }
+                cursor = item.next
+            }
+        }
+    }
 }
 
 func prepare_view(group:Admission in W, item:Binding in W, other:const Binding in D)
@@ -1841,6 +1911,7 @@ func forward(scope:Admission in W, source:const SourceBytes in I, site:ByteSpan,
             ref prior:Forwarded in W -> {
                 if (matches(prior.item.spelling, spelling, start, stop)) {
                     if (same_head(prior.item, item)) {
+                        prepare_operator(scope, prior.item, item, true)
                         prepare_view(scope, prior.item, item)
                         return prior.item
                     }
@@ -1913,6 +1984,7 @@ func select_name(scope:Admission in W, source:const SourceBytes in I, request:co
                 conflict(existing, item, source, site.first, site.past, run, issue)
                 return null in W
             }
+            prepare_operator(scope, existing, item, false)
             prepare_view(scope, existing, item)
             grant(scope, existing, request)
             return existing
@@ -1922,7 +1994,7 @@ func select_name(scope:Admission in W, source:const SourceBytes in I, request:co
         request.published, request.extend, item, run, issue)
     case proposed of {
         null -> { contested(scope, copy(scope.rows, spelling, start, stop)) };
-        _ -> {}
+        ref selected:Binding in W -> { prepare_operator(scope, selected, item, false) }
     }
     return proposed
 }
@@ -2326,7 +2398,7 @@ func receive_names(here bundle(site:ByteSpan) -> void, entries:const Bindings in
     const ref rows = bindings() where [W -> B]
     rows.operators.first = scope.operators.first
     const ref group = make Admission in W {
-        admitted = scope; rows = rows; builders = null; first_measure = null; grants = null; visible = null
+        admitted = scope; rows = rows; operators = null; builders = null; first_measure = null; grants = null; visible = null
         exposures = null; first = null; last = null; conflicts = null
     }
     receive_group(entries, group, source, request, from_parent, run, issue)
@@ -2340,7 +2412,23 @@ func receive_names(here bundle(site:ByteSpan) -> void, entries:const Bindings in
         scope.rejected = make Refused in W { candidates = rows; conflicts = group.conflicts; prior = scope.rejected }
         return
     }
-    if (publication_only(request)) {
+    val forwarding <- publication_only(request)
+    val more <- true
+    while (more) {
+        case group.operators of {
+            null -> { more <- false }
+            ref change:OperatorUpdate in W -> {
+                if (forwarding) {
+                    change.item.methods = change.combined
+                } else {
+                    install_methods(scope, change)
+                    install_methods(rows, change)
+                }
+                group.operators = change.next
+            }
+        }
+    }
+    if (forwarding) {
         # No sharing of parent lists or operations with local names.
         apply_changes(group, rows)
         admit_forwarded(scope, rows)
@@ -2522,8 +2610,12 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
         local_modes = null; constructor <- NotLocalHandle:HandleConstructor
         published <- role == (OperatorCatalog:SourceRole); extend <- true; next = scope.first
     }
-    if (role == (OperatorCatalog:SourceRole) && named(source, first, past, "==")) {
-        item.facility <- StandardEquality:Facility
+    if (role == (OperatorCatalog:SourceRole)) {
+        if (named(source, first, past, "==")) { item.facility <- StandardEquality:Facility }
+        if (named(source, first, past, "+")) { item.facility <- StandardAddition:Facility }
+        if (named(source, first, past, "-")) { item.facility <- StandardSubtraction:Facility }
+        if (named(source, first, past, "<=")) { item.facility <- StandardAtMost:Facility }
+        if (named(source, first, past, "<")) { item.facility <- StandardLess:Facility }
     }
     scope.first = item
 }
@@ -7144,12 +7236,13 @@ func finish_builders(scope:Bindings in W) -> void ∀[owner W] {
 }
 
 # Match free and native declarations after selections and synonyms are
-# settled. Extensions need their own declaring key and are outside this
-# path. A later overload contributes even when it made no new binding.
+# settled. For arithmetic the catalogue owns the family while the
+# current file contributes the definition. A later overload contributes
+# even when it made no new binding.
 func free_method(scope:Bindings in W, aliases:Synonyms in W, file:const SourceBytes in W, package:Package,
     routine:const Routine in N, bodies:Bodies in N, source:const SourceBytes in I)
     -> void ∀[owner W, owner N, const owner I] {
-    if (routine.symbol_method || routine.operator_name) { return }
+    if (routine.symbol_method) { return }
     case routine.owned of { null -> {}; _ -> { return } }
     case routine.methods of { null -> {}; _ -> { return } }
     case routine.symbol of { null -> {}; _ -> { return } }
@@ -7164,13 +7257,17 @@ func free_method(scope:Bindings in W, aliases:Synonyms in W, file:const SourceBy
             } else {
                 if (head.kind != (Family:Head)) { return }
             }
-            if (head.package != package || !same(head.filename, file) || !matches(head.original, source, first, past)) { return }
+            if (routine.operator_name) {
+                if (!head.extend || !arithmetic(head)) return;
+            } else {
+                if (head.package != package || !same(head.filename, file) || !matches(head.original, source, first, past)) { return }
+            }
             case head.declaring of { null -> {}; _ -> { return } }
             const ref methods = method_list(head)
             const ref body = keep_body(bodies, routine)
             val supported <- record_method((site) => {{
                 return method_type(scope, aliases, source, site)
-            }}, methods, body.ordinal, routine, source)
+            }}, methods, package, file, body.ordinal, routine, source)
             case routine.native of { null -> {}; _ -> { return } }
             if (supported) { body.names = empty_names() where [N -> N] }
         }

@@ -17,6 +17,14 @@ using "./../Spelling.cod" same_word
 using "./Calls.cod" { Application, PredicateBody, selected_result, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
 
+func selected_file(entry:const ReachedText in N, call:const Application in N)
+    -> ptr const ReachedText in N ∀[const owner N] {
+    case call.method of {
+        null -> { return null in N }
+        ref method:const FreeMethod in N -> { return reached_file(entry, method.package, method.filename) }
+    }
+}
+
 # A placed result alone says nothing about the bytes. Retain a copy
 # operation only for a matching body, input, result and allocation role.
 func copy_result(entry:const ReachedText in N, call:Application in N, body:const MethodBody in N,
@@ -36,7 +44,7 @@ func copy_result(entry:const ReachedText in N, call:Application in N, body:const
                 null -> {}
                 ref copy:const ByteCopy in N -> {
                     if (!same_key(head, copy.array) || !same_key(axis, copy.axis)) return;
-                    case reached_file(entry, call.callee.key.package, call.callee.key.filename) of {
+                    case selected_file(entry, call) of {
                         null -> {}
                         ref file:const ReachedText in N -> {
                             if (same_word(file.revision.source, role.first, role.past, copy.owner_name.first, copy.owner_name.past)) {
@@ -61,7 +69,7 @@ func check_result(entry:const ReachedText in N, call:Application in N, method:co
                     return true
                 }
                 RegionType { const ref field = member } -> {
-                    case reached_file(entry, call.callee.key.package, call.callee.key.filename) of {
+                    case selected_file(entry, call) of {
                         null -> { return false }
                         ref file:const ReachedText in N -> {
                             return check_construction(file.revision.source, call, body, field)
@@ -83,7 +91,7 @@ func link_calls(entry:const ReachedText in N, checks:EntryChecks in N) -> void �
                 case call.method of {
                     null -> {}
                     ref method:const FreeMethod in N -> {
-                        call.body = declared_body(entry, call.callee, method)
+                        call.body = declared_body(entry, method)
                         case call.body of {
                             null -> {
                                 checks.gap = call.expression
@@ -117,7 +125,7 @@ func check_predicate(entry:const ReachedText in N, call:Application in N, body:c
     case body.names of {
         null -> {}
         ref names:const EntryNames in N -> {
-            case reached_file(entry, call.callee.key.package, call.callee.key.filename) of {
+            case selected_file(entry, call) of {
                 null -> {}
                 ref file:const ReachedText in N -> {
                     const ref nested = new_checks() where [N -> N]
@@ -191,7 +199,7 @@ func request(call:Application in N, body:const MethodBody in N) -> ref StatusBod
 func check_status(entry:const ReachedText in N, call:Application in N, body:const MethodBody in N,
     names:const EntryNames in N, result:StatusBody in N) -> void ∀[owner N] {
     const ref nested = new_checks() where [N -> N]
-    case reached_file(entry, call.callee.key.package, call.callee.key.filename) of {
+    case selected_file(entry, call) of {
         null -> { assert false }
         ref file:const ReachedText in N -> {
             val complete <- status_body(file.revision.source, call, body, names, result, nested)

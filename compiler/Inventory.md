@@ -13,6 +13,43 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Locate the byte operators
+
+In [logical_file](Discovery.cod), advancing past a slash adds a
+`ByteLength` to a `ByteOffset`. The catalogue declares the family and
+its fixity. The overload lives in [byte storage](../bundled/bytes/Storage.cod).
+Looking up its body ordinal in the catalogue would miss the definition.
+
+[Formation](Formation.cod) combines the contributions for an arithmetic
+family in selection order before committing a successful request. Local
+aliases share the result and keep their own grants. A publication-only
+selection leaves the local vocabulary alone. Within this read a
+[free method](formation/Methods.cod) carries the contributor's package,
+path and revision-local ordinal, so repeated selections of the same
+definition contribute once. [Body lookup](checking/Definitions.cod) uses
+that contributor for the ordinal and [body checks](checking/Bodies.cod)
+use its source for the recorded spans. This locator only covers the
+defining interpretation here. It cannot identify arbitrary adaptations.
+See CoD v0.12.1 [Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#visibility-and-family-identity)
+and [Moving between endpoints](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Bytes.md#moving-between-endpoints).
+
+At [b250d647](https://github.com/e-wrks/cod/tree/b250d647be9301336b9922f511fbea7c138b953b)
+a private 101-unit `-O2` observer followed the [checked predicate](#select-the-entry-predicate)
+from the real `cfe` entry. It found the catalogue family and one available
+definition from byte storage at all three additions and at `first + i`
+in [named](Spelling.cod). It followed four uses of `byte_distance` and
+found the comparison and subtraction in that body. Reversing the two
+selections, repeating one, or using `⊕` through a façade preserved 85.
+Changing just the final addition in the contributed body to subtraction
+gave 63. These observations establish resolved uses and available
+definitions. Typed selection and execution of the loop remain open.
+
+The [reader recipe](../design/Building.md#run-the-seed-built-readers)
+with the [verified seed](../design/Building.md#run-the-output-guard)
+gave 110 files including 24 pcl per command. Traced self-inputs matched
+each archived file through EOF, totaling 1,432,021 bytes for `cfe` and
+1,432,003 for `cod`. Both stopped at preparation with status 1 and no image.
+
 ### Select the entry predicate
 
 After the [root check](../design/Building.md#return-through-tree-release),
