@@ -294,7 +294,7 @@ export data Actions {
     ptr link:const ProductReceipt,
     ptr matched:const ArrayMatch,
     ptr handle:const LocalHandle, ptr buffer:const ArrayAllocation,
-    const ref facts:const Computation, ptr calls:const Application, ptr members:const MemberCall,
+    const ref facts:Computation, ptr calls:const Application, ptr members:const MemberCall,
     ptr workspace:const Workspace, ptr text:const TextCopy, ptr path:const ArrayLoan,
     ptr received:const ArrayLoan, ptr loan:const RequiredLoan, ptr returned:const Statement, ptr continuation:const Statement,
 }

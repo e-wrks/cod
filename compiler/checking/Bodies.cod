@@ -18,7 +18,7 @@ using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHea
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
-using "./Calls.cod" { Application, ExitUse, ExitHandler, BodyInvocation, CallInput, Actions, CallPrefix, PredicateBody, selected_result, same_array, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
+using "./Calls.cod" { Application, Computation, ViewLoan, ViewAccess { InstalledView }, ValueSlot, ExitUse, ExitHandler, BodyInvocation, CallInput, Actions, CallPrefix, PredicateBody, selected_result, same_array, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
 
 # A placed result alone says nothing about the bytes. Retain a copy
@@ -364,11 +364,46 @@ func destination(scope:Actions in N, target:const ExitHandler in N) -> bool ∀[
     }
 }
 
+# A callee can read the installed record even if its caller never
+# selects a field. Retain the installing activation through each
+# intervening call. One implicit record is supported per activation.
+func needs_view(scope:Actions in N, ptr provider:const Actions in N) -> bool ∀[owner N] {
+    case provider of {
+        null -> { return true }
+        ref site:const Actions in N -> {
+            if (site is scope) return true
+            case scope.facts.installation of {
+                null -> { scope.facts.installation = site; return true }
+                ref prior:const Actions in N -> { return prior is site }
+            }
+        }
+    }
+}
+
 # Ordinary calls unwind to the same live installation. An invoked group
 # has its own scope and is checked against its installer separately.
-func departures(scope:Actions in N) -> bool ∀[owner N] {
-    ptr sites:const ExitUse in N = scope.departure
+func effects(scope:Actions in N) -> bool ∀[owner N] {
+    ptr inputs:const ValueSlot in N = scope.facts.slots
     val more <- true
+    while (more) {
+        case inputs of {
+            null -> { more <- false }
+            ref slot:const ValueSlot in N -> {
+                case slot.component of {
+                    null -> {}
+                    ref loan:const ViewLoan in N -> {
+                        case loan.access of {
+                            InstalledView { const ref site = provider } -> { if (!needs_view(scope, site)) return false }
+                            _ -> {}
+                        }
+                    }
+                }
+                inputs = slot.next
+            }
+        }
+    }
+    ptr sites:const ExitUse in N = scope.departure
+    more <- true
     while (more) {
         case sites of {
             null -> { more <- false }
@@ -384,7 +419,7 @@ func departures(scope:Actions in N) -> bool ∀[owner N] {
         case cursor of {
             null -> { more <- false }
             ref call:const Application in N -> {
-                if (!called_destination(scope, call)) return false
+                if (!called_effects(scope, call)) return false
                 cursor = call.next
             }
         }
@@ -397,7 +432,7 @@ func departures(scope:Actions in N) -> bool ∀[owner N] {
             ref member:const MemberCall in N -> {
                 case member.activation of {
                     null -> {}
-                    ref call:const Application in N -> { if (!called_destination(scope, call)) return false }
+                    ref call:const Application in N -> { if (!called_effects(scope, call)) return false }
                 }
                 members = member.next
             }
@@ -406,10 +441,11 @@ func departures(scope:Actions in N) -> bool ∀[owner N] {
     return true
 }
 
-func called_destination(scope:Actions in N, call:const Application in N) -> bool ∀[owner N] {
+func called_effects(scope:Actions in N, call:const Application in N) -> bool ∀[owner N] {
     case call.actions of {
         null -> { return true }
         ref child:const Actions in N -> {
+            if (!needs_view(scope, child.facts.installation)) return false
             return case child.outward of {
                 null -> true
                 ref target:const ExitHandler in N -> destination(scope, target)
@@ -435,7 +471,7 @@ func check_group(entry:const ReachedText in N, path:const Active in N, site:Body
                             if (nested.outcome == (Accepted:CallCheck)) {
                                 site.scope = checked
                                 check_actions(entry, nested.calls, path)
-                                if (!departures(checked)) { site.scope = null in N }
+                                if (!effects(checked)) { site.scope = null in N }
                             }
                         }
                     }
@@ -462,7 +498,15 @@ func follow_groups(entry:const ReachedText in N, path:const Active in N, actions
                     ref caller:const Application in N -> {
                         case site.input.group of {
                             null -> {}
-                            ref group:const SuppliedGroup in N -> { check_group(entry, live, site, caller, group) }
+                            ref group:const SuppliedGroup in N -> {
+                                check_group(entry, live, site, caller, group)
+                                case site.scope of {
+                                    null -> {}
+                                    ref checked:const Actions in N -> {
+                                        if (!needs_view(actions, checked.facts.installation)) { site.scope = null in N }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -491,7 +535,7 @@ func follow_actions(entry:const ReachedText in N, call:Application in N, path:co
                                 call.actions = checked
                                 check_actions(entry, nested.calls, path)
                                 link_members(entry, nested, path)
-                                if (nested.outcome != (Accepted:CallCheck) || !departures(checked) || !checked_installation(checked)) { call.actions = null in N; return }
+                                if (nested.outcome != (Accepted:CallCheck) || !effects(checked) || !checked_installation(checked)) { call.actions = null in N; return }
                                 follow_groups(entry, path, checked)
                             }
                         }
