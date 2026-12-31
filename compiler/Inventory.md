@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Follow the file result into analyze
+
+At [939c7061](https://github.com/e-wrks/cod/tree/939c70617646d1d8386de324c337562aadbbd0e2)
+[load](Project.cod#L106) matches the pointer received from
+[read_bytes](#keep-the-path-and-file-bytes-in-their-own-owners).
+[Checking](checking/Sequence.cod) binds each call to its expression
+in the corresponding arm. The call list contains two `note_source`
+sites. Only absence selects the false input. A present array, including
+an empty one, selects true and supplies the first input to `analyze`.
+An I/O departure never reaches the match. See CoD v0.12.1
+[Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#matching-and-control).
+
+[Owner matching](checking/Calls.cod) follows the array's result
+placement and the anchor of the reached list back to the document
+input. All three satisfy N. The source stays readonly. The allocation
+grant comes from the caller. See
+[Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction).
+
+A private 104-unit observer followed the actual `cfe` entry to both
+arms (96), including a renamed owner and reference binding. Reversing
+one notification gave 167 or 170. Duplicating the present notification
+gave 172, changing the forwarded role gave 176 and omitting `analyze`
+gave 171. This checks the calls up to the two callee bodies.
+
+A separate 87-unit seed client exposed `load`, `Reached`, `Publication`
+and `Availability` without changing their implementations. At both
+document widths it returned 97 after 262,144 further bytes of growth.
+The same name selected an empty project file or six bundled bytes.
+Both gave clean revisions. Malformed UTF-8 left a revision and a
+finding. Absence recorded an absent source with no revision. An
+intermediate path component that was a file raised an I/O error and
+left the list empty.
+
+The [verified seed](../design/Building.md#run-the-output-guard) and
+packaged `-O2` build read 116 sources each including 24 pcl.
+Traced lengths and EOF matched every file, totaling 1,550,783 bytes
+for `cfe` and 1,550,765 for `cod`. Both stopped at preparation with
+status 1. No successor executed the file read.
+
 ### Check the input handle
 
 At [180c11aa](https://github.com/e-wrks/cod/tree/180c11aa4206f7206c616b7228377ce322a8aeaf)
