@@ -3063,11 +3063,14 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
             ref supply:const CallInput in N -> {
                 # A record made by the supplier uses its position in the
                 # environment. The element's own result has a local slot.
+                # A call following reception already checked each used
+                # input in uses_receipt. Unused document formals there
+                # do not require the session layout.
                 val from_supplier <- captured
                 case arg.record of {
                     null -> {}
                     ref build:const RecordBuild in N -> {
-                        if (build.activation is supply.supplier) {
+                        if (!captured && build.activation is supply.supplier) {
                             case product_role(build.anchor) of { null -> { return null in G }; _ -> {} }
                             if (edge == 0:ByteLength || graph.captured_edge != edge) return null in G
                             from_supplier <- true
