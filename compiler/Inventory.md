@@ -13,6 +13,31 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Distinguish line starts from path bytes
+
+At [35d3efad](https://github.com/e-wrks/cod/tree/35d3efad4affc6a6c57366e228ded9112544cc2b)
+[analyze](Project.cod) borrows the matched source for
+[source_lines](SourcePosition.cod). Its document input supplies the
+allocation grant for the result in the same owner. The selected
+[method signature](formation/Methods.cod) carries the array's defining
+key, index type and element type through a copy into another world.
+[Call checking](checking/Calls.cod) needs all three. Both `PathBytes`
+and `SourceLines` use a `UInt64` index. Only the first holds octets.
+The second stores the same `ByteOffset` brand that indexes the input.
+See CoD v0.12.1 [Array indices in a range](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Iteration.md#array-indices-in-a-range).
+
+A private 119-source observer followed both signatures, the forwarded
+source and the actual placement through the checked `cfe` entry. It
+returned 82 for the original, renamed helper and arrays, a local
+same-spelled octet array and reordered owner binders. The next statement
+is the call to `read_module`. The two loops that produce the index,
+execution of `analyze` and a runnable successor remain open.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each read exactly
+127 sources through EOF including 24 pcl files, 1,704,526 bytes for
+`cfe` and 1,704,508 for `cod`. Both returned 1 at preparation.
+
 ### Check the acquired parse run
 
 At [34aa54b6](https://github.com/e-wrks/cod/tree/34aa54b686c9219773c547373b95a23c77b975fc)
@@ -40,8 +65,8 @@ The [verified seed](../translator/README.md#store-target-access-in-a-method-resu
 and packaged Clang++ at `-O2` built both commands. Their self reads
 matched 127 sources each through EOF including 24 pcl files,
 1,702,683 bytes for `cfe` and 1,702,665 for `cod`. Both returned 1 at
-preparation. [The checked sequence](checking/Sequence.cod) keeps
-`source_lines` pending. The document loan and tree emitter still
+preparation. [The checked sequence](checking/Sequence.cod) at that pin
+left `source_lines` pending. The document loan and tree emitter still
 require a single root. Executing the new acquisition, lending the
 two targets together and producing a successor remain open.
 

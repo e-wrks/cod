@@ -5,7 +5,7 @@ using "cod/operators" (==)
 using "pcl" ByteSpan
 using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, Member, FieldMode, Transfer }
 using "./../Formation.cod" { ProductField, RootProduct, EntryNames, links_to, same_key }
-using "./../formation" MethodType { ArrayReference, ByteArrayType, ProductType }
+using "./../formation" { ArrayShape, octets, MethodType { ArrayReference, ArrayType, ProductType } }
 using "./Calls.cod" { Application, CallInput, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
 using "./Locals.cod" { Environment, anchor, bound_value }
 using "./Entries.cod" Checking
@@ -25,10 +25,10 @@ func bytes_field(field:const ProductField in N, path:const ArrayLoan in N, owner
         null -> { return false }
         ref output:const MethodType in N -> {
             case output of {
-                ArrayReference { const ref array = head, const ref index = axis } -> {
+                ArrayReference { const ref array = shape } -> {
                     return case field.target of {
-                        ByteArrayType { const ref vector = head, const ref role = axis } ->
-                            same_key(vector, array) && same_scalar(index, role)
+                        ArrayType { const ref vector = shape } ->
+                            octets(vector) && octets(array) && same_key(vector.head, array.head) && same_scalar(array.axis, vector.axis)
                         _ -> false
                     }
                 }
@@ -84,7 +84,7 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
         }
     }
     case write.field.target of {
-        ByteArrayType -> {
+        ArrayType -> {
             case env.bytes of {
                 null -> { return false }
                 ref path:const ArrayLoan in N -> {

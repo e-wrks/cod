@@ -7,7 +7,7 @@ using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, Operation, Argument, Statement }
 using "./../Formation.cod" { Facility, ProductSlot, ByteSlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
-using "./../formation" { FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereVoid, HandleType, ByteArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
+using "./../formation" { ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereVoid, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
@@ -533,12 +533,15 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
     }
 }
 
-func array_input(arg:const CallInput in N, target:const DefinitionKey in N,
-    index:const MethodType in N, slot:const FormalInput in N) -> bool ∀[const owner N] {
+func same_array(a:const ArrayShape in N, b:const ArrayShape in N) -> bool ∀[const owner N] {
+    return same_key(a.head, b.head) && same_scalar(a.axis, b.axis) && same_scalar(a.element, b.element)
+}
+
+func array_input(arg:const CallInput in N, expected:const ArrayShape in N, slot:const FormalInput in N) -> bool ∀[const owner N] {
     case arg.matched of {
         null -> {}
         ref match:const ArrayMatch in N -> {
-            if (!slot.readonly || !same_key(match.binding.target, target)) return false
+            if (!slot.readonly || !octets(expected) || !same_key(match.binding.target, expected.head)) return false
             if (!grants(match.owner_input, slot)) return false
             case arg.forwarded of {
                 null -> {}
@@ -546,7 +549,7 @@ func array_input(arg:const CallInput in N, target:const DefinitionKey in N,
             }
             case match.binding.axis of {
                 null -> { return false }
-                ref axis:const MethodType in N -> { return same_scalar(axis, index) }
+                ref axis:const MethodType in N -> { return same_scalar(axis, expected.axis) }
             }
         }
     }
@@ -554,7 +557,7 @@ func array_input(arg:const CallInput in N, target:const DefinitionKey in N,
     case arg.buffer of {
         null -> {}
         ref allocated:const ByteAllocation in N -> {
-            return same_key(allocated.site.vector, target) && same_scalar(allocated.site.axis, index)
+            return octets(expected) && same_key(allocated.site.vector, expected.head) && same_scalar(allocated.site.axis, expected.axis)
         }
     }
     if (!slot.readonly) return false
@@ -563,9 +566,7 @@ func array_input(arg:const CallInput in N, target:const DefinitionKey in N,
         null -> {}
         ref value:const CheckedValue in N -> {
             case value.target of {
-                ByteArrayType { const ref head = head, const ref axis = axis } -> {
-                    return same_key(head, target) && same_scalar(axis, index)
-                }
+                ArrayType { const ref actual = shape } -> { return same_array(expected, actual) }
                 _ -> { return false }
             }
         }
@@ -577,9 +578,7 @@ func array_input(arg:const CallInput in N, target:const DefinitionKey in N,
                 null -> { return false }
                 ref result:const MethodType in N -> {
                     case result of {
-                        ArrayReference { const ref vector = head, const ref position = axis } -> {
-                            return same_key(vector, target) && same_scalar(position, index)
-                        }
+                        ArrayReference { const ref actual = shape } -> { return same_array(expected, actual) }
                         _ -> { return false }
                     }
                 }
@@ -609,8 +608,8 @@ func branded_input(arg:const CallInput in N, expected:const DefinitionKey in N) 
                         null -> { return false }
                         ref result:const MethodType in N -> {
                             case result of {
-                                ArrayReference { const ref actual = axis } -> {
-                                    return case actual of {
+                                ArrayReference { const ref actual = shape } -> {
+                                    return case actual.axis of {
                                         UInt64Brand { const ref key = brand } -> same_key(key, expected)
                                         _ -> false
                                     }
@@ -697,8 +696,8 @@ func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:
             if (slot.requires_allocation || !handle_input(arg, target)) return false
             if (!loan_owner(header, inputs, slot, arg)) return false
         }
-        ByteArrayType { const ref vector = head, const ref position = axis } -> {
-            if (!array_input(arg, vector, position, slot)) return false
+        ArrayType { const ref vector = shape } -> {
+            if (!array_input(arg, vector, slot)) return false
             if (!loan_owner(header, inputs, slot, arg)) return false
         }
         ProductType { const ref target = product } -> {
