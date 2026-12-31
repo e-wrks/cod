@@ -157,6 +157,16 @@ export func loan_anchor(loan:const RequiredLoan in N) -> ptr const CallInput in 
 
 export func fixed_input(env:const Environment in N, value:const Expression in N, site:ByteSpan)
     -> ptr CallInput in N ∀[owner N] {
+    case env.workspace of {
+        null -> {}
+        ref workspace:const Workspace in N -> {
+            if (bound_by(workspace.local.declaration, site)) {
+                const ref input = prepared_input(value, BuilderLoan:InputForm)
+                input.workspace = workspace
+                return input
+            }
+        }
+    }
     case fixed_at(env, site) of {
         null -> {}
         ref loan:const RequiredLoan in N -> {
@@ -230,16 +240,6 @@ func forward(env:Environment in N, actuals:CallInputs in N, value:const Expressi
             if (bound_by(bytes.declaration, site)) {
                 const ref input = supply(actuals, value, ArrayInput:InputForm)
                 input.bytes = bytes
-                return true
-            }
-        }
-    }
-    case env.workspace of {
-        null -> {}
-        ref workspace:const Workspace in N -> {
-            if (bound_by(workspace.local.declaration, site)) {
-                const ref input = supply(actuals, value, BuilderLoan:InputForm)
-                input.workspace = workspace
                 return true
             }
         }

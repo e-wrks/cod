@@ -45,3 +45,24 @@ export func decoder(out:StringBuilder in O) -> void ∀[owner O] {
     out.append("  store i64 %point, ptr %slot\n")
     out.append("  %result = insertvalue %Scalar { i1 true, i64 0 }, i64 %width, 1\n  ret %Scalar %result\n}\n")
 }
+
+# The source remains a controller and offset through endpoint
+# evaluation. No destination change until the entire range is valid.
+export func span_append(out:StringBuilder in O) -> void ∀[owner O] {
+    out.append("define internal %Scalar @append_span(ptr %dest, ptr %owner, i64 %offset, i64 %first, i64 %past) {\n")
+    out.append("  %slot = alloca i64\n  %base = load ptr, ptr %owner\n  %header = getelementptr i8, ptr %base, i64 %offset\n")
+    out.append("  %size = load i64, ptr %header\n  %bytes = getelementptr i8, ptr %header, i64 8\n")
+    out.append("  %ordered = icmp ule i64 %first, %past\n  %within = icmp ule i64 %past, %size\n")
+    out.append("  %range = and i1 %ordered, %within\n  br i1 %range, label %bounds, label %invalid\n")
+    out.append("bounds:\n  %empty = icmp eq i64 %first, %past\n  br i1 %empty, label %done, label %check\n")
+    out.append("check:\n  %at = phi i64 [ %first, %bounds ], [ %next, %advance ]\n")
+    out.append("  %read = call %Scalar @decode(ptr %slot, i64 %at, i64 %past, ptr %bytes, i64 %size)\n")
+    out.append("  %ok = extractvalue %Scalar %read, 0\n  br i1 %ok, label %decoded, label %failure\n")
+    out.append("decoded:\n  %width = extractvalue %Scalar %read, 1\n  %bad = icmp eq i64 %width, 0\n")
+    out.append("  br i1 %bad, label %invalid, label %advance\nadvance:\n  %next = add i64 %at, %width\n")
+    out.append("  %end = icmp eq i64 %next, %past\n  br i1 %end, label %write, label %check\n")
+    out.append("write:\n  %start = getelementptr i8, ptr %bytes, i64 %first\n  %count = sub i64 %past, %first\n")
+    out.append("  %wrote = call i1 @append(ptr %dest, ptr %start, i64 %count)\n")
+    out.append("  br i1 %wrote, label %done, label %failure\ninvalid:\n  ret %Scalar { i1 true, i64 0 }\n")
+    out.append("done:\n  ret %Scalar { i1 true, i64 1 }\nfailure:\n  ret %Scalar zeroinitializer\n}\n")
+}

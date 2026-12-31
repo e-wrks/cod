@@ -46,7 +46,6 @@ export func scalar_literal(source:const SourceBytes in N, expr:const Expression 
 # The two endpoints have the index type of the borrowed input.
 func range_inputs(facts:const Computation in N, start:const CallInput in N, limit:const CallInput in N,
     source:const CallInput in N) -> bool ∀[const owner N] {
-    case source.next of { null -> {}; _ -> { return false } }
     case fact(facts, source.expression) of {
         null -> { return false }
         ref value:const CheckedValue in N -> {
@@ -68,6 +67,33 @@ func range_inputs(facts:const Computation in N, start:const CallInput in N, limi
     }
 }
 
+# Span append takes the source before its two endpoints.
+export func append_inputs(facts:const Computation in N, inputs:const CallInputs in N) -> bool ∀[const owner N] {
+    case inputs.first of {
+        null -> { return false }
+        ref dest:const CallInput in N -> {
+            case dest.workspace of { null -> { return false }; _ -> {} }
+            case dest.next of {
+                null -> { return false }
+                ref source:const CallInput in N -> {
+                    case source.next of {
+                        null -> { return false }
+                        ref start:const CallInput in N -> {
+                            case start.next of {
+                                null -> { return false }
+                                ref limit:const CallInput in N -> {
+                                    case limit.next of { null -> {}; _ -> { return false } }
+                                    return range_inputs(facts, start, limit, source)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 # The first operand denotes the live writable slot, including when
 # success writes U+0000. The UInt64 result is a separate byte count.
 export func decode_inputs(facts:const Computation in N, inputs:const CallInputs in N) -> bool ∀[const owner N] {
@@ -82,7 +108,10 @@ export func decode_inputs(facts:const Computation in N, inputs:const CallInputs 
                         ref limit:const CallInput in N -> {
                             case limit.next of {
                                 null -> { return false }
-                                ref source:const CallInput in N -> { return range_inputs(facts, start, limit, source) }
+                                ref source:const CallInput in N -> {
+                                    case source.next of { null -> {}; _ -> { return false } }
+                                    return range_inputs(facts, start, limit, source)
+                                }
                             }
                         }
                     }
