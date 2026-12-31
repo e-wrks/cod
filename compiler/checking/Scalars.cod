@@ -13,12 +13,12 @@ using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, Free
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" { view_input, formal_component }
-using "./Locals.cod" { Environment, matches_owner, bound_slot, fixed_input, relay }
-using "./Entries.cod" { Checking, EntryChecks, body_check, remember_call, magnitude, command_text, annotation_at }
+using "./Locals.cod" { Environment, matches_owner, bound_slot, local_input, fixed_input, relay }
+using "./Entries.cod" { Checking, EntryChecks, body_check, member_invocation, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { member_application, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     ptr sequence_check:Checking,
@@ -455,6 +455,13 @@ export func argument(ctx:Context in N, inputs:CallInputs in N, value:const Check
         }
         RunePredicate -> { return relay_slot(null in N, inputs, value) }
         ProductType -> {
+            if (value.operation_kind == (PendingCall:ValueAction) || value.operation_kind == (ChooseBits:ValueAction) ||
+                value.operation_kind == (ReadBits:ValueAction)) {
+                if (!word_product(ctx.entry, value.target)) return false
+                const ref arg = supply(inputs, value.expression, BitsInput:InputForm)
+                arg.computed = value
+                return true
+            }
             case value.projection of {
                 null -> { return relay_slot(null in N, inputs, value) }
                 ref source:const Projection in N -> {
@@ -1310,13 +1317,90 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
     }
 }
 
+export func receiver_input(ctx:Context in N, check:Checking in N, env:Environment in N,
+    inputs:CallInputs in N, receiver:const Expression in N) -> bool ∀[owner N] {
+    case receiver.kind of {
+        Name -> { if (!local_input(env, check.source, inputs, receiver)) return false }
+        Field -> {
+            case checked_operand(ctx, check, env, receiver) of {
+                null -> { return false }
+                ref value:const CheckedValue in N -> { if (!pass_component(inputs, value)) return false }
+            }
+        }
+        _ -> { return false }
+    }
+    return true
+}
+
+func select_value(ctx:Context in N, check:Checking in N, env:Environment in N,
+    expr:const Expression in N) -> bool ∀[owner N] {
+    return member_invocation((inputs, receiver) => {{
+        if (!receiver_input(ctx, check, env, inputs, receiver)) return false
+        ctx.local = env.current
+        ctx.free = check.current
+        return operands(ctx, inputs, expr.arguments)
+    }}, check, env.names, expr, ValueMember:MemberUse)
+}
+
+# Select once at the call expression. Boolean answers and copied
+# products can feed a binding, a branch or another argument.
+func method_operand(ctx:Context in N, expr:const Expression in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    case ctx.sequence_check of {
+        null -> { return null in N }
+        ref check:Checking in N -> {
+            case check.env of {
+                null -> { return null in N }
+                ref env:Environment in N -> {
+                    env.current = ctx.local
+                    check.current = ctx.free
+                    if (!select_value(ctx, check, env, expr)) return null in N
+                }
+            }
+            case check.result.last_member of {
+                null -> { return null in N }
+                ref selected:MemberCall in N -> { return member_result(ctx, selected) }
+            }
+        }
+    }
+}
+
+func member_result(ctx:Context in N, selected:MemberCall in N) -> ptr const CheckedValue in N ∀[owner N] {
+    case selected.method of {
+        null -> { return null in N }
+        ref method:const MemberMethod in N -> {
+            case method.header of {
+                null -> { return null in N }
+                ref header:const MethodHeader in N -> {
+                    case header.result of {
+                        BoolType -> {
+                            const ref value = record(ctx, selected.expression, PendingCall:ValueAction, header.result)
+                            value.member = selected
+                            return value
+                        }
+                        ProductType -> {
+                            if (!word_product(ctx.entry, header.result)) return null in N
+                            const ref value = record(ctx, selected.expression, PendingCall:ValueAction, header.result)
+                            selected.activation = member_application(selected, method)
+                            value.call = selected.activation
+                            return value
+                        }
+                        _ -> { return null in N }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func operand(ctx:Context in N, expr:const Expression in N) -> ptr const CheckedValue in N ∀[owner N] {
     case expr.kind of {
         Name -> {
             case local(ctx, expr) of {
                 null -> { return null in N }
                 ref item:const ValueSlot in N -> {
-                    const ref read = record(ctx, expr, ReadSlot:ValueAction, item.target)
+                    val read_kind <- if (copied_product(item)) { ReadBits:ValueAction } else { ReadSlot:ValueAction }
+                    const ref read = record(ctx, expr, read_kind, item.target)
                     read.slot = item
                     return read
                 }
@@ -1378,6 +1462,7 @@ func operand(ctx:Context in N, expr:const Expression in N) -> ptr const CheckedV
                 Annotation -> { return annotation(ctx, expr, child) }
                 Brackets -> { return indexed(ctx, expr, child, false) }
                 Call -> {
+                    if (child.kind == (Field:ExpressionKind)) return method_operand(ctx, expr)
                     if (child.kind != (Name:ExpressionKind)) return null in N
                     case expr.literal of { null -> {}; _ -> { return null in N } }
                     case expr.clause of { null -> {}; _ -> { return null in N } }
@@ -1659,12 +1744,6 @@ export func bind_call(ctx:Context in N, env:Environment in N, item:const Stateme
             }
         }
     }
-}
-
-export func member_test(ctx:Context in N, call:const MemberCall in N) -> ref const CheckedValue in N ∀[owner N] {
-    const ref value = record(ctx, call.expression, PendingCall:ValueAction, make BoolType in N {})
-    value.member = call
-    return value
 }
 
 export func scalar_statement(ctx:Context in N, check:Checking in N, env:Environment in N,

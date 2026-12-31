@@ -590,6 +590,12 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
         invoke(out, expr)
         return
     }
+    if (kind == (ReadBits:ValueAction)) {
+        tag(out, "  %answer", id)
+        numbered(out, " = load %Plain, ptr %slot", expr.binder)
+        out.append("\n")
+        return
+    }
     if (kind == (ReadPart:ValueAction)) {
         tag(out, "  %pair", id)
         numbered(out, " = load %Plain, ptr %slot", expr.binder)

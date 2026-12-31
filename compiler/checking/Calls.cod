@@ -56,7 +56,7 @@ export data CallInputs { ptr first:CallInput, ptr last:CallInput }
 # These decisions belong to one application. The tree still orders
 # the operations, including conditional evaluation of a right operand.
 export enum ValueAction:UInt8 {
-    BuildBits, DecodeRune, BuildSum, Number, Choice, ChooseBits, Truth, Complement, TextLiteral, ReadSlot, PassSlot, BuildSupply, SupplyGroup, RelayView, RelayGroup, ReadCapture, ReadPart, LoadByte, ElementPlace, BytePlace, Grouping, Conversion,
+    BuildBits, DecodeRune, BuildSum, Number, Choice, ChooseBits, Truth, Complement, TextLiteral, ReadSlot, PassSlot, BuildSupply, SupplyGroup, RelayView, RelayGroup, ReadCapture, ReadBits, ReadPart, LoadByte, ElementPlace, BytePlace, Grouping, Conversion,
     Add, AddToSlot, Subtract, Multiply, Divide, Remainder, AtLeast, AtMost, Less, Greater, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, NewRecord, NewWords, NewBytes, CopyText, NullLink, ClearLink, ReadField, PendingCall, ElementCount, Accessor, CaseAnswer, BeginBuilder, SnapshotText, AppendString, AppendRange,
 }
 export data FieldMatch {
@@ -70,6 +70,17 @@ export data ValueSlot {
     binder:ByteSpan, const ref target:const MethodType, ptr input:const CallInput,
     writable:bool, ptr next:const ValueSlot,
 }
+
+# A matched product can have the same type as a copied result.
+# Only a value initializer or a bits parameter supplies a copy.
+export func copied_product(slot:const ValueSlot in N) -> bool ∀[const owner N] {
+    case slot.target of { ProductType -> {}; _ -> { return false } }
+    return case slot.input of {
+        null -> case slot.initializer of { null -> false; _ -> true }
+        ref arg:const CallInput in N -> arg.form == (BitsInput:InputForm)
+    }
+}
+
 export data SumBuild {
     const ref selected:const SumCase, ptr first:FieldWrite,
 }
@@ -1469,7 +1480,7 @@ export func bind_function(call:Application in N, slot:const ValueSlot in N,
     }
 }
 
-export enum MemberUse:UInt8 { ReadAccessor, TestMember, CallMember, BindMember, ValueMember }
+export enum MemberUse:UInt8 { ReadAccessor, CallMember, BindMember, ValueMember }
 
 # Examine every declaration of the requested member in the effective
 # view. Check the result and departure only after input selection.
@@ -1513,13 +1524,14 @@ export func select_member(call:MemberCall in N, methods:const ReceiverMethods in
                         case header.result of { UInt64Brand -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
                     }
                     if (use == (ValueMember:MemberUse)) {
-                        case header.result of { ProductType -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
+                        case header.result of {
+                            ProductType -> { return Accepted:CallCheck }
+                            BoolType -> { return Accepted:CallCheck }
+                            _ -> { return OutsideSubset:CallCheck }
+                        }
                     }
                     if (use == (BindMember:MemberUse)) {
                         case header.result of { RequiredProduct -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
-                    }
-                    if (use == (TestMember:MemberUse)) {
-                        case header.result of { BoolType -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
                     }
                     case header.result of { VoidType -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
                 }

@@ -12,7 +12,7 @@ using "./../Entry.cod" EntryNames
 using "./../Revision.cod" Revision
 using "./Substitution.cod" specialize
 using "./Views.cod" view_input
-using "./Locals.cod" { Environment, anchor, local_input }
+using "./Locals.cod" { Environment, anchor, local_input, self_argument }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
 using "./Calls.cod" { ViewSelection, ViewLoan, Application, ViewReceipt, InstalledHandle, HandleBorrow, covered, application, member_application, OwnerArgument, ResultOwner, permits_owner, selected_result, CapturedSlots, CallInputs, MemberCall, Workspace, MemberUse, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, append_input, supply }
 
@@ -416,7 +416,7 @@ export func positional_inputs(here prepare(ref item:const Expression in N) -> bo
 
 # The resolved local supplies the receiver. Only the selected nominal
 # view can supply a member, including when two locals share a spelling.
-func receiver_members(source:const SourceBytes in N, names:const EntryNames in N,
+func receiver_members(check:const Checking in N, names:const EntryNames in N,
     loan:const CallInput in N) -> ptr const ReceiverMethods in N ∀[const owner N] {
     case loan.forwarded of {
         null -> {
@@ -454,13 +454,21 @@ func receiver_members(source:const SourceBytes in N, names:const EntryNames in N
             case prior.formal of {
                 null -> { return null in N }
                 ref slot:const FormalInput in N -> {
+                    # The implicit receiver has no explicit parameter row.
+                    # Follow its checked input in this method's own scope.
+                    if (self_argument(check.env, prior)) {
+                        case slot.target of {
+                            ViewResult { const ref key = schema } -> { return inferred_members(names, key) }
+                            _ -> { return null in N }
+                        }
+                    }
                     ptr cursor:const ReceiverParameter in N = names.parameters
                     while (true) {
                         case cursor of {
                             null -> { return null in N }
                             ref param:const ReceiverParameter in N -> {
                                 val site <- param.declaration.name
-                                if (matches(slot.label, source, site.first, site.past)) return param.members
+                                if (matches(slot.label, check.source, site.first, site.past)) return param.members
                                 cursor = param.next
                             }
                         }
@@ -520,7 +528,7 @@ func receiver_call(here prepare(ref inputs:CallInputs in N, ref receiver:const E
             const ref call = make MemberCall in N {
                 activation = null; expression = expression; inputs = inputs; method = null; body = null; computation = null; primitive = null; next = null
             }
-            case receiver_members(check.source, names, loan) of {
+            case receiver_members(check, names, loan) of {
                 null -> { return stop(check, field) }
                 ref methods:const ReceiverMethods in N -> {
                     check.result.outcome <- select_member(call, methods, check.source, name, use)
@@ -530,12 +538,10 @@ func receiver_call(here prepare(ref inputs:CallInputs in N, ref receiver:const E
                 check.result.gap = expression
                 return false
             }
-            if (use == (BindMember:MemberUse) || use == (ValueMember:MemberUse)) {
+            if (use == (BindMember:MemberUse)) {
                 case call.method of {
                     null -> { return false }
-                    ref method:const MemberMethod in N -> {
-                        call.activation = member_application(call, method)
-                    }
+                    ref method:const MemberMethod in N -> { call.activation = member_application(call, method) }
                 }
             }
             case check.result.last_member of {

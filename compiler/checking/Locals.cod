@@ -157,6 +157,16 @@ export func loan_anchor(loan:const RequiredLoan in N) -> ptr const CallInput in 
 
 export func fixed_input(env:const Environment in N, value:const Expression in N, site:ByteSpan)
     -> ptr CallInput in N ∀[owner N] {
+    case env.borrowed of {
+        null -> {}
+        ref receipt:const ViewReceipt in N -> {
+            if (bound_by(receipt.declaration, site)) {
+                const ref input = prepared_input(value, LexicalView:InputForm)
+                input.view_argument = receipt
+                return input
+            }
+        }
+    }
     case env.workspace of {
         null -> {}
         ref workspace:const Workspace in N -> {
@@ -279,6 +289,20 @@ func forward(env:Environment in N, actuals:CallInputs in N, value:const Expressi
     case actual(env, site) of {
         null -> { return false }
         ref arg:const CallInput in N -> { return relay(env.caller, actuals, value, arg) }
+    }
+}
+
+export func self_argument(ptr env:const Environment in N, input:const CallInput in N)
+    -> bool ∀[const owner N] {
+    case env of {
+        null -> { return false }
+        ref scope:const Environment in N -> {
+            case scope.routine.receiver of { null -> { return false }; _ -> {} }
+            return case scope.caller.inputs.first of {
+                null -> false
+                ref first:const CallInput in N -> first is input
+            }
+        }
     }
 }
 
@@ -480,16 +504,6 @@ export func local_input(env:Environment in N, source:const SourceBytes in N,
             env.current = use.next
             if (value.kind == (Name:ExpressionKind)) {
                 if (value.first != use.site.first || value.past != use.site.past) return false
-                case env.borrowed of {
-                    null -> {}
-                    ref receipt:const ViewReceipt in N -> {
-                        if (bound_by(receipt.declaration, use.binder)) {
-                            const ref arg = supply(actuals, value, LexicalView:InputForm)
-                            arg.view_argument = receipt
-                            return true
-                        }
-                    }
-                }
                 case env.handle of {
                     null -> {}
                     ref local:const LocalHandle in N -> {

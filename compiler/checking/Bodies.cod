@@ -410,20 +410,38 @@ func departures(scope:Actions in N) -> bool ∀[owner N] {
         case cursor of {
             null -> { more <- false }
             ref call:const Application in N -> {
-                case call.actions of {
-                    null -> {}
-                    ref child:const Actions in N -> {
-                        case child.outward of {
-                            null -> {}
-                            ref target:const ExitHandler in N -> { if (!destination(scope, target)) return false }
-                        }
-                    }
-                }
+                if (!called_destination(scope, call)) return false
                 cursor = call.next
             }
         }
     }
+    ptr members:const MemberCall in N = scope.members
+    more <- true
+    while (more) {
+        case members of {
+            null -> { more <- false }
+            ref member:const MemberCall in N -> {
+                case member.activation of {
+                    null -> {}
+                    ref call:const Application in N -> { if (!called_destination(scope, call)) return false }
+                }
+                members = member.next
+            }
+        }
+    }
     return true
+}
+
+func called_destination(scope:Actions in N, call:const Application in N) -> bool ∀[owner N] {
+    case call.actions of {
+        null -> { return true }
+        ref child:const Actions in N -> {
+            return case child.outward of {
+                null -> true
+                ref target:const ExitHandler in N -> destination(scope, target)
+            }
+        }
+    }
 }
 
 func check_group(entry:const ReachedText in N, path:const Active in N, site:BodyInvocation in N,
