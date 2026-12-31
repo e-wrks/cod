@@ -55,8 +55,8 @@ export data CallInputs { ptr first:CallInput, ptr last:CallInput }
 # These decisions belong to one application. The tree still orders
 # the operations, including conditional evaluation of a right operand.
 export enum ValueAction:UInt8 {
-    BuildBits, DecodeRune, BuildSum, Number, Choice, Truth, Complement, TextLiteral, ReadSlot, BuildSupply, SupplyGroup, RelayView, RelayGroup, ReadCapture, ReadPart, LoadByte, ElementPlace, Grouping, Conversion,
-    Add, AddToSlot, Subtract, Multiply, Divide, Remainder, AtLeast, AtMost, Less, Greater, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, NewRecord, NewWords, CopyText, NullLink, ClearLink, ReadField, PendingCall, ElementCount, Accessor,
+    BuildBits, DecodeRune, BuildSum, Number, Choice, Truth, Complement, TextLiteral, ReadSlot, BuildSupply, SupplyGroup, RelayView, RelayGroup, ReadCapture, ReadPart, LoadByte, ElementPlace, BytePlace, Grouping, Conversion,
+    Add, AddToSlot, Subtract, Multiply, Divide, Remainder, AtLeast, AtMost, Less, Greater, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, NewRecord, NewWords, NewBytes, CopyText, NullLink, ClearLink, ReadField, PendingCall, ElementCount, Accessor,
 }
 export data ValueSlot {
     ptr component:const ViewLoan,
