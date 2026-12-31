@@ -409,7 +409,7 @@ export proc with_recovery(here parser() -> void, here recover(ref original:const
     val enclosing <- session.cuts
     val visible <- session.state.visible
     val delivered <- session.state.published
-    defer { (session.cuts <- enclosing):void }
+    defer { session.cuts <- enclosing }
     session.cuts <- 0:UInt64;
     succeed(session);
     parser();

@@ -769,10 +769,10 @@ choices.append("resume_result 4464;\nretain_consumption\ninclude_continuation\ne
 choices.append("add_failure_hints 7707;\naccept_hints\nobserving 9117+ 9822+\nrecovery_cursor 10132+ 10167+\nremember_entry\nchoice_hints\n")
 choices.append("choose 11873; 12061; d12601{12607-12815 12915; 13115; 13309; 13782;\nordered_result\nordered_choice\n")
 choices.append("choice_of_three c1(15650)15652=>15653{{15656-15712\noptional 16597+ 16716+ 17298+\n")
-choices.append("with_recovery d17727{17733-17769 17968; 19267\nrepeat_to_end 20303 20758; 20932 21351\n")
-choices.append("repeat_until_step c0(21921)21923=>21924{{21927-22091 22393+ 22490+ 22782+\nrepeat_until\n")
+choices.append("with_recovery d17727{17733-17762 17961; 19260\nrepeat_to_end 20296 20751; 20925 21344\n")
+choices.append("repeat_until_step c0(21914)21916=>21917{{21920-22084 22386+ 22483+ 22775+\nrepeat_until\n")
 const ref choice_text = make String(choices)
-control_source("pcl/Choice.cod", 23328:ByteOffset, choice_text)
+control_source("pcl/Choice.cod", 23321:ByteOffset, choice_text)
 control_source("compiler/Lexer.cod", 10554:ByteOffset, "byte_length 717+\nsame 811+\ndigit 939+\nskip 1636+ 1918+ 2002+ 2085+\nquote_pair 2254+\nquoted 3027 3455\ndot_end 4313+ 4429+ 4460+\nnumeral\nscan 6010 6434 6632 6827 7008 7123 7390 7614 7990\nspells 8243+\nhex_value 8371+ 8431+ 8492+ 8522+\nscalar_end 8809+ 9118+ 9305+ 9329+\ninvalid_escape 10072+ 10247+ 10386+ 10534+\n")
 routines("Returns.cod", "notify p:bool -> void\n{\nif p\nsingle return;\nelse\n{\ncall send()\n}\nreturn;\ncall notify(p)\nreturn\n}\nread -> T\n{\nreturn value()\n}\npair -> Pair\n{\ngroup { k } -> x\nother -> y\n}\ninvoke -> T\n{\nreturn immediate full {{ f(g -> n) }}.field\n}\nnested -> Pair\n{\nimmediate full {{ k }} -> x\nother -> y\n}\n")
 
