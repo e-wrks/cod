@@ -13,6 +13,42 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check insertion after a publication miss
+
+At [cc293cd7](https://github.com/e-wrks/cod/tree/cc293cd7347235c80928607d1a9b3c6bb180033e),
+the checker follows [note_source](Discovery.cod) past the match on
+`prior`. A hit still updates the existing publication and returns. Only
+absence reaches the new record and the assignment to `sources.first`.
+
+[Entry](Entry.cod) resolves both construction heads in the routine's
+scope. [Construction](checking/Construction.cod) pairs each written
+label with its declaration and keeps the writes in source order.
+[Initialization](checking/Initialization.cod) follows the state and
+package values, the required `FileOrigin`, its readonly filename and
+the original nullable head in D. The depth conversion retains its
+nominal type. The final assignment selects the writable field and the
+completed record separately. CoD v0.12.1 specifies
+[stored fields](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#stored-fields),
+[owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction)
+and [reference assignment](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#reference-assignment-and-swap).
+
+A private 110-unit observer followed both notifications from the cfe
+input through the previous head, owner and result identities (96).
+Renaming the owner or reversing the declaration order of `FileOrigin`
+kept 96. Reordering only the outer or nested writes changed the observed
+order (201 or 211). Changing depth to 42 changed the numeric operand
+inside the conversion (204). Replacing the prior head with null lost that read
+(205). Omitting the final assignment lost the record use (193).
+Removing the earlier return withheld this checked sequence (84).
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each read its 124 files
+through EOF, including 24 pcl files, with 1,654,933 bytes for `cfe` and
+1,654,915 for `cod`. Both returned 1 at preparation without a successor.
+[Tree storage](Tree.cod) still accepts only null initializers for nullable
+product links. The publication walk and mixed-field insertion still need
+preparation and execution.
+
 ### Compare publication paths
 
 [Discovery.find](Discovery.cod) calls [same](Spelling.cod) only after

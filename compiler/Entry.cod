@@ -217,23 +217,45 @@ func byte_array(names:EntryNames in N, scope:const Bindings in W, source:const S
     }
 }
 
+# Resolve a product head at each make, including nested initializers.
+# Only the right sides introduce ordinary uses, in written order.
+func product_value(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    ptr locals:const Local in N, value:const Expression in N) -> bool ∀[owner N, const owner W] {
+    case value.label of {
+        null -> { return false }
+        ref site:const ByteSpan in N -> {
+            case product_key(scope, source, site) of {
+                null -> { return false }
+                ref key:const DefinitionKey in N -> {
+                    names.records = make RecordLocal in N { expression = value; product = key; next = names.records }
+                }
+            }
+        }
+    }
+    ptr cursor:const Argument in N = value.arguments
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref arg:const Argument in N -> {
+                if (arg.value.kind == (FieldWrites:ExpressionKind) || arg.value.kind == (Construction:ExpressionKind)) {
+                    if (!product_value(names, scope, source, locals, arg.value)) return false
+                } else {
+                    if (arg.value.kind != (NullLiteral:ExpressionKind) &&
+                        !operand(names, scope, source, locals, arg.value)) return false
+                }
+                cursor = arg.next
+            }
+        }
+    }
+    return false
+}
+
 func construction(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr locals:const Local in N, item:const Statement in N, value:const Expression in N) -> bool ∀[owner N, const owner W] {
     case item.target of { null -> {}; _ -> { return false } }
     if (value.kind == (Call:ExpressionKind)) { return operand(names, scope, source, locals, value) }
-    if (null_fields(source, value)) {
-        case value.label of {
-            null -> { return false }
-            ref site:const ByteSpan in N -> {
-                case product_key(scope, source, site) of {
-                    null -> { return false }
-                    ref key:const DefinitionKey in N -> {
-                        names.records = make RecordLocal in N { declaration = item; product = key; next = names.records }
-                        return true
-                    }
-                }
-            }
-        }
+    if (value.kind == (FieldWrites:ExpressionKind) || value.kind == (Construction:ExpressionKind)) {
+        return product_value(names, scope, source, locals, value)
     }
     if (value.kind != (Positional:ExpressionKind)) return false
     case value.type_arguments of { null -> {}; _ -> { return false } }

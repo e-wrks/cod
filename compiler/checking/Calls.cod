@@ -30,7 +30,7 @@ export data CallInputs { ptr first:CallInput, ptr last:CallInput }
 # the operations, including conditional evaluation of a right operand.
 export enum ValueAction:UInt8 {
     Number, Choice, Truth, Complement, TextLiteral, ReadSlot, LoadByte, Grouping, Conversion,
-    Add, Subtract, AtMost, Less, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadField, PendingCall, ElementCount, Accessor,
+    Add, Subtract, AtMost, Less, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, ReadField, PendingCall, ElementCount, Accessor,
 }
 export data ValueSlot {
     binder:ByteSpan, const ref target:const MethodType, ptr input:const CallInput,
@@ -38,7 +38,7 @@ export data ValueSlot {
 }
 export data CheckedValue {
     const ref expression:const Expression, operation_kind:ValueAction, const ref target:const MethodType,
-    ptr member:const MemberCall, ptr projection:const Projection, magnitude:UInt64, ptr slot:const ValueSlot, ptr call:const Application, ptr next:const CheckedValue,
+    ptr record:const RecordBuild, ptr member:const MemberCall, ptr projection:const Projection, magnitude:UInt64, ptr slot:const ValueSlot, ptr call:const Application, ptr next:const CheckedValue,
 }
 export data Computation { ptr slots:const ValueSlot, ptr values:const CheckedValue }
 
@@ -99,6 +99,7 @@ export data Projection {
     const ref field:const ProductField, readonly:bool,
 }
 export data Actions {
+    ptr records:const RecordBuild,
     ptr present:const ProductMatch,
     ptr link:const ProductReceipt,
     ptr matched:const ArrayMatch,
@@ -120,12 +121,13 @@ export data RegionStart {
     const ref option:const Argument, const ref width:const CallInput, format:GraphFormat,
     const ref field:const RegionField,
 }
-export data NullWrite {
+export data FieldWrite {
     const ref field:const ProductField,
-    const ref input:const Argument, ptr next:NullWrite,
+    const ref input:const Argument, ptr next:FieldWrite,
+    ptr value:const CheckedValue, ptr nested:const Initializers, ptr bytes:const ArrayLoan,
 }
 export data Initializers {
-    const ref product:const RootProduct, ptr first:NullWrite, ptr last:NullWrite,
+    const ref product:const RootProduct, ptr first:FieldWrite, ptr last:FieldWrite,
 }
 export data RegionBuild {
     const ref start:const RegionStart, const ref root:const Argument, const ref fields:const Initializers,
