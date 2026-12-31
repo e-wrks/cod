@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Follow the [continuation match](bundled/pcl/Choice.cod#L119) into the merge of missing expectations before clearing the hint.
+- **In progress** `prod-compiler` — Follow [the recursive merge](bundled/pcl/WorkingDiagnostics.cod#L101) through the search for an existing expectation and the insertion of each missing one.
+- **Delivered** `prod-compiler` — [The continuation match](compiler/Inventory.md#borrow-the-matched-continuation) retains the selected item through a field clear and a moving prepend in a bounded merge.
 - **Delivered** `prod-compiler` — [A remaining-input diagnostic](compiler/Inventory.md#copy-the-spelling-into-the-diagnostic-owner) retains the spelling after two allocations and leaves the head clear on failure.
-- **Delivered** `prod-compiler` — [Diagnostic operations](compiler/Inventory.md#reset-a-diagnostic-and-prepend-an-expectation) clear both old lists on reset and preserve the selected spelling through growth on a separate prepend.
 
 ### Proof
 
@@ -25,7 +25,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [2de905dc](compiler/Inventory.md#copy-the-spelling-into-the-diagnostic-owner) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [25347e82](compiler/Inventory.md#borrow-the-matched-continuation) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Production reader built by the Lean seed](compiler/Inventory.md#reserved-words-and-body-openings) | Each entry opened the same 97 sources as its seed translation, including 24 pcl files. The [earlier comparison](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) included two more signature files. | Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
