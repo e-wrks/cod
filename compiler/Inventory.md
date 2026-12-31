@@ -13,6 +13,40 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Resolve the roots of a parse run
+
+At [5611d6b3](https://github.com/e-wrks/cod/tree/5611d6b33adba647e1b8af0075e37f3b075c3710),
+[analyze](Project.cod) resolves its acquisition of [ParseRun](../bundled/pcl/Run.cod).
+The earlier single-root rule lost the entire schema on reaching
+`issue`. [Formation](Formation.cod) now publishes a plain schema once
+all its required product references resolve. [Method copies](formation/Methods.cod)
+retain declaration order, target access and the original keys.
+[Body resolution](Entry.cod) records the constructor heads in the
+initializer expressions. [Definition lookup](checking/Definitions.cod)
+gets the fields from each declaring revision, including inline
+products and unsigned cells. Inline products cannot be read as links.
+See CoD v0.12.1 [Root access and owner roles](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#root-access-and-owner-roles)
+and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#stored-fields).
+
+A private 118-source observer followed the real `cfe` input through
+`read_project`, `check_calls`, the present file arm and the names of
+`analyze`. It read the sole header in that family and the declaring body
+of `fresh_run`. The writable targets were `pcl/Session.cod`'s
+`ParseSession` and `pcl/DiagnosticStorage.cod`'s `Diagnostic`.
+All five constructor heads led to product declarations. The observer
+returned 82, adding one for a reversed schema and two for reversed
+initializer order. All four combinations agreed. Renaming the session
+through the re-export kept 82. Replacing `EmptySuccess` with
+`ConsumedSuccess` changed the resolved code from 2 to 0 and gave 86.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. The self-input traces
+matched 126 sources each through EOF including 24 pcl, 1,695,582 bytes
+for `cfe` and 1,695,564 for `cod`. Both returned 1 at preparation.
+The [document construction](checking/Construction.cod) still requires
+one root with null links. Checking and executing the parse run's
+initializers remain open.
+
 ### Notify the selected source after a file read
 
 At [ec4611ee](https://github.com/e-wrks/cod/tree/ec4611ee97323dd53c64ea7b528222533e3e4f6c)
