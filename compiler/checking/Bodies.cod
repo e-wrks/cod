@@ -5,19 +5,19 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Expression, Statement, Routine }
 using "./Definitions.cod" { declared_body, member_body, selected_file, Active, entered }
-using "./Sequence.cod" actions
+using "./Sequence.cod" { actions, group_actions }
 using "./Records.cod" call_prefix
 using "./Scalars.cod" check_values
 using "./Regions.cod" { status_body, predicate_body }
 using "./Append.cod" append_effect
 using "./Resources.cod" check_provider
 using "./RegionResults.cod" check_construction
-using "./../Formation.cod" { MethodBody, EntryNames, ByteCopy, same_key, FreeUse, DefinitionKey }
+using "./../Formation.cod" { SuppliedGroup, MethodBody, EntryNames, ByteCopy, same_key, FreeUse, DefinitionKey }
 using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, RegionField, MethodType { BoolType, RegionType, ArrayReference, StringType }, FormalInput }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
-using "./Calls.cod" { Application, Actions, CallPrefix, PredicateBody, selected_result, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
+using "./Calls.cod" { Application, CallInput, Actions, CallPrefix, PredicateBody, selected_result, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
 
 # A placed result alone says nothing about the bytes. Retain a copy
@@ -224,6 +224,53 @@ func check_actions(entry:const ReachedText in N, ptr first:Application in N,
     }
 }
 
+func check_group(entry:const ReachedText in N, call:Application in N, path:const Active in N,
+    caller:const Application in N, group:const SuppliedGroup in N, lexical:const Active in N) -> void ∀[owner N] {
+    case caller.body of { null -> { return }; ref body:const MethodBody in N -> { if (body is not lexical.body) { return } } }
+    case selected_file(entry, caller) of {
+        null -> {}
+        ref file:const ReachedText in N -> {
+            case selected_result(call) of {
+                null -> {}
+                ref result:const MethodType in N -> {
+                    const ref nested = new_checks() where [N -> N]
+                    case group_actions(entry, file.revision.source, lexical, caller, group, result, nested) of {
+                        null -> {}
+                        ref checked:const Actions in N -> {
+                            link_calls(entry, nested)
+                            link_members(entry, nested)
+                            if (nested.outcome == (Accepted:CallCheck)) {
+                                call.supplied = checked
+                                check_actions(entry, nested.calls, path)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# The current provider directly invokes its caller's full scope.
+# Nested calls see the provider on the active path throughout.
+func follow_group(entry:const ReachedText in N, call:Application in N, path:const Active in N,
+    input:const CallInput in N) -> void ∀[owner N] {
+    case path.parent of {
+        null -> {}
+        ref lexical:const Active in N -> {
+            case input.supplier of {
+                null -> {}
+                ref caller:const Application in N -> {
+                    case input.group of {
+                        null -> {}
+                        ref group:const SuppliedGroup in N -> { check_group(entry, call, path, caller, group, lexical) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func follow_actions(entry:const ReachedText in N, call:Application in N, path:const Active in N)
     -> void ∀[owner N] {
     case path.body.names of {
@@ -241,6 +288,10 @@ func follow_actions(entry:const ReachedText in N, call:Application in N, path:co
                             if (nested.outcome == (Accepted:CallCheck)) {
                                 call.actions = checked
                                 check_actions(entry, nested.calls, path)
+                                case checked.invoked of {
+                                    null -> {}
+                                    ref input:const CallInput in N -> { follow_group(entry, call, path, input) }
+                                }
                             }
                         }
                     }

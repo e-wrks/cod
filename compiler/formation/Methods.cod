@@ -42,7 +42,7 @@ export data MethodType =
   # Required readonly result under an explicit type and const owner.
   | ParameterLoan { const ref parameter:const ByteSpan, const ref role:const ByteSpan,
         const ref type_label:const SourceBytes, const ref owner_label:const SourceBytes }
-  | RequiredProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan, readonly:bool }
+  | RequiredProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan, const ref label:const SourceBytes, readonly:bool }
   | NullableProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan, readonly:bool }
   | CheckedType { const ref exception:const DefinitionKey }
   | UnsupportedType {}
@@ -171,8 +171,9 @@ export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀
                 type_label = copy_bytes(ty_name) where [W -> S]; owner_label = copy_bytes(label) where [W -> S]
             }
         }
-        RequiredProduct { const ref key = product, const ref site = role, val readonly <-, } -> {
+        RequiredProduct { const ref key = product, const ref site = role, const ref name = label, val readonly <-, } -> {
             return make RequiredProduct in W {
+                label = copy_bytes(name) where [W -> S]
                 product = copy_identity(key) where [W -> W]; readonly <- readonly
                 role = make ByteSpan in W { first <- site.first; past <- site.past }
             }
@@ -307,24 +308,16 @@ func parameter(here resolve(name:ByteSpan) -> ref const MethodType in W, header:
     case param.demand of { null -> {}; _ -> { return false } }
     case param.place of { null -> {}; _ -> { return false } }
     case param.raw of { null -> {}; _ -> { return false } }
-    val handle <- false
-    case param.mode of {
-        null -> {}
-        ref mode:const ByteSpan in N -> {
-            case routine.native of { null -> { return false }; _ -> {} }
-            if (!named(source, mode.first, mode.past, "handle")) return false
-            handle <- true
-        }
-    }
     case param.ellipsis of { null -> {}; _ -> { return false } }
     case param.default_value of { null -> {}; _ -> { return false } }
     val name <- param.name
     const ref label = copy_span(source, name.first, name.past) where [W -> S]
     case param.target of {
         null -> {}
-        ref ty:const TypeUse in N -> { return typed_input(resolve, header, routine, source, ty, label, handle) }
+        ref ty:const TypeUse in N -> { return typed_input(resolve, header, routine, source, ty, label, param.mode) }
     }
     case routine.native of { null -> {}; _ -> { return false } }
+    case param.mode of { null -> {}; _ -> { return false } }
     case param.callback of {
         null -> { return false }
         ref callback:const HereInput in N -> {
@@ -406,13 +399,27 @@ func callback_input(here resolve(name:ByteSpan) -> ref const MethodType in W, ro
 }
 
 func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, header:MethodHeader in W, routine:const Routine in N,
-    source:const SourceBytes in I, ty:const TypeUse in N, label:const SourceBytes in W, handle:bool)
+    source:const SourceBytes in I, ty:const TypeUse in N, label:const SourceBytes in W, ptr mode:const ByteSpan in N)
     -> bool ∀[owner W, const owner N, const owner I] {
     case ty.brackets of { null -> {}; _ -> { return false } }
     case ty.quantity of { null -> {}; _ -> { return false } }
     case ty.function of { null -> {}; _ -> { return false } }
     if (ty.operator_name || ty.symbolic_owner) return false
     const ref target = resolve(ty.type_name)
+    val handle <- false
+    case mode of {
+        null -> {}
+        ref written:const ByteSpan in N -> {
+            if (named(source, written.first, written.past, "ref")) {
+                case ty.owner_name of { null -> { return false }; _ -> {} }
+                case target of { ProductType -> {}; _ -> { return false } }
+            } else {
+                case routine.native of { null -> { return false }; _ -> {} }
+                if (!named(source, written.first, written.past, "handle")) return false
+                handle <- true
+            }
+        }
+    }
     # The native declarations in the file API start with a borrowed
     # handle and can also borrow a named byte array.
     case routine.native of {
@@ -466,6 +473,7 @@ func used_owner(header:const MethodHeader in W, binder:ByteSpan) -> bool ∀[con
         ParameterLoan { const ref ty_site = parameter, const ref site = role } -> {
             return ty_site.first == binder.first || site.first == binder.first
         }
+        RequiredProduct { const ref name = role } -> { if (name.first == binder.first) return true }
         ArrayReference { const ref name = role } -> { if (name.first == binder.first) return true }
         ArrayPointer { const ref name = role } -> { if (name.first == binder.first) return true }
         _ -> {}
@@ -483,7 +491,6 @@ func used_owner(header:const MethodHeader in W, binder:ByteSpan) -> bool ∀[con
                             # A returned target can qualify this owner even
                             # when every input target in it is readonly.
                             case header.result of {
-                                RequiredProduct { const ref name = role } -> { if (name.first == binder.first) return true }
                                 NullableProduct { const ref name = role } -> { if (name.first == binder.first) return true }
                                 _ -> {}
                             }
@@ -531,7 +538,10 @@ func reference_result(mode:ByteSpan, routine:const Routine in N, source:const So
                     case target of {
                         ProductType { const ref key = product } -> {
                             if (named(source, mode.first, mode.past, "ref")) {
-                                return make RequiredProduct in W { product = key; role = copy_role(binder.name) where [W -> W]; readonly <- readonly }
+                                return make RequiredProduct in W {
+                                    product = key; role = copy_role(binder.name) where [W -> W]; readonly <- readonly
+                                    label = copy_span(source, binder.name.first, binder.name.past) where [W -> S]
+                                }
                             }
                             if (!named(source, mode.first, mode.past, "ptr")) return null in W
                             return make NullableProduct in W { product = key; role = copy_role(binder.name) where [W -> W]; readonly <- readonly }
@@ -638,7 +648,7 @@ func inputs(here resolve(name:ByteSpan) -> ref const MethodType in W, routine:co
                     # The implicit self owner has the receiver site and no grant.
                     input(header, label, target, true, false, copy_role(receiver.type_name) where [W -> W])
                 }
-                _ -> { if (!typed_input(resolve, header, routine, source, receiver, label, false)) return null in W }
+                _ -> { if (!typed_input(resolve, header, routine, source, receiver, label, null in N)) return null in W }
             }
         }
     }
