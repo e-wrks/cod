@@ -8,7 +8,7 @@ using "./ResultSlots.cod" ComponentIndex
 using "./formation" { FormalInput, MethodType { ProductType, ArrayType, HereType } }
 using "./Syntax.cod" { Routine, Parameter, Statement, StatementKind, Expression, ExpressionKind }
 using "./Formation.cod" { MethodBody, EntryNames, LocalUse, ExitInstallation }
-using "./checking/Calls.cod" { ViewReceipt, InputForm, Actions, RecordBuild, Application, CallInputs, CallInput, RequiredLoan, CapturedSlots, BodyInvocation, ExitHandler, ExitUse, CheckedValue, ValueAction }
+using "./checking/Calls.cod" { ViewReceipt, InputForm, Actions, RecordBuild, Application, CallInputs, CallInput, RequiredLoan, CapturedSlots, BodyInvocation, ExitHandler, CheckedValue, ValueAction }
 
 # The installed literal has no preparation effects. Its return is
 # available only after the installation in the selected block.
@@ -38,12 +38,12 @@ func returns_here(actions:const Actions in N, site:const BodyInvocation in N) ->
     case site.scope of {
         null -> { return false }
         ref scope:const Actions in N -> {
-            case scope.departure of {
+            case scope.outward of {
                 null -> { return true }
-                ref use:const ExitUse in N -> {
+                ref target:const ExitHandler in N -> {
                     case actions.handler of {
                         null -> { return false }
-                        ref selected:const ExitHandler in N -> { return use.handler is selected }
+                        ref selected:const ExitHandler in N -> { return target is selected }
                     }
                 }
             }

@@ -13,6 +13,53 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Deliver rejection to the invoking parser
+
+At [d1b03eea](https://github.com/e-wrks/cod/tree/d1b03eead8b07cfa663ff56ea65526d49edacfbd)
+a failed spelling check inside [operator_span](Families.cod#L76)
+can return from [delivered](../bundled/pcl/Parsing.cod#L72).
+It bypasses the rest of the caller, including the normal delivery of
+the spelling. A failed allocation while reporting that same spelling
+must bypass both Boolean answers in `delivered`.
+
+[Body checking](checking/Bodies.cod) follows the direct exits and
+ordinary calls to their selected handler. Each full group invocation
+has its own destination. For the single destination supported here,
+[emission](ValueEmission.cod) initializes one flag on each invocation
+and passes it to helpers that need it. Only the reached `behave` sets
+the flag. The ordinary result stays undelivered on either exit.
+The group's cleanup preserves the difference so the installer can
+supply the checked answer only for its own exit. Multiple simultaneous
+destinations and general exception delivery remain open. See CoD
+v0.12.2 [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Calls.md#bottom-returning-here-symbols)
+and [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+A private 128-unit observer selected [collect](Parser.cod#L4876)
+and kept its `during`, `item`, `child`, `delivered` and `reader` calls.
+The comparison replaced the body of `declarations` with a call to
+`operator_span` or [reject](TokenReader.cod#L52), omitted
+`note_syntax` and returned `null in N` after `during` instead of
+walking the list. Intact input emitted no module in this probe.
+
+* With an assertion after the spelling call, `+` and `⊗×` advanced
+  and reached the assertion. Rejections skipped it, including
+  malformed UTF-8 and an unterminated quote. With two spaces before
+  the next token the returned spelling ended before that token.
+* Leaving the diagnostic outcome at success and then switching just
+  the installed answer changed rejection from failure to success.
+  Leading trivia distinguished consumed from empty outcomes.
+* Failed diagnostic reservations delivered no result. Changing the
+  cut count to 781 in `succeed` still left 4,294,967,301 at lexical
+  token release after the registered restoration, including on failure.
+
+The seven variants passed 14,016 comparisons at packaged LLVM 23.1.7
+`-O0` and `-O2` with independently varied document and session widths,
+source inside or outside the document, moving growth and each reached
+allocation failure. The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read 137 sources including 24 pcl
+through EOF, 2,154,382 bytes for `cfe` and 2,154,364 for `cod`.
+Both stopped at preparation with status 1 before producing a successor.
+
 ### Check the operator rejections
 
 At [87e19ac7](https://github.com/e-wrks/cod/tree/87e19ac7367f27cc089dd5f7cca57bcc1455fccb)

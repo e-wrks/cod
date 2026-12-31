@@ -18,7 +18,7 @@ using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHea
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
-using "./Calls.cod" { Application, BodyInvocation, CallInput, Actions, CallPrefix, PredicateBody, selected_result, same_array, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
+using "./Calls.cod" { Application, ExitUse, ExitHandler, BodyInvocation, CallInput, Actions, CallPrefix, PredicateBody, selected_result, same_array, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
 
 # A placed result alone says nothing about the bytes. Retain a copy
@@ -358,6 +358,49 @@ func supplier_scope(path:const Active in N, caller:const Application in N)
     return null in N
 }
 
+func destination(scope:Actions in N, target:const ExitHandler in N) -> bool ∀[owner N] {
+    case scope.outward of {
+        null -> { scope.outward = target; return true }
+        ref prior:const ExitHandler in N -> { return prior is target }
+    }
+}
+
+# Ordinary calls unwind to the same live installation. An invoked group
+# has its own scope and is checked against its installer separately.
+func departures(scope:Actions in N) -> bool ∀[owner N] {
+    ptr sites:const ExitUse in N = scope.departure
+    val more <- true
+    while (more) {
+        case sites of {
+            null -> { more <- false }
+            ref use:const ExitUse in N -> {
+                if (!destination(scope, use.handler)) return false
+                sites = use.prior
+            }
+        }
+    }
+    ptr cursor:const Application in N = scope.calls
+    more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref call:const Application in N -> {
+                case call.actions of {
+                    null -> {}
+                    ref child:const Actions in N -> {
+                        case child.outward of {
+                            null -> {}
+                            ref target:const ExitHandler in N -> { if (!destination(scope, target)) return false }
+                        }
+                    }
+                }
+                cursor = call.next
+            }
+        }
+    }
+    return true
+}
+
 func check_group(entry:const ReachedText in N, path:const Active in N, site:BodyInvocation in N,
     caller:const Application in N, group:const SuppliedGroup in N) -> void ∀[owner N] {
     case supplier_scope(path, caller) of {
@@ -375,6 +418,7 @@ func check_group(entry:const ReachedText in N, path:const Active in N, site:Body
                             if (nested.outcome == (Accepted:CallCheck)) {
                                 site.scope = checked
                                 check_actions(entry, nested.calls, path)
+                                if (!departures(checked)) { site.scope = null in N }
                             }
                         }
                     }
@@ -430,7 +474,7 @@ func follow_actions(entry:const ReachedText in N, call:Application in N, path:co
                                 # selected view return before entering the installed body.
                                 call.actions = checked
                                 check_actions(entry, nested.calls, path)
-                                if (!checked_installation(checked)) { call.actions = null in N; return }
+                                if (!departures(checked) || !checked_installation(checked)) { call.actions = null in N; return }
                                 follow_groups(entry, path, checked)
                             }
                         }
