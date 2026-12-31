@@ -261,6 +261,14 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
     # A lookalike exception cannot cover the selected read's departure.
     foreign = body.replace(b'using "std:exceptions" IOException', b'data IOException { code:UInt64 }')
     command.write_bytes(foreign)
+    if args:
+        # Only save calls report before checking compile. Restore its
+        # handler separately to observe the project read in both commands.
+        expect(unsupported(foreign, b"with_stderr()", "checked departure handling unavailable here",
+                           b"proc report("), edited, entry)
+        foreign = foreign.replace(b"data IOException", b'using "std:exceptions" IOException as DeliveryFailure\n'
+                                  b'data IOException')
+        command.write_bytes(foreign.replace(b"failure:const IOException", b"failure:const DeliveryFailure", 1))
     expect(unsupported(foreign, read, "checked departure handling unavailable here"), edited, entry)
     command.write_bytes(body)
     # The tree and workspace have different owners. Requiring one
