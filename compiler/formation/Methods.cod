@@ -29,7 +29,7 @@ export data MethodType =
         const ref role:const ByteSpan, const ref label:const SourceBytes }
   | ArrayPointer { const ref head:const DefinitionKey, const ref axis:const MethodType,
         const ref role:const ByteSpan, const ref label:const SourceBytes }
-  | NullableProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan }
+  | NullableProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan, readonly:bool }
   | CheckedType { const ref exception:const DefinitionKey }
   | UnsupportedType {}
 
@@ -133,9 +133,9 @@ export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀
                 role = copy_role(site) where [W -> W]; label = copy_bytes(name) where [W -> S]
             }
         }
-        NullableProduct { const ref key = product, const ref site = role } -> {
+        NullableProduct { const ref key = product, const ref site = role, val readonly <-, } -> {
             return make NullableProduct in W {
-                product = copy_identity(key) where [W -> W]
+                product = copy_identity(key) where [W -> W]; readonly <- readonly
                 role = make ByteSpan in W { first <- site.first; past <- site.past }
             }
         }
@@ -377,7 +377,7 @@ func reference_result(mode:ByteSpan, routine:const Routine in N, source:const So
     ty:const TypeUse in N, target:const MethodType in W) -> ptr const MethodType in W
     ∀[const owner N, const owner I, owner W] {
     if (ty.operator_name || ty.symbolic_owner) return null in W
-    case ty.readonly of { null -> { return null in W }; _ -> {} }
+    val readonly <- case ty.readonly of { null -> false; _ -> true }
     case ty.function of { null -> {}; _ -> { return null in W } }
     case ty.brackets of { null -> {}; _ -> { return null in W } }
     case ty.quantity of { null -> {}; _ -> { return null in W } }
@@ -390,10 +390,10 @@ func reference_result(mode:ByteSpan, routine:const Routine in N, source:const So
                     case target of {
                         ProductType { const ref key = product } -> {
                             if (!named(source, mode.first, mode.past, "ptr")) return null in W
-                            return make NullableProduct in W { product = key; role = copy_role(binder.name) where [W -> W] }
+                            return make NullableProduct in W { product = key; role = copy_role(binder.name) where [W -> W]; readonly <- readonly }
                         }
                         ByteArrayType { const ref vector = head, const ref index = axis } -> {
-                            if (binder.kind != (Owner:BinderKind)) return null in W
+                            if (!readonly || binder.kind != (Owner:BinderKind)) return null in W
                             if (named(source, mode.first, mode.past, "ptr")) {
                                 return make ArrayPointer in W {
                                     head = vector; axis = index; role = copy_role(binder.name) where [W -> W]
