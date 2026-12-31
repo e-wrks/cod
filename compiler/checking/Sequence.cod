@@ -23,7 +23,7 @@ using "./Locals.cod" { Environment, borrow_owner, matches_owner, actual, bound_s
 using "./Scalars.cod" { record, Context, slot, required_result, receiver_input, bind_component, value_context, delayed_write, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
-using "./Links.cod" { return_absence, return_link, receive_product, rebind, local_owner, bind_field, bind_target, selected_link, read_slot }
+using "./Links.cod" { return_absence, returned_link, return_link, receive_product, rebind, local_owner, bind_field, bind_target, selected_link, read_slot }
 
 # Choose the scalar operand path before consuming the local. A local
 # array or acquisition still supplies its loan through argument.
@@ -476,10 +476,10 @@ func arm_body(ctx:Context in N, check:Checking in N, env:Environment in N, names
                     ref expr:const Expression in N -> {
                         if (item.kind == (Return:StatementKind)) {
                             case item.next of { null -> {}; _ -> { return false } }
-                            case env.link of {
-                                null -> {}
-                                ref link:const ProductReceipt in N -> {
-                                    if (link.lexical is not ctx.facts) return return_link(ctx, env, expr, link)
+                            if (expr.kind == (Name:ExpressionKind)) {
+                                case returned_link(ctx, env) of {
+                                    null -> {}
+                                    ref link:const ProductReceipt in N -> { return return_link(ctx, env, expr, link) }
                                 }
                             }
                             case ctx.result of {
@@ -711,6 +711,10 @@ func receiving_role(result:const MethodType in N, key:const DefinitionKey in N, 
 
 func forwards_owner(source:const SourceBytes in N, arg:const CallInput in N, site:ByteSpan)
     -> bool ∀[const owner N] {
+    case arg.link_owner of {
+        null -> {}
+        ref witness:const CallInput in N -> { return matches_owner(source, witness, site) }
+    }
     case arg.forwarded of {
         null -> {}
         ref original:const CallInput in N -> { return matches_owner(source, original, site) }
@@ -988,7 +992,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                             ref dest:const ProductReceipt in N -> {
                                 if (dest.lexical is ctx.facts || expr.kind == (Name:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind) ||
                                     expr.kind == (Construction:ExpressionKind)) return assign_local(ctx, check, env, dest, write.destination, expr)
-                                return rebind(ctx, check, env, item, expr)
+                                return rebind(ctx, check, env, dest, write.destination, expr)
                             }
                         }
                     }
