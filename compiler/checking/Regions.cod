@@ -6,11 +6,11 @@ using "bytes" ByteLength
 using "./../Spelling.cod" named
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Expression, ExpressionKind, Statement, StatementKind, Routine, CatchClause, CaseArm, Block, Operation }
-using "./../Formation.cod" { MethodBody, FreeUse, LocalUse, PresenceBinding, PointerField, same_key, CatchBinding, BuilderLocal, RegionLocal, Facility }
+using "./../Formation.cod" { MethodBody, FreeUse, LocalUse, PresenceBinding, ProductField, links_to, same_key, CatchBinding, BuilderLocal, RegionLocal, Facility }
 using "./../Entry.cod" EntryNames
 using "./../formation" { FormalInput, MethodType { BoolType, NullableProduct, ArrayReference } }
 using "./Locals.cod" { Environment, environment, acquire, materialize, field_receiver, bound_value, matches_owner }
-using "./Construction.cod" pointer_member
+using "./Construction.cod" product_member
 using "./Calls.cod" { Application, PredicateBody, ArrayLoan, CallForm, CallInput, CallInputs, Acquisition, Initializers, RegionBuild, PresenceTest, ResultLoan, MatchReturn, StatusTest, Workspace, TextCopy, TextReturn, ProtectedTest, StatusBody, Condition { LengthEquals, Disjunction, PredicateCall, Negated }, EarlyReturn, RegionReturn, CallCheck, selected_result, returns_status }
 using "./Delivery.cod" { delivery, constant_status }
 using "./Entries.cod" { Checking, EntryChecks, member_statement, invocation, take, magnitude }
@@ -390,7 +390,7 @@ func loan_result(source:const SourceBytes in N, call:const Application in N,
         ref output:const MethodType in N -> {
             case output of {
                 NullableProduct { const ref key = product, const ref role = role } -> {
-                    if (!same_key(key, binding.target)) return null in N
+                    if (!binding.readonly || !same_key(key, binding.target)) return null in N
                     case result_input(call, role) of {
                         null -> { return null in N }
                         ref arg:const CallInput in N -> {
@@ -529,13 +529,13 @@ func present_status(check:Checking in N, env:Environment in N, result:StatusBody
 # Select a member in the checked product, independently of the
 # producer's field writes. The intervening call can rebind the slot.
 func member(source:const SourceBytes in N, receiver:const CallInput in N, site:ByteSpan)
-    -> ptr const PointerField in N ∀[const owner N] {
+    -> ptr const ProductField in N ∀[const owner N] {
     case receiver.acquisition of {
         null -> { return null in N }
         ref acquisition:const Acquisition in N -> {
             case acquisition.initializer.construction of {
                 null -> { return null in N }
-                ref build:const RegionBuild in N -> { return pointer_member(source, build.fields.product, site) }
+                ref build:const RegionBuild in N -> { return product_member(source, build.fields.product, site) }
             }
         }
     }
@@ -545,8 +545,8 @@ func match_field(check:Checking in N, env:Environment in N, result:StatusBody in
     subject:const Expression in N, receiver:const CallInput in N, site:ByteSpan) -> bool ∀[owner N] {
     case member(check.source, receiver, site) of {
         null -> { return false }
-        ref field:const PointerField in N -> {
-            if (!same_key(field.target, binding.target)) return false
+        ref field:const ProductField in N -> {
+            if (!binding.readonly || !links_to(field, binding.target)) return false
             if (!status_return(check, binding.absent.body)) return false
             case check.last_call of {
                 null -> { return false }
@@ -577,6 +577,7 @@ func match_field(check:Checking in N, env:Environment in N, result:StatusBody in
 
 func match_result(check:Checking in N, env:Environment in N, result:StatusBody in N,
     binding:const PresenceBinding in N, item:const Statement in N) -> bool ∀[owner N] {
+    case item.next of { null -> {}; _ -> { return false } }
     case item.value of {
         null -> { return false }
         ref subject:const Expression in N -> {
