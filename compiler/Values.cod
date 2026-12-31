@@ -94,7 +94,7 @@ func slots(fn:Function in G, facts:const Computation in N, edge:ByteLength) -> b
                     }
                     ProductType -> {
                         case item.input of {
-                            null -> { pair <- true }
+                            null -> { case item.initializer of { null -> {}; _ -> { pair <- true } } }
                             _ -> { if (edge == 0:ByteLength) return false }
                         }
                     }
@@ -250,7 +250,7 @@ func component(graph:Functions in G, entry:const ReachedText in N, value:const C
     case value.slot of {
         null -> { return null in G }
         ref slot:const ValueSlot in N -> {
-            case slot.input of { null -> {}; _ -> { return null in G } }
+            case slot.initializer of { null -> { return null in G }; _ -> {} }
             case slot.target of {
                 ProductType { const ref key = product } -> {
                     case declared_product(entry, key) of {
@@ -321,10 +321,10 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                 ref slot:const ValueSlot in N -> {
                     result.binder <- slot.binder.first
                     case slot.target of {
-                        ProductType -> { case slot.input of { null -> { return null in G }; _ -> {} } }
+                        ProductType -> { case slot.initializer of { null -> {}; _ -> { return null in G } } }
                         _ -> {}
                     }
-                    result.managed <- managed(slot.target, edge)
+                    case slot.input of { null -> {}; _ -> { result.managed <- managed(slot.target, edge) } }
                 }
             }
             case value.projection of {

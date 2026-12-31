@@ -29,8 +29,15 @@ export data Context {
 
 export func slot(facts:Computation in N, binder:ByteSpan, target:const MethodType in N,
     ptr input:const CallInput in N, writable:bool) -> void ∀[owner N] {
+    bind_slot(facts, binder, target, input, writable, null in N)
+}
+
+# A copied product and a present target can have the same nominal
+# type. Only the former takes its bits from a value initializer.
+func bind_slot(facts:Computation in N, binder:ByteSpan, target:const MethodType in N,
+    ptr input:const CallInput in N, writable:bool, ptr initializer:const CheckedValue in N) -> void ∀[owner N] {
     facts.slots = make ValueSlot in N {
-        binder <- binder; target = target; input = input; writable <- writable; next = facts.slots
+        initializer = initializer; binder <- binder; target = target; input = input; writable <- writable; next = facts.slots
     }
 }
 
@@ -898,7 +905,10 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
                 _ -> {}
             }
             case slot.input of {
-                null -> { return part(ctx, expr, label, slot) }
+                null -> {
+                    case slot.initializer of { null -> { return null in N }; _ -> {} }
+                    return part(ctx, expr, label, slot)
+                }
                 ref arg:const CallInput in N -> {
                     case arg.formal of {
                         null -> { return null in N }
@@ -1171,7 +1181,7 @@ func statement(ctx:Context in N, item:const Statement in N, expr:const Expressio
                                 BoolType -> {}
                                 _ -> { if (!word(value.target)) return false }
                             }
-                            slot(ctx.facts, site, value.target, null in N, true)
+                            bind_slot(ctx.facts, site, value.target, null in N, true, value)
                             return true
                         }
                     }
