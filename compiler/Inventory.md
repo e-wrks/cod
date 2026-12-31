@@ -13,6 +13,81 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Evaluate the character table
+
+At [6e4fa31b](https://github.com/e-wrks/cod/tree/6e4fa31b7ca1fd81308db2a7538b9eda932d857c)
+the [scanner](Lexer.cod) reaches `initial` through the selected
+[pcl predicate](../bundled/pcl/Characters.cod). The
+[character table](../bundled/pcl/CharacterData.cod) supplies the
+page and character bytes from its own literals. After method
+selection [scalar checking](checking/Scalars.cod) can use unsigned
+multiplication, division, remainder and the inclusive lower bound.
+It keeps the byte read and its conversion to `UInt64` separate.
+
+In the preceding trivia comparison, adding 18446744073708437505
+to U+10FFFF converted through `UInt32` to `UInt64` produced zero
+in a saved guard. Subtracting that converted scalar from 1114110
+also wrapped. Both wrongly delivered ordinary answers.
+[Emission](ValueEmission.cod) now checks addition, subtraction
+and multiplication for overflow and tests the divisor before
+division or remainder. In a bounded `logical_file` guard the two
+failures and a reached zero divisor took the existing cleanup
+path to termination. Adding one less reached the exact maximum.
+A short-circuited operation left the normal answer intact.
+This closed failure path does not implement exception matching.
+
+For a separate saved `cfe` comparison, a private `logical_file`
+returned `character_class(past:UInt64) == 2:UInt64` and `compile`
+returned 37 after the entry guard. Using the entry byte count as
+the point agreed with a direct seed-built call at 23 positions.
+Changing the pair byte at index 32 from C to A changed the rebuilt
+answer for 65 from 37 to 1. The earlier image still gave 37.
+This exercises the table independently of executing the lexer.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built the unedited commands. Each read
+133 sources including 24 pcl files through EOF, 1,901,634 bytes for
+`cfe` and 1,901,616 for `cod`. Both returned 1 at preparation
+without publishing a successor.
+
+### Check the trivia loop
+
+At [5b74ee82](https://github.com/e-wrks/cod/tree/5b74ee82df1d1f13eee024b0b5966f9fd3a889cd)
+the [checker](checking/Sequence.cod) follows both arms of the
+match in [skip](Lexer.cod). Each enters with the enclosing names.
+The `Decoded` arm receives its own Rune and next byte position.
+Its six calls of `same` compare the Rune values after the written
+conversions through `UInt32` to `UInt64`. A nontrivia character
+outside a comment returns immediately. Continuing updates the
+outer cursor before the next loop test.
+
+On a damaged byte inside a comment the other arm scans to LF
+or the supplied limit. Its span uses the damaged position for
+`first` and the scan result for `past`. The other three return
+sites take both from the cursor. [Field checking](checking/Initialization.cod)
+uses the same ordered writes as record initialization. The bits
+result needs no placement. See CoD v0.12.1 [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#matching-and-control)
+and [Rune scalar values](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#rune-scalar-values).
+
+A private 124-source observer retained the selected field with
+`val limit <- past` shadowing the outer parameter. Changing only
+the update to use the outer limit lost that selection. Substituting
+U+10023 for `#`, exchanging the two writes or replacing the comment
+end with the cursor each changed the corresponding facts.
+
+The match in `scan` remains pending. Its call of `quoted` retains
+the source and token loans and takes `limit` from the scanner’s
+third parameter. Substituting `first` selected the second.
+The next call needs [character classification](#evaluate-the-character-table).
+The function arguments of `rune_end` and execution of these
+matches remain open.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each read 133
+sources including 24 pcl files through EOF, 1,899,198 bytes for
+`cfe` and 1,899,180 for `cod`. Both returned 1 at preparation
+without publishing a successor.
+
 ### Check the rune decoder
 
 At [fc79e2ce](https://github.com/e-wrks/cod/tree/fc79e2ce1f37d33f47e8b0742ef7563b93a10b42)
