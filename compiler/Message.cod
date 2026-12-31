@@ -6,29 +6,35 @@ using "cod/operators" { (==), (<) }
 using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" SourceBytes
+using "./Spelling.cod" text_escape
 using "./Syntax.cod" { Block, Statement, Routine, Expression, ExpressionKind }
 using "./Formation.cod" { FreeUse, DefinitionKey, MethodBody, BuilderLocal }
 using "./Revision.cod" { ReachedText, Revision }
 using "./Project.cod" reached_file
 using "./checking" { Application, CallInputs, CallInput, InputForm, MemberCall, Workspace, TextCopy, StatusBody, CallCheck }
 
-# The checker admits nonzero literal bytes and the LF escape. Keep
-# triple-quoted literals out until their delimiters are handled.
+# Copy the literal's spans between escapes. For an escaped quote or
+# backslash start the next span on the marker and resume after it.
 export func literal(out:StringBuilder in O, source:const SourceBytes in N, value:const Expression in N)
     -> bool ∀[owner O, const owner N] {
     if (value.kind != (Text:ExpressionKind)) return false
     val past <- value.past - 1:ByteLength
     val first <- value.first + 1:ByteLength
     if (source[value.first] != 34 || source[past] != 34) return false
-    for (i in first .. past) {
+    val i <- first
+    while (i < past) {
         if (source[i] == 34) return false
         if (source[i] == 92) {
             if (!try_append_utf8_span(out, source, first, i)) return false
-            val escape <- i + 1:ByteLength
-            if (escape == past || source[escape] != 110) return false
-            out.append("\n")
-            first <- escape + 1:ByteLength
+            i <- i + 1:ByteLength
+            if (i == past || !text_escape(source[i])) return false
+            first <- i
+            if (source[i] == 110) {
+                out.append("\n")
+                first <- i + 1:ByteLength
+            }
         }
+        i <- i + 1:ByteLength
     }
     return try_append_utf8_span(out, source, first, past)
 }
