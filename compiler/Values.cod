@@ -40,9 +40,8 @@ data ClosedBody { ordinal:BodyOrdinal, edge:ByteLength, sequence:bool }
 # In a body returning a record, only the selected role may have
 # a different layout from the other inputs. Its binder belongs to
 # this declaration and must be selected again at a forwarding call.
-data ResultLayout { binder:ByteSpan, edge:ByteLength }
 export data Function {
-    ptr layout:const ResultLayout,
+    storage_edge:ByteLength, ptr result_binder:const ByteSpan,
     ptr reuse:const ClosedBody,
     id:ValueId, package:Package, const ref file:const SourceBytes, site:ByteSpan,
     result:ResultForm, scratch:bool, installed:bool, ptr cleanup:const Step, ptr handler:const Handler, ptr captures:LoanSlot, ptr slots:const Slot, ptr body:Step, ptr next:const Function,
@@ -266,27 +265,27 @@ func owner_parameter(facts:const Computation in N, input:const CallInput in N)
     }
 }
 
-func result_role(layout:const ResultLayout in G, ptr input:const CallInput in N)
+func result_role(layout:const ByteSpan in G, ptr input:const CallInput in N)
     -> bool ∀[const owner G, const owner N] {
     case product_role(input) of {
         null -> { return false }
         ref role:const ByteSpan in N -> {
-            return role.first == layout.binder.first && role.past == layout.binder.past
+            return role.first == layout.first && role.past == layout.past
         }
     }
 }
 
-func result_layout(graph:const Functions in G) -> ptr const ResultLayout in G ∀[const owner G] {
-    case graph.current of { null -> { return null in G }; ref fn:const Function in G -> { return fn.layout } }
+func result_binder(graph:const Functions in G) -> ptr const ByteSpan in G ∀[const owner G] {
+    case graph.current of { null -> { return null in G }; ref fn:const Function in G -> { return fn.result_binder } }
 }
 
 # A call on a different layout needs the receiving role too. Its
 # identity is local to the selected callee, even for a direct relay.
 func pass_layout(graph:const Functions in G, invocation:const Term in G, arg:const CallInput in N)
     -> bool ∀[const owner G, const owner N] {
-    case result_layout(graph) of {
+    case result_binder(graph) of {
         null -> { return true }
-        ref caller:const ResultLayout in G -> {
+        ref caller:const ByteSpan in G -> {
             case product_role(arg) of { null -> { return true }; _ -> {} }
             # A direct lexical loan has already passed lexical_read's
             # scalar-only check. Other products must have a known role.
@@ -298,9 +297,9 @@ func pass_layout(graph:const Functions in G, invocation:const Term in G, arg:con
             case invocation.called of {
                 null -> { return !document }
                 ref fn:const Function in G -> {
-                    case fn.layout of {
+                    case fn.result_binder of {
                         null -> { return !document }
-                        ref callee:const ResultLayout in G -> {
+                        ref callee:const ByteSpan in G -> {
                             return document == result_role(callee, arg)
                         }
                     }
@@ -329,9 +328,9 @@ func field_read(result:Term in G, graph:Functions in G, entry:const ReachedText 
             result.field = locate(field.product, field.field, 4:ByteLength) where [G -> G]
         }
         ref input:const CallInput in N -> {
-            case result_layout(graph) of {
+            case result_binder(graph) of {
                 null -> {}
-                ref layout:const ResultLayout in G -> { if (result_role(layout, input)) return false }
+                ref layout:const ByteSpan in G -> { if (result_role(layout, input)) return false }
             }
             result.field = projected_position(entry, field.product, field.field, edge) where [G -> G]
             case result.field of { null -> { return false }; _ -> {} }
@@ -856,7 +855,7 @@ func alternatives(step:Step in G, graph:Functions in G, entry:const ReachedText 
                 case pattern.arm.body of {
                     null -> { return false }
                     ref block:const Block in N -> {
-                        arm.body = steps(graph, entry, source, facts, edge, edge, routine, fn, block)
+                        arm.body = steps(graph, entry, source, facts, edge, routine, fn, block)
                     }
                 }
                 case last of {
@@ -1094,7 +1093,7 @@ func self_target(graph:const Functions in G, actions:const Actions in N,
     case graph.current of {
         null -> { return null in G }
         ref fn:const Function in G -> {
-            case fn.layout of { null -> {}; _ -> { return null in G } }
+            case fn.result_binder of { null -> {}; _ -> { return null in G } }
             if (fn.installed || fn.result != result) return null in G
             return fn
         }
@@ -1121,7 +1120,7 @@ func recursive_call(actions:const Actions in N, item:const Statement in N)
 }
 
 func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
-    source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, storage_edge:ByteLength, ptr routine:const Actions in N, fn:const Function in G, item:const Statement in N)
+    source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N, fn:const Function in G, item:const Statement in N)
     -> bool ∀[owner G, const owner N] {
     val result <- fn.result
     if (item.kind == (Installation:StatementKind) || item.kind == (Deferred:StatementKind)) {
@@ -1212,7 +1211,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
         null -> {}
         ref actions:const Actions in N -> {
             if (item.kind == (FixedReference:StatementKind) || item.kind == (ReferenceBinding:StatementKind)) {
-                step.value = construction(graph, entry, source, actions, item, edge, storage_edge)
+                step.value = construction(graph, entry, source, actions, item, edge, fn.storage_edge)
                 case step.value of {
                     null -> { return false }
                     ref build:const Term in G -> {
@@ -1241,7 +1240,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
             if (item.kind == (ExpressionStatement:StatementKind)) {
                 case item.value of {
                     null -> { return false }
-                    ref expr:const Expression in N -> { step.value = statement_call(graph, entry, source, actions, expr, edge, storage_edge, false) }
+                    ref expr:const Expression in N -> { step.value = statement_call(graph, entry, source, actions, expr, edge, fn.storage_edge, false) }
                 }
                 return case step.value of { null -> false; _ -> true }
             }
@@ -1349,14 +1348,14 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                             ref absent:const CaseArm in N -> {
                                 case absent.body of {
                                     null -> { return false }
-                                    ref block:const Block in N -> { step.alternative = steps(graph, entry, source, facts, edge, edge, routine, fn, block) }
+                                    ref block:const Block in N -> { step.alternative = steps(graph, entry, source, facts, edge, routine, fn, block) }
                                 }
                                 case absent.next of {
                                     null -> { return false }
                                     ref other:const CaseArm in N -> {
                                         case other.body of {
                                             null -> {}
-                                            ref block:const Block in N -> { step.group = steps(graph, entry, source, facts, edge, edge, routine, fn, block) }
+                                            ref block:const Block in N -> { step.group = steps(graph, entry, source, facts, edge, routine, fn, block) }
                                         }
                                     }
                                 }
@@ -1478,7 +1477,7 @@ func under_installation(actions:const Actions in N, site:const BodyInvocation in
 }
 
 func steps(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
-    facts:const Computation in N, edge:ByteLength, storage_edge:ByteLength, ptr routine:const Actions in N, fn:const Function in G, block:const Block in N)
+    facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N, fn:const Function in G, block:const Block in N)
     -> ptr Step in G ∀[owner G, const owner N] {
     ptr cursor:const Statement in N = block.body
     ptr target:const Handler in G = null
@@ -1502,7 +1501,7 @@ func steps(graph:Functions in G, entry:const ReachedText in N, source:const Sour
                 }
                 case invoked_site(routine, item) of {
                     null -> {
-                        if (!operand(step, graph, entry, source, facts, edge, storage_edge, routine, fn, item)) {
+                        if (!operand(step, graph, entry, source, facts, edge, routine, fn, item)) {
                             graph.failed <- true
                             return null in G
                         }
@@ -1526,11 +1525,11 @@ func steps(graph:Functions in G, entry:const ReachedText in N, source:const Sour
                 if (item.kind != (Match:StatementKind)) {
                     case item.group of {
                         null -> {}
-                        ref body:const Block in N -> { step.group = steps(graph, entry, source, facts, edge, storage_edge, routine, fn, body) }
+                        ref body:const Block in N -> { step.group = steps(graph, entry, source, facts, edge, routine, fn, body) }
                     }
                     case item.alternative of {
                         null -> {}
-                        ref other:const Block in N -> { step.alternative = steps(graph, entry, source, facts, edge, storage_edge, routine, fn, other) }
+                        ref other:const Block in N -> { step.alternative = steps(graph, entry, source, facts, edge, routine, fn, other) }
                     }
                 }
                 case last of {
@@ -1642,12 +1641,12 @@ func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const 
 
 func body(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, edge:ByteLength, storage_edge:ByteLength, ptr routine:const Actions in N, package:Package, filename:const SourceBytes in N,
-    site:ByteSpan, block:const Block in N, result:ResultForm, ptr provider:const Actions in N, ptr layout:const ResultLayout in G)
+    site:ByteSpan, block:const Block in N, result:ResultForm, ptr provider:const Actions in N, ptr layout:const ByteSpan in G)
     -> ptr Function in G ∀[owner G, const owner N] {
     const ref fn = make Function in G {
         id <- fresh(graph); package <- package; file = copy_bytes(filename) where [G -> S]
         site <- site; result <- result
-        layout = layout; reuse = null; scratch <- false; installed <- false; cleanup = null; handler = null; captures = null; slots = null; body = null; next = null
+        storage_edge <- storage_edge; result_binder = layout; reuse = null; scratch <- false; installed <- false; cleanup = null; handler = null; captures = null; slots = null; body = null; next = null
     }
     if (!slots(graph, fn, facts, edge, provider)) return null in G
     # An installed record can be needed only by the next call.
@@ -1659,7 +1658,7 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     graph.current = null
     if (edge == storage_edge) { graph.current = fn }
     case layout of { null -> {}; _ -> { graph.current = fn } }
-    fn.body = steps(graph, entry, source, facts, edge, storage_edge, routine, fn, block)
+    fn.body = steps(graph, entry, source, facts, edge, routine, fn, block)
     graph.current = previous
     if (graph.failed) return null in G
     case routine of {
@@ -1911,7 +1910,7 @@ func ordinary_function(graph:Functions in G, entry:const ReachedText in N, call:
 
 func selected_function(graph:Functions in G, entry:const ReachedText in N, ptr computation:const Computation in N,
     ptr implementation:const MethodBody in N, package:Package, filename:const SourceBytes in N, site:ByteSpan, edge:ByteLength, storage_edge:ByteLength, ptr routine:const Actions in N, result:ResultForm,
-    ptr provider:const Actions in N, ptr layout:const ResultLayout in G)
+    ptr provider:const Actions in N, ptr layout:const ByteSpan in G)
     -> ptr Function in G ∀[owner G, const owner N] {
     case computation of {
         null -> { return null in G }
@@ -1994,7 +1993,7 @@ export func decision(graph:Functions in G, entry:const ReachedText in N, call:co
                             const ref fn = make Function in G {
                                 id <- fresh(graph); package <- method.package; file = copy_bytes(method.filename) where [G -> S]
                                 result <- ScalarResult:ResultForm; site <- make ByteSpan { first <- expr.first; past <- expr.past }
-                                layout = null; reuse = null; scratch <- false; installed <- false; cleanup = null; handler = null; captures = null; slots = make Slot in G { passing <- OrdinarySlot:Passing; pair <- false; binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
+                                storage_edge <- 0:ByteLength; result_binder = null; reuse = null; scratch <- false; installed <- false; cleanup = null; handler = null; captures = null; slots = make Slot in G { passing <- OrdinarySlot:Passing; pair <- false; binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
                                 body = make Step in G {
                                     loans = null; arms = null; answer = null; kind <- Return:StatementKind; id <- fresh(graph); binder <- 0:ByteOffset; value = value
                                     limit = null; destination = null; group = null; alternative = null; next = null
@@ -2258,9 +2257,9 @@ func placed_record(graph:Functions in G, entry:const ReachedText in N, source:co
             case formal(facts, arg) of {
                 null -> { return null in G }
                 ref slot:const ValueSlot in N -> {
-                    case result_layout(graph) of {
+                    case result_binder(graph) of {
                         null -> {}
-                        ref layout:const ResultLayout in G -> { if (!result_role(layout, arg)) return null in G }
+                        ref layout:const ByteSpan in G -> { if (!result_role(layout, arg)) return null in G }
                     }
                     return product_value(graph, entry, source, facts, edge, storage_edge, slot.binder.first, build.fields)
                 }
@@ -2588,7 +2587,7 @@ func statement_call(graph:Functions in G, entry:const ReachedText in N, source:c
                     if (forwarding) { invoke.called = lexical_result(graph, entry, call, edge) }
                     else {
                         val width <- edge
-                        val supplier <- case result_layout(graph) of { null -> true; _ -> false }
+                        val supplier <- case result_binder(graph) of { null -> true; _ -> false }
                         if (supplier && edge != storage_edge) {
                             case actions.records of {
                                 null -> { return null in G }
@@ -2708,10 +2707,13 @@ export func active_result(graph:Functions in G, entry:const ReachedText in N,
                 # A result in an input owner returns its offset. A caller
                 # placement still requires the separate destination.
                 RequiredProduct -> {
-                    case result_layout(graph) of {
+                    case graph.current of {
                         null -> {}
-                        ref layout:const ResultLayout in G -> {
-                            return record_result(graph, entry, call, layout.edge, edge)
+                        ref caller:const Function in G -> {
+                            case caller.result_binder of {
+                                null -> {}
+                                _ -> { return record_result(graph, entry, call, caller.storage_edge, edge) }
+                            }
                         }
                     }
                     case call.placement of { null -> {}; _ -> { return null in G } }
@@ -2742,8 +2744,8 @@ export func record_result(graph:Functions in G, entry:const ReachedText in N, ca
                         ref grant:const CallInput in N -> {
                             case product_role(grant) of { null -> { return null in G }; _ -> {} }
                             if (storage == session) { return routine_body(graph, entry, call, session, ScalarResult:ResultForm, null in N) }
-                            const ref layout = make ResultLayout in G { binder <- role; edge <- storage }
-                            return checked_body(graph, entry, call, session, ScalarResult:ResultForm, null in N, layout)
+                            const ref layout = make ByteSpan in G { first <- role.first; past <- role.past }
+                            return checked_body(graph, entry, call, session, storage, ScalarResult:ResultForm, null in N, layout)
                         }
                     }
                 }
@@ -2755,11 +2757,11 @@ export func record_result(graph:Functions in G, entry:const ReachedText in N, ca
 
 func routine_body(graph:Functions in G, entry:const ReachedText in N, call:const Application in N,
     edge:ByteLength, result:ResultForm, ptr provider:const Actions in N) -> ptr const Function in G ∀[owner G, const owner N] {
-    return checked_body(graph, entry, call, edge, result, provider, null in G)
+    return checked_body(graph, entry, call, edge, edge, result, provider, null in G)
 }
 
 func checked_body(graph:Functions in G, entry:const ReachedText in N, call:const Application in N,
-    edge:ByteLength, result:ResultForm, ptr provider:const Actions in N, ptr layout:const ResultLayout in G)
+    edge:ByteLength, storage_edge:ByteLength, result:ResultForm, ptr provider:const Actions in N, ptr layout:const ByteSpan in G)
     -> ptr const Function in G ∀[owner G, const owner N] {
     case call.actions of {
         null -> { return null in G }
@@ -2809,9 +2811,9 @@ func checked_body(graph:Functions in G, entry:const ReachedText in N, call:const
                 ref method:const FreeMethod in N -> {
                     case layout of {
                         null -> {}
-                        ref storage:const ResultLayout in G -> {
+                        ref binder:const ByteSpan in G -> {
                             return selected_function(graph, entry, actions.facts, call.body, method.package,
-                                method.filename, method.name, edge, storage.edge, actions, result, provider, storage)
+                                method.filename, method.name, edge, storage_edge, actions, result, provider, binder)
                         }
                     }
                     return ordinary_function(graph, entry, call, method, actions.facts, edge, actions, result, provider)
