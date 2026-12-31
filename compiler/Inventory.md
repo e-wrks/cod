@@ -13,6 +13,55 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Register a missing operand
+
+At [92183215](https://github.com/e-wrks/cod/tree/9218321556188f4afb1344096ebe184c9c97d4b5)
+the [operand reader](Parser.cod#L1391) can leave a delimiter in
+place and [report the gap](Parser.cod#L250). The nearer guard
+records an expectation for `operand` and saves the failure in the
+parse session. Only then does it place the missing expression in
+the document. The [later list guard](Parser.cod#L1417) leaves
+reporting to its caller and saves the same node in two links.
+
+[register_diagnostic](../bundled/pcl/Session.cod#L59) computes
+the new count before calling
+[snapshot_failure](../bundled/pcl/DiagnosticStorage.cod#L31).
+The read-only diagnostic and the writable session carry the same
+allocation grant through different inputs. Checking the link by
+input identity would reject the snapshot. [Compare the owner
+roles](checking/Initialization.cod#L37) in this activation and
+store the actual returned offset. The [selected method](checking/Bodies.cod#L183)
+uses ordinary body checking with its receiver first and keeps its
+own defining names. Free function lookup and native providers
+still require a free use. See CoD v0.12.2
+[Member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Calls.md#member-selection-and-receiver-access)
+and [Transactional parsing state](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/libraries/Parser.md#transactional-parsing-state).
+
+A private 128-unit client emitted the selected `operand` with
+only the final `primary` and its assignment removed. Packaged
+LLVM 23.1.7 ran 18,984 comparisons at each of `-O0` and `-O2`.
+The session and document each moved on successful growth.
+The source used the document or a separate backing. Each
+reservation failed in turn. If history allocation failed, the
+snapshot remained allocated and the old head and count survived.
+If document allocation failed, both the new head and count
+remained visible. In each case earlier prefix steps survived.
+
+The same comparisons passed with reversed history fields and
+separately with renamed owner roles, reversed initializer order,
+an increment of three and a snapshot starting at the unexpected
+span’s end. Another 13,368 runs per level started the count at
+the maximum UInt64. Overflow stopped registration before the
+snapshot, preserving the expectation already recorded.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read 137 sources including 24
+pcl through EOF, 2,167,621 bytes for `cfe` and 2,167,603 for
+`cod`. Both stopped at preparation with status 1. The bounded
+run used one link width per graph, first 32 bits and then 64.
+Crossed widths here, the complete `primary` call and a runnable
+successor remain open.
+
 ### Keep the document owner through nested calls
 
 At [acb12e6c](https://github.com/e-wrks/cod/tree/acb12e6c44c367e2935b98f5ffbca9ed62a727c2)

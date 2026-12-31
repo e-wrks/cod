@@ -959,7 +959,7 @@ func accessor(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
     const ref inputs = make CallInputs in N { first = null; last = null }
     if (!argument(ctx, inputs, base)) return null in N
     const ref call = make MemberCall in N {
-        expression = expr; inputs = inputs; method = null; body = null; primitive = null; computation = null; next = null
+        activation = null; expression = expr; inputs = inputs; method = null; body = null; primitive = null; computation = null; next = null
     }
     if (select_member(call, methods, ctx.source, label, ReadAccessor:MemberUse) != (Accepted:CallCheck)) return null in N
     case call.method of {

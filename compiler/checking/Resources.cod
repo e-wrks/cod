@@ -8,7 +8,7 @@ using "./../Spelling.cod" named
 using "./../Syntax.cod" { Routine, Parameter, Block, Statement, StatementKind, InstallationSite, Expression, ExpressionKind }
 using "./../Formation.cod" { FreeUse, LocalUse, FreeRole, MethodBody, EntryNames, DefinitionKey }
 using "./../Revision.cod" { ReachedText, Revision }
-using "./../Project.cod" reached_file
+using "./Definitions.cod" free_file
 using "./Calls.cod" { Application, Delivery, CallInputs, CallInput, InputForm, ProviderCheck, ProviderReturn, ProviderGap, HereInvocation, InstalledHandle, CallCheck, application }
 using "./Locals.cod" { Environment, environment, occurrence }
 using "./NativeCalls.cod" { acquire, terminal }
@@ -160,7 +160,7 @@ func send_body(entry:const ReachedText in N, result:ProviderCheck in N, called:c
                     result.gap = pending(send, item.first, item.past)
                     case names.gap of { null -> {}; _ -> { return } }
                     const ref env = environment(send, body.routine, names)
-                    case reached_file(entry, send.callee.key.package, send.callee.key.filename) of {
+                    case free_file(entry, send.callee) of {
                         null -> { result.outcome <- MissingDefinition:CallCheck }
                         ref file:const ReachedText in N -> {
                             case terminal(entry, result, file.revision.source, env, called.installed, names.first, item) of {
@@ -188,7 +188,12 @@ func finish(entry:const ReachedText in N, result:ProviderCheck in N, called:cons
     const ref env = environment(result.invocation, routine, names)
     env.current = called.local.next
     const ref live = called.installed
-    case terminal(entry, result, source, env, live, live.acquisition.callee.next, item) of {
+    ptr following:const FreeUse in N = null
+    case live.acquisition.callee of {
+        null -> { return }
+        ref acquisition:const FreeUse in N -> { following = acquisition.next }
+    }
+    case terminal(entry, result, source, env, live, following, item) of {
         null -> {}
         ref flush:const Application in N -> {
             case flush.inputs.first of {
@@ -240,7 +245,7 @@ export func check_provider(entry:const ReachedText in N, delivery:const Delivery
             case first_statement(body) of {
                 null -> { return result }
                 ref item:const Statement in N -> {
-                    case reached_file(entry, call.callee.key.package, call.callee.key.filename) of {
+                    case free_file(entry, call.callee) of {
                         null -> { result.outcome <- MissingDefinition:CallCheck }
                         ref file:const ReachedText in N -> {
                             start(entry, result, file.revision.source, names, item)

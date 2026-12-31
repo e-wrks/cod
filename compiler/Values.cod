@@ -19,7 +19,7 @@ using "./checking/Definitions.cod" { selected_file, declared_product, declared_b
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
 using "./checking/Locals.cod" loan_anchor
-using "./checking/Calls.cod" { FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -1694,15 +1694,22 @@ func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const 
         }
     }
     if (fn.result != (GroupResult:ResultForm)) {
-        case actions.loan of {
-            null -> {}
-            ref loan:const RequiredLoan in N -> {
-                case loan.owner_input of {
-                    null -> {
-                        if (!local_loan(actions.facts, loan)) return false
-                        fn.scratch <- true
+        # Each declaration has its own site. Only a lexical placement
+        # needs this activation to keep scratch storage alive.
+        ptr cursor:const RequiredLoan in N = actions.loan
+        val more <- true
+        while (more) {
+            case cursor of {
+                null -> { more <- false }
+                ref loan:const RequiredLoan in N -> {
+                    case loan.owner_input of {
+                        null -> {
+                            if (!local_loan(actions.facts, loan)) return false
+                            fn.scratch <- true
+                        }
+                        _ -> {}
                     }
-                    _ -> { case loan.prior of { null -> {}; _ -> { return false } } }
+                    cursor = loan.prior
                 }
             }
         }
@@ -2071,23 +2078,6 @@ func reads_only(value:const Term in G, binder:ByteOffset) -> bool ∀[const owne
         }
     }
     return false
-}
-
-func formal(facts:const Computation in N, input:const CallInput in N) -> ptr const ValueSlot in N ∀[const owner N] {
-    ptr cursor:const ValueSlot in N = facts.slots
-    while (true) {
-        case cursor of {
-            null -> { return null in N }
-            ref slot:const ValueSlot in N -> {
-                case slot.input of {
-                    null -> {}
-                    ref actual:const CallInput in N -> { if (actual is input) return slot }
-                }
-                cursor = slot.next
-            }
-        }
-    }
-    return null in N
 }
 
 export func decision(graph:Functions in G, entry:const ReachedText in N, call:const Application in N,
@@ -2783,6 +2773,13 @@ export func prepare_member(graph:Functions in G, entry:const ReachedText in N, c
                     }
                 }
             }
+            case call.activation of {
+                null -> {}
+                ref application:const Application in N -> {
+                    if (result != (VoidResult:ResultForm)) return null in G
+                    return prepare_update(graph, entry, application, edge, null in N)
+                }
+            }
             return selected_function(graph, entry, call.computation, call.body,
                 method.package, method.filename, method.name, edge, edge, null in N, result, null in N, null in G)
         }
@@ -3059,6 +3056,14 @@ func checked_body(graph:Functions in G, entry:const ReachedText in N, call:const
                 }
             }
             case actions.continuation of { null -> {}; _ -> { return null in G } }
+            case call.member of {
+                null -> {}
+                ref method:const MemberMethod in N -> {
+                    case layout of { null -> {}; _ -> { return null in G } }
+                    return selected_function(graph, entry, actions.facts, call.body, method.package,
+                        method.filename, method.name, edge, storage_edge, actions, result, provider, null in G)
+                }
+            }
             case call.method of {
                 null -> { return null in G }
                 ref method:const FreeMethod in N -> {

@@ -176,7 +176,10 @@ func ordinary_call(ctx:Context in N, check:Checking in N, env:Environment in N, 
     -> bool ∀[owner N] {
     case expr.literal of { null -> {}; _ -> { return false } }
     return check_invocation((call) => {{
-        return ordinary_inputs(ctx, check, env, call.inputs, call.callee.facility, call.expression)
+        return case call.callee of {
+            null -> false
+            ref use:const FreeUse in N -> ordinary_inputs(ctx, check, env, call.inputs, use.facility, call.expression)
+        }
     }}, check, expr)
 }
 
@@ -292,7 +295,17 @@ func fixed(ctx:Context in N, check:Checking in N, env:Environment in N, names:co
     if (builder_local(env, names, item)) return true
     case item.value of {
         null -> { return false }
-        ref value:const Expression in N -> { if (!ordinary_call(ctx, check, env, value)) return false }
+        ref value:const Expression in N -> {
+            val qualified <- case value.child of {
+                null -> false
+                ref head:const Expression in N -> head.kind == (Field:ExpressionKind)
+            }
+            if (qualified) {
+                if (!member(ctx, check, names, env, value, BindMember:MemberUse)) return false
+            } else {
+                if (!ordinary_call(ctx, check, env, value)) return false
+            }
+        }
     }
     case check.last_call of {
         null -> { return false }

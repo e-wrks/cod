@@ -7,7 +7,7 @@ using "./../Spelling.cod" { named, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, Member, FieldMode }
 using "./../Formation.cod" { ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, LocalUse, links_to, same_key }
 using "./../formation" { FormalInput, ArrayShape, octets, MethodType { ArrayReference, ArrayType, NullableProduct, RequiredProduct, ProductType } }
-using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
+using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, formal, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
 using "./Locals.cod" { Environment, owner_role, matches_owner, anchor, loan_anchor, bound_value, fixed_input }
 using "./Entries.cod" Checking
 using "./Scalars.cod" { Context, checked_operand, record, save_value, word_product, cell_literal }
@@ -32,9 +32,29 @@ func placed_bytes(path:const ArrayLoan in N, expected:const ArrayShape in N, own
     }
 }
 
+# Different formals can witness the same owner in this activation.
+# The link still receives the offset from the selected operand.
+func shares_owner(ctx:const Context in N, ptr input:const CallInput in N,
+    dest:const CallInput in N) -> bool ∀[const owner N] {
+    case input of {
+        null -> { return false }
+        ref arg:const CallInput in N -> {
+            if (arg is dest) return true
+            # An explicit placement can refer to an outer grant. Its
+            # binder belongs to another declaration and source.
+            case formal(ctx.facts, arg) of { null -> { return false }; _ -> {} }
+            case formal(ctx.facts, dest) of { null -> { return false }; _ -> {} }
+            return case owner_role(dest) of {
+                null -> false
+                ref role:const ByteSpan in N -> matches_owner(ctx.source, arg, role)
+            }
+        }
+    }
+}
+
 # A parameter contributes its offset. The declaration must tie it to
 # the product's role, even if the caller passed two identical owners.
-func matching_formal(source:const SourceBytes in N, value:const CheckedValue in N,
+func matching_formal(ctx:const Context in N, value:const CheckedValue in N,
     owner_input:const CallInput in N) -> ptr const FormalInput in N ∀[const owner N] {
     case value.slot of {
         null -> { return null in N }
@@ -42,13 +62,8 @@ func matching_formal(source:const SourceBytes in N, value:const CheckedValue in 
             case slot.input of {
                 null -> { return null in N }
                 ref arg:const CallInput in N -> {
-                    case owner_role(owner_input) of {
-                        null -> { return null in N }
-                        ref role:const ByteSpan in N -> {
-                            if (!matches_owner(source, arg, role)) return null in N
-                            return arg.formal
-                        }
-                    }
+                    if (!shares_owner(ctx, arg, owner_input)) return null in N
+                    return arg.formal
                 }
             }
         }
@@ -142,7 +157,7 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
                     return case write.value of {
                         null -> false
                         ref value:const CheckedValue in N -> case value.target of {
-                            ArrayType { const ref vector = shape } -> same_array(expected, vector) && (case matching_formal(ctx.source, value, owner_input) of { null -> false; _ -> true })
+                            ArrayType { const ref vector = shape } -> same_array(expected, vector) && (case matching_formal(ctx, value, owner_input) of { null -> false; _ -> true })
                             _ -> false
                         }
                     }
@@ -176,13 +191,13 @@ func product_link(ctx:Context in N, check:Checking in N, env:Environment in N,
                 NullableProduct { const ref target = product, val readonly <-, } -> {
                     if (field.declaration.mode != (Nullable:FieldMode) || !links_to(field, target)) return null in N
                     if (readonly) { case field.declaration.readonly of { null -> { return null in N }; _ -> {} } }
-                    case matching_formal(ctx.source, value, owner_input) of { null -> { return null in N }; _ -> {} }
+                    case matching_formal(ctx, value, owner_input) of { null -> { return null in N }; _ -> {} }
                 }
                 ProductType { const ref target = product } -> {
                     case value.projection of {
                         null -> {
                             if (!links_to(field, target)) return null in N
-                            case matching_formal(ctx.source, value, owner_input) of {
+                            case matching_formal(ctx, value, owner_input) of {
                                 null -> { return null in N }
                                 ref formal:const FormalInput in N -> {
                                     if (formal.readonly) {
@@ -392,7 +407,7 @@ func fixed_link(ctx:Context in N, env:Environment in N, dest:const ProductField 
     case input.loan of {
         null -> { return null in N }
         ref source:const RequiredLoan in N -> {
-            if (loan_anchor(source) is not owner_input) return null in N
+            if (!shares_owner(ctx, loan_anchor(source), owner_input)) return null in N
             case selected_result(source.source) of {
                 null -> { return null in N }
                 ref result:const MethodType in N -> {

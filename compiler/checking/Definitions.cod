@@ -3,7 +3,7 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" SourceBytes
-using "./../Formation.cod" { MethodBody, Package, EntryNames, RecordLocal, RootProduct, SumSchema, same_key }
+using "./../Formation.cod" { FreeUse, MethodBody, Package, EntryNames, RecordLocal, RootProduct, SumSchema, same_key }
 using "./../formation" { FreeMethod, MemberMethod, BodyOrdinal, DefinitionKey }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
@@ -41,8 +41,21 @@ func definition_body(entry:const ReachedText in N, package:Package, filename:con
     return null in N
 }
 
+# Only a free use carries the source key for status and native calls.
+export func free_file(entry:const ReachedText in N, ptr use:const FreeUse in N)
+    -> ptr const ReachedText in N ∀[const owner N] {
+    case use of {
+        null -> { return null in N }
+        ref name:const FreeUse in N -> { return reached_file(entry, name.key.package, name.key.filename) }
+    }
+}
+
 export func selected_file(entry:const ReachedText in N, call:const Application in N)
     -> ptr const ReachedText in N ∀[const owner N] {
+    case call.member of {
+        null -> {}
+        ref method:const MemberMethod in N -> { return reached_file(entry, method.package, method.filename) }
+    }
     case call.method of {
         null -> { return null in N }
         ref method:const FreeMethod in N -> { return reached_file(entry, method.package, method.filename) }

@@ -34,13 +34,17 @@ export func native(entry:const ReachedText in N, call:Application in N, construc
 export func acquire(entry:const ReachedText in N, caller:const Application in N,
     call:Application in N, target:const DefinitionKey in N) -> CallCheck ∀[owner N] {
     const ref value = call.expression
-    if (value.kind != (HandleAcquisition:ExpressionKind) || call.callee.role != (HandleCreation:FreeRole)) {
-        return OutsideSubset:CallCheck
-    }
-    case value.label of {
+    if (value.kind != (HandleAcquisition:ExpressionKind)) return OutsideSubset:CallCheck
+    case call.callee of {
         null -> { return OutsideSubset:CallCheck }
-        ref name:const ByteSpan in N -> {
-            if (name.first != call.callee.site.first || name.past != call.callee.site.past) return OutsideSubset:CallCheck
+        ref use:const FreeUse in N -> {
+            if (use.role != (HandleCreation:FreeRole)) return OutsideSubset:CallCheck
+            case value.label of {
+                null -> { return OutsideSubset:CallCheck }
+                ref name:const ByteSpan in N -> {
+                    if (name.first != use.site.first || name.past != use.site.past) return OutsideSubset:CallCheck
+                }
+            }
         }
     }
     case value.arguments of { null -> {}; _ -> { return OutsideSubset:CallCheck } }

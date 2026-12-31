@@ -85,6 +85,23 @@ export data Computation {
     ptr decisions:const SumMatch, ptr slots:const ValueSlot, ptr values:const CheckedValue
 }
 
+export func formal(facts:const Computation in N, input:const CallInput in N) -> ptr const ValueSlot in N ∀[const owner N] {
+    ptr cursor:const ValueSlot in N = facts.slots
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref slot:const ValueSlot in N -> {
+                case slot.input of {
+                    null -> {}
+                    ref actual:const CallInput in N -> { if (actual is input) return slot }
+                }
+                cursor = slot.next
+            }
+        }
+    }
+    return null in N
+}
+
 export func fact(facts:const Computation in N, expr:const Expression in N)
     -> ptr const CheckedValue in N ∀[const owner N] {
     ptr cursor:const CheckedValue in N = facts.values
@@ -103,7 +120,7 @@ export func fact(facts:const Computation in N, expr:const Expression in N)
 
 # Termination belongs only to the outer application, after normal
 # receipt of the status. A symbolic call still needs its installation.
-export enum CallForm:UInt8 { FreeInvocation, HostExit, PendingSymbol, TextMeasure }
+export enum CallForm:UInt8 { FreeInvocation, MemberInvocation, HostExit, PendingSymbol, TextMeasure }
 # The concrete result of a reference parameter substitution. The
 # callee borrows the actual owner and gains no allocation permission.
 export data Substitution {
@@ -115,16 +132,27 @@ export data Application {
     ptr reentry:const Actions,
     ptr function_slot:const ValueSlot,
     ptr substitution:const Substitution,
-    const ref expression:const Expression, const ref callee:const FreeUse,
+    const ref expression:const Expression, ptr callee:const FreeUse, ptr member:const MemberMethod,
     form:CallForm, ptr method:const FreeMethod, ptr body:const MethodBody, ptr handler:const CatchBinding,
     const ref inputs:CallInputs,
     ptr destination:const ResultOwner, ptr actions:const Actions, ptr prefix:const CallPrefix, ptr computation:const Computation, ptr predicate:const PredicateBody, ptr placement:const OwnerArgument, ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr byte_copy:const ByteCopy, ptr next:Application,
 }
 export func application(value:const Expression in N, use:const FreeUse in N)
     -> ref Application in N ∀[owner N] {
+    const ref inputs = make CallInputs in N { first = null; last = null }
+    return activation(value, inputs, use, null in N, FreeInvocation:CallForm)
+}
+
+export func member_application(call:const MemberCall in N, method:const MemberMethod in N)
+    -> ref Application in N ∀[owner N] {
+    return activation(call.expression, call.inputs, null in N, method, MemberInvocation:CallForm)
+}
+
+func activation(value:const Expression in N, inputs:CallInputs in N, ptr use:const FreeUse in N,
+    ptr member:const MemberMethod in N, form:CallForm) -> ref Application in N ∀[owner N] {
     return make Application in N {
-        reentry = null; function_slot = null; substitution = null; expression = value; callee = use; form <- FreeInvocation:CallForm
-        method = null; body = null; handler = null; destination = null; actions = null; prefix = null; computation = null; predicate = null; placement = null; status_body = null; construction = null; byte_copy = null; inputs = make CallInputs in N { first = null; last = null }; next = null
+        reentry = null; function_slot = null; substitution = null; expression = value; callee = use; member = member; form <- form
+        method = null; body = null; handler = null; destination = null; actions = null; prefix = null; computation = null; predicate = null; placement = null; status_body = null; construction = null; byte_copy = null; inputs = inputs; next = null
     }
 }
 
@@ -253,6 +281,7 @@ export data Actions {
     ptr received:const ArrayLoan, ptr loan:const RequiredLoan, ptr returned:const Statement, ptr continuation:const Statement,
 }
 export data MemberCall {
+    ptr activation:Application,
     const ref expression:const Expression, const ref inputs:CallInputs,
     ptr method:const MemberMethod, ptr body:const MethodBody, ptr computation:const Computation, ptr primitive:const FreeUse, ptr next:MemberCall,
 }
@@ -387,7 +416,7 @@ export data HereInvocation {
 export data ProviderReturn { const ref flush:const Application, const ref release:const InstalledHandle }
 
 # The next operation can belong to a different defining file.
-export data ProviderGap { const ref callee:const FreeUse, site:ByteSpan }
+export data ProviderGap { ptr callee:const FreeUse, site:ByteSpan }
 export data ProviderCheck {
     const ref invocation:const Application, ptr installed:const InstalledHandle,
     ptr invoked:const HereInvocation, ptr write:const Application, ptr completion:const ProviderReturn,
@@ -1382,7 +1411,7 @@ export func bind_function(call:Application in N, slot:const ValueSlot in N,
     }
 }
 
-export enum MemberUse:UInt8 { ReadAccessor, TestMember, CallMember }
+export enum MemberUse:UInt8 { ReadAccessor, TestMember, CallMember, BindMember }
 
 # Examine every declaration of the requested member in the effective
 # view. Check the result and departure only after input selection.
@@ -1425,6 +1454,9 @@ export func select_member(call:MemberCall in N, methods:const ReceiverMethods in
                         if (header.procedure) return OutsideSubset:CallCheck
                         case header.result of { UInt64Brand -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
                     }
+                    if (use == (BindMember:MemberUse)) {
+                        case header.result of { RequiredProduct -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
+                    }
                     if (use == (TestMember:MemberUse)) {
                         case header.result of { BoolType -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
                     }
@@ -1460,15 +1492,21 @@ export func covered(provider:const Application in N, call:const Application in N
     }
 }
 
-export func departure(call:const Application in N) -> ptr const DefinitionKey in N ∀[const owner N] {
+func selected_header(call:const Application in N) -> ptr const MethodHeader in N ∀[const owner N] {
+    case call.member of {
+        null -> {}
+        ref method:const MemberMethod in N -> { return method.header }
+    }
     case call.method of {
         null -> { return null in N }
-        ref method:const FreeMethod in N -> {
-            case method.header of {
-                null -> { return null in N }
-                ref header:const MethodHeader in N -> { return header.departure }
-            }
-        }
+        ref method:const FreeMethod in N -> { return method.header }
+    }
+}
+
+export func departure(call:const Application in N) -> ptr const DefinitionKey in N ∀[const owner N] {
+    case selected_header(call) of {
+        null -> { return null in N }
+        ref header:const MethodHeader in N -> { return header.departure }
     }
 }
 
@@ -1478,14 +1516,9 @@ export func selected_result(call:const Application in N) -> ptr const MethodType
         null -> {}
         ref fixed:const Substitution in N -> { return fixed.result }
     }
-    case call.method of {
+    case selected_header(call) of {
         null -> { return null in N }
-        ref method:const FreeMethod in N -> {
-            case method.header of {
-                null -> { return null in N }
-                ref header:const MethodHeader in N -> { return header.result }
-            }
-        }
+        ref header:const MethodHeader in N -> { return header.result }
     }
 }
 
@@ -1499,12 +1532,19 @@ export func returns_status(call:const Application in N) -> bool ∀[const owner 
 }
 
 export func select_call(call:Application in N) -> CallCheck ∀[owner N] {
-    if (call.callee.role == (ProcedureBinding:FreeRole)) {
+    case call.callee of {
+        null -> { return OutsideSubset:CallCheck }
+        ref use:const FreeUse in N -> { return select_free(call, use) }
+    }
+}
+
+func select_free(call:Application in N, use:const FreeUse in N) -> CallCheck ∀[owner N] {
+    if (use.role == (ProcedureBinding:FreeRole)) {
         call.form <- PendingSymbol:CallForm
         return Accepted:CallCheck
     }
-    if (call.callee.role != (FreeFamily:FreeRole) && call.callee.role != (HandleCreation:FreeRole)) return OutsideSubset:CallCheck
-    if (call.callee.facility == (TextSize:Facility)) {
+    if (use.role != (FreeFamily:FreeRole) && use.role != (HandleCreation:FreeRole)) return OutsideSubset:CallCheck
+    if (use.facility == (TextSize:Facility)) {
         case call.inputs.first of {
             null -> { return NoApplicableMethod:CallCheck }
             ref arg:const CallInput in N -> {
@@ -1515,7 +1555,7 @@ export func select_call(call:Application in N) -> CallCheck ∀[owner N] {
         call.form <- TextMeasure:CallForm
         return Accepted:CallCheck
     }
-    if (call.callee.facility == (ProcessExit:Facility)) {
+    if (use.facility == (ProcessExit:Facility)) {
         case call.inputs.first of {
             null -> { return InvalidStatus:CallCheck }
             ref arg:const CallInput in N -> { if (!status(arg)) return InvalidStatus:CallCheck }
@@ -1523,7 +1563,7 @@ export func select_call(call:Application in N) -> CallCheck ∀[owner N] {
         call.form <- HostExit:CallForm
         return Accepted:CallCheck
     }
-    case call.callee.methods of {
+    case use.methods of {
         null -> { return OutsideSubset:CallCheck }
         ref methods:const FreeMethods in N -> { return free_call(call, methods) }
     }

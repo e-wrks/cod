@@ -10,8 +10,7 @@ using "./Spelling.cod" text_escape
 using "./Syntax.cod" { Block, Statement, Routine, Expression, ExpressionKind }
 using "./Formation.cod" { FreeUse, DefinitionKey, MethodBody, BuilderLocal }
 using "./Revision.cod" { ReachedText, Revision }
-using "./Project.cod" reached_file
-using "./checking" { Application, CallInputs, CallInput, InputForm, MemberCall, Workspace, TextCopy, StatusBody, CallCheck }
+using "./checking" { free_file, Application, CallInputs, CallInput, InputForm, MemberCall, Workspace, TextCopy, StatusBody, CallCheck }
 
 # Copy the literal's spans between escapes. For an escaped quote or
 # backslash start the next span on the marker and resume after it.
@@ -125,7 +124,7 @@ export func snapshot(out:StringBuilder in O, entry:const ReachedText in N, call:
         ref arg:const CallInput in N -> {
             if (arg.form != (ImageText:InputForm)) return false
             case arg.next of { null -> {}; _ -> { return false } }
-            case reached_file(entry, call.callee.key.package, call.callee.key.filename) of {
+            case free_file(entry, call.callee) of {
                 null -> { return false }
                 ref file:const ReachedText in N -> {
                     return collect(out, entry, file.revision.source, arg, text, status.first_member)

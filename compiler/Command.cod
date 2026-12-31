@@ -9,7 +9,7 @@ using "./Preparation.cod" { prepare_exit, ExitProgram }
 using "./Build.cod" build
 using "compiler" { SyntaxTree, new_tree, Document, ReachedText, Revision, read_project }
 using "./Entry.cod" EntryNames
-using "./checking" { check_calls, EntryChecks, CallCheck, Application, EarlyReturn, StatusBody, ProviderGap, ProviderCheck, TextReturn, RegionReturn }
+using "./checking" { free_file, check_calls, EntryChecks, CallCheck, Application, EarlyReturn, StatusBody, ProviderGap, ProviderCheck, TextReturn, RegionReturn }
 using "./Syntax.cod" Expression
 using "./Project.cod" { reached_file, write_location }
 using "./Formation.cod" { FreeUse, DefinitionKey, Package }
@@ -218,9 +218,9 @@ proc body_status(entry:const ReachedText in N, call:const Application in N) -> I
     }
 }
 
-proc body_gap(entry:const ReachedText in N, callee:const FreeUse in N, at:ByteSpan,
+proc body_gap(entry:const ReachedText in N, ptr callee:const FreeUse in N, at:ByteSpan,
     outcome:CallCheck, pending:const String in T) -> Int32 ∀[const owner N, const owner T] {
-    case reached_file(entry, callee.key.package, callee.key.filename) of {
+    case free_file(entry, callee) of {
         null -> { return report("error: missing method source\n") }
         ref file:const ReachedText in N -> {
             case outcome of {
