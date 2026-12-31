@@ -28,7 +28,7 @@ export func octets(shape:const ArrayShape in N) -> bool ∀[const owner N] {
 
 # A nominal view result applies the head to owner binders in the
 # selected routine. Positions belong to the view declaration.
-data ViewRole { const ref binder:const ByteSpan, ptr next:const ViewRole }
+data ViewRole { requires_allocation:bool, const ref binder:const ByteSpan, ptr next:const ViewRole }
 
 # The definition travels through aliases, including namespace exports.
 export data MethodType =
@@ -131,7 +131,7 @@ func copy_role(site:ByteSpan) -> ref const ByteSpan in W ∀[owner W] {
 }
 
 func copy_roles(first:const ViewRole in N) -> ref const ViewRole in W ∀[const owner N, owner W] {
-    const ref result = make ViewRole in W { binder = copy_role(first.binder) where [W -> W]; next = null }
+    const ref result = make ViewRole in W { requires_allocation <- first.requires_allocation; binder = copy_role(first.binder) where [W -> W]; next = null }
     case first.next of {
         null -> {}
         ref following:const ViewRole in N -> { result.next = copy_roles(following) where [W -> W] }
@@ -424,15 +424,30 @@ func callback_input(here resolve(name:ByteSpan) -> ref const MethodType in W, ro
     }
 }
 
+# The nominal head and the ordered owner arguments are the same
+# whether a routine delivers a fresh record or borrows one.
+func applied_view(routine:const Routine in N, source:const SourceBytes in I, ty:const MethodType in W,
+    arg:const Argument in N) -> ptr const MethodType in W ∀[const owner N, const owner I, owner W] {
+    case ty of {
+        ViewHead { const ref key = schema } -> {
+            case view_roles(routine, source, arg) where [W -> W] of {
+                null -> { return null in W }
+                ref roles:const ViewRole in W -> { return make ViewResult in W { schema = key; first = roles } }
+            }
+        }
+        _ -> { return null in W }
+    }
+}
+
 func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, header:MethodHeader in W, routine:const Routine in N,
     source:const SourceBytes in I, ty:const TypeUse in N, label:const SourceBytes in W, ptr mode:const ByteSpan in N)
     -> bool ∀[owner W, const owner N, const owner I] {
-    case ty.brackets of { null -> {}; _ -> { return false } }
     case ty.quantity of { null -> {}; _ -> { return false } }
     if (ty.operator_name || ty.symbolic_owner) return false
     case ty.function of {
         null -> {}
         ref fn:const FunctionType in N -> {
+            case ty.brackets of { null -> {}; _ -> { return false } }
             case mode of { null -> {}; _ -> { return false } }
             case ty.owner_name of { null -> {}; _ -> { return false } }
             case ty.readonly of { null -> {}; _ -> { return false } }
@@ -455,6 +470,23 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
     case mode of {
         null -> {}
         ref written:const ByteSpan in N -> {
+            if (named(source, written.first, written.past, "view")) {
+                case routine.native of { null -> {}; _ -> { return false } }
+                case ty.owner_name of { null -> {}; _ -> { return false } }
+                case ty.arguments of {
+                    null -> { return false }
+                    ref arg:const Argument in N -> {
+                        case applied_view(routine, source, target, arg) of {
+                            null -> { return false }
+                            ref record:const MethodType in W -> {
+                                val readonly <- case ty.readonly of { null -> false; _ -> true }
+                                input(header, label, record, readonly, false, null in W)
+                                return true
+                            }
+                        }
+                    }
+                }
+            }
             if (named(source, written.first, written.past, "ref")) {
                 case ty.owner_name of { null -> { return false }; _ -> {} }
                 case target of { ProductType -> {}; ArrayType -> {}; _ -> { return false } }
@@ -465,6 +497,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
             }
         }
     }
+    case ty.brackets of { null -> {}; _ -> { return false } }
     # The native declarations in the file API start with a borrowed
     # handle and can also borrow a named byte array.
     case routine.native of {
@@ -528,6 +561,22 @@ func used_owner(header:const MethodHeader in W, binder:ByteSpan) -> bool ∀[con
         case cursor of {
             null -> { return false }
             ref slot:const FormalInput in W -> {
+                case slot.target of {
+                    ViewResult { const ref roles = first } -> {
+                        ptr next:const ViewRole in W = roles
+                        val more <- true
+                        while (more) {
+                            case next of {
+                                null -> { more <- false }
+                                ref role:const ViewRole in W -> {
+                                    if (role.binder.first == binder.first) return true
+                                    next = role.next
+                                }
+                            }
+                        }
+                    }
+                    _ -> {}
+                }
                 case slot.binder of {
                     null -> {}
                     ref site:const ByteSpan in W -> {
@@ -623,7 +672,7 @@ func view_roles(routine:const Routine in N, source:const SourceBytes in I, arg:c
         null -> { return null in W }
         ref role:const Binder in N -> {
             if (role.kind != (Owner:BinderKind) && role.kind != (ConstOwner:BinderKind)) return null in W
-            const ref result = make ViewRole in W { binder = copy_role(role.name) where [W -> W]; next = null }
+            const ref result = make ViewRole in W { requires_allocation <- role.kind == (Owner:BinderKind); binder = copy_role(role.name) where [W -> W]; next = null }
             case arg.next of {
                 null -> {}
                 ref following:const Argument in N -> {
@@ -658,15 +707,7 @@ func result_type(here resolve(name:ByteSpan) -> ref const MethodType in W,
                 ref arg:const Argument in N -> {
                     case routine.result_mode of { null -> {}; _ -> { return null in W } }
                     case result.owner_name of { null -> {}; _ -> { return null in W } }
-                    case ty of {
-                        ViewHead { const ref key = schema } -> {
-                            case view_roles(routine, source, arg) where [W -> W] of {
-                                null -> { return null in W }
-                                ref roles:const ViewRole in W -> { return make ViewResult in W { schema = key; first = roles } }
-                            }
-                        }
-                        _ -> { return null in W }
-                    }
+                    return applied_view(routine, source, ty, arg)
                 }
             }
             if (result.type_name.past != routine.result.past) return null in W

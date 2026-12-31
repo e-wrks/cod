@@ -8,9 +8,10 @@ using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statem
 using "./../Formation.cod" { EntryNames, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
 using "./Definitions.cod" Active
-using "./Calls.cod" { SumMatch, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply }
+using "./Calls.cod" { ViewReceipt, BodyInvocation, SumMatch, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply }
 
 export data Environment {
+    ptr invocation:const BodyInvocation, ptr borrowed:const ViewReceipt,
     ptr decision:const SumMatch, ptr dynamic:const Active,
     ptr matched:const ArrayMatch, ptr handle:const LocalHandle, ptr buffer:const ArrayAllocation,
     # A supplied body uses its own name stream in the supplier's activation.
@@ -21,6 +22,7 @@ export data Environment {
 export func environment(caller:const Application in N, routine:const Routine in N, names:const EntryNames in N)
     -> ref Environment in N ∀[owner N] {
     return make Environment in N {
+        invocation = null; borrowed = null;
         decision = null; dynamic = null; matched = null; handle = null; buffer = null;
         caller = caller; routine = routine; names = names; current = names.locals; present = null; link = null; received = null; loan = null; slots = null; records = null; acquired = null; enclosing = null; workspace = null; text = null; bytes = null; presence = null; returned = null
     }
@@ -424,6 +426,16 @@ export func local_input(env:Environment in N, source:const SourceBytes in N,
             env.current = use.next
             if (value.kind == (Name:ExpressionKind)) {
                 if (value.first != use.site.first || value.past != use.site.past) return false
+                case env.borrowed of {
+                    null -> {}
+                    ref receipt:const ViewReceipt in N -> {
+                        if (bound_by(receipt.declaration, use.binder)) {
+                            const ref arg = supply(actuals, value, LexicalView:InputForm)
+                            arg.view_argument = receipt
+                            return true
+                        }
+                    }
+                }
                 case env.handle of {
                     null -> {}
                     ref local:const LocalHandle in N -> {

@@ -240,6 +240,7 @@ func supplied(check:Checking in N, inputs:CallInputs in N, value:const Expressio
                             input.supplier = env.caller
                             input.group = group
                             const ref slots = make CapturedSlots in N {
+                                invocation = env.invocation;
                                 link = env.link; acquired = env.acquired; loan = env.loan; records = env.records
                             }
                             case slots.acquired of { null -> { slots.acquired = env.enclosing }; _ -> {} }
