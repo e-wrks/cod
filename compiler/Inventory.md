@@ -13,6 +13,56 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Use the lexical Reader for a positional label
+
+At [dd0e9d75](https://github.com/e-wrks/cod/tree/dd0e9d758714d6a28aaf87fb1e34702ada5a6a42)
+the [element](Parser.cod#L956) uses the Reader received by
+construction. When [supplied](Parser.cod#L532) sees an arrow, it
+saves that span and lends the same Reader to argument_label. In
+`make Link (x -> , y)` the comma is still current when the parser
+appends x with an empty label at the comma and registers a finding.
+The list then consumes the comma. In `make region (x -> , y)`
+the first arrow commits to options and a missing name rejects
+before that append.
+
+The [supplying expression](checking/Entries.cod#L251) keeps the
+receipt visible [inside the group](checking/Sequence.cod#L1276).
+The [trailing position](GroupCalls.cod#L109) lets a nested group
+share the earlier positions when it has no use for that view.
+[Preparation](Values.cod#L3013) checks the producer and passes
+the live record pointer. Each [invocation](Values.cod#L181)
+identifies it by its declaration. The [call in the initializer](checking/Scalars.cod#L498)
+relays the view formal with its existing roles and access. This
+keeps the lexical receipt separate from the installed Context.
+See CoD v0.13.1 [direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [reception under a view binder](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#reception-under-a-view-binder).
+
+The [bounded caller](#append-a-value-or-gap-inside-round) restored
+the entire element. After round, private result tags exposed
+option_list and ordinary, with an assertion against setting both.
+The full enclosing parser remains open. At each of packaged `-O0` and `-O2`, 4,256 comparisons
+covered the two matching layouts, nested labels, comments before
+a delimiter, gaps, rejection and every allocation failure. They
+checked both owners, the token at release and delivery. Another
+736 used a single r.advance() as the element. The intact
+caller withheld output.
+
+A second run restored [construction](Parser.cod#L925) except for
+an assertion in the type_arguments arm. In the same bounded caller
+2,368 comparisons per level used the actual result and checked the
+[option list](Parser.cod#L980). After the close, a root initializer
+gets a fresh list in the same builder. Its first append leaves the
+last option's next link empty. The options keep the parentheses'
+bounds even with trivia before the brace. Empty parentheses before
+`{}`, `{} := x` and `{{}}` distinguished options, reception and scope
+lookahead. A positional argument on a type named region left the
+following brace alone.
+
+With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `0552cbb8` and cod `8b76956e` read all 137
+sources including 24 pcl through EOF, 2,251,039 and 2,251,021 bytes.
+Both stopped at preparation with status 1.
+
 ### Append a value or gap inside round
 
 At [b8c20980](https://github.com/e-wrks/cod/tree/b8c20980eeab9fdb1836e8b4a06ebb106b216317)
