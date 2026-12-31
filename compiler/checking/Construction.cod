@@ -63,7 +63,7 @@ export func written(ptr first:const FieldWrite in N, field:const ProductField in
 export func append_field(build:Initializers in N, field:const ProductField in N, arg:const Argument in N,
     ptr value:const CheckedValue in N) -> void ∀[owner N] {
     const ref write = make FieldWrite in N {
-        field = field; input = arg; next = null; value = value; nested = null; bytes = null
+        field = field; input = arg; next = null; value = value; nested = null; byte_slot = null
     }
     case build.last of {
         null -> { build.first = write }

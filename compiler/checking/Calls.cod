@@ -213,6 +213,7 @@ export data BodyInvocation {
 }
 
 export data ExitUse {
+    ptr prior:const ExitUse,
     const ref expression:const Expression, const ref read:const EffectRead, const ref handler:const ExitHandler,
 }
 
@@ -265,7 +266,7 @@ export data RegionStart {
 export data FieldWrite {
     const ref field:const ProductField,
     const ref input:const Argument, ptr next:FieldWrite,
-    ptr value:const CheckedValue, ptr nested:const Initializers, ptr bytes:const ArrayLoan,
+    ptr value:const CheckedValue, ptr nested:const Initializers, ptr byte_slot:const Statement,
 }
 export data Initializers {
     const ref product:const RootProduct, ptr first:FieldWrite, ptr last:FieldWrite,

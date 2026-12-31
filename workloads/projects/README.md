@@ -7153,7 +7153,7 @@ grouping operations themselves.
 
 The [project](prepare.sh) reads [WorkingDiagnostics.cod](../../bundled/pcl/WorkingDiagnostics.cod)
 and its actual [byte comparator](../../bundled/pcl/DiagnosticByteOrder.cod).
-The [observer](__main__.cod) compares all 31 routine names and inspects
+The [observer](__main__.cod) compares all 32 routine names and inspects
 the return from `contains_token_span` and the condition in
 `expect_token_span`. Each `case` retains its subject once. Closed arms
 carry the written block or the direct expression, in order, with the

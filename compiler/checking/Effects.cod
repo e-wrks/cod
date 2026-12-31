@@ -63,8 +63,8 @@ export func installing_scope(ptr dynamic:const Active in N, read:const EffectRea
     return null in N
 }
 
-export func departure(names:const EntryNames in N, dynamic:const Active in N, expr:const Expression in N)
-    -> ptr const ExitUse in N ∀[owner N] {
+export func departure(names:const EntryNames in N, dynamic:const Active in N, expr:const Expression in N,
+    ptr prior:const ExitUse in N) -> ptr const ExitUse in N ∀[owner N] {
     if (expr.kind != (BehaveCall:ExpressionKind)) return null in N
     case expr.arguments of { null -> {}; _ -> { return null in N } }
     case expr.clause of { null -> {}; _ -> { return null in N } }
@@ -81,7 +81,7 @@ export func departure(names:const EntryNames in N, dynamic:const Active in N, ex
                             case scope.handler of {
                                 null -> { return null in N }
                                 ref target:const ExitHandler in N -> {
-                                    return make ExitUse in N { expression = expr; read = read; handler = target }
+                                    return make ExitUse in N { prior = prior; expression = expr; read = read; handler = target }
                                 }
                             }
                         }

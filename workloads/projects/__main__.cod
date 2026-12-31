@@ -879,9 +879,9 @@ working.append("for delta (0:ByteLength..length)\n{\ndiscard [(bytes[(0:ByteOffs
 working.append("call prepend_item(self,Token:Expectation,bytes)\n}\nsame_bytes\ncontains\nmerge_items\nadd_missing\nmerge_expected\n")
 working.append("union_expected\ncopy_header\ncopy_failure\nis_custom\nexpects_only\ncontains_message\ninclude_message\nunion_messages\n")
 working.append("merge_custom_messages\nselect_choice_failure\nmerge_choice_failure\nset_unexpected\nunexpected_at\nreset_failure\n")
-working.append("unexpected_failure\nexpected_failure\ncustom_failure\n")
+working.append("unexpected_failure\nexpected_failure\ncustom_failure\nrecord_custom\n")
 const ref working_text = make String(working)
-source_routines("pcl/WorkingDiagnostics.cod", 31, 7, 9, working_text)
+source_routines("pcl/WorkingDiagnostics.cod", 32, 7, 9, working_text)
 reports("types", "LocalReceiver.cod", true, "")
 reports("types", "ReadOnlyName.cod", false,
     "ReadOnlyName.cod:3:14: error\n  export func (A in P).extra() -> void ∀[const owner P] { return }\n  unexpected \"A\"\n  expected label \"nominal receiver declared here or imported for A from pcl/DiagnosticStorage.cod Diagnostic\"\n")
