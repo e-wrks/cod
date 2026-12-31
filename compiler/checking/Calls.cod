@@ -52,6 +52,7 @@ export enum ValueAction:UInt8 {
     Add, AddToSlot, Subtract, Multiply, Divide, Remainder, AtLeast, AtMost, Less, Greater, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, NewRecord, NewWords, CopyText, NullLink, ClearLink, ReadField, PendingCall, ElementCount, Accessor,
 }
 export data ValueSlot {
+    ptr initializer:const CheckedValue,
     binder:ByteSpan, const ref target:const MethodType, ptr input:const CallInput,
     writable:bool, ptr next:const ValueSlot,
 }

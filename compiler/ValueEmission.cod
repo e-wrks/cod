@@ -58,12 +58,7 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
         case cursor of {
             null -> { more <- false }
             ref item:const Term in G -> {
-                if (plain && item.counted && item.managed) {
-                    # Hand on the loan. Its callee reads the current base.
-                    tag(out, "  %offset", item.id)
-                    numbered(out, " = load i64, ptr %slot", item.binder)
-                    out.append("\n")
-                } else { evaluate(out, item) }
+                evaluate(out, item)
                 cursor = item.next
             }
         }
@@ -89,16 +84,11 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
         case cursor of {
             null -> { more <- false }
             ref item:const Term in G -> {
-                if (plain && item.counted && item.managed) {
-                    numbered(out, "ptr %data", item.binder)
-                    tag(out, ", i64 %offset", item.id)
-                } else {
-                    if (item.counted) { tag(out, "ptr %p", item.id) out.append(", ") }
-                    else {
-                        if (item.managed) { numbered(out, "ptr %data", item.binder) out.append(", ") }
-                    }
-                    tag(out, "i64 %v", item.id)
+                if (item.counted) { tag(out, "ptr %p", item.id) out.append(", ") }
+                else {
+                    if (item.managed) { numbered(out, "ptr %data", item.binder) out.append(", ") }
                 }
+                tag(out, "i64 %v", item.id)
                 case item.next of { null -> {}; _ -> { out.append(", ") } }
                 cursor = item.next
             }
@@ -410,6 +400,14 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
     }
     if (kind == (Invoke:ValueAction) || kind == (DecodeRune:ValueAction)) {
         invoke(out, expr)
+        return
+    }
+    if (kind == (ReadPart:ValueAction)) {
+        tag(out, "  %pair", id)
+        numbered(out, " = load %Plain, ptr %slot", expr.binder)
+        tag(out, "\n  %v", id)
+        tag(out, " = extractvalue %Plain %pair", id)
+        if (expr.second) { out.append(", 3\n") } else { out.append(", 2\n") }
         return
     }
     if (kind == (ReadSlot:ValueAction)) {
@@ -734,7 +732,17 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
                                 case step.destination of { null -> { store(out, value.id, step.binder) }; _ -> {} }
                             }
                             Assertion -> { branch(out, step, value.id) }
-                            ValueBinding -> { store(out, value.id, step.binder) }
+                            ValueBinding -> {
+                                val pair <- case value.called of {
+                                    null -> false
+                                    ref fn:const Function in G -> fn.result == (ImmediateResult:ResultForm)
+                                }
+                                if (pair) {
+                                    tag(out, "  store %Plain %answer", value.id)
+                                    numbered(out, ", ptr %slot", step.binder)
+                                    out.append("\n")
+                                } else { store(out, value.id, step.binder) }
+                            }
                             ValueTransfer -> {
                                 case step.destination of { null -> { store(out, value.id, step.binder) }; _ -> {} }
                             }
@@ -769,7 +777,8 @@ func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> 
                     comma <- true
                 } else {
                     numbered(out, "  %slot", name)
-                    out.append(" = alloca i64\n")
+                    if (item.pair) { out.append(" = alloca %Plain\n") }
+                    else { out.append(" = alloca i64\n") }
                     if (item.parameter) {
                         numbered(out, "  store i64 %arg", name)
                         numbered(out, ", ptr %slot", name)
