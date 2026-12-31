@@ -152,8 +152,11 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
                 out.append("(")
                 val comma <- false
                 if (fn.result == (PlacedResult:ResultForm)) {
-                    if (expr.managed) { numbered(out, "ptr %data", expr.binder) }
-                    else { out.append("ptr %scratch") }
+                    if (expr.forward_destination) { out.append("ptr %destination") }
+                    else {
+                        if (expr.managed) { numbered(out, "ptr %data", expr.binder) }
+                        else { out.append("ptr %scratch") }
+                    }
                     comma <- true
                 }
                 if (fn.result == (LexicalResult:ResultForm)) { out.append("ptr %destination") comma <- true }
@@ -985,7 +988,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                             }
                             FixedReference -> {
                                 numbered(out, "  %data", step.binder)
-                                if (value.operation_kind == (NewWords:ValueAction)) {
+                                if (value.operation_kind == (NewWords:ValueAction) || value.forward_destination) {
                                     out.append(" = getelementptr i8, ptr %destination")
                                 } else {
                                     if (value.operation_kind == (Invoke:ValueAction) && !value.managed) { out.append(" = getelementptr i8, ptr %scratch") }
