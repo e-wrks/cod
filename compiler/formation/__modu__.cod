@@ -4,7 +4,7 @@ default {}
 using "./contracts" { unsupported_cap_input, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Paths.cod" { Package, DefinitionKey, append, append_filename }
 using "./Requests.cod" { resource_request, FailedRequest, blocked_name, blocked_type, blocked_import }
-using "./Methods.cod" { BodyOrdinal, FreeMethod, FreeMethods, MethodHeader, BodySignature, ViewRole, FormalInput, ArrayShape, octets, copy_array, RegionField, copy_type, copy_identity, copy_field, MethodType { UInt8Type, UInt64Type, UInt64Brand, EnumType, Int32Type, BoolType, VoidType, HereType, HandleType, ArrayType, ArrayReference, ArrayPointer, StringType, CStringType, RegionType, ViewHead, ViewResult, ProductType, ParameterLoan, RequiredProduct, NullableProduct, CheckedType, UnsupportedType }, copy_methods, merge_methods, record_method, MemberMethod, ReceiverMethods, copy_members, record_member, merge_members, unsupported_method }
+using "./Methods.cod" { BodyOrdinal, FreeMethod, FreeMethods, MethodHeader, BodySignature, ViewRole, FormalInput, ArrayShape, octets, copy_array, RegionField, copy_type, copy_identity, copy_field, MethodType { RuneType, SumType, UInt8Type, UInt64Type, UInt64Brand, EnumType, Int32Type, BoolType, VoidType, HereType, HandleType, ArrayType, ArrayReference, ArrayPointer, StringType, CStringType, RegionType, ViewHead, ViewResult, ProductType, ParameterLoan, RequiredProduct, NullableProduct, CheckedType, UnsupportedType }, copy_methods, merge_methods, record_method, MemberMethod, ReceiverMethods, copy_members, record_member, merge_members, unsupported_method }
 export Package
 export DefinitionKey
 export append

@@ -32,7 +32,8 @@ data ViewRole { const ref binder:const ByteSpan, ptr next:const ViewRole }
 
 # The definition travels through aliases, including namespace exports.
 export data MethodType =
-    UInt8Type {} | UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | HereType { const ref signature:const BodySignature } | StringType {} | CStringType {}
+    UInt8Type {} | RuneType {} | UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | HereType { const ref signature:const BodySignature } | StringType {} | CStringType {}
+  | SumType { const ref domain:const DefinitionKey }
   | EnumType { const ref domain:const DefinitionKey }
   | UInt64Brand { const ref brand:const DefinitionKey }
   | RegionType { const ref member:const RegionField }
@@ -141,6 +142,8 @@ func copy_roles(first:const ViewRole in N) -> ref const ViewRole in W ∀[const 
 export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀[const owner N, owner W] {
     case ty of {
         UInt8Type -> { return make UInt8Type in W {} }
+        RuneType -> { return make RuneType in W {} }
+        SumType { const ref key = domain } -> { return make SumType in W { domain = copy_identity(key) where [W -> W] } }
         UInt64Type -> { return make UInt64Type in W {} }
         EnumType { const ref key = domain } -> { return make EnumType in W { domain = copy_identity(key) where [W -> W] } }
         UInt64Brand { const ref key = brand } -> {
@@ -433,7 +436,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
         ref written:const ByteSpan in N -> {
             if (named(source, written.first, written.past, "ref")) {
                 case ty.owner_name of { null -> { return false }; _ -> {} }
-                case target of { ProductType -> {}; _ -> { return false } }
+                case target of { ProductType -> {}; ArrayType -> {}; _ -> { return false } }
             } else {
                 case routine.native of { null -> { return false }; _ -> {} }
                 if (!named(source, written.first, written.past, "handle")) return false
@@ -658,7 +661,7 @@ func result_type(here resolve(name:ByteSpan) -> ref const MethodType in W,
                 ref mode:const ByteSpan in N -> {
                     if (named(source, mode.first, mode.past, "val")) {
                         case result.owner_name of { null -> {}; _ -> { return null in W } }
-                        case ty of { ProductType -> { return ty }; _ -> { return null in W } }
+                        case ty of { ProductType -> { return ty }; SumType -> { return ty }; _ -> { return null in W } }
                     }
                     if (!starts_with(source, mode.first, mode.past, "own")) return null in W
                     case ty of { RegionType -> {}; _ -> { return null in W } }

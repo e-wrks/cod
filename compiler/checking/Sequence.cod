@@ -700,6 +700,19 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                 val matches <- item.kind == (Match:StatementKind)
                 val open_match <- matches && case env.received of { null -> true; _ -> false }
                 if (open_match && (case env.link of { null -> true; _ -> false })) {
+                    # Check a call subject once at the match. Keep its
+                    # statement pending until the arms can be checked.
+                    case item.value of {
+                        null -> { return null in N }
+                        ref subject:const Expression in N -> {
+                            if (subject.kind == (Call:ExpressionKind)) {
+                                case checked_operand(ctx, check, env, subject) of {
+                                    null -> { return null in N }
+                                    _ -> {}
+                                }
+                            }
+                        }
+                    }
                     more <- false
                 } else {
                     case item.value of {
