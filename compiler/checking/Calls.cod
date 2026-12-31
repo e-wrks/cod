@@ -5,8 +5,8 @@ using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" matches
 using "bytes" ByteLength
 using "cod/operators" (==)
-using "./../Syntax.cod" { CallbackLiteral, CallbackHead, Expression, ExpressionKind, Operation, Argument, Statement }
-using "./../Formation.cod" { SumSchema, ViewRead, ExitInstallation, ViewInstallation, ViewSchema, Facility, DelayedTransfer, ProductSlot, ArraySlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, SuppliedGroup, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
+using "./../Syntax.cod" { CaseArm, Receiver, CallbackLiteral, CallbackHead, Expression, ExpressionKind, Operation, Argument, Statement }
+using "./../Formation.cod" { SumCase, SumSchema, ViewRead, ExitInstallation, ViewInstallation, ViewSchema, Facility, DelayedTransfer, ProductSlot, ArraySlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, SuppliedGroup, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
 using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereType, RequiredProduct, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
@@ -181,7 +181,18 @@ export data ExitHandler {
     const ref destination:const Application, const ref answer:const CheckedValue,
 }
 
+export data ReceivedField {
+    const ref site:const Receiver, const ref field:const ProductField, ptr next:ReceivedField,
+}
+export data ArmPattern {
+    const ref arm:const CaseArm, ptr selected:const SumCase, ptr first:ReceivedField, ptr next:ArmPattern,
+}
+export data PendingMatch {
+    const ref statement:const Statement, const ref subject:const CheckedValue, ptr first:ArmPattern,
+}
+
 export data Actions {
+    ptr decision:const PendingMatch,
     ptr handler:const ExitHandler,
     ptr components:const ViewReturn,
     ptr borrowed:const ViewReceipt, ptr installed:const ViewInstallation,

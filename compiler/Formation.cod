@@ -362,7 +362,13 @@ export data ExitInstallation {
     const ref statement:const Statement, const ref capability:const DefinitionKey,
     const ref symbol:const SourceBytes, declaration:ByteSpan,
 }
+export data CaseCandidate {
+    const ref arm:const CaseArm, const ref domain:const DefinitionKey,
+    ptr next:const CaseCandidate,
+}
+
 export data EntryNames {
+    ptr candidates:const CaseCandidate,
     ptr handler_site:const ExitInstallation,
     ptr installed:const ViewInstallation, ptr views:const ViewRead,
     ptr delayed:const DelayedTransfer,
@@ -382,7 +388,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { handler_site = null; installed = null; views = null; delayed = null; installation = null; groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { candidates = null; handler_site = null; installed = null; views = null; delayed = null; installation = null; groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -712,7 +718,7 @@ func product_field(product:RootProduct in N, scope:const Bindings in W, source:c
 # Keep the complete declaration in its own revision. A caller's
 # admitted names can be fewer and can appear in a different order.
 export data SumCase {
-    const ref declaration:const Variant, ptr first:ProductField, ptr next:SumCase,
+    const ref declaration:const Variant, const ref name:const SourceBytes, ptr first:ProductField, ptr next:SumCase,
 }
 export data SumSchema {
     const ref key:const DefinitionKey, ptr first:SumCase, ptr next:const SumSchema,
@@ -721,7 +727,10 @@ export data SumSchema {
 func case_fields(scope:const Bindings in W, source:const SourceBytes in N, arm:const Variant in N)
     -> ptr SumCase in N ∀[owner N, const owner W] {
     case arm.positions of { null -> {}; _ -> { return null in N } }
-    const ref part = make SumCase in N { declaration = arm; first = null; next = null }
+    const ref part = make SumCase in N {
+        declaration = arm; name = copy_span(source, arm.name.first, arm.name.past) where [N -> S]
+        first = null; next = null
+    }
     ptr cursor:const Member in N = arm.fields
     ptr last:ProductField in N = null
     while (true) {
@@ -906,6 +915,41 @@ export func builtin_name(scope:const Bindings in W, source:const SourceBytes in 
     case lookup(scope, source, site.first, site.past) of {
         null -> { return named(source, site.first, site.past, name) }
         _ -> { return false }
+    }
+}
+
+func exposes(head:const Binding in W, source:const SourceBytes in N, site:ByteSpan)
+    -> bool ∀[const owner W, const owner N] {
+    ptr cursor:const NestedName in W = head.nested_names
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref item:const NestedName in W -> {
+                if (item.exposed && matches(item.name, source, site.first, site.past)) return true
+                cursor = item.next
+            }
+        }
+    }
+    return false
+}
+
+# A visible constructor spelling can belong to several sums.
+# The checked subject selects its own parent after this world retires.
+export func case_candidates(names:EntryNames in N, scope:const Bindings in W,
+    source:const SourceBytes in N, arm:const CaseArm in N) -> void ∀[owner N, const owner W] {
+    ptr cursor:const Binding in W = scope.first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref head:const Binding in W -> {
+                if (head.nominal_form == (PlainSum:NominalForm) && exposes(head, source, arm.head)) {
+                    names.candidates = make CaseCandidate in N {
+                        arm = arm; domain = retained_key(head) where [N -> D]; next = names.candidates
+                    }
+                }
+                cursor = head.next
+            }
+        }
     }
 }
 
@@ -1253,10 +1297,11 @@ func copy_row(visible:bool, dest:Bindings in W, name:const SourceBytes in W, row
 }
 
 func add_nested(scope:Bindings in W, parent:Binding in W, source:const SourceBytes in I,
-    first:ByteOffset, past:ByteOffset, defaulted:bool, implicit_byte:bool, code:UInt64) -> void ∀[owner W, const owner I] {
+    first:ByteOffset, past:ByteOffset, defaulted:bool, implicit_byte:bool, code:UInt64) -> ref NestedName in W ∀[owner W, const owner I] {
     const ref label = copy(scope, source, first, past)
     const ref item = make NestedName in W { name = label; defaulted <- defaulted; exposed <- false; implicit_byte <- implicit_byte; code <- code; next = parent.nested_names }
     parent.nested_names = item
+    return item
 }
 
 # The first parent can arrive through a selection or a local contribution
@@ -1591,7 +1636,7 @@ func add(dest:Bindings in W, name:const SourceBytes in W, origin:const Binding i
         case names of {
             null -> { more <- false };
             ref arm:const NestedName in O -> {
-                add_nested(dest, item, arm.name, 0:ByteOffset, arm.name.size, publication && arm.defaulted, arm.implicit_byte, arm.code)
+                add_nested(dest, item, arm.name, 0:ByteOffset, arm.name.size, publication && arm.defaulted, arm.implicit_byte, arm.code):void
                 names = arm.next
             }
         }
@@ -3961,7 +4006,11 @@ func collect_nested(scope:Bindings in N, parent:Binding in N, source:const Sourc
     -> void ∀[owner N, const owner I, owner P] {
     ptr found:NestedName in N = nested(parent, source, first, past)
     case found of {
-        null -> { add_nested(scope, parent, source, first, past, false, implicit_byte, code) return };
+        null -> {
+            const ref local = add_nested(scope, parent, source, first, past, false, implicit_byte, code)
+            local.exposed <- true
+            return
+        };
         _ -> {}
     }
     if (parent.enumeration) {
