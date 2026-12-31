@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Keep the first written element’s decision
+
+At [56c2e37f](https://github.com/e-wrks/cod/tree/56c2e37fdfb28f28feb7ef3af80fec0cd5150bfd)
+the supplied element in [construction](Parser.cod#L953) reads
+`region_head` and `ordinary` each time it chooses a site. After the
+first ordinary value, even a type named region takes the ordinary
+path. A leading gap leaves the decision open. A copy of the flags
+at supply would lose both the first write and the caller's final read.
+
+[Checking](checking/Locals.cod#L108) uses the declaration span in the
+supplying activation's visible slots. [Preparation](GroupCalls.cod#L91)
+assigns a position only to a used Boolean local. A [shared record](GroupCalls.cod#L193)
+must contain each needed slot at the same position. The [environment](ValueEmission.cod#L67)
+carries a pointer to the supplier's private word for the duration of
+the synchronous call. [Unpacking](Values.cod#L149) keeps a local
+declared inside the element private to that invocation. Fixed values
+and controller/offset loans retain their existing paths. See CoD
+v0.13.1 [direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+Other mutable captures remain open.
+
+The [round observer](#pass-an-element-through-reader-methods) kept
+the actual site test and shortened the element to skip gaps, test
+the word `label` in place of parsing an option, update the flags
+and advance. After round it asserted that both flags could not be
+set together and exposed their values as distinct expression kinds.
+With a region head, `(, label)` and `(label, x)` chose options,
+`(x, label)` stayed ordinary and `(,)` set neither flag. With Link,
+`label` was ordinary. These tags are private observations. Parsing
+the real values and attaching them remains open.
+
+At each of packaged `-O0` and `-O2`, 2,432 comparisons covered both
+matching layouts, moving growth, each reservation failure, separate
+or shared source bytes, trailing trivia and a missing close. The
+earlier delimiter, nested and list checks also passed. The intact
+caller withheld output. With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `a830cbf2` and cod `8273a0e2` read all 137
+sources including 24 pcl through EOF, 2,244,220 and 2,244,202 bytes.
+Both stopped at preparation with status 1.
+
 ### Pass an element through Reader methods
 
 At [b7545108](https://github.com/e-wrks/cod/tree/b75451085de15b7fd1045c61ac293741c8d5dd80),
