@@ -13,6 +13,49 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Run the list close tests
+
+At [587e8c95](https://github.com/e-wrks/cod/tree/587e8c953a659b056caf0cf96652c03b76eb0199),
+[comma_list](Parser.cod#L157) runs both
+[separated overloads](../bundled/pcl/Parsing.cod#L370) on the
+installed parser input. The first test can skip the whole list.
+Inside the loop a comma advances the cursor, then look refreshes
+the token before the next test. With `x, # comment` followed by
+a newline and `}`, the caller gets the closing token back.
+
+[GroupCalls](GroupCalls.cod) uses the positions in the original
+supplier. One rule takes the fixed Rune input of the first overload.
+Another takes the source, run and token loans of comma_list.
+[Values](Values.cod) unpacks the used inputs on each full body
+entry. A loan keeps its controller and offset across movement.
+[ValueEmission](ValueEmission.cod) holds a normal Boolean answer
+through cleanup. Failure cannot publish it. A reached rejection
+still goes to its selected handler. Discarding the Boolean overload's
+answer preserves the effects. See CoD v0.13.1
+[effect installations in here callbacks](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#effect-installations-in-here-callbacks)
+and [scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#scalar-result-reception).
+
+The private 128-unit observer used the earlier
+[shortened declarations and collect](#pass-the-installed-input-to-list-helpers).
+A helper supplied advance as the element. RequireFirst on `}`
+consumed it. AllowEmpty left it alone. An asserting observer helper
+failed at entry only with AllowEmpty. With RequireFirst on `a, }`
+it failed after the refresh, leaving the token at the close.
+Separate checks supplied an empty or failing element, changed the
+delimiter to `界` and matched it to the separator to force the real
+diagnostic. Both matching owner widths, shared or separate input
+storage, moving growth and each failed reservation passed 3,480
+comparisons per level at packaged `-O0` and `-O2`, plus 5,664 earlier
+helper and initializer cases at each level.
+
+A direct assertion followed by a return in the supplied group still
+stops at the checked prefix. Mutable captures and the initializer's
+borrowed Reader with nested product arguments remain pending.
+With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `38c4b2e8` and cod `95d595a4` each read 137
+sources including 24 pcl to EOF, 2,226,399 and 2,226,381 bytes.
+Both stopped at preparation with status 1.
+
 ### Check the supplied list rules
 
 At [9b1df198](https://github.com/e-wrks/cod/tree/9b1df1987562d6357c3caee4055160ec1d758615),
