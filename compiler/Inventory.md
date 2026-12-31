@@ -13,6 +13,47 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Borrow the live parser view
+
+At [3cfc70b9](https://github.com/e-wrks/cod/tree/3cfc70b98c7be4388d1df0177a2dfc2c12ad02f1)
+the checker follows [during](../bundled/pcl/Parsing.cod) through
+`effect Parsing::@active = current` and the call to `parse()`.
+[Formation](Formation.cod) retains the selected cap, member and
+owner mapping for the local view contract. [Checking](checking/Views.cod)
+connects the operand to the existing receipt. Its fixed writable run and
+issue targets can qualify P for allocation with the installer's grant.
+The separate S role stays nonallocating. This covers one use of each
+owner binder. Repeated roles still need an owner comparison.
+
+The [supplied body](Parser.cod) names `item` and supplies another group.
+Both groups have `collect` as their lexical supplier. Looking up the
+nested group in the outer routine lost this call. The
+[checking environment](checking/Locals.cod) now carries the names of
+the body being checked alongside that supplier. The following
+`note_syntax` remains the continuation.
+
+A private 122-source observer saw the selected symbol, invocation and
+nested call after renaming the local and formal. Reversing the symbol
+binders exchanged the two role indices and restrictions. Changing the
+member alone and selecting the same spelling on another cap changed
+the corresponding identities. Calling an ordinary procedure in place
+of the supplied body left this path pending.
+
+The [historical lowering](https://github.com/e-wrks/cod-seed/blob/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/booter/cod/object/ModuleLowering.cod#L15242-L15248)
+also evaluates the operand before installation. The production check
+retains a single selection of live slots. Execution must keep the old
+association during preparation, borrow these slots on success and
+restore the previous association after deferred work. See CoD v0.12.1
+[Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#borrowing-a-lexical-record).
+This comparison covers checking only. Dynamic reads, invocation and
+restoration in the successor remain open.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each read 131 sources
+including 24 pcl files through EOF, 1,830,400 bytes for `cfe` and
+1,830,382 for `cod`. Both returned 1 at preparation without producing
+a successor.
+
 ### Select the borrowed components
 
 At [c0e153f2](https://github.com/e-wrks/cod/tree/c0e153f23358869e936272637dabf34e912a33ca)
