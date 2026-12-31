@@ -16,10 +16,10 @@ using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
-using "./Initialization.cod" { construct_local, assign_record, assign_local, local_bits, bits_return }
+using "./Initialization.cod" { initialized, construct_local, assign_record, assign_local, local_bits, bits_return }
 using "./Calls.cod" { Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
-using "./Locals.cod" { Environment, borrow_owner, matches_owner, actual, bound_slot, fixed_at, record_at, anchor, environment, materialize, bound_value }
+using "./Locals.cod" { Environment, borrow_owner, matches_owner, actual, bound_slot, fixed_at, loan_anchor, record_at, anchor, environment, materialize, bound_value }
 using "./Scalars.cod" { record, Context, slot, bind_component, value_context, delayed_write, scalar_statement, member_test, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
@@ -52,6 +52,12 @@ func scalar_input(ctx:const Context in N, env:const Environment in N, value:cons
         null -> { return false }
         ref use:const LocalUse in N -> {
             case actual(env, use.binder) of { null -> {}; _ -> { return true } }
+            case bound_slot(ctx.facts.slots, use.binder) of {
+                null -> {}
+                ref slot:const ValueSlot in N -> {
+                    case slot.target of { ProductType -> { return true }; _ -> {} }
+                }
+            }
             return case fixed_at(env, use.binder) of { null -> false; _ -> true }
         }
     }
@@ -389,8 +395,10 @@ func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:cons
     # A record bound here remains available to this arm's continuation.
     # Its creation stays checked even after its name leaves scope.
     ptr previous:const RecordBuild in N = env.records
+    ptr prior:const ProductReceipt in N = env.link
     val complete <- arm_body(ctx, check, env, names, group, terminal)
     env.records = previous
+    env.link = prior
     return complete
 }
 
@@ -422,8 +430,8 @@ func arm_body(ctx:Context in N, check:Checking in N, env:Environment in N, names
                                 }
                             }
                             case ctx.result of {
-                                RequiredProduct { const ref key = product, const ref role = role } -> {
-                                    if (expr.kind == (Name:ExpressionKind)) return return_record(ctx, env, expr, key, role)
+                                RequiredProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
+                                    if (expr.kind == (Name:ExpressionKind)) return return_record(ctx, env, expr, key, role, readonly)
                                     return forwarded_return(ctx, check, env, expr)
                                 }
                                 ProductType -> { return bits_return(ctx, check, env, expr) }
@@ -448,6 +456,7 @@ func arm_body(ctx:Context in N, check:Checking in N, env:Environment in N, names
                         case item.kind of {
                             ValueBinding -> { case env.handle of { null -> {}; _ -> { return false } } }
                             FixedReference -> {}
+                            PointerBinding -> { if (expr.kind != (NullLiteral:ExpressionKind)) return false }
                             ReferenceAssignment -> {}
                             ExpressionStatement -> {}
                             Match -> {}
@@ -628,14 +637,9 @@ func forwards_target(source:const SourceBytes in N, result:const MethodType in N
             case arg.loan of {
                 null -> { return false }
                 ref loan:const RequiredLoan in N -> {
-                    case loan.owner_input of {
-                        null -> { return false }
-                        ref grant:const CallInput in N -> {
-                            return case grant.forwarded of {
-                                null -> false
-                                ref input:const CallInput in N -> matches_owner(source, input, site)
-                            }
-                        }
+                    return case loan_anchor(loan) of {
+                        null -> false
+                        ref input:const CallInput in N -> matches_owner(source, input, site)
                     }
                 }
             }
@@ -700,31 +704,48 @@ func forwarded_return(ctx:Context in N, check:Checking in N, env:Environment in 
     }
 }
 
-# Later calls can change the target's fields or introduce another
-# record. The return still selects its own binding by declaration.
+# The target of a fixed binding can come from a make or a call.
+# Resolve its declaration before checking the selected result role.
 func return_record(ctx:Context in N, env:Environment in N, expr:const Expression in N,
-    key:const DefinitionKey in N, role:const ByteSpan in N) -> bool ∀[owner N] {
-    ptr selected_build:const RecordBuild in N = null
+    key:const DefinitionKey in N, role:const ByteSpan in N, limited:bool) -> bool ∀[owner N] {
     case env.current of {
         null -> { return false }
-        ref use:const LocalUse in N -> { selected_build = record_at(env, use.binder) }
-    }
-    case selected_build of {
-        null -> { return false }
-        ref build:const RecordBuild in N -> {
-            if (!same_key(build.fields.product.key, key) || !bound_value(env, build.declaration, expr)) return false
-            case build.anchor of {
-                null -> { return false }
-                ref actual:const CallInput in N -> {
-                    case product_owner(env.caller, role) of {
+        ref use:const LocalUse in N -> {
+            case fixed_at(env, use.binder) of {
+                null -> {}
+                ref loan:const RequiredLoan in N -> {
+                    case loan_anchor(loan) of {
                         null -> { return false }
-                        ref selected:const CallInput in N -> {
-                            if (actual is not selected) return false
-                            const ref read = record(ctx, expr, ReadRecord:ValueAction, ctx.result)
-                            read.record = build
-                            return true
+                        ref input:const CallInput in N -> { if (!matches_owner(ctx.source, input, role)) return false }
+                    }
+                    case selected_result(loan.source) of {
+                        null -> { return false }
+                        ref result:const MethodType in N -> {
+                            case result of {
+                                RequiredProduct { const ref target = product, val readonly <-, } -> {
+                                    if (!same_key(target, key) || (readonly && !limited)) return false
+                                }
+                                _ -> { return false }
+                            }
                         }
                     }
+                    if (!bound_value(env, loan.declaration, expr)) return false
+                    const ref read = record(ctx, expr, ReadRecord:ValueAction, ctx.result)
+                    read.loan = loan
+                    return true
+                }
+            }
+            case record_at(env, use.binder) of {
+                null -> { return false }
+                ref build:const RecordBuild in N -> {
+                    if (!same_key(build.fields.product.key, key) || !bound_value(env, build.declaration, expr)) return false
+                    case build.anchor of {
+                        null -> { return false }
+                        ref input:const CallInput in N -> { if (input is not product_owner(env.caller, role)) return false }
+                    }
+                    const ref read = record(ctx, expr, ReadRecord:ValueAction, ctx.result)
+                    read.record = build
+                    return true
                 }
             }
         }
@@ -863,7 +884,8 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                         case selected_link(ctx.facts, env) of {
                             null -> { return false }
                             ref dest:const ProductReceipt in N -> {
-                                if (dest.lexical is ctx.facts) return assign_local(ctx, check, env, dest, write.destination, expr)
+                                if (dest.lexical is ctx.facts || expr.kind == (FieldWrites:ExpressionKind) ||
+                                    expr.kind == (Construction:ExpressionKind)) return assign_local(ctx, check, env, dest, write.destination, expr)
                                 return rebind(ctx, check, env, item, expr)
                             }
                         }
@@ -896,8 +918,8 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             case item.next of { null -> {}; _ -> { return false } }
             case ctx.result of {
                 ProductType -> { return bits_return(ctx, check, env, expr) }
-                RequiredProduct { const ref key = product, const ref role = role } -> {
-                    if (expr.kind == (Name:ExpressionKind)) return return_record(ctx, env, expr, key, role)
+                RequiredProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
+                    if (expr.kind == (Name:ExpressionKind)) return return_record(ctx, env, expr, key, role, readonly)
                     case expr.literal of { null -> { return forwarded_return(ctx, check, env, expr) }; _ -> {} }
                     return return_group(ctx, check, env, expr)
                 }
@@ -966,7 +988,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
 
 # A direct make by init writes the result in the explicit owner
 # selected at the call. It introduces no intermediate binding.
-func direct_result(ctx:Context in N, caller:const Application in N, names:const EntryNames in N,
+func direct_result(ctx:Context in N, check:Checking in N, env:Environment in N, caller:const Application in N, names:const EntryNames in N,
     expr:const Expression in N) -> ptr const Initializers in N ∀[owner N] {
     case caller.placement of {
         null -> { case caller.destination of { null -> { return null in N }; _ -> {} } }
@@ -978,7 +1000,18 @@ func direct_result(ctx:Context in N, caller:const Application in N, names:const 
                 null -> { return null in N }
                 ref role:const ByteSpan in N -> {
                     if (!same_word(ctx.source, role.first, role.past, binder.first, binder.past)) return null in N
-                    return product_fields(ctx, names, expr, key)
+                    case caller.destination of {
+                        null -> { return product_fields(ctx, names, expr, key) }
+                        ref dest:const ResultOwner in N -> {
+                            case selected_product(ctx.entry, names, expr) of {
+                                null -> { return null in N }
+                                ref product:const RootProduct in N -> {
+                                    if (!same_key(product.key, key)) return null in N
+                                    return initialized(ctx, check, env, names, dest.allocator, product, expr)
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1162,7 +1195,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                         ProductType -> { if (!bits_return(ctx, check, env, expr)) return null in N }
                                         SumType -> { if (!sum_return(ctx, check, env, expr)) return null in N }
                                         _ -> {
-                                            result_fields = direct_result(ctx, caller, names, expr)
+                                            result_fields = direct_result(ctx, check, env, caller, names, expr)
                                             case result_fields of { null -> { return null in N }; _ -> {} }
                                         }
                                     }

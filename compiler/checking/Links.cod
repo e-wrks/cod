@@ -105,11 +105,12 @@ export func selected_link(facts:const Computation in N, env:const Environment in
     return null in N
 }
 
-func declare_slot(ctx:Context in N, slot:const ProductSlot in N, name:ByteSpan) -> void ∀[owner N] {
+func declare_slot(ctx:Context in N, slot:const ProductSlot in N, name:ByteSpan) -> ref const MethodType in N ∀[owner N] {
     const ref pointer = make NullableProduct in N {
         product = slot.target; role = slot.owner_name; readonly <- slot.readonly
     }
     local_slot(ctx.facts, name, pointer, null in N, true)
+    return pointer
 }
 
 export func read_slot(ctx:Context in N, subject:const ProductReceipt in N, expr:const Expression in N)
@@ -118,7 +119,7 @@ export func read_slot(ctx:Context in N, subject:const ProductReceipt in N, expr:
         null -> { return null in N }
         ref name:const ByteSpan in N -> {
             case bound_slot(ctx.facts.slots, name) of {
-                null -> { declare_slot(ctx, subject.slot, name) }
+                null -> { declare_slot(ctx, subject.slot, name):void }
                 _ -> {}
             }
             return read_link(ctx, expr, name)
@@ -142,11 +143,17 @@ export func bind_target(ctx:Context in N, subject:const ProductReceipt in N, bin
 export func receive_product(ctx:Context in N, env:Environment in N, check:Checking in N, slot:const ProductSlot in N, expr:const Expression in N)
     -> ptr const ProductReceipt in N ∀[owner N] {
     if (expr.kind == (NullLiteral:ExpressionKind)) {
-        if (named(ctx.source, slot.owner_name.first, slot.owner_name.past, "here")) {
-            case slot.declaration.binding of {
-                null -> { return null in N }
-                ref name:const ByteSpan in N -> { declare_slot(ctx, slot, name) }
+        val lexical <- named(ctx.source, slot.owner_name.first, slot.owner_name.past, "here")
+        case slot.declaration.binding of {
+            null -> { return null in N }
+            ref name:const ByteSpan in N -> {
+                const ref pointer = declare_slot(ctx, slot, name)
+                if (!lexical) {
+                    record(ctx, expr, NullLink:ValueAction, pointer):void
+                }
             }
+        }
+        if (lexical) {
             return make ProductReceipt in N { lexical = ctx.facts; slot = slot; call = null; owner_input = null; prior = env.link }
         }
         case borrow_owner(ctx.source, env.caller, slot.owner_name) of {
