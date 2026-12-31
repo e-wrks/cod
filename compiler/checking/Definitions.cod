@@ -63,8 +63,8 @@ export func selected_file(entry:const ReachedText in N, call:const Application i
 }
 
 # The entry's call list supplies the initial work. A status returned
-# through a region adds one continuation. A direct self call can
-# reuse the checked interpretation. Other cycles remain pending.
+# through a region adds one continuation. Bodies checks which
+# recursive calls can reuse an active interpretation.
 export data Active {
     ptr caller:const Application,
     const ref body:const MethodBody, ptr parent:const Active,
