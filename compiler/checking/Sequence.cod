@@ -1273,6 +1273,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
         null -> {}
         ref outer:const CapturedSlots in N -> {
             env.link = outer.link
+            env.borrowed = outer.borrowed
             env.enclosing = outer.acquired
             env.loan = outer.loan
             env.records = outer.records
