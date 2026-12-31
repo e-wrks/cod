@@ -18,7 +18,7 @@ using "./Project.cod" reached_file
 using "./checking/Definitions.cod" { selected_file, declared_product }
 using "./Entry.cod" grouped_write
 using "./checking/Views.cod" view_schema
-using "./checking/Calls.cod" { OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, selected_result, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, selected_result, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -87,7 +87,10 @@ func managed(target:const MethodType in N, edge:ByteLength) -> bool ∀[const ow
 # The target can also be an ordinary argument or occur in another field.
 func capture(graph:Functions in G, fn:Function in G, binder:ByteOffset,
     loan:const ViewLoan in N, provider:const Actions in N) -> bool ∀[owner G, const owner N] {
-    if (loan.provider is not provider) return false
+    case loan.access of {
+        InstalledView { const ref site = provider } -> { if (site is not provider) return false }
+        _ -> { return false }
+    }
     fn.installed <- true
     fn.captures = make LoanSlot in G {
         id <- fresh(graph); binder <- binder
@@ -106,7 +109,12 @@ func available(facts:const Computation in N) -> ptr const Actions in N ∀[const
             ref slot:const ValueSlot in N -> {
                 case slot.component of {
                     null -> { cursor = slot.next }
-                    ref loan:const ViewLoan in N -> { return loan.provider }
+                    ref loan:const ViewLoan in N -> {
+                        case loan.access of {
+                            InstalledView { const ref site = provider } -> { return site }
+                            _ -> { cursor = slot.next }
+                        }
+                    }
                 }
             }
         }
