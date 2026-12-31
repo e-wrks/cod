@@ -13,6 +13,51 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Reuse delimiter nodes in parameter lists
+
+At [9e4e039a](https://github.com/e-wrks/cod/tree/9e4e039ab89af416a00836b8b0305fdfaff93ef0)
+both `symbol_method_head` and `installation_or_transfer` reached the
+same [parameter list probe](grammar/heads/callables/Callables.cod#L86).
+A comma inside square brackets leaves `(a[b,c](d))x` unseparated.
+The outer comma in `(a[b,c],d)x` makes it separated. Both scans leave
+the caller’s token on `x`.
+
+The [selected slot](checking/Links.cod#L83) carries the computation
+that owns it, even for a null pointer. An unbound arm tests the
+offset. A bound arm saves the selected offset. When the probe pops
+`outer`, it still needs the old head to link it into `spare`.
+[Assignment](checking/Initialization.cod#L235) preserves this
+distinction. The [first placement](ValueEmission.cod#L108) opens
+lexical storage with the default four-byte links. Each access uses
+its current backing. See CoD v0.12.2
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Storage.md#binding-access-and-placement)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Regions.md#graph-edges-and-backing-movement).
+
+A private 128-unit observer emitted the selected functions at both
+input widths. At packaged `-O0` and `-O2` the two sibling groups needed
+one eight-byte node. Reading `outer` instead of `spare` for reuse
+needed two. Twenty-four nested groups needed 24. With source and
+token together or separate, each growth moved the backing. Failing
+each allocation in turn left the token on the opening delimiter,
+released any live storage and withheld the answer. Reversing both
+pointer declarations, the fields and the written initializers
+preserved the results. A separate 39-unit seed client with the probe
+and enum exposed passed nine comparisons.
+
+In [the bounded statement test](grammar/heads/publication/Publication.cod#L253)
+we kept the first two guards, then returned false from the probe
+and after the `unit` branch of `starts_statement`. The arrow after
+`unit T proc @x(a[b,c](d))` ruled out a statement. Replacing the
+arrow with `x` let it through. The enclosing comparison also passed
+with each allocation failure. The uncut probe still needs the
+escaped quotes at [the C language marker](grammar/heads/publication/Publication.cod#L271).
+Capturing local pointer slots in another full scope remains open.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read 137 sources including 24 pcl
+through EOF, 2,094,202 bytes for `cfe` and 2,094,184 for `cod`.
+Both stopped at preparation with status 1 before a successor.
+
 ### Keep two tokens across recursive lookahead
 
 At [6d80f3b5](https://github.com/e-wrks/cod/tree/6d80f3b526d2a927a85c924c9382a3de86913709)
