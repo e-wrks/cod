@@ -781,7 +781,7 @@ func product_type(entry:const ReachedText in N, ty:const MethodType in N)
 # Keep the declaring product, the actual owner input and each
 # intervening link. A readonly root or link limits later access.
 func projected(ctx:Context in N, expr:const Expression in N, label:ByteSpan, ty:const MethodType in N,
-    origin:const CallInput in N, readonly:bool, ptr base:const Projection in N,
+    ptr origin:const CallInput in N, readonly:bool, ptr base:const Projection in N,
     ptr receiver:const ProductMatch in N) -> ptr const CheckedValue in N ∀[owner N] {
     case product_type(ctx.entry, ty) of {
         null -> { return null in N }
@@ -792,7 +792,7 @@ func projected(ctx:Context in N, expr:const Expression in N, label:ByteSpan, ty:
 }
 
 func member_value(ctx:Context in N, expr:const Expression in N, label:ByteSpan, product:const RootProduct in N,
-    origin:const CallInput in N, readonly:bool, ptr base:const Projection in N,
+    ptr origin:const CallInput in N, readonly:bool, ptr base:const Projection in N,
     ptr receiver:const ProductMatch in N) -> ptr const CheckedValue in N ∀[owner N] {
     case product_member(ctx.source, product, label) of {
         null -> { return null in N }

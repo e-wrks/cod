@@ -435,6 +435,12 @@ func presence(names:EntryNames in N, scope:const Bindings in W, source:const Sou
     }
 }
 
+# After the null-first match has been resolved, its second arm
+# may bind the target or just test presence.
+export func first_arm(item:const Statement in N) -> ptr const CaseArm in N ∀[const owner N] {
+    case item.arms of { null -> { return null in N }; ref arms:const CaseItems in N -> { return arms.first } }
+}
+
 # The null arm precedes one typed reference arm. Leave the reference
 # out of the subject and out of the null arm's lexical environment.
 func nullable_arms(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
@@ -528,6 +534,20 @@ func match_names(names:EntryNames in N, scope:const Bindings in W, source:const 
                                     if (!case_body(names, scope, source, locals, arm)) return false
                                     cursor = arm.next
                                 }
+                            }
+                        }
+                    }
+                    case absent.next of {
+                        null -> {}
+                        ref other:const CaseArm in N -> {
+                            if (named(source, other.head.first, other.head.past, "_")) {
+                                case other.next of { null -> {}; _ -> { return stop(names, item.first, item.past) } }
+                                case absent.guard of { null -> {}; _ -> { return stop(names, item.first, item.past) } }
+                                case other.guard of { null -> {}; _ -> { return stop(names, item.first, item.past) } }
+                                case absent.receipt of { null -> {}; _ -> { return stop(names, item.first, item.past) } }
+                                case other.receipt of { null -> {}; _ -> { return stop(names, item.first, item.past) } }
+                                return case_body(names, scope, source, locals, absent) &&
+                                    case_body(names, scope, source, locals, other)
                             }
                         }
                     }
@@ -738,7 +758,7 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                     }
                     ref value:const Expression in N -> {
                         if (item.kind == (FixedReference:StatementKind) || item.kind == (ReferenceBinding:StatementKind) ||
-                            (item.kind == (Return:StatementKind) &&
+                            ((item.kind == (Return:StatementKind) || item.kind == (ReferenceAssignment:StatementKind)) &&
                                 (value.kind == (BareMake:ExpressionKind) || value.kind == (Construction:ExpressionKind) || value.kind == (FieldWrites:ExpressionKind)))) {
                             if (!construction(names, scope, source, locals, item, value)) return stop(names, value.first, value.past)
                         } else {

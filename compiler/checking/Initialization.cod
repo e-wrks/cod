@@ -3,16 +3,17 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" { ByteSpan, SourceBytes }
-using "./../Spelling.cod" same_word
+using "./../Spelling.cod" { named, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, Member, FieldMode }
-using "./../Formation.cod" { ProductField, RootProduct, EntryNames, links_to, same_key }
+using "./../Formation.cod" { ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, links_to, same_key }
 using "./../formation" { ArrayShape, octets, MethodType { ArrayReference, ArrayType, ProductType } }
-using "./Calls.cod" { Application, ValueSlot, same_array, CallInput, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
+using "./Calls.cod" { Computation, Application, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
 using "./Locals.cod" { Environment, owner_role, matches_owner, anchor, bound_value }
 using "./Entries.cod" Checking
 using "./Scalars.cod" { Context, checked_operand, record, word_product }
 using "./Records.cod" selected_product
 using "./Construction.cod" field_writes
+using "./Links.cod" selected_link
 
 func placed_bytes(path:const ArrayLoan in N, expected:const ArrayShape in N, owner_input:const CallInput in N)
     -> bool ∀[const owner N] {
@@ -148,6 +149,25 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
     }
 }
 
+# The lexical pointer and its owner are selected before the use
+# consumes a name. A link stores its current offset, including zero.
+func local_link(ctx:Context in N, check:Checking in N, env:Environment in N,
+    field:const ProductField in N, expr:const Expression in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    if (field.declaration.mode != (Nullable:FieldMode) || expr.kind != (Name:ExpressionKind)) return null in N
+    case selected_link(ctx.facts, env) of {
+        null -> { return null in N }
+        ref link:const ProductReceipt in N -> {
+            if (link.lexical is not ctx.facts) return null in N
+            if (!links_to(field, link.slot.target)) return null in N
+            if (link.slot.readonly) {
+                case field.declaration.readonly of { null -> { return null in N }; _ -> {} }
+            }
+            return checked_operand(ctx, check, env, expr)
+        }
+    }
+}
+
 func initialized(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
     ptr owner_input:const CallInput in N, product:const RootProduct in N, expr:const Expression in N)
     -> ptr const Initializers in N ∀[owner N] {
@@ -163,7 +183,10 @@ func initialized(ctx:Context in N, check:Checking in N, env:Environment in N, na
                             if (!inline_value(ctx, check, env, write)) return null in N
                         } else {
                             case owner_input of {
-                                null -> { return null in N }
+                                null -> {
+                                    write.value = local_link(ctx, check, env, write.field, write.input.value)
+                                    case write.value of { null -> { return null in N }; _ -> {} }
+                                }
                                 ref owner_slot:const CallInput in N -> {
                                     if (!initialize(ctx, check, env, names, owner_slot, write)) return null in N
                                 }
@@ -207,12 +230,72 @@ func destination(ctx:Context in N, check:Checking in N, env:Environment in N, le
 
 # Both operands remain attached to their own expressions. The selected
 # construction determines the source, independently of the old field.
+# A local pointer can receive a fresh allocation, the target saved
+# at a match, or a link from that target. Only the first can grow here.
+export func assign_local(ctx:Context in N, check:Checking in N, env:Environment in N,
+    dest:const ProductReceipt in N, left:const Expression in N, expr:const Expression in N)
+    -> bool ∀[owner N] {
+    if (left.kind != (Name:ExpressionKind)) return false
+    case checked_operand(ctx, check, env, left) of { null -> { return false }; _ -> {} }
+    if (expr.kind == (Construction:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind)) {
+        case expr.placement of {
+            null -> { return false }
+            ref role:const ByteSpan in N -> { if (!named(ctx.source, role.first, role.past, "here")) return false }
+        }
+        case selected_product(ctx.entry, env.names, expr) of {
+            null -> { return false }
+            ref product:const RootProduct in N -> {
+                if (!same_key(product.key, dest.slot.target)) return false
+                case initialized(ctx, check, env, env.names, null in N, product, expr) of {
+                    null -> { return false }
+                    ref fields:const Initializers in N -> {
+                        const ref ty = make ProductType in N { product = product.key }
+                        const ref creation = record(ctx, expr, NewRecord:ValueAction, ty)
+                        creation.bits = fields
+                        return true
+                    }
+                }
+            }
+        }
+    }
+    case ctx.receiver of {
+        null -> { return false }
+        ref held:const ProductMatch in N -> {
+            if (held.subject.lexical is not ctx.facts) return false
+            case checked_operand(ctx, check, env, expr) of {
+                null -> { return false }
+                ref value:const CheckedValue in N -> {
+                    case value.projection of {
+                        null -> {
+                            case value.slot of {
+                                null -> { return false }
+                                ref slot:const ValueSlot in N -> {
+                                    if (slot.binder.first != held.binding.name.first || slot.binder.past != held.binding.name.past) return false
+                                    return same_key(held.binding.target, dest.slot.target) && (!held.binding.readonly || dest.slot.readonly)
+                                }
+                            }
+                        }
+                        ref field:const Projection in N -> {
+                            return field.receiver is held && field.field.declaration.mode == (Nullable:FieldMode) &&
+                                links_to(field.field, dest.slot.target) && (!field.readonly || dest.slot.readonly)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 export func assign_record(ctx:Context in N, check:Checking in N, env:Environment in N, left:const Expression in N,
     expr:const Expression in N) -> bool ∀[owner N] {
     case destination(ctx, check, env, left) of {
         null -> { return false }
         ref dest:const Projection in N -> {
             if (!dest.rebindable) return false
+            case dest.owner_input of {
+                null -> { return case local_link(ctx, check, env, dest.field, expr) of { null -> false; _ -> true } }
+                _ -> {}
+            }
             case env.records of {
                 null -> { return false }
                 ref source:const RecordBuild in N -> {
