@@ -1,0 +1,174 @@
+"""Check the constructor of a directly installed bits value."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" { SourceBytes, ByteSpan }
+using "./../Syntax.cod" { Argument, Expression, ExpressionKind, FieldMode, Member, Block, MethodGroup, Routine, Parameter, Statement, StatementKind, Transfer, InstallationInputs }
+using "./../Spelling.cod" { named, same_word }
+using "./../Formation.cod" { LocalUse, EntryNames, ValueInstallation, ProductField, RootProduct }
+using "./../formation" { FormalInput, BodySignature, MethodType { BoolType, HereType, ParameterLoan } }
+using "./Calls.cod" { Application, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
+using "./Locals.cod" { Environment, occurrence }
+using "./Entries.cod" Checking
+using "./Scalars.cod" { Context, checked_operand }
+using "./Construction.cod" { product_member, initialized, append_field, complete }
+using "./Definitions.cod" declared_product
+
+# Both parameter lists have resolved Boolean inputs. Prepare each positional
+# literal once, even when the arm uses it twice or initializes fields backwards.
+func prepare(ctx:Context in N, check:Checking in N, env:Environment in N, routine:const Routine in N,
+    arm:const MethodGroup in N, inputs:const InstallationInputs in N) -> bool ∀[owner N] {
+    ptr labels:const Parameter in N = routine.parameters
+    ptr locals:const Parameter in N = arm.parameters
+    ptr cursor:const Argument in N = inputs.first
+    while (true) {
+        case cursor of {
+            null -> {
+                case labels of { null -> {}; _ -> { return false } }
+                return case locals of { null -> true; _ -> false }
+            }
+            ref arg:const Argument in N -> {
+                case labels of { null -> { return false }; ref label:const Parameter in N -> { labels = label.next } }
+                case locals of { null -> { return false }; ref param:const Parameter in N -> { locals = param.next } }
+                case arg.marker of { null -> {}; _ -> { return false } }
+                if (arg.value.kind != (BooleanLiteral:ExpressionKind)) return false
+                case checked_operand(ctx, check, env, arg.value) of { null -> { return false }; _ -> {} }
+                cursor = arg.next
+            }
+        }
+    }
+    return false
+}
+
+func supplied(source:const SourceBytes in N, arm:const MethodGroup in N, inputs:const InstallationInputs in N,
+    expr:const Expression in N) -> ptr const Argument in N ∀[const owner N] {
+    if (expr.kind != (Name:ExpressionKind)) return null in N
+    ptr locals:const Parameter in N = arm.parameters
+    ptr cursor:const Argument in N = inputs.first
+    while (true) {
+        case locals of {
+            null -> { return null in N }
+            ref param:const Parameter in N -> {
+                case cursor of {
+                    null -> { return null in N }
+                    ref arg:const Argument in N -> {
+                        if (same_word(source, param.name.first, param.name.past, expr.first, expr.past)) return arg
+                        cursor = arg.next
+                    }
+                }
+                locals = param.next
+            }
+        }
+    }
+    return null in N
+}
+
+func store(ctx:const Context in N, build:Initializers in N, write:const Transfer in N,
+    arg:const Argument in N) -> bool ∀[owner N] {
+    if (!named(ctx.source, write.marker.first, write.marker.past, "<-")) return false
+    if (write.destination.kind != (Name:ExpressionKind)) return false
+    val name <- make ByteSpan { first <- write.destination.first; past <- write.destination.past }
+    case product_member(ctx.source, build.product, name) of {
+        null -> { return false }
+        ref field:const ProductField in N -> {
+            if (field.declaration.mode != (Plain:FieldMode) || initialized(build, field)) return false
+            case field.target of { BoolType -> {}; _ -> { return false } }
+            case fact(ctx.facts, arg.value) of {
+                null -> { return false }
+                ref value:const CheckedValue in N -> { append_field(build, field, arg, value) }
+            }
+            return true
+        }
+    }
+}
+
+func construct(ctx:Context in N, check:Checking in N, env:Environment in N, selection:const ValueInstallation in N,
+    inputs:const InstallationInputs in N, arm:const MethodGroup in N) -> ptr const Initializers in N ∀[owner N] {
+    if (!prepare(ctx, check, env, selection.constructor, arm, inputs)) return null in N
+    case declared_product(ctx.entry, selection.product) of {
+        null -> { return null in N }
+        ref product:const RootProduct in N -> {
+            const ref build = make Initializers in N { product = product; first = null; last = null }
+            ptr cursor:const Statement in N = arm.body.body
+            while (true) {
+                case cursor of {
+                    null -> {
+                        if (!complete(build)) return null in N
+                        return build
+                    }
+                    ref item:const Statement in N -> {
+                        if (item.kind != (ValueTransfer:StatementKind)) return null in N
+                        case item.value of {
+                            null -> { return null in N }
+                            ref expr:const Expression in N -> {
+                                case supplied(ctx.source, arm, inputs, expr) of {
+                                    null -> { return null in N }
+                                    ref arg:const Argument in N -> {
+                                        case item.transfer of {
+                                            null -> { return null in N }
+                                            ref write:const Transfer in N -> {
+                                                if (!store(ctx, build, write, arg)) return null in N
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        cursor = item.next
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+export func initialize_value(ctx:Context in N, check:Checking in N, env:Environment in N,
+    names:const EntryNames in N, item:const Statement in N) -> ptr const Initializers in N ∀[owner N] {
+    case names.installation of {
+        null -> { return null in N }
+        ref selection:const ValueInstallation in N -> {
+            if (selection.statement is not item) return null in N
+            return construct(ctx, check, env, selection, selection.inputs, selection.arm)
+        }
+    }
+}
+
+# Only the first niladic formal is supported. The return of the full
+# group supplies the same reference as the enclosing procedure.
+export func returning_body(env:Environment in N, item:const Statement in N) -> ptr const CallInput in N ∀[owner N] {
+    if (item.kind != (Return:StatementKind)) return null in N
+    case item.next of { null -> {}; _ -> { return null in N } }
+    case env.caller.substitution of { null -> { return null in N }; _ -> {} }
+    case env.caller.inputs.first of {
+        null -> { return null in N }
+        ref input:const CallInput in N -> {
+            if (input.form != (SuppliedBody:InputForm)) return null in N
+            case input.formal of {
+                null -> { return null in N }
+                ref slot:const FormalInput in N -> {
+                    case slot.target of {
+                        HereType { const ref signature = signature } -> {
+                            case signature.first of { null -> {}; _ -> { return null in N } }
+                            case signature.result of { ParameterLoan -> {}; _ -> { return null in N } }
+                        }
+                        _ -> { return null in N }
+                    }
+                }
+            }
+            case env.current of {
+                null -> { return null in N }
+                ref local:const LocalUse in N -> {
+                    case item.value of {
+                        null -> { return null in N }
+                        ref expr:const Expression in N -> {
+                            if (!occurrence(expr, local, env.routine)) return null in N
+                            env.current = local.next
+                            return input
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

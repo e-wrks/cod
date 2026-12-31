@@ -318,7 +318,7 @@ with tempfile.TemporaryDirectory() as work:
         }
     }
     const ref selected = make Bindings in W {
-        bundles = null; first = null; fresh = null; forwarded = null; operators = rows
+        bundles = null; values = null; first = null; fresh = null; forwarded = null; operators = rows
         rejected = null; blocked = null; denied = null; private_names = null
     }
     return selected""" + bounded[end:]

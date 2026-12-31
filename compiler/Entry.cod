@@ -3,11 +3,11 @@ default {}
 
 using "bytes" { ByteOffset, ByteLength, (+) }
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, SuppliedGroup, arm_binding, PresenceBinding, RecordLocal, pointer_slot, array_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members }
+using "./Formation.cod" { Bindings, EntryNames, resolve_installation, SuppliedGroup, arm_binding, PresenceBinding, RecordLocal, pointer_slot, array_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members }
 using "./ByteCopy.cod" array_inputs
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
-using "./Syntax.cod" { RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Transfer, Block, BlockForm, CaseItems, CaseArm, CallbackHead, CallbackParameter, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Alternatives, Argument, Operation, CallClause }
+using "./Syntax.cod" { Unit, InstallationSite, InstallationInputs, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Transfer, Block, BlockForm, CaseItems, CaseArm, CallbackHead, CallbackParameter, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Alternatives, Argument, Operation, CallClause }
 using "./ByteCopy.cod" resolve_copy
 export EntryNames
 
@@ -692,10 +692,38 @@ func region_result(names:EntryNames in N, scope:const Bindings in W, source:cons
     }
 }
 
+func installed_inputs(names:EntryNames in N, scope:const Bindings in W, unit:const Unit in N, source:const SourceBytes in N,
+    ptr locals:const Local in N, item:const Statement in N) -> bool ∀[owner N, const owner W] {
+    ptr cursor:const Argument in N = null
+    case item.installation of {
+        null -> { return false }
+        ref site:const InstallationSite in N -> {
+            case site.inputs of {
+                null -> { return false }
+                ref list:const InstallationInputs in N -> {
+                    names.installation = resolve_installation(scope, unit, source, item, list)
+                    case names.installation of { null -> { return false }; _ -> {} }
+                    cursor = list.first
+                }
+            }
+        }
+    }
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref arg:const Argument in N -> {
+                if (!operand(names, scope, source, locals, arg.value)) return false
+                cursor = arg.next
+            }
+        }
+    }
+    return false
+}
+
 # Only ordinary headers with supported inputs reach this walk. A gap in
 # one body does not stop name resolution for any other definition.
 func body_names(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
-    routine:const Routine in N) -> void ∀[owner N, const owner W] {
+    unit:const Unit in N, routine:const Routine in N) -> void ∀[owner N, const owner W] {
     ptr locals:const Local in N = null
     case routine.receiver of {
         null -> {}
@@ -721,6 +749,11 @@ func body_names(names:EntryNames in N, scope:const Bindings in W, source:const S
             case block.body of {
                 null -> { return }
                 ref item:const Statement in N -> {
+                    if (item.kind == (DirectInstallation:StatementKind)) {
+                        if (!installed_inputs(names, scope, unit, source, locals, item)) { stop(names, item.first, item.past):void; return }
+                        statements(names, scope, source, locals, true, item.next):void
+                        return
+                    }
                     if (item.kind == (FixedReference:StatementKind)) {
                         names.byte_copy = resolve_copy(scope, source, routine, item)
                         case names.byte_copy of { null -> {}; _ -> { return } }
@@ -733,7 +766,7 @@ func body_names(names:EntryNames in N, scope:const Bindings in W, source:const S
     }
 }
 
-export func resolve_bodies(scope:const Bindings in W, source:const SourceBytes in N, bodies:Bodies in N)
+export func resolve_bodies(scope:const Bindings in W, source:const SourceBytes in N, unit:const Unit in N, bodies:Bodies in N)
     -> void ∀[const owner W, owner N] {
     ptr cursor:MethodBody in N = bodies.first
     while (true) {
@@ -742,7 +775,7 @@ export func resolve_bodies(scope:const Bindings in W, source:const SourceBytes i
             ref body:MethodBody in N -> {
                 case body.names of {
                     null -> {}
-                    ref names:EntryNames in N -> { body_names(names, scope, source, body.routine) }
+                    ref names:EntryNames in N -> { body_names(names, scope, source, unit, body.routine) }
                 }
                 cursor = body.next
             }

@@ -14,7 +14,7 @@ using "./formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodType {
 using "./ProductStorage.cod" { FieldLocation, locate }
 using "./Project.cod" reached_file
 using "./checking/Definitions.cod" selected_file
-using "./checking/Calls.cod" { Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, selected_result, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, selected_result, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -83,20 +83,7 @@ func slots(fn:Function in G, facts:const Computation in N, edge:ByteLength) -> b
     return false
 }
 
-export func fact(facts:const Computation in N, expr:const Expression in N)
-    -> ptr const CheckedValue in N ∀[const owner N] {
-    ptr cursor:const CheckedValue in N = facts.values
-    while (true) {
-        case cursor of {
-            null -> { return null in N }
-            ref item:const CheckedValue in N -> {
-                if (item.expression is expr) return item
-                cursor = item.next
-            }
-        }
-    }
-    return null in N
-}
+export fact
 
 func operation(graph:Functions in G, kind:ValueAction) -> ref Term in G ∀[owner G] {
     return make Term in G {

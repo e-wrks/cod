@@ -42,6 +42,22 @@ export data CheckedValue {
 }
 export data Computation { ptr slots:const ValueSlot, ptr values:const CheckedValue }
 
+export func fact(facts:const Computation in N, expr:const Expression in N)
+    -> ptr const CheckedValue in N ∀[const owner N] {
+    ptr cursor:const CheckedValue in N = facts.values
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref item:const CheckedValue in N -> {
+                if (item.expression is expr) return item
+                cursor = item.next
+            }
+        }
+    }
+    return null in N
+}
+
+
 # Termination belongs only to the outer application, after normal
 # receipt of the status. A symbolic call still needs its installation.
 export enum CallForm:UInt8 { FreeInvocation, HostExit, PendingSymbol, TextMeasure }
@@ -111,6 +127,7 @@ export data Projection {
     const ref field:const ProductField, readonly:bool,
 }
 export data Actions {
+    ptr initialization:const Initializers, ptr invoked:const CallInput,
     ptr acquired:const Acquisition,
     ptr records:const RecordBuild,
     ptr present:const ProductMatch,

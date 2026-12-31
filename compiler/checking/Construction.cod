@@ -7,7 +7,7 @@ using "./../Spelling.cod" { named, matches }
 using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Member, FieldMode }
 using "./../Formation.cod" { ProductField, RootProduct }
 using "./../formation" MethodType { ProductType }
-using "./Calls.cod" { Initializers, FieldWrite }
+using "./Calls.cod" { CheckedValue, Initializers, FieldWrite }
 
 export func marked(source:const SourceBytes in N, arg:const Argument in N, spelling:const String in T)
     -> bool ∀[const owner N, const owner T] {
@@ -37,7 +37,7 @@ export func product_member(source:const SourceBytes in N, product:const RootProd
     return null in N
 }
 
-func initialized(build:const Initializers in N, field:const ProductField in N) -> bool ∀[const owner N] {
+export func initialized(build:const Initializers in N, field:const ProductField in N) -> bool ∀[const owner N] {
     ptr cursor:const FieldWrite in N = build.first
     while (true) {
         case cursor of {
@@ -49,6 +49,18 @@ func initialized(build:const Initializers in N, field:const ProductField in N) -
         }
     }
     return false
+}
+
+export func append_field(build:Initializers in N, field:const ProductField in N, arg:const Argument in N,
+    ptr value:const CheckedValue in N) -> void ∀[owner N] {
+    const ref write = make FieldWrite in N {
+        field = field; input = arg; next = null; value = value; nested = null; bytes = null
+    }
+    case build.last of {
+        null -> { build.first = write }
+        ref prior:FieldWrite in N -> { prior.next = write }
+    }
+    build.last = write
 }
 
 func initialize(source:const SourceBytes in N, build:Initializers in N,
@@ -69,14 +81,7 @@ func initialize(source:const SourceBytes in N, build:Initializers in N,
                         if (field.declaration.mode != (Nullable:FieldMode)) return false
                         case field.target of { ProductType -> {}; _ -> { return false } }
                     }
-                    const ref write = make FieldWrite in N {
-                        field = field; input = arg; next = null; value = null; nested = null; bytes = null
-                    }
-                    case build.last of {
-                        null -> { build.first = write }
-                        ref prior:FieldWrite in N -> { prior.next = write }
-                    }
-                    build.last = write
+                    append_field(build, field, arg, null in N)
                     return true
                 }
             }
@@ -97,6 +102,10 @@ func writes(source:const SourceBytes in N, build:Initializers in N, value:const 
             }
         }
     }
+    return complete(build)
+}
+
+export func complete(build:const Initializers in N) -> bool ∀[const owner N] {
     ptr fields:const ProductField in N = build.product.first
     while (true) {
         case fields of {
