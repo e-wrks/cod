@@ -47,16 +47,19 @@ invoking user's PATH. See [the launch check](../design/Building.md#save-and-run-
 
 The compiler and its output have different byte owners. The compiler
 uses [regional loans](../translator/runtime/delivery.hpp). Each
-generated program gets a [C11 adapter](../compiler/StandardErrorAbi.c)
-compiled together with the unchanged [bundled provider](../bundled/os/file/StandardErrorPosix.c).
-Only the generated program uses this object's `input_bytes`. It bounds
-the synchronous loan against the image constant. See CoD v0.12.1
+generated program gets a [C11 adapter](../compiler/ImageAbi.c)
+compiled together with the unchanged [standard error](../bundled/os/file/StandardErrorPosix.c)
+and [input](../bundled/os/file/InputPosix.c) providers.
+In that image, `input_bytes` checks immutable bytes against their extent.
+For a writable loan, `output_bytes` checks the offset and count against the
+current allocation, then resolves the address for the synchronous read.
+Neither provider retains the address. See CoD v0.12.1
 [Borrowed locations](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/NativeInterop.md#borrowed-locations)
 and [Native handles](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/NativeInterop.md#native-handles).
 
 The build writes the target object as a private byte initializer in
-`stderr_object.inc`. The host provider carries it in the compiler image.
-On a production build it stages `stderr.o` beside `module.bc`, closes
+`image_object.inc`. The host provider carries it in the compiler image.
+On a production build it stages `image.o` beside `module.bc`, closes
 both before linking and removes both on departure. Launch requires no
 access to the provider source or the generated tree. [CoD emission](../compiler/Build.cod)
 alone decides when to call its leaves.

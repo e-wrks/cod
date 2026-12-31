@@ -13,6 +13,44 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Emit the checked file read
+
+At [13f59274](https://github.com/e-wrks/cod/tree/13f59274587e0a422a3f1d159c525e968fe9496e)
+a private 110-unit client followed the actual `cfe` call to
+[read_bytes](Project.cod) and required [file_input](InputOperation.cod)
+before adding the [file operation](InputEmission.cod) to a small LLVM
+observer. It used the production verifier, linker and [image adapter](../tools/README.md).
+The observer supplied the path and storage and inspected the answer.
+The saved compiler entry still needs to connect that operation to its
+own control flow.
+
+The preparation checks the selected [provider](../bundled/os/file/Input.cod)
+and the order and reachability of its calls. Making finish conditional
+kept the same static calls but withheld the operation. So did reversing
+the open test, using a different finish procedure or replacing the file
+size with zero. Renaming locals or spelling `!` as `not` kept the read.
+
+At both widths a missing file returned offset zero. An empty file
+returned an aligned nonzero offset with count zero. After another 4 MiB
+reserve, the last byte of a 129024-byte file ending in 界 was 140, and
+`A NUL B` ended in 66. Directory, dangling final link and non-directory
+parent produced I/O departures and left the result slot untouched.
+An acquired handle is disposed on each exit. Only a completed exact
+read reaches explicit finish. See CoD v0.12.1
+[Native handles](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/NativeInterop.md#native-handles).
+
+For [graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement),
+the payload must fit after padding and the eight-byte count.
+A private `realloc` wrapper on emitted bitcode saw a request for exactly
+2³² bytes from used extents 17, 24 and 25. One more byte failed before
+the request. Forcing allocation failure preserved the old bytes and
+allowed a subsequent empty array at 24, 24 and 32 respectively.
+The wide path uses a practical host object limit of 2⁶³−1 bytes.
+
+Both unmodified commands read 117 files each including 24 pcl files.
+The traced totals were 1,551,041 bytes for `cfe` and 1,551,023 for `cod`.
+Both stopped at preparation on their own inputs with no successor.
+
 ### Follow the file result into analyze
 
 At [939c7061](https://github.com/e-wrks/cod/tree/939c70617646d1d8386de324c337562aadbbd0e2)
