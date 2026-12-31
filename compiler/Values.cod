@@ -358,6 +358,10 @@ func field_read(result:Term in G, graph:Functions in G, entry:const ReachedText 
                 null -> {}
                 ref arm:const ProductMatch in N -> { binder <- arm.binding.name.first }
             }
+            case field.matched of {
+                null -> {}
+                ref match:const FieldMatch in N -> { binder <- match.binding.name.first }
+            }
             result.first = slot_read(graph, binder)
         }
         _ -> {
@@ -539,7 +543,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     case fact(facts, expr) of {
         null -> { return null in G }
         ref value:const CheckedValue in N -> {
-            if (value.operation_kind == (BuildBits:ValueAction) ||
+            if (value.operation_kind == (CaseAnswer:ValueAction) || value.operation_kind == (BuildBits:ValueAction) ||
                 value.operation_kind == (BuildSum:ValueAction) || value.operation_kind == (ClearLink:ValueAction) ||
                 value.operation_kind == (ElementPlace:ValueAction)) return null in G
             case value.target of {

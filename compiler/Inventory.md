@@ -13,6 +13,40 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Select the last operand
+
+At [b7e5a9e2](https://github.com/e-wrks/cod/tree/b7e5a9e2c47cb9f1f3528f565ee9cc7aac3dd202)
+the checker followed [finish_chain](Parser.cod#L1697) on the intact
+compiler input. It checked the saved fields before the suffix call,
+the guarded assignment of the nullable statement to `chain.split`,
+the case on [last_operand](Grouping.cod#L116) and the return of
+`chain.result` in the document. Both arms keep their original sites.
+Only the present arm binds `last`, with the expression type and
+owner from the selected call. A 128-unit observer distinguished
+replacing the first bound, clearing the split instead of supplying
+the statement and changing each arm’s answer separately. Renaming
+the present binder preserved its selection.
+
+The selected `last_operand` ran in isolation. It starts with
+`chain.value`. Without a last step the caller gets that value.
+With a step, its `operand` replaces the local value even when the
+offset is zero. The step uses the chain’s controller and its own
+matched offset. The stored links remain unchanged. A missing
+operand represented by an expression node is still a present target.
+
+At packaged `-O0` and `-O2`, 2,160 comparisons covered both widths,
+including wide offsets above 2³². Selecting the first step or
+omitting the assignment changed results. Reordering fields and
+renaming the binding retained the expected targets.
+See [CoD v0.12.2, Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Source.md#matching-and-control)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Regions.md#graph-edges-and-backing-movement).
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read 137 files including 24 pcl
+through EOF, 2,133,908 bytes for `cfe` and 2,133,890 for `cod`.
+Preparation stopped with status 1 before a successor. Execution of
+the surrounding value case and suffix loop remains open.
+
 ### Build and return the expression chain
 
 At [9cf8f2a4](https://github.com/e-wrks/cod/tree/9cf8f2a407864642a071b4261199d17b56c18421)

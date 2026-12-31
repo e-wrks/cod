@@ -236,21 +236,26 @@ export func return_link(ctx:Context in N, env:Environment in N, expr:const Expre
     if (expr.kind == (PlacedNull:ExpressionKind)) return return_absence(ctx, env, expr)
     return case ctx.result of {
         NullableProduct { const ref key = product, const ref role = role, val readonly <-, } ->
-            present_result(ctx, env, expr, link, key, role, readonly)
+            link_result(ctx, env, expr, link, key, role, readonly, true)
         RequiredProduct { const ref key = product, const ref role = role, val readonly <-, } ->
-            present_result(ctx, env, expr, link, key, role, readonly)
+            link_result(ctx, env, expr, link, key, role, readonly, false)
         _ -> false
     }
 }
 
-func present_result(ctx:Context in N, env:Environment in N, expr:const Expression in N, link:const ProductReceipt in N,
-    key:const DefinitionKey in N, role:const ByteSpan in N, readonly:bool) -> bool ∀[owner N] {
+func link_result(ctx:Context in N, env:Environment in N, expr:const Expression in N, link:const ProductReceipt in N,
+    key:const DefinitionKey in N, role:const ByteSpan in N, readonly:bool, nullable:bool) -> bool ∀[owner N] {
     if (!same_key(key, link.slot.target)) return false
     case result_input(env.caller, role) of {
         null -> { return false }
         ref arg:const CallInput in N -> { if (arg is not local_owner(link)) return false }
     }
     if (expr.kind != (Name:ExpressionKind)) return false
+    if (nullable && selected_link(ctx.facts, env) is link) {
+        if (link.slot.readonly && !readonly) return false
+        if (!bound_value(env, link.slot.declaration, expr)) return false
+        return case read_slot(ctx, link, expr) of { null -> false; _ -> true }
+    }
     case ctx.receiver of {
         null -> { return false }
         ref present:const ProductMatch in N -> {
@@ -277,12 +282,7 @@ export func rebind(ctx:Context in N, check:Checking in N, env:Environment in N,
                 null -> { return false }
                 ref write:const Transfer in N -> {
                     if (!bound_value(env, link.slot.declaration, write.destination)) return false
-                    case link.slot.declaration.binding of {
-                        null -> { return false }
-                        ref name:const ByteSpan in N -> {
-                            case read_link(ctx, write.destination, name) of { null -> { return false }; _ -> {} }
-                        }
-                    }
+                    case read_slot(ctx, link, write.destination) of { null -> { return false }; _ -> {} }
                 }
             }
             case field_link(ctx, check, env, link.slot, expr) of {

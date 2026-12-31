@@ -4,7 +4,7 @@ default {}
 using "cod/operators" (==)
 using "bytes" ByteLength
 using "pcl" ByteSpan
-using "./Syntax.cod" { Statement, StatementKind, Expression, Block }
+using "./Syntax.cod" { Statement, StatementKind, Expression, CaseArm, Block }
 using "./Revision.cod" ReachedText
 using "./checking/Calls.cod" { Application, Actions, CallInput, CallInputs, InputForm, RecordBuild, ValueSlot, ValueAction, CheckedValue }
 using "./Values.cod" { Functions, Function, ValueId, fresh, fact, update, array_producer }
@@ -111,10 +111,14 @@ func application(steps:const Actions in N, item:const Statement in N)
 
 export func response(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
     loads:const ArgumentLoad in G, load:const Application in N, sources:const RecordBuild in N,
-    steps:const Actions in N, block:const Block in N, edge:ByteLength, document_edge:ByteLength,
+    steps:const Actions in N, arm:const CaseArm in N, edge:ByteLength, document_edge:ByteLength,
     ptr selection:const ArrayMatch in N)
     -> ptr const Response in G ∀[owner G, const owner N] {
-    ptr cursor:const Statement in N = block.body
+    ptr cursor:const Statement in N = null
+    case arm.body of {
+        null -> { return null in G }
+        ref block:const Block in N -> { cursor = block.body }
+    }
     ptr sent:const Notification in G = null
     case cursor of {
         null -> { return null in G }

@@ -3,10 +3,10 @@ default {}
 
 using "cod/operators" { (==), (<=), (<) }
 using "pcl" { SourceBytes, ByteSpan }
-using "./../Syntax.cod" { Argument, CallbackLiteral, BlockForm, Block, CaseArm, Receiver, Statement, StatementKind, Routine, Operation, Transfer, Expression, ExpressionKind }
+using "./../Syntax.cod" { Argument, Member, FieldMode, CallbackLiteral, BlockForm, Block, CaseArm, Receiver, Statement, StatementKind, Routine, Operation, Transfer, Expression, ExpressionKind }
 using "./../Spelling.cod" { named, same_word }
-using "./../Entry.cod" { first_arm, grouped_write }
-using "./../Formation.cod" { ProductField, Facility, LocalUse, ViewInstallation, DelayedTransfer, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
+using "./../Entry.cod" { first_arm, binding_for, grouped_write }
+using "./../Formation.cod" { links_to, ProductField, Facility, LocalUse, ViewInstallation, DelayedTransfer, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
 using "./../formation" { ViewRole, ArrayShape, octets, MethodType { NullableProduct, UInt64Brand, UInt64Type, BoolType, ProductType, SumType, ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType } }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
@@ -17,7 +17,7 @@ using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { construct_local, assign_record, assign_local, local_bits, bits_return }
-using "./Calls.cod" { InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
+using "./Calls.cod" { Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Locals.cod" { Environment, borrow_owner, matches_owner, actual, bound_slot, fixed_at, record_at, anchor, environment, materialize, bound_value }
 using "./Scalars.cod" { record, Context, slot, bind_component, value_context, delayed_write, scalar_statement, member_test, bind_call, argument as scalar_argument, checked_operand, cell_literal }
@@ -487,7 +487,7 @@ func match_bytes(ctx:Context in N, check:Checking in N, env:Environment in N,
                 binding.owner_name.first, binding.owner_name.past)) return false
         }
     }
-    if (!arm(ctx, check, env, names, binding.absent, true)) return false
+    if (!arm(ctx, check, env, names, binding.absent.body, true)) return false
     case subject.source.destination of {
         null -> { return false }
         ref dest:const ResultOwner in N -> {
@@ -503,23 +503,8 @@ func binding_at(names:const EntryNames in N, item:const Statement in N)
     -> ptr const PresenceBinding in N ∀[const owner N] {
     case first_arm(item) of {
         null -> { return null in N }
-        ref absent:const CaseArm in N -> { return binding_for(names, absent.next) }
+        ref absent:const CaseArm in N -> { return binding_for(names, absent) }
     }
-}
-
-func binding_for(names:const EntryNames in N, ptr selected:const CaseArm in N)
-    -> ptr const PresenceBinding in N ∀[const owner N] {
-    ptr cursor:const PresenceBinding in N = names.presence
-    while (true) {
-        case cursor of {
-            null -> { return null in N }
-            ref binding:const PresenceBinding in N -> {
-                if (binding.arm is selected) return binding
-                cursor = binding.next
-            }
-        }
-    }
-    return null in N
 }
 
 # A wildcard tests a local pointer without introducing a loan.
@@ -561,7 +546,7 @@ func match_product(ctx:Context in N, check:Checking in N, env:Environment in N,
     if (!same_key(subject.slot.target, binding.target) || (subject.slot.readonly && !binding.readonly)) return false
     if (!same_word(ctx.source, subject.slot.owner_name.first, subject.slot.owner_name.past,
         binding.owner_name.first, binding.owner_name.past)) return false
-    if (!arm(ctx, check, env, names, binding.absent, false)) return false
+    if (!arm(ctx, check, env, names, binding.absent.body, false)) return false
     case declared_product(ctx.entry, binding.target) of {
         null -> { return false }
         ref product:const RootProduct in N -> {
@@ -659,8 +644,35 @@ func forwards_target(source:const SourceBytes in N, result:const MethodType in N
     }
 }
 
+# A required field already has the result target. Keep its source
+# projection and check the role against this routine's own input.
+func field_result(ctx:const Context in N, value:const CheckedValue in N) -> bool ∀[const owner N] {
+    case value.projection of {
+        null -> { return false }
+        ref path:const Projection in N -> {
+            if (path.field.declaration.mode != (Required:FieldMode)) return false
+            case ctx.result of {
+                RequiredProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
+                    if ((!readonly && path.readonly) || !links_to(path.field, key)) return false
+                    return case path.owner_input of {
+                        null -> false
+                        ref input:const CallInput in N -> matches_owner(ctx.source, input, role)
+                    }
+                }
+                _ -> { return false }
+            }
+        }
+    }
+}
+
 func forwarded_return(ctx:Context in N, check:Checking in N, env:Environment in N,
     expr:const Expression in N) -> bool ∀[owner N] {
+    if (expr.kind == (Field:ExpressionKind)) {
+        return case checked_operand(ctx, check, env, expr) of {
+            null -> false
+            ref value:const CheckedValue in N -> field_result(ctx, value)
+        }
+    }
     if (expr.kind != (Call:ExpressionKind) || !ordinary_call(ctx, check, env, expr)) return false
     case check.last_call of {
         null -> { return false }
@@ -799,7 +811,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                     if (expr.kind == (Field:ExpressionKind)) {
                         val terminal <- outer && returns_from_match(ctx, item, expr)
                         return bind_field(ctx, check, env, expr, binding) &&
-                            arm(ctx, check, env, names, binding.absent, terminal) &&
+                            arm(ctx, check, env, names, binding.absent.body, terminal) &&
                             arm(ctx, check, env, names, binding.arm.body, terminal)
                     }
                     case selected_link(ctx.facts, env) of {

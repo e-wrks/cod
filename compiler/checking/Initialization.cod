@@ -139,25 +139,31 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
         }
         _ -> {}
     }
+    write.value = product_link(ctx, check, env, write.field, owner_input, expr)
+    return case write.value of { null -> false; _ -> true }
+}
+
+# The same link may be initialized in a make or assigned through
+# a writable projection. Its owner is independent of its offset.
+func product_link(ctx:Context in N, check:Checking in N, env:Environment in N,
+    field:const ProductField in N, owner_input:const CallInput in N, expr:const Expression in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
     case fixed_source(env, expr) of {
         null -> {}
-        ref input:const CallInput in N -> {
-            write.value = fixed_link(ctx, env, write.field, owner_input, expr, input)
-            return case write.value of { null -> false; _ -> true }
-        }
+        ref input:const CallInput in N -> { return fixed_link(ctx, env, field, owner_input, expr, input) }
     }
-    write.value = checked_operand(ctx, check, env, expr)
-    case write.value of {
-        null -> { return false }
+    case checked_operand(ctx, check, env, expr) of {
+        null -> { return null in N }
         ref value:const CheckedValue in N -> {
             case value.target of {
                 NullableProduct { const ref target = product, val readonly <-, } -> {
-                    if (write.field.declaration.mode != (Nullable:FieldMode) || !links_to(write.field, target)) return false
-                    if (readonly) { case write.field.declaration.readonly of { null -> { return false }; _ -> {} } }
-                    return same_role(ctx.source, value, owner_input)
+                    if (field.declaration.mode != (Nullable:FieldMode) || !links_to(field, target)) return null in N
+                    if (readonly) { case field.declaration.readonly of { null -> { return null in N }; _ -> {} } }
+                    if (!same_role(ctx.source, value, owner_input)) return null in N
                 }
-                _ -> { return prior_link(write.field, value, owner_input) }
+                _ -> { if (!prior_link(field, value, owner_input)) return null in N }
             }
+            return value
         }
     }
 }
@@ -378,14 +384,9 @@ export func assign_record(ctx:Context in N, check:Checking in N, env:Environment
             case target of {
                 null -> { return false }
                 ref grant:const CallInput in N -> {
-                    case fixed_source(env, expr) of {
-                        null -> { return false }
-                        ref input:const CallInput in N -> {
-                            return case fixed_link(ctx, env, dest.field, grant, expr, input) of {
-                                null -> false
-                                _ -> true
-                            }
-                        }
+                    return case product_link(ctx, check, env, dest.field, grant, expr) of {
+                        null -> false
+                        _ -> true
                     }
                 }
             }

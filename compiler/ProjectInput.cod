@@ -4,7 +4,7 @@ default {}
 using "bytes" { ByteOffset, ByteLength }
 using "cod/operators" (==)
 using "pcl" ByteSpan
-using "./Syntax.cod" { StatementKind, Block, Statement, CaseArm }
+using "./Syntax.cod" { StatementKind, Statement, CaseArm }
 using "./Revision.cod" ReachedText
 using "./Formation.cod" { PresenceBinding, BuilderLocal, CatchBinding }
 using "./checking" { Application, CallInput, CallInputs, InputForm, Workspace, CallPrefix, RecordBuild,
@@ -26,20 +26,15 @@ func responses(graph:Functions in G, entry:const ReachedText in N, caller:const 
     steps:const Actions in N, binding:const PresenceBinding in N,
     name:const Filename in G, sources:const TreeLayout in G, reached:const TreeLayout in G,
     document:const ArgumentLoad in G) -> ptr const ProjectInput in G ∀[const owner N, owner G] {
-    case binding.arm.body of {
+    case response(graph, entry, caller, loads, load, first, steps, binding.arm, sources.edge, reached.edge, steps.matched) of {
         null -> { return null in G }
-        ref arm:const Block in N -> {
-            case response(graph, entry, caller, loads, load, first, steps, arm, sources.edge, reached.edge, steps.matched) of {
+        ref yes:const Response in G -> {
+            case response(graph, entry, caller, loads, load, first, steps, binding.absent, sources.edge, reached.edge, null in N) of {
                 null -> { return null in G }
-                ref yes:const Response in G -> {
-                    case response(graph, entry, caller, loads, load, first, steps, binding.absent, sources.edge, reached.edge, null in N) of {
-                        null -> { return null in G }
-                        ref no:const Response in G -> {
-                            return make ProjectInput in G {
-                                sources = sources; reached = reached; document = document; name = name
-                                absent = no; present = yes
-                            }
-                        }
+                ref no:const Response in G -> {
+                    return make ProjectInput in G {
+                        sources = sources; reached = reached; document = document; name = name
+                        absent = no; present = yes
                     }
                 }
             }

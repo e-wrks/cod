@@ -385,9 +385,16 @@ func loan_result(source:const SourceBytes in N, call:const Application in N,
     }
 }
 
+func status_arm(check:Checking in N, arm:const CaseArm in N) -> bool ∀[owner N] {
+    case arm.body of {
+        null -> { return false }
+        ref block:const Block in N -> { return status_return(check, block.body) }
+    }
+}
+
 func match_returns(check:Checking in N, env:Environment in N, result:StatusBody in N,
     loan:const ResultLoan in N) -> bool ∀[owner N] {
-    if (!status_return(check, loan.binding.absent.body)) return false
+    if (!status_arm(check, loan.binding.absent)) return false
     case check.last_call of {
         null -> { return false }
         ref absent:const Application in N -> {
@@ -534,7 +541,7 @@ func match_field(check:Checking in N, env:Environment in N, result:StatusBody in
         null -> { return false }
         ref field:const ProductField in N -> {
             if (!binding.readonly || !links_to(field, binding.target)) return false
-            if (!status_return(check, binding.absent.body)) return false
+            if (!status_arm(check, binding.absent)) return false
             case check.last_call of {
                 null -> { return false }
                 ref status:const Application in N -> {
