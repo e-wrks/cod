@@ -13,6 +13,47 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Keep the selected family spelling
+
+At [fe90ce66](https://github.com/e-wrks/cod/tree/fe90ce667d5dcecc1ec3bc8c647d11ae518fa968),
+[family_name](Families.cod#L113) saves a ByteSpan from one of two
+calls and then checks the closing parenthesis. In `( ⊗× )` the
+answer covers [2,7), even after the reader has advanced past
+the close. In `( + x)` the operator call succeeds but the check
+rejects at x. No span reaches the caller.
+
+[Checking](checking/Scalars.cod#L900) requires two calls returning
+the same nominal bits product in the supported word layout.
+[Preparation](Values.cod#L590) checks both result forms. The
+[existing branch](ValueEmission.cod#L253) runs only the selected
+call and joins the complete immediate result after normal delivery.
+This keeps both bounds through the later call to expect. See CoD
+v0.12.2 [Bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Storage.md#bits-payloads)
+and [Scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/ResultsAndCleanup.md#scalar-result-reception).
+
+A private 128-unit observer prepared collect through the installed
+reject. The comparison replaced the declarations body with a call
+saving the spelling, omitted note_syntax after item and returned
+an absent chain after during. It observed the receiving store,
+token, diagnostic, outcome, cut restoration and release. Packaged
+LLVM 23.1.7 ran 14,080 comparisons across `-O0` and `-O2`, including
+crossed document and session link widths, movement and failed
+reservations.
+
+| Name site | Comparisons per level | Distinguishing result |
+| --- | ---: | --- |
+| OrdinaryName | 1,504 | Rejects `([])` at the opening bracket |
+| FreeFamily | 1,376 | Accepts `([])` and `(<-)` |
+| MemberFamily | 1,408 | Accepts `([])` and rejects `(<-)` |
+| ExplicitCall | 1,344 | Also accepts `(!)` |
+| OrdinaryName with only the site test inverted | 1,408 | Accepts `([])` and rejects `(<-)` |
+
+Using the [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+at `-O2`, both commands read 137 sources including 24 pcl files
+through EOF, 2,195,764 bytes for `cfe` and 2,195,746 for `cod`.
+Both stopped at preparation with status 1. The complete declaration
+loop and independent successor remain open.
+
 ### Return the retired suffix expression
 
 At [47c671fb](https://github.com/e-wrks/cod/tree/47c671fb2128842946afd6299af52192f636571b)
