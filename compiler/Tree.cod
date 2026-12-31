@@ -1,0 +1,98 @@
+"""Lay out the acquired root and prepare its checked initializers."""
+default {}
+
+using "bytes" { ByteLength, ByteOffset, (+), byte_distance }
+using "cod/operators" { (==), (>) }
+using "./Formation.cod" { PointerField, RootProduct }
+using "./formation" RegionField
+using "./checking" { Application, RegionBuild, RegionStart, Acquisition, NullWrite, GraphFormat }
+
+export data ZeroStore { at:ByteOffset, ptr next:ZeroStore }
+export data TreeLayout {
+    edge:ByteLength, root:ByteOffset, extent:ByteLength, ptr first:ZeroStore, ptr last:ZeroStore,
+}
+
+# Fields in this product are all same-owner links. The first eight
+# bytes contain the magic and format, independent of the edge width.
+func layout(product:const RootProduct in N, edge:ByteLength)
+    -> ptr TreeLayout in G ∀[const owner N, owner G] {
+    val start <- 8:ByteOffset
+    val past <- start
+    ptr cursor:const PointerField in N = product.first
+    while (true) {
+        case cursor of {
+            null -> {
+                if (past == start) return null in G
+                return make TreeLayout in G {
+                    edge <- edge; root <- start; extent <- byte_distance(0:ByteOffset, past)
+                    first = null; last = null
+                }
+            }
+            ref field:const PointerField in N -> {
+                past <- past + edge
+                if (edge == 4:ByteLength && past:UInt64 > 4294967296:UInt64) return null in G
+                cursor = field.next
+            }
+        }
+    }
+    return null in G
+}
+
+# The declaration determines the offset. Initializer order determines
+# the order in which those slots receive zero.
+func initialize(tree:TreeLayout in G, product:const RootProduct in N, dest:const PointerField in N)
+    -> bool ∀[owner G, const owner N] {
+    ptr cursor:const PointerField in N = product.first
+    val at <- tree.root
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref field:const PointerField in N -> {
+                if (field is dest) {
+                    const ref write = make ZeroStore in G { at <- at; next = null }
+                    case tree.last of {
+                        null -> { tree.first = write }
+                        ref prior:ZeroStore in G -> { prior.next = write }
+                    }
+                    tree.last = write
+                    return true
+                }
+                at <- at + tree.edge
+                cursor = field.next
+            }
+        }
+    }
+    return false
+}
+
+export func prepare_tree(acquired:const Acquisition in N)
+    -> ptr const TreeLayout in G ∀[const owner N, owner G] {
+    case acquired.initializer.construction of {
+        null -> { return null in G }
+        ref build:const RegionBuild in N -> {
+            if (build.start.field is not acquired.field) return null in G
+            val size <- 4:ByteLength
+            case build.start.format of {
+                Offset32 -> {}
+                Offset64 -> { size <- 8:ByteLength }
+                WidthFailure -> { return null in G }
+            }
+            case layout(build.product, size) where [G -> G] of {
+                null -> { return null in G }
+                ref tree:TreeLayout in G -> {
+                    ptr cursor:const NullWrite in N = build.first
+                    while (true) {
+                        case cursor of {
+                            null -> { return tree }
+                            ref write:const NullWrite in N -> {
+                                if (!initialize(tree, build.product, write.field)) return null in G
+                                cursor = write.next
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return null in G
+}

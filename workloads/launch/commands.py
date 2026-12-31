@@ -475,26 +475,32 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
     delivered(image, 17, "args: two 界\n".encode())
     delivered(image, 71, b"", closed=True)
     if args:
-        # Keep the cfe entry and save's output check. End the test method
-        # before the unsupported region acquisition and call to compile.
-        tail = (b"    own region tree:SyntaxTree <- new_tree(64)\n"
-                b"    return compile(root, entry, bundled, tree.root, output)")
-        bounded = body.replace(tail, b"    return 37")
-        command.write_bytes(bounded)
-        save = [binary, edited, "compiler/cfe/__main__.cod", "bundled", output]
-        silent(save, 0)
+        # Keep both entry points, save/run and the root guard in compile.
+        # Bound the input only from its next (path) guard onward.
+        before, tail = body.split(b"    if (!command_entry(entry))", 1)
+        bounded = before + b"    return 37\n}\n\nexport proc save(" + tail.split(b"export proc save(", 1)[1]
         missing = b"error: missing executable path\n"
-        delivered([output], 1, b"usage: cfe ROOT ENTRY BUNDLED OUTPUT\n")
-        delivered([output, "x", "y", "z", ""], 1, missing)
-        delivered([output, "x", "y", "z", ""], 74, b"", closed=True)
-        delivered([output, "", "y", "z", "界"], 37, b"", closed=True)
+        roots = b"error: missing source root\n"
+        for name, extra in (("cfe", ["out"]), ("cod", [])):
+            save = [binary, edited, f"compiler/{name}/__main__.cod", "bundled", output]
+            for width in (32, 64):
+                command.write_bytes(bounded.replace(b"new_tree(64)", f"new_tree({width})".encode()))
+                silent(save, 0)
+                if name == "cfe":
+                    delivered([output], 1, b"usage: cfe ROOT ENTRY BUNDLED OUTPUT\n")
+                    delivered([output, "", "y", "", ""], 1, missing)
+                    delivered([output, "x", "y", "z", ""], 74, b"", closed=True)
+                delivered([output, "", "y", "z", *extra], 1, roots)
+                delivered([output, "x", "y", "", *extra], 1, roots)
+                delivered([output, "x", "y", "", *extra], 74, b"", closed=True)
+                delivered([output, "x", "", "界", *extra], 37, b"", closed=True)
         # The same selected report runs in independent sibling branches.
         # One UTF-8 scalar measures three bytes. The first true test wins.
+        acquire = b"    own region tree:SyntaxTree <- new_tree(64)"
         command.write_bytes(bounded.replace(b"utf8_size(output) == 0", b"utf8_size(output) == 3")
-                            .replace(b"    return 37",
-                                     b'    if (utf8_size(root) == 0) return report("root!\\n")\n'
-                                     b'    return 37'))
-        silent(save, 0)
+                            .replace(acquire, b'    if (utf8_size(root) == 0) return report("root!\\n")\n'
+                                     + acquire, 1))
+        silent([binary, edited, "compiler/cfe/__main__.cod", "bundled", output], 0)
         delivered([output, "", "y", "z", "界"], 1, missing)
         delivered([output, "", "y", "z", "a"], 1, b"root!\n")
         delivered([output, "x", "y", "z", ""], 37, b"")

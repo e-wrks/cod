@@ -1,0 +1,87 @@
+"""Emit the backing, ordered writes and arguments for a regional call."""
+default {}
+
+using "cod/operators" { (==), (>=), (+), (/), (%) }
+using "std:text-storage" utf8_slice
+using "string/Builder.cod" StringBuilder
+using "bytes" { ByteOffset, ByteLength }
+using "./Tree.cod" { TreeLayout, ZeroStore }
+using "./Launch.cod" { ArgumentLoad, ArgumentSource }
+
+export func decimal(out:StringBuilder in O, value:UInt64) -> void ∀[owner O] {
+    if (value >= 10:UInt64) { decimal(out, value / 10:UInt64) }
+    val digit <- value % 10:UInt64
+    out.append(utf8_slice("0123456789", digit, digit + 1:UInt64))
+}
+
+export func numbered(out:StringBuilder in O, prefix:const String in T, first:ByteOffset)
+    -> void ∀[owner O, const owner T] {
+    out.append(prefix)
+    decimal(out, first:UInt64)
+}
+
+# Keep allocation and failure observable under the packaged optimizer.
+# No release is due until a backing exists. Each initializer here is a
+# non-failing null store, so the following call owns the only release.
+export func acquire(out:StringBuilder in O, tree:const TreeLayout in G) -> void ∀[owner O, const owner G] {
+    out.append("  %tree = call ptr @malloc(i64 ")
+    decimal(out, tree.extent:UInt64)
+    out.append(")\n  %missing = icmp eq ptr %tree, null\n  br i1 %missing, label %oom, label %init\n")
+    out.append("oom:\n  ret %Result { i32 2, i32 0 }\ninit:\n")
+    out.append("  store [8 x i8] [i8 67, i8 111, i8 68, i8 1, ")
+    if (tree.edge == 4:ByteLength) { out.append("i8 32, i8 4") }
+    else { out.append("i8 64, i8 8") }
+    out.append(", i8 0, i8 0], ptr %tree\n")
+    ptr cursor:const ZeroStore in G = tree.first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref field:const ZeroStore in G -> {
+                numbered(out, "  %field", field.at)
+                out.append(" = getelementptr i8, ptr %tree, i64 ")
+                decimal(out, field.at:UInt64)
+                if (tree.edge == 4:ByteLength) { out.append("\n  store i32 0, ptr ") }
+                else { out.append("\n  store i64 0, ptr ") }
+                numbered(out, "%field", field.at)
+                out.append("\n")
+                cursor = field.next
+            }
+        }
+    }
+}
+
+# Pair each parameter with the operand at its written position. Keep
+# the backing and root offset separate even while this root cannot move.
+export func parameters(out:StringBuilder in O, first:const ArgumentLoad in G, tree:const TreeLayout in G,
+    header:bool) -> void ∀[owner O, const owner G] {
+    ptr cursor:const ArgumentLoad in G = first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref item:const ArgumentLoad in G -> {
+                if (item is not first) { out.append(", ") }
+                out.append("ptr ")
+                if (header) {
+                    numbered(out, "%arg", item.site.first)
+                    if (item.source == (FromRoot:ArgumentSource)) { numbered(out, ", i64 %offset", item.site.first) }
+                } else {
+                    case item.source of {
+                        FromParameter -> {
+                            case item.parameter of {
+                                null -> { assert false }
+                                ref input:const ArgumentLoad in G -> { numbered(out, "%arg", input.site.first) }
+                            }
+                        }
+                        FromRoot -> {
+                            out.append("%tree, i64 ")
+                            decimal(out, tree.root:UInt64)
+                        }
+                        EmptyString -> { out.append("@empty") }
+                        FromLaunch -> { assert false }
+                    }
+                }
+                cursor = item.next
+            }
+        }
+    }
+}

@@ -4,12 +4,13 @@ default {}
 using "cod/operators" (==)
 using "./Revision.cod" { ReachedText, Revision }
 using "./Syntax.cod" { Unit, Statement, StatementKind, Block, Expression, Routine, Operation }
-using "./checking" { EntryChecks, LaunchCount, CountTest, Application, CallForm, CallInputs, CallInput, InputForm, CallCheck, StatusBody, LiteralReturn, TextReturn, TextCopy, Delivery, EarlyReturn, Condition { LengthEquals } }
+using "./checking" { EntryChecks, LaunchCount, CountTest, Application, CallForm, CallInputs, CallInput, InputForm, CallCheck, StatusBody, LiteralReturn, TextReturn, TextCopy, Delivery, EarlyReturn, Condition { LengthEquals, Disjunction }, RegionReturn, Acquisition }
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Package, MethodBody, FreeUse, DefinitionKey }
+using "./Formation.cod" { Package, MethodBody, FreeUse, DefinitionKey, RegionLocal }
 using "./Spelling.cod" { copy_bytes, text_bytes }
 using "./Message.cod" { snapshot, literal }
-using "./Launch.cod" { arguments, measured, ArgumentLoad }
+using "./Tree.cod" { prepare_tree, TreeLayout }
+using "./Launch.cod" { arguments, measured, ArgumentLoad, relay }
 using "./Project.cod" reached_file
 using "bytes" ByteLength
 using "./StandardError.cod" standard_error
@@ -28,9 +29,16 @@ export data ExitStep {
 }
 export data LaunchPrefix {
     const ref loads:const ArgumentLoad, ptr first:LengthGuard, ptr last:LengthGuard,
+    ptr region:const RegionCall,
+}
+export data RegionCall {
+    const ref layout:const TreeLayout, site:ByteSpan, const ref inner:const LaunchPrefix,
+}
+export data LengthTest {
+    site:ByteSpan, const ref input:const ArgumentLoad, expected:ByteLength,
 }
 export data LengthGuard {
-    site:ByteSpan, const ref input:const ArgumentLoad, expected:ByteLength,
+    const ref test:const LengthTest, ptr second:const LengthTest,
     const ref matched:const ExitStep, ptr next:LengthGuard,
 }
 export data CountGuard {
@@ -123,93 +131,99 @@ func direct_report(entry:const ReachedText in N, caller:const Application in N, 
     }
 }
 
-func add_guard(prefix:LaunchPrefix in G, entry:const ReachedText in N, call:const Application in N,
-    edge:const EarlyReturn in N) -> bool ∀[owner G, const owner N] {
-    case edge.condition of {
+func comparison(prefix:LaunchPrefix in G, call:const Application in N, condition:const Condition in N)
+    -> ptr const LengthTest in G ∀[owner G, const owner N] {
+    case condition of {
         LengthEquals { const ref op = test, const ref size = measure, const ref equal = equality, val expected <-, } -> {
-            case equal.methods of { null -> {}; _ -> { return false } }
+            case equal.methods of { null -> {}; _ -> { return null in G } }
             case measured(call, size, prefix.loads) of {
-                null -> { return false }
+                null -> { return null in G }
                 ref input:const ArgumentLoad in G -> {
-                    case direct_report(entry, call, edge.status) where [G -> G] of {
-                        null -> { return false }
-                        ref matched:const ExitStep in G -> {
-                            const ref guard = make LengthGuard in G {
-                                site <- make ByteSpan { first <- op.first; past <- op.past }
-                                input = input; expected <- expected; matched = matched; next = null
-                            }
-                            case prefix.last of {
-                                null -> { prefix.first = guard }
-                                ref last:LengthGuard in G -> { last.next = guard }
-                            }
-                            prefix.last = guard
-                            return true
-                        }
+                    return make LengthTest in G {
+                        site <- make ByteSpan { first <- op.first; past <- op.past }
+                        input = input; expected <- expected
                     }
                 }
             }
         }
-        _ -> { return false }
+        _ -> { return null in G }
     }
 }
 
-# leading checks exactly the initial sequence of branches. The remainder
-# must be just the selected return. Never erase a workspace or acquisition
-# merely because the last statement also returns a known literal.
-func closed_tail(entry:const ReachedText in N, call:const Application in N, status:const StatusBody in N,
-    routine:const Routine in N, result:const LiteralReturn in N, ptr prefix:LaunchPrefix in G)
-    -> bool ∀[const owner N, owner G] {
-    ptr cursor:const Statement in N = null
-    case routine.block of {
+func add_guard(prefix:LaunchPrefix in G, entry:const ReachedText in N, call:const Application in N,
+    edge:const EarlyReturn in N) -> bool ∀[owner G, const owner N] {
+    ptr first:const LengthTest in G = null
+    ptr second:const LengthTest in G = null
+    case edge.condition of {
+        Disjunction { const ref a = left, const ref b = right } -> {
+            first = comparison(prefix, call, a)
+            second = comparison(prefix, call, b)
+            case second of { null -> { return false }; _ -> {} }
+        }
+        _ -> { first = comparison(prefix, call, edge.condition) }
+    }
+    case first of {
         null -> { return false }
-        ref block:const Block in N -> { cursor = block.body }
+        ref test:const LengthTest in G -> {
+            case direct_report(entry, call, edge.status) where [G -> G] of {
+                null -> { return false }
+                ref matched:const ExitStep in G -> {
+                    const ref guard = make LengthGuard in G {
+                        test = test; second = second; matched = matched; next = null
+                    }
+                    case prefix.last of {
+                        null -> { prefix.first = guard }
+                        ref last:LengthGuard in G -> { last.next = guard }
+                    }
+                    prefix.last = guard
+                    return true
+                }
+            }
+        }
+    }
+}
+
+# leading checks exactly the initial sequence of branches. Retain the
+# remainder for either a literal return or a checked acquisition.
+func remainder(entry:const ReachedText in N, call:const Application in N, status:const StatusBody in N,
+    ptr prefix:LaunchPrefix in G) -> ptr const Statement in N ∀[const owner N, owner G] {
+    ptr cursor:const Statement in N = null
+    case call.body of {
+        null -> { return null in N }
+        ref body:const MethodBody in N -> {
+            case body.routine.block of {
+                null -> { return null in N }
+                ref block:const Block in N -> { cursor = block.body }
+            }
+        }
     }
     ptr remaining:const EarlyReturn in N = status.early
     while (true) {
-        case cursor of {
-            null -> { return false }
-            ref stmt:const Statement in N -> {
-                case remaining of {
-                    null -> { return sole_expression(stmt, Return:StatementKind, result.expression) }
-                    ref edge:const EarlyReturn in N -> {
-                        case prefix of {
-                            null -> { return false }
-                            ref dest:LaunchPrefix in G -> { if (!add_guard(dest, entry, call, edge)) return false }
-                        }
-                        remaining = edge.next
-                        cursor = stmt.next
-                    }
+        case remaining of {
+            null -> { return cursor }
+            ref edge:const EarlyReturn in N -> {
+                case prefix of {
+                    null -> { return null in N }
+                    ref dest:LaunchPrefix in G -> { if (!add_guard(dest, entry, call, edge)) return null in N }
                 }
+                case cursor of {
+                    null -> { return null in N }
+                    ref stmt:const Statement in N -> { cursor = stmt.next }
+                }
+                remaining = edge.next
             }
         }
     }
-    return false
+    return null in N
 }
 
 func literal_step(entry:const ReachedText in N, call:const Application in N, site:ByteSpan,
-    status:const StatusBody in N, result:const LiteralReturn in N, ptr test:const CountTest in N)
+    status:const StatusBody in N, result:const LiteralReturn in N, ptr body:LaunchPrefix in G, ptr prefix:const LaunchPrefix in G)
     -> ptr const ExitStep in G ∀[const owner N, owner G] {
-    ptr prefix:LaunchPrefix in G = null
-    case call.inputs.first of {
-        null -> {}
-        ref first:const CallInput in N -> {
-            case test of {
-                null -> { return null in G }
-                ref proof:const CountTest in N -> {
-                    case arguments(first, proof) where [G -> G] of {
-                        null -> { return null in G }
-                        ref loads:const ArgumentLoad in G -> {
-                            prefix = make LaunchPrefix in G { loads = loads; first = null; last = null }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    case call.body of {
+    case remainder(entry, call, status, body) of {
         null -> { return null in G }
-        ref body:const MethodBody in N -> {
-            if (!closed_tail(entry, call, status, body.routine, result, prefix)) return null in G
+        ref item:const Statement in N -> {
+            if (!sole_expression(item, Return:StatementKind, result.expression)) return null in G
         }
     }
     const ref file = copy_bytes(call.callee.key.filename) where [G -> S]
@@ -221,23 +235,107 @@ func literal_step(entry:const ReachedText in N, call:const Application in N, sit
     return make ExitStep in G { site <- site; status <- value:StatusMagnitude; origin = source; record = null; prefix = prefix }
 }
 
+func checked_status(call:const Application in N) -> ptr const StatusBody in N ∀[const owner N] {
+    if (call.form != (FreeInvocation:CallForm)) return null in N
+    case call.placement of { null -> {}; _ -> { return null in N } }
+    case call.status_body of {
+        null -> { return null in N }
+        ref status:const StatusBody in N -> {
+            if (status.outcome != (Accepted:CallCheck)) return null in N
+            case status.gap of { null -> { return status }; _ -> { return null in N } }
+        }
+    }
+}
+
+func region_step(entry:const ReachedText in N, call:const Application in N, site:ByteSpan,
+    status:const StatusBody in N, finish:const RegionReturn in N, prefix:LaunchPrefix in G)
+    -> ptr const ExitStep in G ∀[const owner N, owner G] {
+    case remainder(entry, call, status, prefix) of {
+        null -> { return null in G }
+        ref item:const Statement in N -> {
+            if (item is not finish.release.local.declaration) return null in G
+        }
+    }
+    ptr layout:const TreeLayout in G = prepare_tree(finish.release) where [G -> G]
+    case reached_file(entry, call.callee.key.package, call.callee.key.filename) of {
+        null -> { return null in G }
+        ref file:const ReachedText in N -> {
+            case relay(call, file.revision.source, finish.release, prefix.loads, finish.status.inputs) of {
+                null -> { return null in G }
+                ref loads:const ArgumentLoad in G -> {
+                    const ref inner = make LaunchPrefix in G { loads = loads; first = null; last = null; region = null }
+                    case layout of {
+                        null -> { return null in G }
+                        ref tree:const TreeLayout in G -> {
+                            prefix.region = make RegionCall in G {
+                                layout = tree; inner = inner
+                                site <- make ByteSpan { first <- finish.status.expression.first; past <- finish.status.expression.past }
+                            }
+                        }
+                    }
+                    case checked_status(finish.status) of {
+                        null -> { return null in G }
+                        ref nested:const StatusBody in N -> {
+                            case nested.literal of {
+                                null -> { return null in G }
+                                ref result:const LiteralReturn in N -> {
+                                    return literal_step(entry, finish.status, site, nested, result, inner, prefix)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func entered(entry:const ReachedText in N, call:const Application in N, site:ByteSpan,
+    status:const StatusBody in N, ptr test:const CountTest in N)
+    -> ptr const ExitStep in G ∀[const owner N, owner G] {
+    ptr prefix:LaunchPrefix in G = null
+    case call.inputs.first of {
+        null -> {}
+        ref first:const CallInput in N -> {
+            case test of {
+                null -> { return null in G }
+                ref proof:const CountTest in N -> {
+                    case arguments(first, proof) where [G -> G] of {
+                        null -> { return null in G }
+                        ref loads:const ArgumentLoad in G -> {
+                            prefix = make LaunchPrefix in G { loads = loads; first = null; last = null; region = null }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    case status.completion of {
+        null -> {}
+        ref finish:const RegionReturn in N -> {
+            case prefix of {
+                null -> { return null in G }
+                ref body:LaunchPrefix in G -> { return region_step(entry, call, site, status, finish, body) }
+            }
+        }
+    }
+    case status.literal of {
+        null -> { return null in G }
+        ref result:const LiteralReturn in N -> { return literal_step(entry, call, site, status, result, prefix, prefix) }
+    }
+}
+
 func selected_exit(entry:const ReachedText in N, call:const Application in N, site:ByteSpan, ptr test:const CountTest in N)
     -> ptr const ExitStep in G ∀[const owner N, owner G] {
-    if (call.form != (FreeInvocation:CallForm)) return null in G
-    case call.placement of { null -> {}; _ -> { return null in G } }
-    case call.status_body of {
+    case checked_status(call) of {
         null -> { return null in G }
         ref status:const StatusBody in N -> {
-            if (status.outcome != (Accepted:CallCheck)) return null in G
-            case status.gap of { null -> {}; _ -> { return null in G } }
-            case status.literal of {
-                null -> {}
-                ref result:const LiteralReturn in N -> { return literal_step(entry, call, site, status, result, test) where [G -> G] }
-            }
-            case status.early of { null -> {}; _ -> { return null in G } }
             case status.reported of {
-                null -> { return null in G }
-                ref result:const TextReturn in N -> { return report_step(entry, call, site, status, result) where [G -> G] }
+                null -> { return entered(entry, call, site, status, test) where [G -> G] }
+                ref result:const TextReturn in N -> {
+                    case status.early of { null -> {}; _ -> { return null in G } }
+                    return report_step(entry, call, site, status, result) where [G -> G]
+                }
             }
         }
     }
