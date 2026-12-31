@@ -27,7 +27,7 @@ export data Filename {
 
 # Follow the actuals from the append through the joining routine,
 # load and read_project to the command parameter.
-func launch(caller:const Application in N, loads:const ArgumentLoad in G, input:const CallInput in N)
+export func launch(caller:const Application in N, loads:const ArgumentLoad in G, input:const CallInput in N)
     -> ptr const ArgumentLoad in G ∀[const owner N, const owner G] {
     ptr cursor:const CallInput in N = input
     while (true) {

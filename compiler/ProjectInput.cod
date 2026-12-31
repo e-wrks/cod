@@ -4,13 +4,13 @@ default {}
 using "bytes" { ByteOffset, ByteLength }
 using "cod/operators" (==)
 using "pcl" ByteSpan
-using "./Syntax.cod" { StatementKind, Block, Statement, CaseArm, Expression }
+using "./Syntax.cod" { StatementKind, Block, Statement, CaseArm }
 using "./Revision.cod" ReachedText
 using "./Formation.cod" { PresenceBinding, BuilderLocal, CatchBinding }
 using "./checking" { Application, CallInput, CallInputs, InputForm, Workspace, CallPrefix, RecordBuild,
     Actions, ArrayMatch, ArrayLoan, TextCopy, ProtectedTest, Condition { Negated, PredicateCall } }
-using "./checking/Calls.cod" { CheckedValue, Computation, ValueAction }
-using "./Values.cod" { Functions, fact }
+using "./FileResponse.cod" { Response, response }
+using "./Values.cod" Functions
 using "./Filename.cod" { Filename, filename }
 using "./InputOperation.cod" { file_input, begins, invokes, follows }
 using "./Tree.cod" { TreeLayout, storage }
@@ -18,48 +18,26 @@ using "./Launch.cod" { ArgumentLoad, ArgumentSource, parameter }
 
 export data ProjectInput {
     const ref sources:const TreeLayout, const ref reached:const TreeLayout, const ref document:const ArgumentLoad,
-    const ref name:const Filename, absent:bool, present:bool,
+    const ref name:const Filename, const ref absent:const Response, const ref present:const Response,
 }
 
-# A return literal is the whole arm. Keep its checked answer independent
-# of the polarity of the caller's test.
-func answer(facts:const Computation in N, block:const Block in N) -> ptr const CheckedValue in N ∀[const owner N] {
-    case block.body of {
-        null -> { return null in N }
-        ref item:const Statement in N -> {
-            if (item.kind != (Return:StatementKind)) return null in N
-            case item.next of { null -> {}; _ -> { return null in N } }
-            case item.value of {
-                null -> { return null in N }
-                ref expr:const Expression in N -> {
-                    case fact(facts, expr) of {
-                        null -> { return null in N }
-                        ref literal:const CheckedValue in N -> {
-                            if (literal.operation_kind != (Truth:ValueAction)) return null in N
-                            return literal
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-func responses(facts:const Computation in N, binding:const PresenceBinding in N,
+func responses(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
+    loads:const ArgumentLoad in G, load:const Application in N, first:const RecordBuild in N,
+    steps:const Actions in N, binding:const PresenceBinding in N,
     name:const Filename in G, sources:const TreeLayout in G, reached:const TreeLayout in G,
     document:const ArgumentLoad in G) -> ptr const ProjectInput in G ∀[const owner N, owner G] {
     case binding.arm.body of {
         null -> { return null in G }
         ref arm:const Block in N -> {
-            case answer(facts, arm) of {
+            case response(graph, entry, caller, loads, load, first, steps, arm, sources.edge) of {
                 null -> { return null in G }
-                ref yes:const CheckedValue in N -> {
-                    case answer(facts, binding.absent) of {
+                ref yes:const Response in G -> {
+                    case response(graph, entry, caller, loads, load, first, steps, binding.absent, sources.edge) of {
                         null -> { return null in G }
-                        ref no:const CheckedValue in N -> {
+                        ref no:const Response in G -> {
                             return make ProjectInput in G {
                                 sources = sources; reached = reached; document = document; name = name
-                                absent <- no.magnitude == 1; present <- yes.magnitude == 1
+                                absent = no; present = yes
                             }
                         }
                     }
@@ -165,14 +143,15 @@ func arrange(graph:Functions in G, entry:const ReachedText in N, caller:const Ap
                     case joined(graph, entry, caller, loads, prefix.call, steps, selection) of {
                         null -> { return null in G }
                         ref name:const Filename in G -> {
-                            case storage(first.fields, 8:ByteLength, 8:ByteOffset) where [G -> G] of {
+                            # read_project uses the default lexical format, independent of N.
+                            case storage(first.fields, 4:ByteLength, 8:ByteOffset) where [G -> G] of {
                                 null -> { return null in G }
                                 ref sources:const TreeLayout in G -> {
                                     val offset <- layout.extent:UInt64
                                     case storage(prefix.records.fields, layout.edge, offset:ByteOffset) where [G -> G] of {
                                         null -> { return null in G }
                                         ref reached:const TreeLayout in G -> {
-                                            return responses(steps.facts, selection.binding, name, sources, reached, document)
+                                            return responses(graph, entry, caller, loads, prefix.call, first, steps, selection.binding, name, sources, reached, document)
                                         }
                                     }
                                 }
