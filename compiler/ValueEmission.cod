@@ -9,7 +9,7 @@ using "./ProductStorage.cod" FieldLocation
 using "pcl" SourceBytes
 using "string/Builder.cod" StringBuilder
 using "./TreeEmission.cod" { decimal, numbered }
-using "./Values.cod" { Functions, Function, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
+using "./Values.cod" { ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
 using "./Predicate.cod" Predicate
 using "./RuneEmission.cod" decoder
 using "./Launch.cod" ArgumentLoad
@@ -48,13 +48,22 @@ func read_byte(out:StringBuilder in O, id:ValueId, bytes:ValueId, index:ValueId)
 }
 
 func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
+    val plain <- case expr.called of {
+        null -> false
+        ref callee:const Function in G -> callee.result == (ImmediateResult:ResultForm)
+    }
     ptr cursor:const Term in G = expr.first
     val more <- true
     while (more) {
         case cursor of {
             null -> { more <- false }
             ref item:const Term in G -> {
-                evaluate(out, item)
+                if (plain && item.counted && item.managed) {
+                    # Hand on the loan. Its callee reads the current base.
+                    tag(out, "  %offset", item.id)
+                    numbered(out, " = load i64, ptr %slot", item.binder)
+                    out.append("\n")
+                } else { evaluate(out, item) }
                 cursor = item.next
             }
         }
@@ -67,7 +76,10 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
     } else {
         case expr.called of {
             null -> { assert false }
-            ref fn:const Function in G -> { tag(out, " = call %Scalar @fn", fn.id) }
+            ref fn:const Function in G -> {
+                if (plain) { tag(out, " = call %Plain @fn", fn.id) }
+                else { tag(out, " = call %Scalar @fn", fn.id) }
+            }
         }
         out.append("(")
     }
@@ -77,22 +89,29 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
         case cursor of {
             null -> { more <- false }
             ref item:const Term in G -> {
-                if (item.counted) { tag(out, "ptr %p", item.id) out.append(", ") }
-                else {
-                    if (item.managed) { numbered(out, "ptr %data", item.binder) out.append(", ") }
+                if (plain && item.counted && item.managed) {
+                    numbered(out, "ptr %data", item.binder)
+                    tag(out, ", i64 %offset", item.id)
+                } else {
+                    if (item.counted) { tag(out, "ptr %p", item.id) out.append(", ") }
+                    else {
+                        if (item.managed) { numbered(out, "ptr %data", item.binder) out.append(", ") }
+                    }
+                    tag(out, "i64 %v", item.id)
                 }
-                tag(out, "i64 %v", item.id)
                 case item.next of { null -> {}; _ -> { out.append(", ") } }
                 cursor = item.next
             }
         }
     }
     tag(out, ")\n  %ok", id)
-    tag(out, " = extractvalue %Scalar %answer", id)
+    if (plain) { tag(out, " = extractvalue %Plain %answer", id) }
+    else { tag(out, " = extractvalue %Scalar %answer", id) }
     out.append(", 0\n")
     succeed(out, id)
     tag(out, "  %v", id)
-    tag(out, " = extractvalue %Scalar %answer", id)
+    if (plain) { tag(out, " = extractvalue %Plain %answer", id) }
+    else { tag(out, " = extractvalue %Scalar %answer", id) }
     out.append(", 1\n")
 }
 
@@ -575,12 +594,98 @@ func assign(out:StringBuilder in O, dest:const Term in G, value:const Term in G)
     }
 }
 
+func deliver(out:StringBuilder in O, id:ValueId, answer:const PlainResult in G)
+    -> void ∀[owner O, const owner G] {
+    tag(out, "  %tag", id)
+    out.append(" = insertvalue %Plain { i1 true, i64 0, i64 0, i64 0 }, i64 ")
+    decimal(out, answer.variant:UInt64)
+    out.append(", 1\n")
+    ptr cursor:const Component in G = answer.first
+    ptr last:const Component in G = null
+    while (true) {
+        case cursor of {
+            null -> {
+                out.append("  ret %Plain ")
+                case last of {
+                    null -> { tag(out, "%tag", id) }
+                    ref final:const Component in G -> { tag(out, "%part", final.value.id) }
+                }
+                out.append("\n")
+                return
+            }
+            ref item:const Component in G -> {
+                evaluate(out, item.value)
+                tag(out, "  %part", item.value.id)
+                out.append(" = insertvalue %Plain ")
+                case last of {
+                    null -> { tag(out, "%tag", id) }
+                    ref prior:const Component in G -> { tag(out, "%part", prior.value.id) }
+                }
+                tag(out, ", i64 %v", item.value.id)
+                if (item.second) { out.append(", 3\n") } else { out.append(", 2\n") }
+                last = item
+                cursor = item.next
+            }
+        }
+    }
+}
+
+func receive(out:StringBuilder in O, answer:ValueId, ptr cursor:const ReceiptSlot in G)
+    -> void ∀[owner O, const owner G] {
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref slot:const ReceiptSlot in G -> {
+                tag(out, "  %v", slot.id)
+                tag(out, " = extractvalue %Plain %answer", answer)
+                if (slot.second) { out.append(", 3\n") } else { out.append(", 2\n") }
+                store(out, slot.id, slot.binder)
+                cursor = slot.next
+            }
+        }
+    }
+}
+
+func dispatch(out:StringBuilder in O, id:ValueId, answer:ValueId, ptr cursor:const ChoiceArm in G)
+    -> void ∀[owner O, const owner G] {
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { out.append("  br label %failure\n") more <- false }
+            ref arm:const ChoiceArm in G -> {
+                if (!arm.fallback) {
+                    tag(out, "  %selected", arm.id)
+                    tag(out, " = icmp eq i64 %v", answer)
+                    out.append(", ")
+                    decimal(out, arm.variant:UInt64)
+                    tag(out, "\n  br i1 %selected", arm.id)
+                    tag(out, ", label %take", arm.id)
+                    tag(out, ", label %next", arm.id)
+                    tag(out, "\ntake", arm.id)
+                    out.append(":\n")
+                }
+                receive(out, answer, arm.first)
+                if (!steps(out, arm.body)) { tag(out, "  br label %after", id) out.append("\n") }
+                if (arm.fallback) { more <- false }
+                else { tag(out, "next", arm.id) out.append(":\n") }
+                cursor = arm.next
+            }
+        }
+    }
+    tag(out, "after", id)
+    out.append(":\n")
+}
+
 func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner O, const owner G] {
     ptr cursor:const Step in G = first
     while (true) {
         case cursor of {
             null -> { return false }
             ref step:const Step in G -> {
+                case step.answer of {
+                    null -> {}
+                    ref answer:const PlainResult in G -> { deliver(out, step.id, answer) return true }
+                }
                 case step.value of {
                     null -> { assert false }
                     ref value:const Term in G -> {
@@ -606,7 +711,12 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
                             }
                             Iteration -> { loop(out, step, value.id) }
                             Branch -> { branch(out, step, value.id) }
-                            Match -> { branch(out, step, value.id) }
+                            Match -> {
+                                case step.arms of {
+                                    null -> { branch(out, step, value.id) }
+                                    ref cases:const ChoiceArm in G -> { dispatch(out, step.id, value.id, cases) }
+                                }
+                            }
                             PointerBinding -> { store(out, value.id, step.binder) }
                             ExpressionStatement -> {}
                             FixedReference -> {
@@ -641,7 +751,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
 
 func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> void ∀[owner O, const owner G] {
     ptr cursor:const Slot in G = fn.slots
-    val comma <- header && fn.placed
+    val comma <- header && fn.result == (PlacedResult:ResultForm)
     if (comma) { out.append("ptr %destination") }
     while (true) {
         case cursor of {
@@ -698,6 +808,7 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
     ptr cursor:const Function in G = graph.first
     case cursor of { null -> { return }; _ -> {} }
     out.append("%Scalar = type { i1, i64 }\n")
+    out.append("%Plain = type { i1, i64, i64, i64 }\n")
     decoder(out)
     out.append("declare { i64, i1 } @llvm.uadd.with.overflow.i64(i64, i64)\n")
     out.append("declare { i64, i1 } @llvm.usub.with.overflow.i64(i64, i64)\n")
@@ -708,17 +819,20 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
         case cursor of {
             null -> { return }
             ref fn:const Function in G -> {
-                tag(out, "define internal %Scalar @fn", fn.id)
+                val plain <- fn.result == (ImmediateResult:ResultForm)
+                if (plain) { tag(out, "define internal %Plain @fn", fn.id) }
+                else { tag(out, "define internal %Scalar @fn", fn.id) }
                 out.append("(")
                 parameters(out, fn, true)
                 out.append(") {\n")
                 parameters(out, fn, false)
                 val finished <- steps(out, fn.body)
                 if (!finished) {
-                    assert fn.procedure
+                    assert fn.result == (VoidResult:ResultForm)
                     out.append("  ret %Scalar { i1 true, i64 0 }\n")
                 }
-                out.append("failure:\n  ret %Scalar zeroinitializer\n}\n")
+                if (plain) { out.append("failure:\n  ret %Plain zeroinitializer\n}\n") }
+                else { out.append("failure:\n  ret %Scalar zeroinitializer\n}\n") }
                 cursor = fn.next
             }
         }

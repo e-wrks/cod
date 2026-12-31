@@ -1,0 +1,47 @@
+"""Immediate word fields in checked results and their receiving patterns."""
+default {}
+
+using "cod/operators" (+)
+using "./Formation.cod" { ProductField, SumCase, SumSchema }
+
+export type AlternativeIndex =: UInt64
+export enum Part:UInt8 { FirstWord, SecondWord, OutsidePair }
+
+# The checked make writes every declared field. Reject a wider
+# payload even when a receiving pattern only mentions the first field.
+export func position(ptr fields:const ProductField in N, selected:const ProductField in N)
+    -> Part ∀[const owner N] {
+    case fields of {
+        null -> { return OutsidePair:Part }
+        ref first:const ProductField in N -> {
+            case first.next of {
+                null -> {}
+                ref second:const ProductField in N -> {
+                    case second.next of { null -> {}; _ -> { return OutsidePair:Part } }
+                    if (selected is second) return SecondWord:Part
+                }
+            }
+            if (selected is first) return FirstWord:Part
+            return OutsidePair:Part
+        }
+    }
+}
+
+# Ordinals belong to the selected declaration, independently of
+# which alternatives the calling scope admits by name.
+export func variant_index(schema:const SumSchema in N, selected:const SumCase in N)
+    -> AlternativeIndex ∀[const owner N] {
+    ptr cursor:const SumCase in N = schema.first
+    val index <- 0:AlternativeIndex
+    while (true) {
+        case cursor of {
+            null -> { assert false }
+            ref part:const SumCase in N -> {
+                if (part is selected) return index
+                index <- index + 1:AlternativeIndex
+                cursor = part.next
+            }
+        }
+    }
+    return index
+}
