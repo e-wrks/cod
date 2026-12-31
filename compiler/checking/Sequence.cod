@@ -67,6 +67,7 @@ func scalar_input(ctx:const Context in N, env:const Environment in N, value:cons
                     case slot.target of { ProductType -> { return true }; _ -> {} }
                 }
             }
+            case record_at(env.records, use.binder) of { null -> {}; _ -> { return true } }
             return case fixed_at(env.loan, use.binder) of { null -> false; _ -> true }
         }
     }

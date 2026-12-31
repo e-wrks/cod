@@ -775,41 +775,37 @@ func grants(input:const CallInput in N, slot:const FormalInput in N) -> bool ∀
 func link_input(arg:const CallInput in N, target:const DefinitionKey in N, slot:const FormalInput in N)
     -> bool ∀[const owner N] {
     if (arg.form != (LinkInput:InputForm)) return false
-    # A written null takes the candidate's nullable target. A slot
-    # already has a target type and access even when its value is zero.
-    case arg.link_owner of {
+    # A written null takes the candidate's target. Fields and slots
+    # have their own target and access even at offset zero.
+    case arg.computed of {
         null -> {}
-        ref origin:const CallInput in N -> {
-            case arg.computed of {
-                null -> {}
-                ref read:const CheckedValue in N -> {
-                    case read.target of {
+        ref value:const CheckedValue in N -> {
+            case value.projection of {
+                null -> {
+                    case value.target of {
                         NullableProduct { const ref key = product, val readonly <-, } -> {
                             if (!same_key(key, target) || (readonly && !slot.readonly)) return false
                         }
                         _ -> { return false }
                     }
                 }
-            }
-            case origin.formal of {
-                null -> { return false }
-                ref role:const FormalInput in N -> { return !slot.requires_allocation || role.requires_allocation }
-            }
-        }
-    }
-    case arg.computed of {
-        null -> { return false }
-        ref value:const CheckedValue in N -> {
-            case value.projection of {
-                null -> { return false }
                 ref source:const Projection in N -> {
                     if (source.readonly && !slot.readonly) return false
                     if (!links_to(source.field, target)) return false
-                    return case source.owner_input of {
+                    return case witness(arg) of {
                         null -> false
                         ref origin:const CallInput in N -> grants(origin, slot)
                     }
                 }
+            }
+        }
+    }
+    case arg.link_owner of {
+        null -> { return false }
+        ref origin:const CallInput in N -> {
+            return case origin.formal of {
+                null -> false
+                ref role:const FormalInput in N -> !slot.requires_allocation || role.requires_allocation
             }
         }
     }

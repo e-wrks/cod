@@ -13,7 +13,7 @@ using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, Free
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" { view_input, formal_component }
-using "./Locals.cod" { Environment, matches_owner, visible_slot, local_input, fixed_input, relay }
+using "./Locals.cod" { Environment, matches_owner, visible_slot, field_owner, local_input, fixed_input, relay }
 using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
@@ -485,6 +485,16 @@ export func argument(ctx:Context in N, inputs:CallInputs in N, value:const Check
                     if (source.field.declaration.mode != (Nullable:FieldMode)) return false
                     const ref arg = supply(inputs, value.expression, LinkInput:InputForm)
                     arg.computed = value
+                    case scope(ctx) of {
+                        null -> {}
+                        ref env:const Environment in N -> {
+                            # A formal field already supplies its owner. For a
+                            # local record retain the input behind its placement
+                            # without changing the base of the projection.
+                            ptr owner_input:const CallInput in N = field_owner(env, source.owner_input)
+                            if (owner_input is not source.owner_input) { arg.link_owner = owner_input }
+                        }
+                    }
                     return true
                 }
             }

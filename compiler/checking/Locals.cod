@@ -172,7 +172,8 @@ export func record_at(ptr cursor:const RecordBuild in N, site:ByteSpan)
 }
 
 # An explicit result placement already names an input here. For
-# an input-derived result, cross the producer's argument once.
+# an input-derived result, follow the selected argument to this
+# activation's link owner or forwarded parameter.
 export func loan_anchor(loan:const RequiredLoan in N) -> ptr const CallInput in N ∀[const owner N] {
     case loan.source.destination of {
         null -> {}
@@ -180,7 +181,10 @@ export func loan_anchor(loan:const RequiredLoan in N) -> ptr const CallInput in 
     }
     case loan.owner_input of {
         null -> { return null in N }
-        ref input:const CallInput in N -> { return input.forwarded }
+        ref input:const CallInput in N -> {
+            case input.link_owner of { null -> {}; _ -> { return input.link_owner } }
+            return input.forwarded
+        }
     }
 }
 
