@@ -770,13 +770,26 @@ func inputs(here resolve(name:ByteSpan) -> ref const MethodType in W, routine:co
             const ref label = text_bytes("self") where [W -> W]
             case receiver.owner_name of {
                 null -> {
-                    case routine.accessor of { null -> { return null in W }; _ -> {} }
-                    case routine.qualifier of { null -> { return null in W }; _ -> {} }
-                    case routine.parameters of { null -> {}; _ -> { return null in W } }
                     const ref target = resolve(receiver.type_name)
-                    case target of { ArrayType -> {}; _ -> { return null in W } }
-                    # The implicit self owner has the receiver site and no grant.
-                    input(header, label, target, true, false, copy_role(receiver.type_name) where [W -> W])
+                    case receiver.arguments of {
+                        null -> {
+                            case routine.accessor of { null -> { return null in W }; _ -> {} }
+                            case routine.qualifier of { null -> { return null in W }; _ -> {} }
+                            case routine.parameters of { null -> {}; _ -> { return null in W } }
+                            case target of { ArrayType -> {}; _ -> { return null in W } }
+                            # The implicit self owner has the receiver site and no grant.
+                            input(header, label, target, true, false, copy_role(receiver.type_name) where [W -> W])
+                        }
+                        ref arg:const Argument in N -> {
+                            case applied_view(routine, source, target, arg) of {
+                                null -> { return null in W }
+                                ref record:const MethodType in W -> {
+                                    val readonly <- case routine.qualifier of { null -> false; _ -> true }
+                                    input(header, label, record, readonly, false, null in W)
+                                }
+                            }
+                        }
+                    }
                 }
                 _ -> { if (!typed_input(resolve, header, routine, source, receiver, label, null in N)) return null in W }
             }

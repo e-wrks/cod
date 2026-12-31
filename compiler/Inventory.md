@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the reader methods at a semicolon
+
+At [625e2ea0](https://github.com/e-wrks/cod/tree/625e2ea08a383e5c4a7c29342e3b61ea0b292b7d),
+the production checker follows `if (r.at(";")) { r.advance() }` in
+[`declarations`](Parser.cod). Both [methods](grammar/reader/Reader.cod)
+receive the same reader. The first reads the token through a readonly
+receiver and passes the supplied text to `spells`. The second can
+write the run and token, even though neither owner grants allocation
+to that method. [`TokenReader.advance`](TokenReader.cod) supplies the
+current `token.past` to `move_cursor` before `look` replaces the token.
+
+[Formation](Formation.cod) joins receiver methods on the nominal
+view and [records the owner roles](formation/Methods.cod) of `self`.
+[Selection](checking/Calls.cod) uses the effective receiver and
+explicit inputs. Only the winner is checked for a Boolean test or a
+void call. The selected [method body](checking/Bodies.cod) has its own
+activation for nested calls. The loop ends with a separate
+`end_of_input` call outside the guard. See CoD v0.12.1
+[Member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#member-selection-and-receiver-access)
+and [Lexical records](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#lexical-records).
+
+A private 128-unit observer on the unedited `cfe` entry returned 82
+through `spells` to `named` and through the cursor update to `scan`.
+An alias for `Reader`, renamed parameters and a competing `at(UInt64)`
+in either order kept 82. Replacing the inner `advance` by `look`
+gave 111 and changing just the cursor operand to `first` gave 118.
+A separate 74-unit seed client at packaged `-O2` returned 83 on
+five texts. One conditional advance on `;;` retained the second
+semicolon at byte 1. On `;  word` it reached the word at byte 3.
+
+The [bounded collect comparison](#supply-the-reader-from-collect)
+and three document write variants passed at packaged `-O0` and `-O2`.
+They stop before the loop. Both commands rebuilt with
+[the verified seed](../translator/README.md#store-target-access-in-a-method-result)
+at `-O2` read 137 sources including 24 pcl to EOF, 2,030,536 bytes
+for `cfe` and 2,030,518 for `cod`. Both stopped at preparation with
+status 1 before publication. Production execution of the methods
+and complete checking of the declaration bodies remain open.
+
 ### Read the token in the declarations loop
 
 At [1fe9cc38](https://github.com/e-wrks/cod/tree/1fe9cc3899e7e21bb9a5dcac766dfd683172c6e5),

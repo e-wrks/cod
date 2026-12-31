@@ -14,11 +14,11 @@ using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" { view_input, formal_component }
 using "./Locals.cod" { Environment, bound_slot, relay }
-using "./Entries.cod" { Checking, remember_call, magnitude, command_text, annotation_at }
+using "./Entries.cod" { Checking, EntryChecks, body_check, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { prepared_input, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { prepared_input, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     ptr sequence_check:Checking,
@@ -444,7 +444,7 @@ func text_byte(inputs:const CallInputs in N) -> bool ∀[const owner N] {
 func sequence_result(ctx:Context in N, call:Application in N, header:const MethodHeader in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     case header.departure of { null -> {}; _ -> { return null in N } }
-    case header.result of { BoolType -> {}; ProductType -> {}; SumType -> {}; _ -> { if (!word(header.result)) return null in N } }
+    case header.result of { VoidType -> {}; BoolType -> {}; ProductType -> {}; SumType -> {}; _ -> { if (!word(header.result)) return null in N } }
     case ctx.sequence_check of {
         null -> { return null in N }
         ref check:Checking in N -> {
@@ -514,13 +514,21 @@ func invoke_slot(ctx:Context in N, expr:const Expression in N, slot:const ValueS
 
 # Follow the receiving routine with the actual closed selections
 # available to its statements, including a match in a loop.
-func needs_sequence(inputs:const CallInputs in N) -> bool ∀[const owner N] {
+func needs_sequence(ctx:const Context in N, inputs:const CallInputs in N) -> bool ∀[const owner N] {
     ptr cursor:const CallInput in N = inputs.first
     while (true) {
         case cursor of {
             null -> { return false }
             ref arg:const CallInput in N -> {
-                if (arg.form == (SelectedFunction:InputForm) || arg.form == (ViewReference:InputForm)) return true
+                if (arg.form == (SelectedFunction:InputForm)) return true
+                # A relay already received the component as an ordinary
+                # parameter. Only the original selection needs this path.
+                if (arg.form == (ViewReference:InputForm)) {
+                    case arg.forwarded of {
+                        null -> { case ctx.sequence_check of { null -> {}; _ -> { return true } } }
+                        _ -> {}
+                    }
+                }
                 cursor = arg.next
             }
         }
@@ -576,7 +584,7 @@ func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse 
             case selected.header of {
                 null -> { return null in N }
                 ref header:const MethodHeader in N -> {
-                    if (header.procedure || needs_sequence(call.inputs)) return sequence_result(ctx, call, header)
+                    if (header.procedure || needs_sequence(ctx, call.inputs)) return sequence_result(ctx, call, header)
                     case header.result of {
                         ProductType -> { return sequence_result(ctx, call, header) }
                         SumType -> { return sequence_result(ctx, call, header) }
@@ -731,22 +739,20 @@ func member_value(ctx:Context in N, expr:const Expression in N, label:ByteSpan, 
 
 # The receiver is the first input. Bind self and the written parameters
 # in the defining routine and use that file for all its body sites.
-export func member_computation(entry:const ReachedText in N, ptr parent:const Active in N,
-    call:MemberCall in N, method:const MemberMethod in N, body:const MethodBody in N)
+export func member_computation(entry:const ReachedText in N, path:const Active in N,
+    call:MemberCall in N, method:const MemberMethod in N, ptr nested:EntryChecks in N)
     -> ptr const MethodType in N ∀[owner N] {
-    if (entered(parent, body)) return null in N
-    const ref path = make Active in N { caller = null; installed = null; body = body; parent = parent }
     case method.header of {
         null -> { return null in N }
         ref header:const MethodHeader in N -> {
             if (header.procedure) return null in N
-            case body.names of {
+            case path.body.names of {
                 null -> { return null in N }
                 ref names:const EntryNames in N -> {
                     case reached_file(entry, method.package, method.filename) of {
                         null -> { return null in N }
                         ref file:const ReachedText in N -> {
-                            call.computation = complete(entry, call.inputs, path, names, file.revision.source, header.result)
+                            call.computation = complete(entry, call.inputs, path, names, file.revision.source, header.result, nested)
                             case call.computation of { null -> { return null in N }; _ -> { return header.result } }
                         }
                     }
@@ -766,7 +772,7 @@ func accessor(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
     const ref call = make MemberCall in N {
         expression = expr; inputs = inputs; method = null; body = null; primitive = null; computation = null; next = null
     }
-    if (select_member(call, methods, ctx.source, label, true) != (Accepted:CallCheck)) return null in N
+    if (select_member(call, methods, ctx.source, label, ReadAccessor:MemberUse) != (Accepted:CallCheck)) return null in N
     case call.method of {
         null -> { return null in N }
         ref method:const MemberMethod in N -> {
@@ -774,7 +780,9 @@ func accessor(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
             case call.body of {
                 null -> { return null in N }
                 ref body:const MethodBody in N -> {
-                    case member_computation(ctx.entry, ctx.path, call, method, body) of {
+                    if (entered(ctx.path, body)) return null in N
+                    const ref frame = make Active in N { caller = null; installed = null; body = body; parent = ctx.path }
+                    case member_computation(ctx.entry, frame, call, method, null in N) of {
                         null -> { return null in N }
                         ref result:const MethodType in N -> {
                             const ref read = record(ctx, expr, Accessor:ValueAction, result)
@@ -1322,6 +1330,11 @@ export func bind_call(ctx:Context in N, env:Environment in N, item:const Stateme
     }
 }
 
+export func member_test(ctx:Context in N, call:const MemberCall in N) -> void ∀[owner N] {
+    const ref value = record(ctx, call.expression, PendingCall:ValueAction, make BoolType in N {})
+    value.member = call
+}
+
 export func scalar_statement(ctx:Context in N, check:Checking in N, env:Environment in N,
     item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
     ctx.local = env.current
@@ -1334,12 +1347,23 @@ export func scalar_statement(ctx:Context in N, check:Checking in N, env:Environm
 }
 
 func complete(entry:const ReachedText in N, inputs:const CallInputs in N, path:const Active in N,
-    names:const EntryNames in N, source:const SourceBytes in N, result:const MethodType in N)
+    names:const EntryNames in N, source:const SourceBytes in N, result:const MethodType in N, ptr nested:EntryChecks in N)
     -> ptr const Computation in N ∀[owner N] {
     case names.gap of { null -> {}; _ -> { return null in N } }
     case value_context(entry, inputs, path, names, source, result) of {
         null -> { return null in N }
         ref ctx:Context in N -> {
+            # A void method can forward its component loans to an
+            # ordinary statement call. Keep that demand in this frame.
+            case nested of {
+                null -> {}
+                ref calls:EntryChecks in N -> {
+                    case result of {
+                        VoidType -> { ctx.sequence_check = body_check(source, names, calls, null in N) }
+                        _ -> {}
+                    }
+                }
+            }
             case path.body.routine.block of {
                 null -> { return null in N }
                 ref block:const Block in N -> { if (!statements(ctx, block, true)) return null in N }
@@ -1384,7 +1408,7 @@ func demand(entry:const ReachedText in N, call:Application in N, ptr parent:cons
                             case result_type(call) of {
                                 null -> { return null in N }
                                 ref result:const MethodType in N -> {
-                                    call.computation = complete(entry, call.inputs, path, names, file.revision.source, result)
+                                    call.computation = complete(entry, call.inputs, path, names, file.revision.source, result, null in N)
                                     case call.computation of { null -> { return null in N }; _ -> {} }
                                     return result
                                 }

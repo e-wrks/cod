@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Resolve [the reader methods](compiler/grammar/reader/Reader.cod) that test and advance past a semicolon in the declaration loop.
+- **In progress** `prod-compiler` — Execute the selected [reader methods](compiler/grammar/reader/Reader.cod) on the same live record before and after a token change.
+- **Delivered** `prod-compiler` — [Checking the semicolon guard](compiler/Inventory.md#check-the-reader-methods-at-a-semicolon) follows the old token end into the cursor update before the next scan.
 - **Delivered** `prod-compiler` — [The declaration loop](compiler/Inventory.md#read-the-token-in-the-declarations-loop) checks the token guard and preserves the selected reader components in both branches.
-- **Delivered** `prod-compiler` — [Checking the declarations call](compiler/Inventory.md#borrow-the-reader-at-declarations) preserves the received reader, its owner roles and the request handler’s supplying invocation.
 
 ### Proof
 
@@ -25,7 +25,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [1fe9cc38](compiler/Inventory.md#read-the-token-in-the-declarations-loop) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [625e2ea0](compiler/Inventory.md#check-the-reader-methods-at-a-semicolon) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Production reader built by the Lean seed](compiler/Inventory.md#reserved-words-and-body-openings) | Each entry opened the same 97 sources as its seed translation, including 24 pcl files. The [earlier comparison](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) included two more signature files. | Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |

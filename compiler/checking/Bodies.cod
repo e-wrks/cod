@@ -178,6 +178,23 @@ func check_predicates(entry:const ReachedText in N, ptr first:Application in N) 
     }
 }
 
+# Link the calls checked in a method under its own activation. Keep
+# the receiver on the member call throughout the nested checks.
+func check_member_body(entry:const ReachedText in N, ptr path:const Active in N, call:MemberCall in N,
+    method:const MemberMethod in N, body:const MethodBody in N) -> void ∀[owner N] {
+    if (entered(path, body)) { return }
+    const ref frame = make Active in N { caller = null; installed = null; body = body; parent = path }
+    const ref nested = new_checks() where [N -> N]
+    case member_computation(entry, frame, call, method, nested) of {
+        null -> {}
+        _ -> {
+            link_calls(entry, nested)
+            if (nested.outcome == (Accepted:CallCheck)) { check_actions(entry, nested.calls, frame) }
+            else { call.computation = null in N }
+        }
+    }
+}
+
 func link_members(entry:const ReachedText in N, checks:EntryChecks in N, ptr path:const Active in N)
     -> void ∀[owner N] {
     ptr cursor:MemberCall in N = checks.first_member
@@ -198,7 +215,7 @@ func link_members(entry:const ReachedText in N, checks:EntryChecks in N, ptr pat
                             ref body:const MethodBody in N -> {
                                 call.primitive = append_effect(body, call.inputs)
                                 case call.primitive of {
-                                    null -> { member_computation(entry, path, call, method, body):void }
+                                    null -> { check_member_body(entry, path, call, method, body) }
                                     _ -> {}
                                 }
                             }

@@ -1271,10 +1271,13 @@ export func bind_function(call:Application in N, slot:const ValueSlot in N,
     }
 }
 
+export enum MemberUse:UInt8 { ReadAccessor, TestMember, CallMember }
+
 # Examine every declaration of the requested member in the effective
 # view. Check the result and departure only after input selection.
 export func select_member(call:MemberCall in N, methods:const ReceiverMethods in N,
-    source:const SourceBytes in N, name:ByteSpan, accessor:bool) -> CallCheck ∀[owner N] {
+    source:const SourceBytes in N, name:ByteSpan, use:MemberUse) -> CallCheck ∀[owner N] {
+    val accessor <- use == (ReadAccessor:MemberUse)
     ptr cursor:const MemberMethod in N = methods.first
     ptr winner:const MemberMethod in N = null
     val multiple <- false
@@ -1310,6 +1313,9 @@ export func select_member(call:MemberCall in N, methods:const ReceiverMethods in
                     if (accessor) {
                         if (header.procedure) return OutsideSubset:CallCheck
                         case header.result of { UInt64Brand -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
+                    }
+                    if (use == (TestMember:MemberUse)) {
+                        case header.result of { BoolType -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
                     }
                     case header.result of { VoidType -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
                 }
