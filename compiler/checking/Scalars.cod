@@ -569,18 +569,19 @@ export func extent(ctx:Context in N, check:Checking in N, env:Environment in N,
     return size
 }
 
-# Record the scalar delivered on the normal edge of a selected native call.
+# Record a scalar delivered on the normal edge of an ordinary invocation.
 export func bind_call(ctx:Context in N, env:Environment in N, item:const Statement in N,
     call:const Application in N) -> bool ∀[owner N] {
     case selected_result(call) of {
         null -> { return false }
         ref result:const MethodType in N -> {
             case result of { BoolType -> {}; UInt64Type -> {}; _ -> { return false } }
+            const ref value = record(ctx, call.expression, Invoke:ValueAction, result)
+            value.call = call
+            if (item.kind == (Return:StatementKind)) return same_scalar(result, ctx.result)
             case item.binding of {
                 null -> { return false }
                 ref site:const ByteSpan in N -> {
-                    const ref value = record(ctx, call.expression, Invoke:ValueAction, result)
-                    value.call = call
                     slot(ctx.facts, site, result, null in N, true)
                     env.slots = ctx.facts.slots
                     return true

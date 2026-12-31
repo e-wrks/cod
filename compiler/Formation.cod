@@ -305,7 +305,7 @@ export data CatchBinding {
 # subject can establish the corresponding owner and field.
 export data PresenceBinding {
     const ref absent:const Block, const ref arm:const CaseArm, name:ByteSpan,
-    const ref target:const DefinitionKey, owner_name:ByteSpan, ptr next:PresenceBinding,
+    const ref target:const DefinitionKey, ptr axis:const MethodType, owner_name:ByteSpan, ptr next:PresenceBinding,
 }
 # An array allocation resolves where the body was read. Its caller
 # must still match the selected result head and destination role.
@@ -378,14 +378,40 @@ export func handle_key(scope:const Bindings in W, source:const SourceBytes in N,
     }
 }
 
+func plain_product(item:const Binding in W) -> bool ∀[const owner W] {
+    if (item.kind != (Nominal:Head) || item.shape != (Plain:ProductShape)) return false
+    case item.declaring of { null -> {}; _ -> { return false } }
+    case item.argument of { null -> {}; _ -> { return false } }
+    return true
+}
+
+# A reference arm may receive a product or a complete byte array.
+# The index type comes from the definition visible here.
+export func arm_binding(scope:const Bindings in W, source:const SourceBytes in N, word:ByteSpan,
+    absent:const Block in N, arm:const CaseArm in N, name:ByteSpan, role:ByteSpan)
+    -> ptr PresenceBinding in N ∀[owner N, const owner W] {
+    case lookup(scope, source, word.first, word.past) of {
+        null -> { return null in N }
+        ref head:const Binding in W -> {
+            ptr axis:const MethodType in N = null
+            case head.byte_axis of {
+                null -> { if (!plain_product(head)) return null in N }
+                ref index:const MethodType in W -> { axis = copy_type(index) where [N -> W] }
+            }
+            return make PresenceBinding in N {
+                absent = absent; arm = arm; name <- name; target = retained_key(head) where [N -> D]
+                axis = axis; owner_name <- role; next = null
+            }
+        }
+    }
+}
+
 export func product_key(scope:const Bindings in W, source:const SourceBytes in N, word:ByteSpan)
     -> ptr const DefinitionKey in N ∀[owner N, const owner W] {
     case lookup(scope, source, word.first, word.past) of {
         null -> { return null in N }
         ref item:const Binding in W -> {
-            if (item.kind != (Nominal:Head) || item.shape != (Plain:ProductShape)) return null in N
-            case item.declaring of { null -> {}; _ -> { return null in N } }
-            case item.argument of { null -> {}; _ -> { return null in N } }
+            if (!plain_product(item)) return null in N
             return retained_key(item) where [N -> D]
         }
     }
