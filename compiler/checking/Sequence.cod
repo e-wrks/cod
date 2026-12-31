@@ -803,7 +803,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                         delayed = item_effect
                                         more <- case item.next of {
                                             null -> false
-                                            ref next:const Statement in N -> next.kind == (ViewBinding:StatementKind)
+                                            ref next:const Statement in N -> next.kind == (ViewBinding:StatementKind) || next.kind == (ValueTransfer:StatementKind)
                                         }
                                     }
                                 }
@@ -1008,6 +1008,12 @@ export func group_actions(entry:const ReachedText in N, source:const SourceBytes
                         null -> { return null in N }
                         ref ctx:Context in N -> {
                             ctx.facts.supply = site.input
+                            case dynamic.installed of {
+                                null -> {}
+                                ref scope:const Actions in N -> {
+                                    case scope.installed of { null -> {}; _ -> { ctx.facts.installation = scope } }
+                                }
+                            }
                             return sequence(ctx, dynamic, caller, group.names, nested, literal.body, enclosing)
                         }
                     }

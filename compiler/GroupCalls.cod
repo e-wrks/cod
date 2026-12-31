@@ -131,3 +131,34 @@ export func supply_position(supply:const CallInput in N, arg:const CallInput in 
     }
     return 0:ComponentIndex
 }
+
+# Two groups written in one activation can share its private input
+# positions and the same visible chain of fixed reference slots.
+export func shares_supply(outer:const CallInput in N, inner:const CallInput in N)
+    -> bool ∀[const owner N] {
+    case outer.supplier of {
+        null -> { return false }
+        ref left:const Application in N -> {
+            case inner.supplier of {
+                null -> { return false }
+                ref right:const Application in N -> { if (left is not right) return false }
+            }
+        }
+    }
+    case outer.captured of {
+        null -> { return false }
+        ref a:const CapturedSlots in N -> {
+            case inner.captured of {
+                null -> { return false }
+                ref b:const CapturedSlots in N -> {
+                    case a.loan of {
+                        null -> { return case b.loan of { null -> true; _ -> false } }
+                        ref first:const RequiredLoan in N -> {
+                            return case b.loan of { null -> false; ref second:const RequiredLoan in N -> first is second }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

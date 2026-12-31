@@ -73,7 +73,8 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
         case cursor of {
             null -> { more <- false }
             ref item:const Term in G -> {
-                if (item.operation_kind != (RelayGroup:ValueAction)) { evaluate(out, item) }
+                if (item.operation_kind != (RelayGroup:ValueAction) &&
+                    item.operation_kind != (SupplyGroup:ValueAction)) { evaluate(out, item) }
                 cursor = item.next
             }
         }
@@ -90,20 +91,18 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
                 if (plain) { tag(out, " = call %Plain @fn", fn.id) }
                 else { tag(out, " = call %Scalar @fn", fn.id) }
                 out.append("(")
-                case fn.captures of {
-                    null -> {}
-                    _ -> {
-                        out.append("ptr %installed")
-                        case expr.first of { null -> {}; _ -> { out.append(", ") } }
-                    }
-                }
+                val comma <- false
+                if (fn.result == (LexicalResult:ResultForm)) { out.append("ptr %destination") comma <- true }
                 if (fn.result == (GroupResult:ResultForm)) {
                     numbered(out, "ptr %supply", expr.binder)
+                    comma <- true
                 }
-                if (fn.result == (LexicalResult:ResultForm)) {
-                    out.append("ptr %destination")
-                    case expr.first of { null -> {}; _ -> { out.append(", ") } }
+                if (fn.installed) {
+                    if (comma) { out.append(", ") }
+                    out.append("ptr %installed")
+                    comma <- true
                 }
+                if (comma) { case expr.first of { null -> {}; _ -> { out.append(", ") } } }
             }
         }
     }
@@ -113,8 +112,9 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
         case cursor of {
             null -> { more <- false }
             ref item:const Term in G -> {
-                if (item.operation_kind == (RelayGroup:ValueAction)) {
-                    numbered(out, "ptr %supply", item.binder)
+                if (item.operation_kind == (RelayGroup:ValueAction) || item.operation_kind == (SupplyGroup:ValueAction)) {
+                    if (item.operation_kind == (SupplyGroup:ValueAction)) { out.append("ptr %environment") }
+                    else { numbered(out, "ptr %supply", item.binder) }
                 } else {
                     if (item.operation_kind == (ReadCapture:ValueAction)) {
                         tag(out, "ptr %controller", item.id)
@@ -774,9 +774,13 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
                 }
                 case step.value of {
                     null -> {
-                        if (step.kind == (Behavior:StatementKind)) { out.append("  br label %outward\n") }
-                        else { assert step.kind == (Return:StatementKind) out.append("  br label %normal\n") }
-                        return true
+                        case step.kind of {
+                            Deferred -> { out.append("  store i1 true, ptr %registered\n") }
+                            Installation -> { out.append("  %installed = getelementptr i8, ptr %destination, i64 0\n") }
+                            Behavior -> { out.append("  br label %outward\n") return true }
+                            Return -> { out.append("  br label %normal\n") return true }
+                            _ -> { assert false }
+                        }
                     }
                     ref value:const Term in G -> {
                         # A while back edge must repeat the entire test, including
@@ -901,14 +905,15 @@ func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> 
         out.append("ptr %environment")
         comma <- true
     }
-    case fn.captures of {
-        null -> {}
-        ref first:const LoanSlot in G -> {
-            if (header) {
-                if (comma) { out.append(", ") }
-                out.append("ptr %installed")
-                comma <- true
-            } else { capture_loans(out, first) }
+    if (header && fn.installed) {
+        if (comma) { out.append(", ") }
+        out.append("ptr %installed")
+        comma <- true
+    }
+    if (!header) {
+        case fn.captures of {
+            null -> {}
+            ref first:const LoanSlot in G -> { capture_loans(out, first) }
         }
     }
     while (true) {
@@ -967,14 +972,24 @@ func literals(out:StringBuilder in O, graph:const Functions in G) -> void ∀[ow
     }
 }
 
-# A full group drains before its caller can consume the transfer.
-# This first subset has no registrations of its own.
-func drain(out:StringBuilder in O, finished:bool, handler:const Handler in G) -> void ∀[owner O, const owner G] {
+# Join the pending departures before draining the current activation.
+# The installing function still owns the private record at this point.
+func drain(out:StringBuilder in O, finished:bool, fn:const Function in G) -> void ∀[owner O, const owner G] {
     if (!finished) { out.append("  br label %normal\n") }
     out.append("normal:\n  br label %drain\noutward:\n  br label %drain\nfailure:\n  br label %drain\n")
     out.append("drain:\n  %pending = phi %Scalar [ zeroinitializer, %failure ], [ { i1 true, i64 0 }, %normal ], [ { i1 true, i64 ")
-    decimal(out, handler.id:UInt64)
-    out.append(" }, %outward ]\n  ret %Scalar %pending\n}\n")
+    case fn.handler of { null -> { out.append("0") }; ref handler:const Handler in G -> { decimal(out, handler.id:UInt64) } }
+    out.append(" }, %outward ]\n")
+    case fn.cleanup of {
+        null -> {}
+        ref write:const Step in G -> {
+            out.append("  %armed = load i1, ptr %registered\n  br i1 %armed, label %restore, label %leave\nrestore:\n")
+            val returned <- steps(out, write)
+            assert !returned
+            out.append("  br label %leave\nleave:\n")
+        }
+    }
+    out.append("  ret %Scalar %pending\n}\n")
 }
 
 export func functions(out:StringBuilder in O, graph:const Functions in G) -> void ∀[owner O, const owner G] {
@@ -999,17 +1014,17 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
                 parameters(out, fn, true)
                 out.append(") {\n")
                 parameters(out, fn, false)
+                val cleanup <- case fn.cleanup of { null -> false; _ -> true }
+                if (cleanup) { out.append("  %registered = alloca i1\n  store i1 false, ptr %registered\n") }
                 val finished <- steps(out, fn.body)
-                case fn.handler of {
-                    null -> {
-                        if (!finished) {
-                            assert fn.result == (VoidResult:ResultForm)
-                            out.append("  ret %Scalar { i1 true, i64 0 }\n")
-                        }
-                        if (plain) { out.append("failure:\n  ret %Plain zeroinitializer\n}\n") }
-                        else { out.append("failure:\n  ret %Scalar zeroinitializer\n}\n") }
+                if (cleanup || fn.result == (GroupResult:ResultForm)) { drain(out, finished, fn) }
+                else {
+                    if (!finished) {
+                        assert fn.result == (VoidResult:ResultForm)
+                        out.append("  ret %Scalar { i1 true, i64 0 }\n")
                     }
-                    ref handler:const Handler in G -> { drain(out, finished, handler) }
+                    if (plain) { out.append("failure:\n  ret %Plain zeroinitializer\n}\n") }
+                    else { out.append("failure:\n  ret %Scalar zeroinitializer\n}\n") }
                 }
                 cursor = fn.next
             }
