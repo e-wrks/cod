@@ -13,6 +13,52 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Run the statement guard on quoted tokens
+
+At [024a4485](https://github.com/e-wrks/cod/tree/024a44859979bcf580ba55c411beef30d8bed198)
+a 128-unit observer selected [the statement guard](Parser.cod#L4854)
+from the unedited compiler input. It prepared and emitted all of
+[starts_statement](grammar/heads/publication/Publication.cod#L472).
+In `unit T func "C"`, the [language test](grammar/heads/publication/Publication.cod#L271)
+compares the three source bytes of `"C"`. Dropping the quote bytes
+would make the guard take the statement path.
+
+[CoD v0.12.2, Numeric inference and text literals](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Source.md#numeric-inference-and-text-literals)
+gives each escape its value. [Checking](checking/Entries.cod#L150) and
+[literal preparation](Message.cod#L18) share the supported escape set.
+A quote or backslash starts the next copied span on the second byte
+of the pair. Scanning resumes after it, so `\\n` preserves backslash
+and `n`. Only `\n` produces LF here. Other escapes and multiline
+literals remain outside this preparation path.
+
+The emitted guard matched a separate 44-unit seed client across 65
+inputs. That client exposed the guard and scanned at offset three.
+With both token layouts at packaged `-O0` and `-O2`, forcing movement
+and failing each allocation in turn gave 469 observations per setting.
+Failure withheld the answer. The incoming token and source remained
+unchanged. Changing only the comparison to the quoted token `"D"`
+exchanged the decisions on C and D after both `func` and `proc`.
+
+In a separate bounded `collect` comparison the guard ran at its
+actual site. We replaced one arm with an assertion that fails and
+the other with `r.advance()`, keeping the loop and its semicolon
+test. With the assertion on the statement path, `unit T func "C"`
+reached `T` before failing and `unit T func "D"` stopped on `unit`.
+Exchanging the arms stopped the former on `unit` and the latter on
+`func`. This passed at all four document and session width pairs.
+We still omitted the post-item `note_syntax` and returned an absent
+chain after `during`. Both branch bodies remain open, starting with
+[the two links passed to new_draft](Parser.cod#L4806).
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. A saved command with the compile tail
+reduced to status 37 wrote six changed missing-root reports byte for
+byte, including adjacent escapes and multibyte text. Closed stderr
+gave 74. A tab escape withheld replacement. The two unedited commands
+each read 137 sources including 24 pcl through EOF, 2,094,600 bytes
+for `cfe` and 2,094,582 for `cod`. Both stopped at preparation with
+status 1 before a successor.
+
 ### Reuse delimiter nodes in parameter lists
 
 At [9e4e039a](https://github.com/e-wrks/cod/tree/9e4e039ab89af416a00836b8b0305fdfaff93ef0)
