@@ -602,6 +602,7 @@ func delayed_operation(effect:const Statement in N, value:const Expression in N)
 # Resolve both uses at registration. The delayed group reads them at drain.
 func delayed_transfer(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr locals:const Local in N, item:const Statement in N, effect:const Statement in N) -> bool ∀[owner N, const owner W] {
+    case item.handlers of { null -> {}; _ -> { return false } }
     case effect.next of { null -> {}; _ -> { return false } }
     case effect.value of {
         null -> { return false }
