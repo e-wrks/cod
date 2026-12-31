@@ -72,6 +72,7 @@ export data Store {
     const ref cell:const FieldLocation, const ref value:const Term, ptr next:Store,
 }
 export data Term {
+    forward_destination:bool,
     component:ComponentIndex, second:bool, id:ValueId, operation_kind:ValueAction, magnitude:UInt64, binder:ByteOffset, counted:bool, managed:bool, ptr field:const FieldLocation,
     edge:ByteLength, ptr writes:Store, ptr called:const Function, ptr first:Term, ptr next:Term,
 }
@@ -240,6 +241,7 @@ export fact
 
 func operation(graph:Functions in G, kind:ValueAction) -> ref Term in G ∀[owner G] {
     return make Term in G {
+        forward_destination <- false
         component <- 0:ComponentIndex; second <- false; id <- fresh(graph); operation_kind <- kind; magnitude <- 0
         binder <- 0:ByteOffset; counted <- false; managed <- false; field = null
         edge <- 0:ByteLength; writes = null; called = null; first = null; next = null
@@ -599,6 +601,13 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                 case value.call of {
                     null -> { return null in G }
                     ref call:const Application in N -> {
+                        case call.destination of {
+                            null -> {}
+                            ref grant:const ResultOwner in N -> {
+                                case value.target of { RequiredProduct -> {}; _ -> { return null in G } }
+                                return anchored_call(graph, entry, source, facts, call, grant.allocator, edge)
+                            }
+                        }
                         const ref invoke = operation(graph, Invoke:ValueAction)
                         case call.reentry of {
                             null -> {}
@@ -1850,7 +1859,7 @@ export func walk(graph:Functions in G, entry:const ReachedText in N, call:const 
                 ref last:const Statement in N -> { if (last.kind != (Return:StatementKind)) return null in G }
             }
             case actions.link of {
-                null -> { return null in G }
+                null -> {}
                 ref link:const ProductReceipt in N -> {
                     case link.prior of { null -> {}; _ -> { return null in G } }
                     case link.call of { null -> {}; _ -> { return null in G } }
@@ -2242,31 +2251,74 @@ func placed_copy(graph:Functions in G, facts:const Computation in N, edge:ByteLe
     }
 }
 
+# A helper like missing_node receives the result owner without a
+# product formal. Follow the established grant in this activation.
+func result_placement(facts:const Computation in N, call:const Application in N) -> bool ∀[const owner N] {
+    case call.destination of {
+        null -> { return false }
+        ref grant:const ResultOwner in N -> {
+            case grant.caller.actions of {
+                null -> { return false }
+                ref scope:const Actions in N -> { if (scope.facts is not facts) return false }
+            }
+            return case grant.caller.destination of {
+                null -> false
+                ref parent:const ResultOwner in N -> parent.allocator is grant.allocator
+            }
+        }
+    }
+}
+
+func placed_receipt(actions:const Actions in N) -> bool ∀[const owner N] {
+    case actions.returned of {
+        null -> { return false }
+        ref item:const Statement in N -> {
+            case item.value of {
+                null -> { return false }
+                ref expr:const Expression in N -> {
+                    case fact(actions.facts, expr) of {
+                        null -> { return false }
+                        ref read:const CheckedValue in N -> {
+                            return case read.loan of {
+                                null -> false
+                                ref loan:const RequiredLoan in N -> result_placement(actions.facts, loan.source)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 # An incoming nullable link always carries its controller, including
 # at offset zero. The callee returns the offset of the record it made
 # in that owner. Both field reads precede entry and possible growth.
 func anchored_call(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
-    facts:const Computation in N, loan:const RequiredLoan in N, owner_input:const CallInput in N,
-    edge:ByteLength) -> ptr Term in G ∀[owner G, const owner N] {
+    facts:const Computation in N, call:const Application in N,
+    ptr anchor:const CallInput in N, edge:ByteLength) -> ptr Term in G ∀[owner G, const owner N] {
     const ref invoke = operation(graph, Invoke:ValueAction)
-    case loan.source.destination of {
-        null -> { invoke.called = routine_body(graph, entry, loan.source, edge, ScalarResult:ResultForm, null in N) }
-        _ -> { invoke.called = routine_body(graph, entry, loan.source, edge, PlacedResult:ResultForm, null in N) }
+    case call.destination of {
+        null -> { invoke.called = routine_body(graph, entry, call, edge, ScalarResult:ResultForm, null in N) }
+        _ -> { invoke.called = routine_body(graph, entry, call, edge, PlacedResult:ResultForm, null in N) }
     }
-    case operands(invoke, graph, entry, source, facts, edge, loan.source.inputs, false) of {
+    case operands(invoke, graph, entry, source, facts, edge, call.inputs, false) of {
         null -> { return null in G }
         _ -> {}
     }
-    case loan_anchor(loan) of {
+    case anchor of {
         null -> {
             # The selected link supplies its controller even at offset zero.
-            if (loan.source.inputs.first is not owner_input || owner_input.form != (LinkInput:InputForm)) return null in G
-            case loan.source.actions of {
+            case call.inputs.first of {
+                null -> { return null in G }
+                ref input:const CallInput in N -> { if (input.form != (LinkInput:InputForm)) return null in G }
+            }
+            case call.actions of {
                 null -> { return null in G }
                 ref actions:const Actions in N -> {
                     case actions.records of {
                         null -> { return null in G }
-                        ref build:const RecordBuild in N -> { if (build.anchor is not owner_input) return null in G }
+                        ref build:const RecordBuild in N -> { if (build.anchor is not call.inputs.first) return null in G }
                     }
                 }
             }
@@ -2281,7 +2333,14 @@ func anchored_call(graph:Functions in G, entry:const ReachedText in N, source:co
         ref input:const CallInput in N -> {
             case result_binder(graph) of { null -> {}; _ -> { return null in G } }
             case formal(facts, input) of {
-                null -> { return null in G }
+                null -> {
+                    case graph.current of {
+                        null -> { return null in G }
+                        ref caller:const Function in G -> { if (caller.result != (PlacedResult:ResultForm)) return null in G }
+                    }
+                    if (!result_placement(facts, call)) return null in G
+                    invoke.forward_destination <- true
+                }
                 ref slot:const ValueSlot in N -> { invoke.binder <- slot.binder.first }
             }
         }
@@ -2303,10 +2362,11 @@ func construction(graph:Functions in G, entry:const ReachedText in N, source:con
                     case loan.owner_input of {
                         null -> {}
                         ref owner_input:const CallInput in N -> {
-                            if (storage_edge != edge) {
-                                case loan_anchor(loan) of { null -> {}; _ -> { return null in G } }
+                            case loan_anchor(loan) of {
+                                null -> { if (loan.source.inputs.first is not owner_input) return null in G }
+                                _ -> { if (storage_edge != edge) return null in G }
                             }
-                            return anchored_call(graph, entry, source, actions.facts, loan, owner_input, storage_edge)
+                            return anchored_call(graph, entry, source, actions.facts, loan.source, loan_anchor(loan), storage_edge)
                         }
                     }
                     if (!local_loan(actions.facts, loan)) return null in G
@@ -2407,9 +2467,10 @@ func received_record(graph:Functions in G, facts:const Computation in N, loan:co
         null -> { return null in G }
         ref input:const CallInput in N -> {
             case formal(facts, input) of {
-                null -> { return null in G }
-                _ -> { return fixed_read(graph, loan.declaration) }
+                null -> { if (!result_placement(facts, loan.source)) return null in G }
+                _ -> {}
             }
+            return fixed_read(graph, loan.declaration)
         }
     }
 }
@@ -2981,7 +3042,10 @@ func checked_body(graph:Functions in G, entry:const ReachedText in N, call:const
                 null -> {
                     if (result == (PlacedResult:ResultForm)) {
                         case actions.returned of { null -> { return null in G }; _ -> {} }
-                        case actions.result_fields of { null -> { return null in G }; _ -> {} }
+                        case actions.result_fields of {
+                            null -> { if (!placed_receipt(actions)) return null in G }
+                            _ -> {}
+                        }
                     }
                 }
                 ref buffer:const ArrayAllocation in N -> {

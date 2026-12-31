@@ -103,6 +103,22 @@ func ordinary_inputs(ctx:Context in N, check:Checking in N, env:Environment in N
                 }
             }
         }
+        if (facility == (Ordinary:Facility) && value.kind == (Call:ExpressionKind)) {
+            case value.clause of {
+                null -> {}
+                _ -> {
+                    case required_call(ctx, check, env, value) of {
+                        null -> { return false }
+                        ref call:const Application in N -> {
+                            case call.destination of { null -> { return false }; _ -> {} }
+                            const ref arg = supply(inputs, value, NestedCall:InputForm)
+                            arg.nested = call
+                            return true
+                        }
+                    }
+                }
+            }
+        }
         # Ordinary nested results participate by their selected type.
         # The process exit facility retains its own status input.
         if ((facility == (Ordinary:Facility) && value.kind == (Call:ExpressionKind)) || scalar_input(ctx, env, value)) {
@@ -162,6 +178,27 @@ func ordinary_call(ctx:Context in N, check:Checking in N, env:Environment in N, 
     return check_invocation((call) => {{
         return ordinary_inputs(ctx, check, env, call.inputs, call.callee.facility, call.expression)
     }}, check, expr)
+}
+
+# A required result can go directly to a parameter or a return.
+# Both uses evaluate the call once without a local declaration.
+func required_call(ctx:Context in N, check:Checking in N, env:Environment in N, expr:const Expression in N)
+    -> ptr const Application in N ∀[owner N] {
+    if (!ordinary_call(ctx, check, env, expr)) return null in N
+    case check.last_call of {
+        null -> { return null in N }
+        ref call:const Application in N -> {
+            case selected_result(call) of {
+                null -> { return null in N }
+                ref result:const MethodType in N -> {
+                    case result of { RequiredProduct -> {}; _ -> { return null in N } }
+                    const ref read = record(ctx, expr, PendingCall:ValueAction, result)
+                    read.call = call
+                    return call
+                }
+            }
+        }
+    }
 }
 
 func effect(ctx:Context in N, check:Checking in N, names:const EntryNames in N, env:Environment in N,
@@ -445,6 +482,10 @@ func arm_body(ctx:Context in N, check:Checking in N, env:Environment in N, names
                                     return forwarded_return(ctx, check, env, expr)
                                 }
                                 ProductType -> { return bits_return(ctx, check, env, expr) }
+                                NullableProduct -> {
+                                    if (expr.kind == (PlacedNull:ExpressionKind)) return return_absence(ctx, env, expr)
+                                    return forwarded_return(ctx, check, env, expr)
+                                }
                                 SumType -> { return sum_return(ctx, check, env, expr) }
                                 _ -> {}
                             }
@@ -680,6 +721,20 @@ func field_result(ctx:const Context in N, value:const CheckedValue in N) -> bool
     }
 }
 
+# Explicit placement names the current allocator directly. A required
+# target can also be the present answer of a nullable result.
+func placed_return(ctx:const Context in N, grant:const ResultOwner in N, key:const DefinitionKey in N, limited:bool)
+    -> bool ∀[const owner N] {
+    const ref site = grant.written.value
+    return case ctx.result of {
+        RequiredProduct { const ref target = product, const ref role = role, val readonly <-, } ->
+            same_key(key, target) && (!limited || readonly) && same_word(ctx.source, site.first, site.past, role.first, role.past)
+        NullableProduct { const ref target = product, const ref role = role, val readonly <-, } ->
+            same_key(key, target) && (!limited || readonly) && same_word(ctx.source, site.first, site.past, role.first, role.past)
+        _ -> false
+    }
+}
+
 func forwarded_return(ctx:Context in N, check:Checking in N, env:Environment in N,
     expr:const Expression in N) -> bool ∀[owner N] {
     if (expr.kind == (Field:ExpressionKind)) {
@@ -688,8 +743,8 @@ func forwarded_return(ctx:Context in N, check:Checking in N, env:Environment in 
             ref value:const CheckedValue in N -> field_result(ctx, value)
         }
     }
-    if (expr.kind != (Call:ExpressionKind) || !ordinary_call(ctx, check, env, expr)) return false
-    case check.last_call of {
+    if (expr.kind != (Call:ExpressionKind)) return false
+    case required_call(ctx, check, env, expr) of {
         null -> { return false }
         ref call:const Application in N -> {
             case selected_result(call) of {
@@ -697,14 +752,16 @@ func forwarded_return(ctx:Context in N, check:Checking in N, env:Environment in 
                 ref answer:const MethodType in N -> {
                     case answer of {
                         RequiredProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
+                            case call.destination of {
+                                null -> {}
+                                ref dest:const ResultOwner in N -> { return placed_return(ctx, dest, key, readonly) }
+                            }
                             case result_input(call, role) of {
                                 null -> { return false }
                                 ref arg:const CallInput in N -> {
                                     if (!forwards_target(ctx.source, ctx.result, key, readonly, arg)) return false
                                 }
                             }
-                            const ref value = record(ctx, expr, PendingCall:ValueAction, answer)
-                            value.call = call
                             return true
                         }
                         _ -> { return false }
@@ -725,9 +782,17 @@ func return_record(ctx:Context in N, env:Environment in N, expr:const Expression
             case fixed_at(env, use.binder) of {
                 null -> {}
                 ref loan:const RequiredLoan in N -> {
-                    case loan_anchor(loan) of {
-                        null -> { return false }
-                        ref input:const CallInput in N -> { if (!matches_owner(ctx.source, input, role)) return false }
+                    case loan.source.destination of {
+                        null -> {
+                            case loan_anchor(loan) of {
+                                null -> { return false }
+                                ref input:const CallInput in N -> { if (!matches_owner(ctx.source, input, role)) return false }
+                            }
+                        }
+                        ref grant:const ResultOwner in N -> {
+                            const ref site = grant.written.value
+                            if (!same_word(ctx.source, site.first, site.past, role.first, role.past)) return false
+                        }
                     }
                     case selected_result(loan.source) of {
                         null -> { return false }
@@ -931,8 +996,11 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                 ProductType -> { return bits_return(ctx, check, env, expr) }
                 RequiredProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
                     if (expr.kind == (Name:ExpressionKind)) return return_record(ctx, env, expr, key, role, readonly)
-                    case expr.literal of { null -> { return forwarded_return(ctx, check, env, expr) }; _ -> {} }
-                    return return_group(ctx, check, env, expr)
+                    case expr.literal of { null -> {}; _ -> { return return_group(ctx, check, env, expr) } }
+                    return forwarded_return(ctx, check, env, expr)
+                }
+                NullableProduct -> {
+                    if (expr.kind == (Call:ExpressionKind)) return forwarded_return(ctx, check, env, expr)
                 }
                 ViewResult -> {
                     if (!invocation(check, expr, null in N)) return false

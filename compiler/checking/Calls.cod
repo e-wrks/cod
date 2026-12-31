@@ -529,6 +529,12 @@ export func permits_owner(inputs:const CallInputs in N, binder:const ByteSpan in
 # A received array, an allocation and an anchored record can all
 # witness the same owner while retaining different target permissions.
 func witness(arg:const CallInput in N) -> ptr const CallInput in N ∀[const owner N] {
+    case arg.nested of {
+        null -> {}
+        ref call:const Application in N -> {
+            case call.destination of { null -> {}; ref grant:const ResultOwner in N -> { return grant.allocator } }
+        }
+    }
     case arg.link_owner of { null -> {}; _ -> { return arg.link_owner } }
     case arg.slot of {
         null -> {}
@@ -758,6 +764,17 @@ func link_input(arg:const CallInput in N, target:const DefinitionKey in N, slot:
     }
 }
 
+func required_input(call:const Application in N, target:const DefinitionKey in N, slot:const FormalInput in N)
+    -> bool ∀[const owner N] {
+    return case selected_result(call) of {
+        null -> false
+        ref result:const MethodType in N -> case result of {
+            RequiredProduct { const ref key = product, val readonly <-, } -> (!readonly || slot.readonly) && same_key(key, target)
+            _ -> false
+        }
+    }
+}
+
 func product_input(arg:const CallInput in N, target:const DefinitionKey in N, slot:const FormalInput in N) -> bool ∀[const owner N] {
     case arg.forwarded of {
         null -> {}
@@ -785,14 +802,15 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
                     }
                 }
             }
-            case selected_result(loan.source) of {
-                null -> { return false }
-                ref result:const MethodType in N -> {
-                    return case result of {
-                        RequiredProduct { const ref key = product, val readonly <-, } -> (!readonly || slot.readonly) && same_key(key, target)
-                        _ -> false
-                    }
-                }
+            return required_input(loan.source, target, slot)
+        }
+    }
+    if (arg.form == (NestedCall:InputForm)) {
+        case arg.nested of {
+            null -> { return false }
+            ref call:const Application in N -> {
+                case call.destination of { null -> { return false }; _ -> {} }
+                return required_input(call, target, slot)
             }
         }
     }

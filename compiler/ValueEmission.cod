@@ -113,6 +113,17 @@ func acquire_scratch(out:StringBuilder in O, id:ValueId) -> void ∀[owner O] {
     out.append(":\n")
 }
 
+# The producer and every use of its returned offset must name the
+# same controller, even when the result owner has no ordinary slot.
+func controller(out:StringBuilder in O, value:const Term in G) -> void ∀[owner O, const owner G] {
+    if (value.forward_destination || value.operation_kind == (NewWords:ValueAction)) {
+        out.append("ptr %destination")
+    } else {
+        if (value.operation_kind == (Invoke:ValueAction) && !value.managed) { out.append("ptr %scratch") }
+        else { numbered(out, "ptr %data", value.binder) }
+    }
+}
+
 func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
     val plain <- case expr.called of {
         null -> false
@@ -152,8 +163,7 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
                 out.append("(")
                 val comma <- false
                 if (fn.result == (PlacedResult:ResultForm)) {
-                    if (expr.managed) { numbered(out, "ptr %data", expr.binder) }
-                    else { out.append("ptr %scratch") }
+                    controller(out, expr)
                     comma <- true
                 }
                 if (fn.result == (LexicalResult:ResultForm)) { out.append("ptr %destination") comma <- true }
@@ -193,7 +203,7 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
                     _ -> {
                         if (item.counted) { tag(out, "ptr %p", item.id) out.append(", ") }
                         else {
-                            if (item.managed) { numbered(out, "ptr %data", item.binder) out.append(", ") }
+                            if (item.managed) { controller(out, item) out.append(", ") }
                         }
                         tag(out, "i64 %v", item.id)
                     }
@@ -985,12 +995,8 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                             }
                             FixedReference -> {
                                 numbered(out, "  %data", step.binder)
-                                if (value.operation_kind == (NewWords:ValueAction)) {
-                                    out.append(" = getelementptr i8, ptr %destination")
-                                } else {
-                                    if (value.operation_kind == (Invoke:ValueAction) && !value.managed) { out.append(" = getelementptr i8, ptr %scratch") }
-                                    else { numbered(out, " = getelementptr i8, ptr %data", value.binder) }
-                                }
+                                out.append(" = getelementptr i8, ")
+                                controller(out, value)
                                 numbered(out, ", i64 0\n  %ref", step.binder)
                                 tag(out, " = add i64 0, %v", value.id)
                                 out.append("\n")
