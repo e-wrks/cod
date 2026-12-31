@@ -493,13 +493,13 @@ func follow_actions(entry:const ReachedText in N, call:Application in N, path:co
                         null -> {}
                         ref checked:Actions in N -> {
                             link_calls(entry, nested)
-                            link_members(entry, nested, path)
                             if (nested.outcome == (Accepted:CallCheck)) {
                                 # A nested supplier needs this activation. Check any
                                 # selected view return before entering the installed body.
                                 call.actions = checked
                                 check_actions(entry, nested.calls, path)
-                                if (!departures(checked) || !checked_installation(checked)) { call.actions = null in N; return }
+                                link_members(entry, nested, path)
+                                if (nested.outcome != (Accepted:CallCheck) || !departures(checked) || !checked_installation(checked)) { call.actions = null in N; return }
                                 follow_groups(entry, path, checked)
                             }
                         }

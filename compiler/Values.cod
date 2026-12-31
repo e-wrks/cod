@@ -1222,6 +1222,15 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                         ref delayed:const DelayedTransfer in N -> delayed.registration is item
                     }
                 }
+                case actions.borrowed of {
+                    null -> { return false }
+                    ref receipt:const ViewReceipt in N -> {
+                        case receipt.declaration.binding of {
+                            null -> { return false }
+                            ref name:const ByteSpan in N -> { step.binder <- name.first }
+                        }
+                    }
+                }
                 return case actions.installed of {
                     null -> false
                     ref installed:const ViewInstallation in N -> installed.statement is item
@@ -1230,20 +1239,29 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
         }
     }
     if (item.kind == (ViewBinding:StatementKind)) {
-        if (result != (GroupResult:ResultForm) && result != (VoidResult:ResultForm)) return false
-        case routine of {
+        case item.binding of {
             null -> { return false }
-            ref actions:const Actions in N -> {
-                case actions.borrowed of {
+            ref name:const ByteSpan in N -> { step.binder <- name.first }
+        }
+        ptr producer:const Application in N = null
+        case item.value of {
+            null -> { return false }
+            ref expr:const Expression in N -> {
+                case fact(facts, expr) of {
+                    null -> {}
+                    ref read:const CheckedValue in N -> { producer = read.call }
+                }
+            }
+        }
+        case producer of {
+            null -> { return false }
+            ref call:const Application in N -> {
+                step.value = receive_view(graph, entry, source, facts, edge, call, result == (GroupResult:ResultForm))
+                case step.value of {
                     null -> { return false }
-                    ref receipt:const ViewReceipt in N -> {
-                        if (item is not receipt.declaration) return false
-                        case item.binding of {
-                            null -> { return false }
-                            ref binder:const ByteSpan in N -> { step.binder <- binder.first }
-                        }
-                        step.value = receive_view(graph, entry, source, facts, edge, receipt.source, result == (GroupResult:ResultForm))
-                        return case step.value of { null -> false; _ -> true }
+                    ref value:Term in G -> {
+                        value.binder <- step.binder
+                        return value.magnitude != 0:UInt64
                     }
                 }
             }
@@ -2678,8 +2696,8 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
             }
         }
     }
-    if (captured && arg.form != (SuppliedBody:InputForm)) {
-        if (arg.form == (LexicalView:InputForm)) {
+    if (arg.form == (LexicalView:InputForm)) {
+        if (case arg.forwarded of { null -> true; _ -> false }) {
             case arg.view_argument of {
                 null -> { return null in G }
                 ref receipt:const ViewReceipt in N -> {
@@ -2694,6 +2712,8 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
                 }
             }
         }
+    }
+    if (captured && arg.form != (SuppliedBody:InputForm)) {
         case facts.supply of {
             null -> { return null in G }
             ref supply:const CallInput in N -> {
@@ -2843,7 +2863,10 @@ func statement_call(graph:Functions in G, entry:const ReachedText in N, source:c
                             captured <- true
                         }
                     }
-                    if (forwarding) { invoke.called = lexical_result(graph, entry, call, edge) }
+                    if (forwarding) {
+                        invoke.called = lexical_result(graph, entry, call, edge)
+                        invoke.forward_destination <- true
+                    }
                     else {
                         val width <- edge
                         val supplier <- case result_binder(graph) of { null -> true; _ -> false }
