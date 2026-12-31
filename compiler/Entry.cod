@@ -191,7 +191,10 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
                 case child.child of {
                     null -> {}
                     ref base:const Expression in N -> {
-                        if (base.kind == (Field:ExpressionKind)) { retain_receivers(names, scope) }
+                        if (base.kind == (Field:ExpressionKind) ||
+                            (base.kind == (Name:ExpressionKind) && named(source, base.first, base.past, "self"))) {
+                            retain_receivers(names, scope)
+                        }
                     }
                 }
             }

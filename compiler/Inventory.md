@@ -13,6 +13,46 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Keep the initializer name and marker
+
+At [c8ca73ca](https://github.com/e-wrks/cod/tree/c8ca73cad01c0a61f5ba6df22dac42eaf5771a25),
+[`init_inputs`](Parser.cod#L872) returns immediately on empty braces.
+For `make Link { label = rhs }`, the first named initializer takes
+the equals sign. For `make 名 { 甲 <- 乙 }` it requires both bytes
+of the arrow before taking it. The field and marker still denote
+their original byte ranges after the token advances to the close.
+
+[Scalars](checking/Scalars.cod) checks a selected method at its use
+in a binding, condition, argument or return. In [Reader.expect](grammar/reader/Reader.cod#L116),
+`self.take()` uses the implicit receiver and the method rows in
+that scope. [Bodies](checking/Bodies.cod) follows the selected
+member and free calls to the same installed rejection. An invoked
+full group keeps its own departure check. [Values](Values.cod)
+copies both words from a bits parameter or initialized value slot
+when passing the saved span. A matched product loan still carries
+its target offset. See CoD v0.13.1 [member selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#member-selection-and-receiver-access),
+[bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#bottom-returning-here-symbols)
+and [bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#bits-payloads).
+
+The private 128-unit observer extended [the manager comparison](#store-the-manager-spans-inline)
+through the empty and first named paths and the closing brace.
+After the real marker choice, it checked the first flag, advanced
+over one word and saved both spans in the document. The remaining
+list paths stopped at an assertion. Exchanging only the saved
+operands exchanged the spans. Passing both through a helper kept
+their order. A separate caller passed false and checked that value.
+Forcing name on a non-identifier or requiring the arrow at an
+equals sign reached the installed handler before either save.
+
+At packaged `-O0` and `-O2`, 3,456 checks per level included both
+equal widths, shared or separate input storage, forced moves,
+each failed reservation, token bounds and cut restoration. Full
+initializer grouping, attachment and the comma list remain open.
+With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `3f1ca769` and cod `b463bf9f` read 137 sources
+including 24 pcl to EOF, 2,210,814 and 2,210,796 bytes.
+Both stopped at preparation with status 1.
+
 ### Store the manager spans inline
 
 At [76a54c7f](https://github.com/e-wrks/cod/tree/76a54c7fee1f1e428d223bc1ec541358913778d0),

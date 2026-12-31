@@ -19,7 +19,7 @@ using "./checking/Definitions.cod" { selected_file, declared_product, declared_b
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
 using "./checking/Locals.cod" loan_anchor
-using "./checking/Calls.cod" { ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -205,12 +205,9 @@ func slots(graph:Functions in G, fn:Function in G, facts:const Computation in N,
                         }
                     }
                     ProductType -> {
-                        case item.input of {
-                            null -> { case item.initializer of { null -> {}; _ -> { pair <- true } } }
-                            ref arg:const CallInput in N -> {
-                                if (arg.form == (BitsInput:InputForm)) { pair <- true }
-                                else { if (edge == 0:ByteLength) return false }
-                            }
+                        pair <- copied_product(item)
+                        if (!pair && edge == 0:ByteLength) {
+                            case item.input of { null -> {}; _ -> { return false } }
                         }
                     }
                     ArrayType { const ref vector = shape } -> { if (edge == 0:ByteLength && !octets(vector)) return false }
@@ -429,7 +426,7 @@ func managed_offset(input:Term in G) -> bool ∀[const owner G] {
 # The whole value crosses a successful call edge. Its tag alone
 # cannot represent either of the two components.
 export func immediate(input:const Term in G) -> bool ∀[const owner G] {
-    if (input.operation_kind == (ChooseBits:ValueAction)) return true
+    if (input.operation_kind == (ChooseBits:ValueAction) || input.operation_kind == (ReadBits:ValueAction)) return true
     return case input.called of {
         null -> false
         ref target:const Function in G -> target.result == (ImmediateResult:ResultForm)
@@ -562,10 +559,7 @@ func component(graph:Functions in G, entry:const ReachedText in N, value:const C
     case value.slot of {
         null -> { return null in G }
         ref slot:const ValueSlot in N -> {
-            case slot.input of {
-                null -> { case slot.initializer of { null -> { return null in G }; _ -> {} } }
-                ref input:const CallInput in N -> { if (input.form != (BitsInput:InputForm)) return null in G }
-            }
+            if (!copied_product(slot)) return null in G
             case slot.target of {
                 ProductType { const ref key = product } -> {
                     case declared_product(entry, key) of {
@@ -716,15 +710,9 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                 null -> {}
                 ref slot:const ValueSlot in N -> {
                     result.binder <- slot.binder.first
-                    case slot.target of {
-                        ProductType -> {
-                            case slot.initializer of { null -> {}; _ -> { return null in G } }
-                            case slot.input of {
-                                null -> {}
-                                ref input:const CallInput in N -> { if (input.form == (BitsInput:InputForm)) return null in G }
-                            }
-                        }
-                        _ -> {}
+                    if (copied_product(slot)) {
+                        if (value.operation_kind != (ReadBits:ValueAction)) return null in G
+                        return result
                     }
                     case slot.matched_field of { null -> {}; _ -> { result.managed <- true } }
                     case slot.input of { null -> {}; _ -> { result.managed <- managed(slot.target, edge) } }
@@ -2696,6 +2684,7 @@ func loan_input(graph:Functions in G, facts:const Computation in N, arg:const Ca
                         ProductType -> { read.managed <- true }
                         ArrayType -> { read.managed <- true }
                         EnumType -> {}
+                        BoolType -> {}
                         StringType -> {}
                         _ -> { return null in G }
                     }
@@ -2706,6 +2695,7 @@ func loan_input(graph:Functions in G, facts:const Computation in N, arg:const Ca
         }
     }
     case arg.loan of { null -> {}; _ -> { return received_input(graph, facts, arg) } }
+    case arg.record of { null -> {}; _ -> { return received_input(graph, facts, arg) } }
     case arg.bytes of {
         null -> { return null in G }
         ref bytes:const ArrayLoan in N -> {
@@ -2908,11 +2898,13 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
             }
         }
     }
-    if (arg.form == (BrandedLiteral:InputForm) || arg.form == (EnumLiteral:InputForm)) {
+    if (arg.form == (BooleanInput:InputForm) || arg.form == (BrandedLiteral:InputForm) || arg.form == (EnumLiteral:InputForm)) {
         case arg.forwarded of {
             null -> {
                 const ref value = operation(graph, Number:ValueAction)
-                value.magnitude <- arg.magnitude
+                if (arg.form == (BooleanInput:InputForm)) {
+                    value.magnitude <- if (arg.flag) { 1:UInt64 } else { 0:UInt64 }
+                } else { value.magnitude <- arg.magnitude }
                 return value
             }
             _ -> {}

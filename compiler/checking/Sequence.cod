@@ -17,10 +17,10 @@ using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { initialized, construct_local, assign_record, assign_local, local_bits, bits_return }
-using "./Calls.cod" { Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
+using "./Calls.cod" { copied_product, Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
-using "./Locals.cod" { Environment, local_input, borrow_owner, matches_owner, actual, bound_slot, fixed_at, loan_anchor, record_at, anchor, environment, materialize, bound_value }
-using "./Scalars.cod" { record, Context, slot, pass_component, word_product, bind_component, value_context, delayed_write, scalar_statement, member_test, save_value, bind_call, argument as scalar_argument, checked_operand, cell_literal }
+using "./Locals.cod" { Environment, borrow_owner, matches_owner, actual, bound_slot, fixed_at, loan_anchor, record_at, anchor, environment, materialize, bound_value }
+using "./Scalars.cod" { record, Context, slot, receiver_input, bind_component, value_context, delayed_write, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
 using "./Links.cod" { return_absence, return_link, receive_product, rebind, local_owner, bind_field, bind_target, selected_link, read_slot }
@@ -35,6 +35,7 @@ func scalar_input(ctx:const Context in N, env:const Environment in N, value:cons
                 case bound_slot(ctx.facts.slots, use.binder) of {
                     null -> { return false }
                     ref slot:const ValueSlot in N -> {
+                        if (copied_product(slot)) return true
                         return case slot.target of { UInt64Brand -> true; UInt64Type -> true; NullableProduct -> true; _ -> false }
                     }
                 }
@@ -88,29 +89,6 @@ func selected_member(check:const Checking in N) -> ptr const Application in N �
     }
 }
 
-# The member returns a value. The argument receives that value only
-# after the call succeeds, without acquiring any owner from self.
-func member_value(ctx:Context in N, check:Checking in N, env:Environment in N, inputs:CallInputs in N,
-    expr:const Expression in N) -> bool ∀[owner N] {
-    if (!member(ctx, check, env.names, env, expr, ValueMember:MemberUse)) return false
-    case selected_member(check) of {
-        null -> { return false }
-        ref call:const Application in N -> {
-            case selected_result(call) of {
-                null -> { return false }
-                ref target:const MethodType in N -> {
-                    if (!word_product(ctx.entry, target)) return false
-                    const ref value = record(ctx, expr, PendingCall:ValueAction, target)
-                    value.call = call
-                    const ref arg = supply(inputs, expr, BitsInput:InputForm)
-                    arg.computed = value
-                    return true
-                }
-            }
-        }
-    }
-}
-
 func ordinary_inputs(ctx:Context in N, check:Checking in N, env:Environment in N, inputs:CallInputs in N,
     facility:Facility, expression:const Expression in N) -> bool ∀[owner N] {
     return positional_inputs((value) => {{
@@ -136,12 +114,6 @@ func ordinary_inputs(ctx:Context in N, check:Checking in N, env:Environment in N
             }
         }
         if (facility == (Ordinary:Facility) && value.kind == (Call:ExpressionKind)) {
-            case value.child of {
-                null -> {}
-                ref callee:const Expression in N -> {
-                    if (callee.kind == (Field:ExpressionKind)) return member_value(ctx, check, env, inputs, value)
-                }
-            }
             case value.clause of {
                 null -> {}
                 _ -> {
@@ -187,47 +159,9 @@ func ordinary_inputs(ctx:Context in N, check:Checking in N, env:Environment in N
 func member(ctx:Context in N, check:Checking in N, names:const EntryNames in N, env:Environment in N,
     expr:const Expression in N, use:MemberUse) -> bool ∀[owner N] {
     return member_invocation((inputs, receiver) => {{
-        case receiver.kind of {
-            Name -> { if (!local_input(env, check.source, inputs, receiver)) return false }
-            Field -> {
-                case checked_operand(ctx, check, env, receiver) of {
-                    null -> { return false }
-                    ref value:const CheckedValue in N -> { if (!pass_component(inputs, value)) return false }
-                }
-            }
-            _ -> { return false }
-        }
+        if (!receiver_input(ctx, check, env, inputs, receiver)) return false
         return ordinary_inputs(ctx, check, env, inputs, Ordinary:Facility, expr)
     }}, check, names, expr, use)
-}
-
-func scalar_or_test(ctx:Context in N, check:Checking in N, names:const EntryNames in N, env:Environment in N,
-    item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
-    if (expr.kind == (Call:ExpressionKind)) {
-        case expr.child of {
-            null -> { return false }
-            ref callee:const Expression in N -> {
-                if (callee.kind == (Field:ExpressionKind)) {
-                    if (!member(ctx, check, names, env, expr, TestMember:MemberUse)) return false
-                    case check.result.last_member of {
-                        null -> { return false }
-                        ref selected:const MemberCall in N -> {
-                            const ref value = member_test(ctx, selected)
-                            if (item.kind == (ValueBinding:StatementKind)) {
-                                case item.binding of {
-                                    null -> { return false }
-                                    ref name:const ByteSpan in N -> { save_value(ctx, name, value) }
-                                }
-                                env.slots = ctx.facts.slots
-                            }
-                            return true
-                        }
-                    }
-                }
-            }
-        }
-    }
-    return scalar_statement(ctx, check, env, item, expr)
 }
 
 func ordinary_call(ctx:Context in N, check:Checking in N, env:Environment in N, expr:const Expression in N)
@@ -1033,7 +967,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                     }
                 }
             }
-            return scalar_or_test(ctx, check, names, env, item, expr)
+            return scalar_statement(ctx, check, env, item, expr)
         }
         ReferenceAssignment -> {
             if (expr.kind == (NullLiteral:ExpressionKind)) return scalar_statement(ctx, check, env, item, expr)
@@ -1153,7 +1087,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             }
         }
         Branch -> {
-            return scalar_or_test(ctx, check, names, env, item, expr) &&
+            return scalar_statement(ctx, check, env, item, expr) &&
                 arm(ctx, check, env, names, item.group, false) && arm(ctx, check, env, names, item.alternative, false)
         }
         _ -> { return false }
