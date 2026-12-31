@@ -344,24 +344,38 @@ func field_read(result:Term in G, graph:Functions in G, entry:const ReachedText 
             }
             result.field = projected_position(entry, field.product, field.field, edge) where [G -> G]
             case result.field of { null -> { return false }; _ -> {} }
-            case owner_parameter(facts, input) of {
+            case field.base of {
                 null -> {
-                    case field.base of { null -> {}; _ -> { return false } }
-                    case received_input(graph, facts, input) of {
+                    case owner_parameter(facts, input) of {
+                        null -> {
+                            result.first = received_input(graph, facts, input)
+                            case result.first of {
+                                null -> { return false }
+                                ref read:Term in G -> { result.binder <- read.binder }
+                            }
+                        }
+                        ref owner_slot:const ValueSlot in N -> { result.binder <- owner_slot.binder.first }
+                    }
+                }
+                _ -> {
+                    # The base supplies both the current offset and its
+                    # controller, including through a fixed call result.
+                    case expr.child of {
                         null -> { return false }
-                        ref read:Term in G -> {
-                            result.binder <- read.binder
-                            result.first = read
-                            return true
+                        ref base:const Expression in N -> {
+                            result.first = term(graph, entry, source, facts, edge, base)
+                            case result.first of {
+                                null -> { return false }
+                                ref start:Term in G -> { result.binder <- start.binder }
+                            }
                         }
                     }
                 }
-                ref owner_slot:const ValueSlot in N -> { result.binder <- owner_slot.binder.first }
             }
         }
     }
     case result.field of { null -> { return false }; _ -> {} }
-    case field.base of {
+    case result.first of {
         null -> {
             val binder <- result.binder
             case field.receiver of {
@@ -374,15 +388,7 @@ func field_read(result:Term in G, graph:Functions in G, entry:const ReachedText 
             }
             result.first = slot_read(graph, binder)
         }
-        _ -> {
-            case expr.child of {
-                null -> { return false }
-                ref base:const Expression in N -> {
-                    result.first = term(graph, entry, source, facts, edge, base)
-                    case result.first of { null -> { return false }; _ -> {} }
-                }
-            }
-        }
+        _ -> {}
     }
     # An inline product contributes its offset. Only a stored
     # link needs an intervening load from the current base.
@@ -1487,6 +1493,10 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                         case fact(facts, expr) of {
                             null -> {}
                             ref value:const CheckedValue in N -> {
+                                if (expr.kind == (Field:ExpressionKind)) {
+                                    step.value = term(graph, entry, source, facts, edge, expr)
+                                    return case step.value of { null -> false; _ -> true }
+                                }
                                 if (value.operation_kind == (NullLink:ValueAction)) {
                                     step.value = operation(graph, Number:ValueAction)
                                     return true
@@ -1535,7 +1545,10 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                         case matched_binding(facts, value) of {
                             null -> {
                                 # A wildcard tests the offset without introducing a slot.
-                                case value.target of { NullableProduct -> {}; _ -> { return false } }
+                                case value.projection of {
+                                    null -> { case value.target of { NullableProduct -> {}; _ -> { return false } } }
+                                    ref path:const Projection in N -> { if (path.field.declaration.mode != (Nullable:FieldMode)) return false }
+                                }
                                 step.kind <- Branch:StatementKind
                             }
                             ref binding:const PresenceBinding in N -> { step.binder <- binding.name.first }
@@ -1955,9 +1968,8 @@ func scalar_call(graph:Functions in G, entry:const ReachedText in N, call:const 
     }
 }
 
-# An offset result stays in the owner proven by return_link. A
-# statement prefix or a receipt from another call cannot stand in
-# for a complete field walk.
+# The nullable result carries an offset in its checked owner. Prepare
+# the full activation so a nested rejection can bypass this result.
 export func walk(graph:Functions in G, entry:const ReachedText in N, call:const Application in N, edge:ByteLength)
     -> ptr const Function in G ∀[owner G, const owner N] {
     if (edge != 4:ByteLength && edge != 8:ByteLength) return null in G
@@ -1986,13 +1998,7 @@ export func walk(graph:Functions in G, entry:const ReachedText in N, call:const 
                     }
                 }
             }
-            case call.method of {
-                null -> { return null in G }
-                ref method:const FreeMethod in N -> {
-                    return selected_function(graph, entry, actions.facts, call.body,
-                        method.package, method.filename, method.name, edge, edge, null in N, ScalarResult:ResultForm, null in N, null in G)
-                }
-            }
+            return routine_body(graph, entry, call, edge, ScalarResult:ResultForm, null in N)
         }
     }
 }

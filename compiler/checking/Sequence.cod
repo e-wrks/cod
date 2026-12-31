@@ -16,7 +16,7 @@ using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
-using "./Initialization.cod" { initialized, construct_local, assign_record, assign_local, local_bits, bits_return }
+using "./Initialization.cod" { initialized, field_owner, construct_local, assign_record, assign_local, local_bits, bits_return }
 using "./Calls.cod" { copied_product, Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Locals.cod" { Environment, borrow_owner, matches_owner, actual, bound_slot, fixed_at, loan_anchor, record_at, anchor, environment, materialize, bound_value }
@@ -575,17 +575,29 @@ func binding_at(names:const EntryNames in N, item:const Statement in N)
     }
 }
 
-# A wildcard tests a local pointer without introducing a loan.
+# A wildcard tests the current offset without introducing a loan.
 func test_link(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
     item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
-    case selected_link(ctx.facts, env) of {
-        null -> { return false }
-        ref link:const ProductReceipt in N -> {
-            if (link.lexical is not ctx.facts) {
-                case local_owner(link) of { null -> { return false }; _ -> {} }
+    if (expr.kind == (Field:ExpressionKind)) {
+        case checked_operand(ctx, check, env, expr) of {
+            null -> { return false }
+            ref value:const CheckedValue in N -> {
+                case value.projection of {
+                    null -> { return false }
+                    ref path:const Projection in N -> { if (path.field.declaration.mode != (Nullable:FieldMode)) return false }
+                }
             }
-            if (!bound_value(env, link.slot.declaration, expr)) return false
-            case read_slot(ctx, link, expr) of { null -> { return false }; _ -> {} }
+        }
+    } else {
+        case selected_link(ctx.facts, env) of {
+            null -> { return false }
+            ref link:const ProductReceipt in N -> {
+                if (link.lexical is not ctx.facts) {
+                    case local_owner(link) of { null -> { return false }; _ -> {} }
+                }
+                if (!bound_value(env, link.slot.declaration, expr)) return false
+                case read_slot(ctx, link, expr) of { null -> { return false }; _ -> {} }
+            }
         }
     }
     case first_arm(item) of {
@@ -609,7 +621,9 @@ func test_link(ctx:Context in N, check:Checking in N, env:Environment in N, name
 func match_product(ctx:Context in N, check:Checking in N, env:Environment in N,
     names:const EntryNames in N, subject:const ProductReceipt in N, expr:const Expression in N,
     binding:const PresenceBinding in N, terminal:bool) -> bool ∀[owner N] {
-    case env.present of { null -> {}; _ -> { return false } }
+    # Each subject read keeps its own binding. Only the active arm
+    # supplies a receiver. A later match may read the slot again.
+    case ctx.receiver of { null -> {}; _ -> { return false } }
     if (!bound_value(env, subject.slot.declaration, expr)) return false
     if (!same_key(subject.slot.target, binding.target) || (subject.slot.readonly && !binding.readonly)) return false
     if (!same_word(ctx.source, subject.slot.owner_name.first, subject.slot.owner_name.past,
@@ -623,7 +637,6 @@ func match_product(ctx:Context in N, check:Checking in N, env:Environment in N,
             ctx.receiver = env.present
             val accepted <- arm(ctx, check, env, names, binding.arm.body, terminal)
             ctx.receiver = null
-            if (subject.lexical is ctx.facts) { env.present = null }
             return accepted
         }
     }
@@ -680,36 +693,44 @@ func return_group(ctx:const Context in N, check:Checking in N, env:const Environ
     }
 }
 
-# Forward the returned target under the receiving procedure's result
-# role. A coincident owner at one call does not change the roles.
-func forwards_target(source:const SourceBytes in N, result:const MethodType in N,
-    key:const DefinitionKey in N, limited:bool, arg:const CallInput in N) -> bool ∀[const owner N] {
+# A required answer can supply either result. Check target and access
+# once, then compare the owner in the receiving procedure's scope.
+func receiving_role(result:const MethodType in N, key:const DefinitionKey in N, limited:bool)
+    -> ptr const ByteSpan in N ∀[const owner N] {
     case result of {
         RequiredProduct { const ref target = product, const ref site = role, val readonly <-, } -> {
-            if (!same_key(key, target) || (limited && !readonly)) return false
-            case arg.forwarded of {
-                null -> {}
-                ref original:const CallInput in N -> { return matches_owner(source, original, site) }
-            }
-            # A received result can supply this role without a
-            # same-position formal at the forwarding site.
-            case arg.loan of {
-                null -> { return false }
-                ref loan:const RequiredLoan in N -> {
-                    return case loan_anchor(loan) of {
-                        null -> false
-                        ref input:const CallInput in N -> matches_owner(source, input, site)
-                    }
-                }
+            if (same_key(key, target) && (!limited || readonly)) return site
+        }
+        NullableProduct { const ref target = product, const ref site = role, val readonly <-, } -> {
+            if (same_key(key, target) && (!limited || readonly)) return site
+        }
+        _ -> {}
+    }
+    return null in N
+}
+
+func forwards_owner(source:const SourceBytes in N, arg:const CallInput in N, site:ByteSpan)
+    -> bool ∀[const owner N] {
+    case arg.forwarded of {
+        null -> {}
+        ref original:const CallInput in N -> { return matches_owner(source, original, site) }
+    }
+    # A received result can supply this role without a
+    # same-position formal at the forwarding site.
+    case arg.loan of {
+        null -> { return false }
+        ref loan:const RequiredLoan in N -> {
+            return case loan_anchor(loan) of {
+                null -> false
+                ref input:const CallInput in N -> matches_owner(source, input, site)
             }
         }
-        _ -> { return false }
     }
 }
 
 # A required field already has the result target. Keep its source
 # projection and check the role against this routine's own input.
-func field_result(ctx:const Context in N, value:const CheckedValue in N) -> bool ∀[const owner N] {
+func field_result(ctx:const Context in N, env:const Environment in N, value:const CheckedValue in N) -> bool ∀[const owner N] {
     case value.projection of {
         null -> { return false }
         ref path:const Projection in N -> {
@@ -717,7 +738,7 @@ func field_result(ctx:const Context in N, value:const CheckedValue in N) -> bool
             case ctx.result of {
                 RequiredProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
                     if ((!readonly && path.readonly) || !links_to(path.field, key)) return false
-                    return case path.owner_input of {
+                    return case field_owner(env, path.owner_input) of {
                         null -> false
                         ref input:const CallInput in N -> matches_owner(ctx.source, input, role)
                     }
@@ -728,17 +749,18 @@ func field_result(ctx:const Context in N, value:const CheckedValue in N) -> bool
     }
 }
 
-# Explicit placement names the current allocator directly. A required
-# target can also be the present answer of a nullable result.
-func placed_return(ctx:const Context in N, grant:const ResultOwner in N, key:const DefinitionKey in N, limited:bool)
-    -> bool ∀[const owner N] {
-    const ref site = grant.written.value
-    return case ctx.result of {
-        RequiredProduct { const ref target = product, const ref role = role, val readonly <-, } ->
-            same_key(key, target) && (!limited || readonly) && same_word(ctx.source, site.first, site.past, role.first, role.past)
-        NullableProduct { const ref target = product, const ref role = role, val readonly <-, } ->
-            same_key(key, target) && (!limited || readonly) && same_word(ctx.source, site.first, site.past, role.first, role.past)
-        _ -> false
+func returns_under(source:const SourceBytes in N, call:const Application in N, role:const ByteSpan in N,
+    site:const ByteSpan in N) -> bool ∀[const owner N] {
+    case call.destination of {
+        null -> {}
+        ref dest:const ResultOwner in N -> {
+            const ref written = dest.written.value
+            return same_word(source, written.first, written.past, site.first, site.past)
+        }
+    }
+    return case result_input(call, role) of {
+        null -> false
+        ref arg:const CallInput in N -> forwards_owner(source, arg, site)
     }
 }
 
@@ -747,7 +769,7 @@ func forwarded_return(ctx:Context in N, check:Checking in N, env:Environment in 
     if (expr.kind == (Field:ExpressionKind)) {
         return case checked_operand(ctx, check, env, expr) of {
             null -> false
-            ref value:const CheckedValue in N -> field_result(ctx, value)
+            ref value:const CheckedValue in N -> field_result(ctx, env, value)
         }
     }
     if (expr.kind != (Call:ExpressionKind)) return false
@@ -759,17 +781,10 @@ func forwarded_return(ctx:Context in N, check:Checking in N, env:Environment in 
                 ref answer:const MethodType in N -> {
                     case answer of {
                         RequiredProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
-                            case call.destination of {
-                                null -> {}
-                                ref dest:const ResultOwner in N -> { return placed_return(ctx, dest, key, readonly) }
+                            return case receiving_role(ctx.result, key, readonly) of {
+                                null -> false
+                                ref site:const ByteSpan in N -> returns_under(ctx.source, call, role, site)
                             }
-                            case result_input(call, role) of {
-                                null -> { return false }
-                                ref arg:const CallInput in N -> {
-                                    if (!forwards_target(ctx.source, ctx.result, key, readonly, arg)) return false
-                                }
-                            }
-                            return true
                         }
                         _ -> { return false }
                     }
@@ -992,6 +1007,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                 null -> {}
                 ref slot:const ProductSlot in N -> {
                     # Build the RHS with just the earlier slots in scope.
+                    if (expr.kind == (Call:ExpressionKind) && !ordinary_call(ctx, check, env, expr)) return false
                     env.link = receive_product(ctx, env, check, slot, expr)
                     return case env.link of { null -> false; _ -> true }
                 }

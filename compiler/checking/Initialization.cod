@@ -72,7 +72,7 @@ func matching_formal(ctx:const Context in N, value:const CheckedValue in N,
 
 # A field selection keeps its own base. The grant for a local
 # record is the anchor of the make in this activation.
-func field_owner(env:const Environment in N, ptr owner_input:const CallInput in N)
+export func field_owner(env:const Environment in N, ptr owner_input:const CallInput in N)
     -> ptr const CallInput in N ∀[const owner N] {
     case owner_input of {
         null -> { return null in N }
