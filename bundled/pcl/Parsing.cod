@@ -43,7 +43,7 @@ func borrow_input(source:const SourceBytes in S, lines:const SourceLines in S,
 export proc during(here parse() -> void, source:const SourceBytes in S, lines:const SourceLines in S,
                    ref run:ParseSession in P, issue:Diagnostic in P) -> void ∀[const owner S, owner P] {
     val previous <- run.cuts
-    defer { (run.cuts <- previous):void }
+    defer { run.cuts <- previous }
     view current := borrow_input(source, lines, run, issue)
     effect Parsing::@active = current
     parse()
