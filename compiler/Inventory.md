@@ -13,6 +13,28 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Follow each early return
+
+[save](Command.cod) can return through `report` before acquiring the tree.
+[Checking](checking/Bodies.cod) follows each selected early application
+with the same enclosing call path. This catches recursion without making
+one use of `report` block another. When the [comparison](../workloads/launch/commands.py)
+replaces the standard exception with a local product, `cfe` reaches the
+uncovered delivery in `report` first. Restoring just its handler exposes
+the same uncovered project read as `cod`.
+
+The [launch operation](Launch.cod) keeps each argument's site and proven
+position. Each checked measurement identifies its input through the
+forwarded parameter. [Preparation](Preparation.cod) takes the message
+literal from the calling revision and checks [the same provider](StandardError.cod)
+as for a builder snapshot. The remaining body must consist of the exact
+checked literal return. [LLVM emission](Build.cod) reads the arguments in
+order after the count test and compares CString lengths in bytes. See
+CoD v0.12.1 [Host modules](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/BuiltinModules.md#host-modules)
+and [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#argument-binding-and-defaults).
+The [saved comparison](../design/Building.md#run-the-output-guard)
+stops short of the real tree acquisition.
+
 ### Check the operations behind the usage text
 
 The [shared command](Command.cod) appends three pieces, snapshots the

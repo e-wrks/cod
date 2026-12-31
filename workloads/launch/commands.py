@@ -261,6 +261,14 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
     # A lookalike exception cannot cover the selected read's departure.
     foreign = body.replace(b'using "std:exceptions" IOException', b'data IOException { code:UInt64 }')
     command.write_bytes(foreign)
+    if args:
+        # Only save calls report before checking compile. Restore its
+        # handler separately to observe the project read in both commands.
+        expect(unsupported(foreign, b"with_stderr()", "checked departure handling unavailable here",
+                           b"proc report("), edited, entry)
+        foreign = foreign.replace(b"data IOException", b'using "std:exceptions" IOException as DeliveryFailure\n'
+                                  b'data IOException')
+        command.write_bytes(foreign.replace(b"failure:const IOException", b"failure:const DeliveryFailure", 1))
     expect(unsupported(foreign, read, "checked departure handling unavailable here"), edited, entry)
     command.write_bytes(body)
     # The tree and workspace have different owners. Requiring one
@@ -466,6 +474,31 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
         silent(launch, 0)
     delivered(image, 17, "args: two 界\n".encode())
     delivered(image, 71, b"", closed=True)
+    if args:
+        # Keep the cfe entry and save's output check. End the test method
+        # before the unsupported region acquisition and call to compile.
+        tail = (b"    own region tree:SyntaxTree <- new_tree(64)\n"
+                b"    return compile(root, entry, bundled, tree.root, output)")
+        bounded = body.replace(tail, b"    return 37")
+        command.write_bytes(bounded)
+        save = [binary, edited, "compiler/cfe/__main__.cod", "bundled", output]
+        silent(save, 0)
+        missing = b"error: missing executable path\n"
+        delivered([output], 1, b"usage: cfe ROOT ENTRY BUNDLED OUTPUT\n")
+        delivered([output, "x", "y", "z", ""], 1, missing)
+        delivered([output, "x", "y", "z", ""], 74, b"", closed=True)
+        delivered([output, "", "y", "z", "界"], 37, b"", closed=True)
+        # The same selected report runs in independent sibling branches.
+        # One UTF-8 scalar measures three bytes. The first true test wins.
+        command.write_bytes(bounded.replace(b"utf8_size(output) == 0", b"utf8_size(output) == 3")
+                            .replace(b"    return 37",
+                                     b'    if (utf8_size(root) == 0) return report("root!\\n")\n'
+                                     b'    return 37'))
+        silent(save, 0)
+        delivered([output, "", "y", "z", "界"], 1, missing)
+        delivered([output, "", "y", "z", "a"], 1, b"root!\n")
+        delivered([output, "x", "y", "z", ""], 37, b"")
+        command.write_bytes(body)
     print(cmd, "read its sources, preserved failures and delivered checked exits and usage")
 
 

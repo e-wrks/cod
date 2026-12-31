@@ -9,7 +9,7 @@ using "./Preparation.cod" { prepare_exit, ExitProgram }
 using "./Build.cod" build
 using "compiler" { SyntaxTree, new_tree, Document, ReachedText, Revision, read_project }
 using "./Entry.cod" EntryNames
-using "./checking" { check_calls, EntryChecks, CallCheck, Application, StatusBody, ProviderGap, ProviderCheck, TextReturn, RegionReturn }
+using "./checking" { check_calls, EntryChecks, CallCheck, Application, EarlyReturn, StatusBody, ProviderGap, ProviderCheck, TextReturn, RegionReturn }
 using "./Syntax.cod" Expression
 using "./Project.cod" { reached_file, write_location }
 using "./Formation.cod" { FreeUse, DefinitionKey, Package }
@@ -182,6 +182,18 @@ proc body_status(entry:const ReachedText in N, call:const Application in N) -> I
                 ref gap:const ByteSpan in N -> {
                     val site <- make ByteSpan { first <- gap.first; past <- gap.past }
                     return body_gap(entry, call.callee, site, checked.outcome, ": error: status body checking unavailable here\n")
+                }
+            }
+            ptr early:const EarlyReturn in N = checked.early
+            val more <- true
+            while (more) {
+                case early of {
+                    null -> { more <- false }
+                    ref edge:const EarlyReturn in N -> {
+                        val code <- body_status(entry, edge.status)
+                        if (code != 0) return code
+                        early = edge.next
+                    }
                 }
             }
             case checked.provider of {

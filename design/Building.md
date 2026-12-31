@@ -249,6 +249,38 @@ The real [cfe](../compiler/cfe/__main__.cod) and
 [cod](../compiler/cod/__main__.cod) entries still need their reachable
 `save` and `run` continuations. Neither can build a successor.
 
+## Run the output guard
+
+At [96a9fb90](https://github.com/e-wrks/cod/tree/96a9fb90b74c91331d6bd7520243fcbd6226cba0)
+the seed-built `cfe` saved a program with the original
+[five-argument entry](../compiler/cfe/__main__.cod). In a private input
+copy only, `return 37` replaced the acquisition and call to `compile`
+in [save](../compiler/Command.cod). The [launch comparison](../workloads/launch/commands.py)
+builds this input after checking the complete sources.
+
+| Arguments after the executable | Observed result |
+| --- | --- |
+| None | Usage line with LF and status 1 |
+| `x y z ""` | `error: missing executable path` with LF and status 1, or 74 with closed stderr |
+| `"" y z 界` | Silent 37 even with closed stderr |
+
+A second input tests the output for three bytes, then the root for zero.
+With an empty root, `界` selected the first report and `a` selected the
+second. A nonempty root and empty output fell through to 37.
+[Preparation](../compiler/Inventory.md#follow-each-early-return) requires a
+dominating count check for every launch read. Position zero, unproved
+indices and the live tree continuation still prevent publication.
+
+For the complete inputs the [reader build above](#run-the-seed-built-readers)
+used the [verified seed](../translator/README.md#build-both-production-readers)
+from 5685b4ef (SHA-256 `9f0ffbeaedcf14033b9f0380cc61ee5afc88717b0d661654cc08d208800f347d`)
+and the [separate provider](../translator/README.md#build-the-separate-usage-provider).
+Under `env -i` with `strace -yy -e openat,read,close`, each command
+read the 108 paths from its own seed inventory, including 24 pcl files,
+through EOF. Per-file byte counts matched the archive, totaling
+1,394,963 for `cfe` and 1,394,945 for `cod`. Both returned 1 at preparation
+without producing a successor.
+
 ## What establishes readiness
 
 - Build both entries with the [seed translator and packaged Clang++](HaskellSeed.md). Record missing language or library support at the actual production caller. Successful translation alone cannot establish that production checks its clients correctly.

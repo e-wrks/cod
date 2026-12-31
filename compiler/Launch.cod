@@ -1,0 +1,82 @@
+"""Prepare the launch arguments of a call dominated by a count test."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" ByteSpan
+using "./Syntax.cod" Expression
+using "./checking" { CountTest, LaunchRead, LaunchPosition, Application, CallForm, CallInput, CallInputs, InputForm }
+
+export data ArgumentLoad {
+    site:ByteSpan, position:LaunchPosition, ptr next:ArgumentLoad,
+}
+
+# Evaluate every actual, including one unused by the first guard.
+# Position zero still needs the command's own program-name convention.
+export func arguments(first:const CallInput in N, test:const CountTest in N)
+    -> ptr const ArgumentLoad in G ∀[const owner N, owner G] {
+    ptr current:const CallInput in N = first
+    ptr head:ArgumentLoad in G = null
+    ptr last:ArgumentLoad in G = null
+    while (true) {
+        case current of {
+            null -> { return head }
+            ref input:const CallInput in N -> {
+                if (input.form != (LaunchText:InputForm)) return null in G
+                case input.read of {
+                    null -> { return null in G }
+                    ref arg:const LaunchRead in N -> {
+                        if (arg.expression is not input.expression || arg.position == 0:LaunchPosition) return null in G
+                        case arg.proof of {
+                            null -> { return null in G }
+                            ref proof:const CountTest in N -> { if (proof is not test) return null in G }
+                        }
+                        const ref load = make ArgumentLoad in G {
+                            site <- make ByteSpan { first <- arg.expression.first; past <- arg.expression.past }
+                            position <- arg.position; next = null
+                        }
+                        case last of {
+                            null -> { head = load }
+                            ref tail:ArgumentLoad in G -> { tail.next = load }
+                        }
+                        last = load
+                    }
+                }
+                current = input.next
+            }
+        }
+    }
+    return null in G
+}
+
+# Match the forwarded parameter to its actual by identity, independently
+# of repeated positions or renaming in the method body.
+export func measured(call:const Application in N, measure:const Application in N,
+    loads:const ArgumentLoad in G) -> ptr const ArgumentLoad in G ∀[const owner N, const owner G] {
+    if (measure.form != (TextMeasure:CallForm)) return null in G
+    case measure.inputs.first of {
+        null -> { return null in G }
+        ref text:const CallInput in N -> {
+            case text.forwarded of {
+                null -> { return null in G }
+                ref source:const CallInput in N -> {
+                    ptr cursor:const CallInput in N = call.inputs.first
+                    ptr current:const ArgumentLoad in G = loads
+                    while (true) {
+                        case cursor of {
+                            null -> { return null in G }
+                            ref arg:const CallInput in N -> {
+                                if (arg is source) return current
+                                cursor = arg.next
+                            }
+                        }
+                        case current of {
+                            null -> { return null in G }
+                            ref load:const ArgumentLoad in G -> { current = load.next }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return null in G
+}
