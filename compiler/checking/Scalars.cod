@@ -570,7 +570,7 @@ func accessor_body(ctx:Context in N, expr:const Expression in N, call:MemberCall
     method:const MemberMethod in N, body:const MethodBody in N, names:const EntryNames in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     if (entered(ctx.path, body)) return null in N
-    const ref path = make Active in N { installed = null; body = body; parent = ctx.path }
+    const ref path = make Active in N { caller = null; installed = null; body = body; parent = ctx.path }
     case method.header of {
         null -> { return null in N }
         ref header:const MethodHeader in N -> {
@@ -641,19 +641,19 @@ func array_field(ctx:Context in N, expr:const Expression in N, base:const Expres
 func borrowed_field(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
     base:const Expression in N, symbol:const Expression in N)
     -> ptr const CheckedValue in N ∀[owner N] {
-    const ref inputs = make CallInputs in N { first = null; last = null }
+    ptr selected:const CallInput in N = null
     case ctx.sequence_check of {
         null -> { return null in N }
         ref check:const Checking in N -> {
             case check.env of {
                 null -> { return null in N }
                 ref env:const Environment in N -> {
-                    if (!view_input(env, ctx.source, inputs, base, symbol)) return null in N
+                    selected = view_input(env, ctx.source, base, symbol)
                 }
             }
         }
     }
-    case inputs.first of {
+    case selected of {
         null -> { return null in N }
         ref origin:const CallInput in N -> {
             case origin.component of {
@@ -1074,7 +1074,7 @@ func demand(entry:const ReachedText in N, call:Application in N, ptr parent:cons
         null -> { return null in N }
         ref body:const MethodBody in N -> {
             if (entered(parent, body)) return null in N
-            const ref path = make Active in N { installed = null; body = body; parent = parent }
+            const ref path = make Active in N { caller = null; installed = null; body = body; parent = parent }
             case body.names of {
                 null -> { return null in N }
                 ref names:const EntryNames in N -> {

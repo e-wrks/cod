@@ -6,7 +6,7 @@ using "./../Spelling.cod" matches
 using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, ExpressionKind, Operation, Argument, Statement }
-using "./../Formation.cod" { ViewRead, ViewInstallation, ViewSchema, Facility, DelayedTransfer, ProductSlot, ArraySlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, SuppliedGroup, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
+using "./../Formation.cod" { ViewRead, ExitInstallation, ViewInstallation, ViewSchema, Facility, DelayedTransfer, ProductSlot, ArraySlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, SuppliedGroup, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
 using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereType, RequiredProduct, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
@@ -17,6 +17,13 @@ export data ViewLoan {
     const ref read:const ViewRead, const ref installed:const ViewInstallation,
     const ref selected:const ViewSelection, readonly:bool, allocation:bool,
 }
+# Keep the visible slot identities at supply. Receiving another local
+# after the call must not add it to this lexical environment.
+export data CapturedSlots {
+    ptr link:const ProductReceipt, ptr acquired:const Acquisition,
+    ptr loan:const RequiredLoan, ptr records:const RecordBuild,
+}
+
 export data CallInput {
     ptr component:const ViewLoan,
     const ref expression:const Expression, form:InputForm, magnitude:UInt64,
@@ -24,8 +31,7 @@ export data CallInput {
     ptr read:const LaunchRead, ptr nested:const Application,
     ptr loan:const RequiredLoan, ptr record:const RecordBuild, ptr forwarded:const CallInput, ptr acquisition:const Acquisition, ptr root:const RegionField, ptr workspace:const Workspace, ptr text:const TextCopy,
     ptr matched:const ArrayMatch, ptr buffer:const ArrayAllocation, ptr bytes:const ArrayLoan, ptr borrow:const HandleBorrow, ptr supplier:const Application, ptr relay:const Application, ptr group:const SuppliedGroup,
-    # The live slots visible when the body was supplied, before its call can return.
-    ptr captured:const ProductReceipt,
+    ptr captured:const CapturedSlots,
     ptr presence:const PresenceTest, ptr returned:const ResultLoan, ptr formal:const FormalInput, ptr next:CallInput,
 }
 
@@ -75,7 +81,7 @@ export data Substitution {
     const ref owner_input:const CallInput, const ref result:const MethodType,
 }
 export data Application {
-    ptr supplied:const Actions, ptr substitution:const Substitution,
+    ptr substitution:const Substitution,
     const ref expression:const Expression, const ref callee:const FreeUse,
     form:CallForm, ptr method:const FreeMethod, ptr body:const MethodBody, ptr handler:const CatchBinding,
     const ref inputs:CallInputs,
@@ -84,7 +90,7 @@ export data Application {
 export func application(value:const Expression in N, use:const FreeUse in N)
     -> ref Application in N ∀[owner N] {
     return make Application in N {
-        supplied = null; substitution = null; expression = value; callee = use; form <- FreeInvocation:CallForm
+        substitution = null; expression = value; callee = use; form <- FreeInvocation:CallForm
         method = null; body = null; handler = null; destination = null; actions = null; prefix = null; computation = null; predicate = null; placement = null; status_body = null; construction = null; byte_copy = null; inputs = make CallInputs in N { first = null; last = null }; next = null
     }
 }
@@ -162,12 +168,26 @@ export data ViewReturn {
     const ref schema:const ViewSchema, ptr first:ViewSelection, ptr last:ViewSelection,
 }
 
+# The invoked formal supplies the result contract. The provider's own
+# result and the supplier's lexical environment are independent of it.
+export data BodyInvocation {
+    const ref statement:const Statement, const ref expression:const Expression,
+    const ref input:const CallInput, const ref result:const MethodType,
+    ptr scope:const Actions, ptr next:BodyInvocation,
+}
+
+export data ExitHandler {
+    const ref installation:const ExitInstallation, const ref group:const SuppliedGroup,
+    const ref destination:const Application, const ref answer:const CheckedValue,
+}
+
 export data Actions {
+    ptr handler:const ExitHandler,
     ptr components:const ViewReturn,
     ptr borrowed:const ViewReceipt, ptr installed:const ViewInstallation,
     ptr delayed:const DelayedTransfer,
     ptr result_fields:const Initializers,
-    ptr initialization:const Initializers, ptr invoked:const CallInput,
+    ptr initialization:const Initializers, ptr invocations:BodyInvocation,
     ptr acquired:const Acquisition,
     ptr records:const RecordBuild,
     ptr present:const ProductMatch,
@@ -332,17 +352,26 @@ export data StatusBody {
     outcome:CallCheck, ptr gap:const ByteSpan,
 }
 
-export func supply(inputs:CallInputs in N, value:const Expression in N, form:InputForm)
+export func prepared_input(value:const Expression in N, form:InputForm)
     -> ref CallInput in N ∀[owner N] {
-    const ref item = make CallInput in N {
+    return make CallInput in N {
         component = null; expression = value; form <- form; magnitude <- 0; flag <- false; slot = null; computed = null; annotation = null; read = null; nested = null; loan = null; forwarded = null; record = null; acquisition = null; root = null; workspace = null; text = null
         matched = null; buffer = null; bytes = null; borrow = null; supplier = null; relay = null; captured = null; group = null; presence = null; returned = null; formal = null; next = null
     }
+}
+
+export func append_input(inputs:CallInputs in N, item:CallInput in N) -> void ∀[const owner N] {
     case inputs.last of {
         null -> { inputs.first = item }
         ref tail:CallInput in N -> { tail.next = item }
     }
     inputs.last = item
+}
+
+export func supply(inputs:CallInputs in N, value:const Expression in N, form:InputForm)
+    -> ref CallInput in N ∀[owner N] {
+    const ref item = prepared_input(value, form)
+    append_input(inputs, item)
     return item
 }
 

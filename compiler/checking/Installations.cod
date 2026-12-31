@@ -1,14 +1,14 @@
-"""Check the constructor of a directly installed bits value."""
+"""Check installations and uses of supplied bodies."""
 default {}
 
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
-using "./../Syntax.cod" { Argument, Expression, ExpressionKind, FieldMode, Member, Block, MethodGroup, Routine, Parameter, Statement, StatementKind, Transfer, InstallationInputs }
+using "./../Syntax.cod" { ExpressionKind, InstallationSite, BlockForm, CallbackHead, CallbackLiteral, Argument, Expression, FieldMode, Member, Block, MethodGroup, Routine, Parameter, Statement, StatementKind, Transfer, InstallationInputs }
 using "./../Spelling.cod" { named, same_word }
-using "./../Formation.cod" { LocalUse, EntryNames, ValueInstallation, ProductField, RootProduct }
+using "./../Formation.cod" { SuppliedGroup, ExitInstallation, LocalUse, EntryNames, ValueInstallation, ProductField, RootProduct }
 using "./../formation" { FormalInput, BodySignature, MethodType { BoolType, HereType, ParameterLoan, VoidType } }
-using "./Calls.cod" { Application, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
-using "./Locals.cod" { Environment, occurrence }
+using "./Calls.cod" { Application, BodyInvocation, ExitHandler, selected_result, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
+using "./Locals.cod" { Environment, actual, niladic }
 using "./Entries.cod" Checking
 using "./Scalars.cod" { Context, checked_operand }
 using "./Construction.cod" { product_member, initialized, append_field, complete }
@@ -134,49 +134,139 @@ export func initialize_value(ctx:Context in N, check:Checking in N, env:Environm
     }
 }
 
-# A niladic call to the first formal can forward the substituted
-# loan as a return, or invoke a void group as a statement.
-export func installed_body(env:Environment in N, item:const Statement in N) -> ptr const CallInput in N ∀[owner N] {
-    val returning <- item.kind == (Return:StatementKind)
-    if (returning) {
-        case env.caller.substitution of { null -> { return null in N }; _ -> {} }
-    } else {
-        if (item.kind != (ExpressionStatement:StatementKind)) return null in N
-    }
-    case item.next of { null -> {}; _ -> { return null in N } }
-    case env.caller.inputs.first of {
+# Select by the bound formal at this occurrence. The same supplied group
+# may be invoked at several sites, each with a fresh full scope.
+func invoked_result(caller:const Application in N, input:const CallInput in N, returning:bool)
+    -> ptr const MethodType in N ∀[const owner N] {
+    if (input.form != (SuppliedBody:InputForm)) return null in N
+    case input.formal of {
         null -> { return null in N }
-        ref input:const CallInput in N -> {
-            if (input.form != (SuppliedBody:InputForm)) return null in N
-            case input.formal of {
-                null -> { return null in N }
-                ref slot:const FormalInput in N -> {
-                    case slot.target of {
-                        HereType { const ref signature = signature } -> {
-                            case signature.first of { null -> {}; _ -> { return null in N } }
-                            case signature.result of {
-                                ParameterLoan -> { if (!returning) return null in N }
-                                VoidType -> { if (returning) return null in N }
-                                _ -> { return null in N }
-                            }
+        ref slot:const FormalInput in N -> {
+            case slot.target of {
+                HereType { const ref signature = signature } -> {
+                    case signature.first of { null -> {}; _ -> { return null in N } }
+                    case signature.result of {
+                        ParameterLoan -> {
+                            if (!returning) return null in N
+                            case caller.substitution of { null -> { return null in N }; _ -> {} }
+                            return selected_result(caller)
+                        }
+                        VoidType -> {
+                            if (returning) return null in N
+                            return signature.result
                         }
                         _ -> { return null in N }
                     }
                 }
+                _ -> { return null in N }
             }
-            case env.current of {
+        }
+    }
+}
+
+export func invocation_site(env:Environment in N, item:const Statement in N) -> ptr BodyInvocation in N ∀[owner N] {
+    val returning <- item.kind == (Return:StatementKind)
+    if (!returning && item.kind != (ExpressionStatement:StatementKind)) return null in N
+    if (returning) { case item.next of { null -> {}; _ -> { return null in N } } }
+    case env.current of {
+        null -> { return null in N }
+        ref local:const LocalUse in N -> {
+            case item.value of {
                 null -> { return null in N }
-                ref local:const LocalUse in N -> {
-                    case item.value of {
+                ref expr:const Expression in N -> {
+                    if (!niladic(expr, local)) return null in N
+                    case actual(env, local.binder) of {
                         null -> { return null in N }
-                        ref expr:const Expression in N -> {
-                            if (!occurrence(expr, local, env.routine)) return null in N
-                            env.current = local.next
-                            return input
+                        ref input:const CallInput in N -> {
+                            case invoked_result(env.caller, input, returning) of {
+                                null -> { return null in N }
+                                ref result:const MethodType in N -> {
+                                    env.current = local.next
+                                    return make BodyInvocation in N {
+                                        statement = item; expression = expr; input = input; result = result
+                                        scope = null; next = null
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+export func assignment(source:const SourceBytes in N, item:const Statement in N) -> bool ∀[const owner N] {
+    case item.installation of {
+        null -> { return false }
+        ref site:const InstallationSite in N -> {
+            case site.marker of {
+                null -> { return false }
+                ref marker:const ByteSpan in N -> {
+                    if (!named(source, marker.first, marker.past, "=")) return false
+                }
+            }
+        }
+    }
+    return true
+}
+
+# A single-brace body's return targets its supplier. Do not enter it
+# on installation or use its value as the normal continuation.
+func outward(ctx:Context in N, check:Checking in N, env:Environment in N, site:const ExitInstallation in N,
+    group:const SuppliedGroup in N, block:const Block in N) -> ptr const ExitHandler in N ∀[owner N] {
+    if (block.form != (Group:BlockForm)) return null in N
+    case ctx.result of { BoolType -> {}; _ -> { return null in N } }
+    case group.names.gap of { null -> {}; _ -> { return null in N } }
+    case block.body of {
+        null -> { return null in N }
+        ref answer:const Statement in N -> {
+            if (answer.kind != (Return:StatementKind)) return null in N
+            case answer.next of { null -> {}; _ -> { return null in N } }
+            case answer.value of {
+                null -> { return null in N }
+                ref value:const Expression in N -> {
+                    if (value.kind != (BooleanLiteral:ExpressionKind)) return null in N
+                    case checked_operand(ctx, check, env, value) of {
+                        null -> { return null in N }
+                        ref result:const CheckedValue in N -> {
+                            return make ExitHandler in N {
+                                installation = site; group = group; destination = env.caller; answer = result
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export func exit_handler(ctx:Context in N, check:Checking in N, env:Environment in N, item:const Statement in N,
+    expr:const Expression in N) -> ptr const ExitHandler in N ∀[owner N] {
+    case env.names.handler_site of {
+        null -> { return null in N }
+        ref site:const ExitInstallation in N -> {
+            if (site.statement is not item) return null in N
+            case expr.literal of {
+                null -> { return null in N }
+                ref literal:const CallbackLiteral in N -> {
+                    case literal.head of {
+                        null -> { return null in N }
+                        ref head:const CallbackHead in N -> { case head.first of { null -> {}; _ -> { return null in N } } }
+                    }
+                    ptr cursor:const SuppliedGroup in N = env.names.groups
+                    while (true) {
+                        case cursor of {
+                            null -> { return null in N }
+                            ref group:const SuppliedGroup in N -> {
+                                if (group.expression is expr) return outward(ctx, check, env, site, group, literal.body)
+                                cursor = group.next
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return null in N
 }

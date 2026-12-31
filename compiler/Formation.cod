@@ -210,7 +210,7 @@ data UnitBundle { package:Package, const ref path:const SourceBytes, ptr next:co
 # original cap even when the use named a derived one.
 data QualifiedValue {
     site:ByteSpan, const ref capability:const DefinitionKey, const ref member:const Requirement,
-    const ref product:const Binding, ptr next:const QualifiedValue,
+    ptr product:const Binding, ptr next:const QualifiedValue,
 }
 
 export data Bindings {
@@ -358,7 +358,12 @@ export data ViewInstallation {
     const ref symbol:const SourceBytes, declaration:ByteSpan,
     const ref schema:const DefinitionKey, const ref contract:const ViewContract,
 }
+export data ExitInstallation {
+    const ref statement:const Statement, const ref capability:const DefinitionKey,
+    const ref symbol:const SourceBytes, declaration:ByteSpan,
+}
 export data EntryNames {
+    ptr handler_site:const ExitInstallation,
     ptr installed:const ViewInstallation, ptr views:const ViewRead,
     ptr delayed:const DelayedTransfer,
     ptr installation:const ValueInstallation,
@@ -377,7 +382,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { installed = null; views = null; delayed = null; installation = null; groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { handler_site = null; installed = null; views = null; delayed = null; installation = null; groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -484,21 +489,41 @@ export func resolve_read(scope:const Bindings in W, names:EntryNames in N, value
     }
 }
 
+export func resolve_exit(scope:const Bindings in W, item:const Statement in N)
+    -> ptr const ExitInstallation in N ∀[owner N, const owner W] {
+    case selected_value(scope, item.qualification) of {
+        null -> { return null in N }
+        ref selected:const QualifiedValue in W -> {
+            case selected.member.contract of { EmptyExit -> {}; _ -> { return null in N } }
+            return make ExitInstallation in N {
+                statement = item; capability = copy_identity(selected.capability) where [N -> W]
+                symbol = copy_bytes(selected.member.name) where [N -> S]
+                declaration <- selected.member.declaration
+            }
+        }
+    }
+}
+
 export func resolve_view(scope:const Bindings in W, item:const Statement in N)
     -> ptr const ViewInstallation in N ∀[owner N, const owner W] {
     case selected_value(scope, item.qualification) of {
         null -> { return null in N }
         ref selected:const QualifiedValue in W -> {
-            case selected.member.contract of {
-                LexicalView { const ref ty = contract_view } -> {
-                    return make ViewInstallation in N {
-                        statement = item; capability = copy_identity(selected.capability) where [N -> W]
-                        symbol = copy_bytes(selected.member.name) where [N -> S]
-                        declaration <- selected.member.declaration; schema = retained_key(selected.product) where [N -> D]
-                        contract = copy_view(ty) where [N -> W]
+            case selected.product of {
+                null -> { return null in N }
+                ref product:const Binding in W -> {
+                    case selected.member.contract of {
+                        LexicalView { const ref ty = contract_view } -> {
+                            return make ViewInstallation in N {
+                                statement = item; capability = copy_identity(selected.capability) where [N -> W]
+                                symbol = copy_bytes(selected.member.name) where [N -> S]
+                                declaration <- selected.member.declaration; schema = retained_key(product) where [N -> D]
+                                contract = copy_view(ty) where [N -> W]
+                            }
+                        }
+                        _ -> { return null in N }
                     }
                 }
-                _ -> { return null in N }
             }
         }
     }
@@ -509,21 +534,26 @@ export func resolve_installation(scope:const Bindings in W, unit:const Unit in N
     case selected_value(scope, item.qualification) of {
         null -> { return null in N }
         ref selected:const QualifiedValue in W -> {
-            case selected.member.contract of { PlainValue -> {}; _ -> { return null in N } }
-            case constructor_body(unit, source, selected.product.original) of {
+            case selected.product of {
                 null -> { return null in N }
-                ref body:const Routine in N -> {
-                    case body.binders of { null -> {}; _ -> { return null in N } }
-                    if (!boolean_parameters(scope, source, body.parameters)) return null in N
-                    case body.methods of {
+                ref product:const Binding in W -> {
+                    case selected.member.contract of { PlainValue -> {}; _ -> { return null in N } }
+                    case constructor_body(unit, source, product.original) of {
                         null -> { return null in N }
-                        ref arm:const MethodGroup in N -> {
-                            if (!boolean_parameters(scope, source, arm.parameters)) return null in N
-                            return make ValueInstallation in N {
-                                statement = item; capability = copy_identity(selected.capability) where [N -> W]
-                                symbol = copy_bytes(selected.member.name) where [N -> S]
-                                declaration <- selected.member.declaration; product = retained_key(selected.product) where [N -> D]
-                                constructor = body; arm = arm; inputs = inputs
+                        ref body:const Routine in N -> {
+                            case body.binders of { null -> {}; _ -> { return null in N } }
+                            if (!boolean_parameters(scope, source, body.parameters)) return null in N
+                            case body.methods of {
+                                null -> { return null in N }
+                                ref arm:const MethodGroup in N -> {
+                                    if (!boolean_parameters(scope, source, arm.parameters)) return null in N
+                                    return make ValueInstallation in N {
+                                        statement = item; capability = copy_identity(selected.capability) where [N -> W]
+                                        symbol = copy_bytes(selected.member.name) where [N -> S]
+                                        declaration <- selected.member.declaration; product = retained_key(product) where [N -> D]
+                                        constructor = body; arm = arm; inputs = inputs
+                                    }
+                                }
                             }
                         }
                     }
@@ -6680,7 +6710,7 @@ func qualified_value(scope:Bindings in W, file:const SourceBytes in W, package:P
         _ -> {}
     }
     case target of {
-        null -> {}
+        null -> { case member.contract of { EmptyExit -> {}; _ -> { return } } }
         ref product:const Binding in W -> {
             if (product.package != package || !same(product.filename, file)) { return }
             case member.contract of {
@@ -6688,10 +6718,10 @@ func qualified_value(scope:Bindings in W, file:const SourceBytes in W, package:P
                 LexicalView -> { if (product.nominal_form != (ViewFamily:NominalForm)) { return } }
                 _ -> { return }
             }
-            scope.values = make QualifiedValue in W {
-                site <- site; capability = key; member = member; product = product; next = scope.values
-            }
         }
+    }
+    scope.values = make QualifiedValue in W {
+        site <- site; capability = key; member = member; product = target; next = scope.values
     }
 }
 

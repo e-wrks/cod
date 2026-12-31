@@ -3,7 +3,7 @@ default {}
 
 using "cod/operators" { (==), (<) }
 using "pcl" { ByteSpan, SourceBytes }
-using "./../Syntax.cod" { InstallationSite, Statement, Binder, TypeDeclaration, Argument, Expression, ExpressionKind, Member }
+using "./../Syntax.cod" { Statement, Binder, TypeDeclaration, Argument, Expression, ExpressionKind, Member }
 using "./../Spelling.cod" { same_word, named, matches }
 using "./../Formation.cod" { EntryNames, ViewRead, ViewInstallation, ViewContract, ParameterIndex, OwnerIndex, Roles, Restrictions, ViewSchema, ProductField, LocalUse, same_key }
 using "./../formation" { DefinitionKey, Package, FormalInput, ViewRole, MethodType { ViewResult, ProductType, ArrayType } }
@@ -11,7 +11,7 @@ using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./Construction.cod" named_field
 using "./Definitions.cod" Active
-using "./Calls.cod" { ViewLoan, CallInputs, InputForm, supply, Application, Actions, ViewReceipt, ViewInput, ViewReturn, ViewSelection, CallInput, same_array }
+using "./Calls.cod" { ViewLoan, InputForm, prepared_input, Application, Actions, ViewReceipt, ViewInput, ViewReturn, ViewSelection, CallInput, same_array }
 using "./Locals.cod" { Environment, actual }
 
 # Pair the view's declaration binders with the selected result arguments.
@@ -197,17 +197,6 @@ export func installation_site(source:const SourceBytes in N, env:Environment in 
     ptr borrowed:const ViewReceipt in N, item:const Statement in N, expr:const Expression in N)
     -> ptr const ViewInstallation in N ∀[owner N] {
     if (expr.kind != (Name:ExpressionKind)) return null in N
-    case item.installation of {
-        null -> { return null in N }
-        ref site:const InstallationSite in N -> {
-            case site.marker of {
-                null -> { return null in N }
-                ref marker:const ByteSpan in N -> {
-                    if (!named(source, marker.first, marker.past, "=")) return null in N
-                }
-            }
-        }
-    }
     case names.installed of {
         null -> { return null in N }
         ref selected:const ViewInstallation in N -> { if (selected.statement is not item) return null in N }
@@ -413,17 +402,17 @@ func selected_loan(source:const SourceBytes in N, env:const Environment in N, ba
     return null in N
 }
 
-export func view_input(env:const Environment in N, source:const SourceBytes in N, inputs:CallInputs in N,
-    value:const Expression in N, base:const Expression in N) -> bool ∀[owner N] {
+export func view_input(env:const Environment in N, source:const SourceBytes in N,
+    value:const Expression in N, base:const Expression in N) -> ptr CallInput in N ∀[owner N] {
     case value.label of {
-        null -> { return false }
+        null -> { return null in N }
         ref label:const ByteSpan in N -> {
             case selected_loan(source, env, base, label) of {
-                null -> { return false }
+                null -> { return null in N }
                 ref loan:const ViewLoan in N -> {
-                    const ref arg = supply(inputs, value, ViewReference:InputForm)
+                    const ref arg = prepared_input(value, ViewReference:InputForm)
                     arg.component = loan
-                    return true
+                    return arg
                 }
             }
         }
