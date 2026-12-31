@@ -606,7 +606,13 @@ func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse 
         ref target:const MethodType in N -> {
             case target of {
                 BoolType -> { case ctx.receiver of { null -> { return null in N }; _ -> {} } }
-                VoidType -> { case ctx.result of { VoidType -> {}; _ -> { return null in N } } }
+                VoidType -> {
+                    case ctx.result of { VoidType -> {}; _ -> { return null in N } }
+                    case ctx.sequence_check of {
+                        null -> {}
+                        ref check:Checking in N -> { remember_call(check, call) }
+                    }
+                }
                 _ -> { return null in N }
             }
             const ref pending = record(ctx, expr, PendingCall:ValueAction, target)
@@ -1266,7 +1272,10 @@ func statements(ctx:Context in N, block:const Block in N, outer:bool) -> bool âˆ
             null -> { return !outer || case ctx.result of { VoidType -> true; _ -> false } }
             ref item:const Statement in N -> {
                 case item.value of {
-                    null -> { return false }
+                    null -> {
+                        if (item.kind != (Return:StatementKind)) return false
+                        case ctx.result of { VoidType -> {}; _ -> { return false } }
+                    }
                     ref expr:const Expression in N -> { if (!statement(ctx, item, expr)) return false }
                 }
                 case item.group of {

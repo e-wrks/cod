@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Reset a diagnostic and prepend an expectation
+
+At [a4e539c7](https://github.com/e-wrks/cod/tree/a4e539c75478621f6fe69b96f89eb512166b7354),
+the final [input check](../bundled/pcl/Choice.cod#L130) in
+[`declarations`](Parser.cod) selects
+[`expected_failure`](../bundled/pcl/WorkingDiagnostics.cod#L284)
+when the offset differs from the source size. A bare return from
+`set_unexpected` still lets `reset_failure` clear both old lists.
+The enclosing equality case returns success before any of this work.
+
+The [statement check](checking/Sequence.cod) follows the selected
+`record_expectation` through allocation, `copy_spelling` and
+`prepend_item`. The diagnostic parameter grants placement for the
+local bytes in P. [Initialization](checking/Initialization.cod)
+checks the array shape and the common owner role of the two parameters
+in `prepend_item`. [Preparation](Values.cod) stores the offset of
+the count header in `ExpectedItem.bytes`. A zero count there would
+lose the target on an empty spelling. See CoD v0.12.1
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement).
+
+A private 128-unit observer produced two separate LLVM comparisons
+at packaged `-O0` and `-O2` for both session widths.
+
+- With `expected_failure` shortened just after `reset_failure`, nine
+  ranges and counts covered the early return at or beyond the end,
+  zero count below the end, clipping and both clears.
+- From the unedited input, `prepend_item` retained spelling offset 96
+  for counts 0 and 5, and previous link 0 or 64 after movement.
+  Failed reservation left that head intact. The combined operation
+  still needs to execute the spelling allocation and copy after reset.
+
+[Bounded collect](#supply-the-reader-from-collect) and its three write
+variants passed. Both `-O2` commands built with
+[the verified seed](../translator/README.md#store-target-access-in-a-method-result)
+read 137 sources including 24 pcl through EOF, 2,038,372 bytes for
+`cfe` and 2,038,354 for `cod`. Both stopped at preparation with status 1
+and no successor. Checking the continuation match remains open.
+
 ### Test the same reader after advancing
 
 At [eca5babd](https://github.com/e-wrks/cod/tree/eca5babd6584e061b7166b30df56ef638a5f3255)

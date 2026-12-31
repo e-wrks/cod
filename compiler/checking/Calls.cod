@@ -145,7 +145,7 @@ export data ArrayLoan { const ref declaration:const Statement, const ref source:
 # A present continuation is the first statement still to check.
 # A checked fill creates a writable target in the selected result owner.
 export data ArrayAllocation {
-    const ref site:const ArraySlot, const ref extent:const CheckedValue, const ref fill:const CheckedValue, const ref destination:const ResultOwner,
+    const ref site:const ArraySlot, const ref extent:const CheckedValue, const ref fill:const CheckedValue, const ref allocator:const CallInput,
 }
 export data LocalHandle { const ref declaration:const Statement, const ref acquisition:const Application }
 # Only the reference arm can lend the target of this receipt.
@@ -536,7 +536,7 @@ func witness(arg:const CallInput in N) -> ptr const CallInput in N ∀[const own
     }
     case arg.buffer of {
         null -> {}
-        ref buffer:const ArrayAllocation in N -> { return buffer.destination.allocator }
+        ref buffer:const ArrayAllocation in N -> { return buffer.allocator }
     }
     case arg.record of {
         null -> { return null in N }

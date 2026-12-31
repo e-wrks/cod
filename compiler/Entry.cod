@@ -575,7 +575,10 @@ func write_names(names:EntryNames in N, scope:const Bindings in W, source:const 
     ptr locals:const Local in N, write:const Operation in N) -> bool ∀[owner N, const owner W] {
     case write.stride of { null -> {}; _ -> { return false } }
     if (!operand(names, scope, source, locals, write.left)) return false
-    if (named(source, write.first, write.past, "=")) return write.right.kind == (NullLiteral:ExpressionKind)
+    if (named(source, write.first, write.past, "=")) {
+        if (write.right.kind == (NullLiteral:ExpressionKind)) return true
+        return write.right.kind == (Name:ExpressionKind) && operand(names, scope, source, locals, write.right)
+    }
     return named(source, write.first, write.past, "<-") && operand(names, scope, source, locals, write.right)
 }
 
