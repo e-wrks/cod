@@ -12,10 +12,10 @@ using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
-export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, ReturnedLoan, ArrayInput, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, RecordLoan, ArraySize, Computed }
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, ReturnedLoan, ArrayInput, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, LocalValue, RecordLoan, ArraySize, Computed }
 export data CallInput {
     const ref expression:const Expression, form:InputForm, magnitude:UInt64,
-    flag:bool, ptr computed:const CheckedValue, ptr annotation:const ScalarAnnotation,
+    flag:bool, ptr slot:const ValueSlot, ptr computed:const CheckedValue, ptr annotation:const ScalarAnnotation,
     ptr read:const LaunchRead, ptr nested:const Application,
     ptr record:const RecordBuild, ptr forwarded:const CallInput, ptr acquisition:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy,
     ptr bytes:const ArrayLoan, ptr borrow:const HandleBorrow, ptr supplier:const Application,
@@ -29,7 +29,7 @@ export data CallInputs { ptr first:CallInput, ptr last:CallInput }
 # These decisions belong to one application. The tree still orders
 # the operations, including conditional evaluation of a right operand.
 export enum ValueAction:UInt8 {
-    Number, Truth, TextLiteral, ReadSlot, LoadByte, Grouping, Conversion,
+    Number, Choice, Truth, TextLiteral, ReadSlot, LoadByte, Grouping, Conversion,
     Add, Subtract, AtMost, Less, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt,
 }
 export data ValueSlot {
@@ -49,13 +49,13 @@ export data Application {
     const ref expression:const Expression, const ref callee:const FreeUse,
     form:CallForm, ptr method:const FreeMethod, ptr body:const MethodBody, ptr handler:const CatchBinding,
     const ref inputs:CallInputs,
-    ptr prefix:const CallPrefix, ptr computation:const Computation, ptr predicate:const PredicateBody, ptr placement:const OwnerArgument, ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr byte_copy:const ByteCopy, ptr next:Application,
+    ptr actions:const Actions, ptr prefix:const CallPrefix, ptr computation:const Computation, ptr predicate:const PredicateBody, ptr placement:const OwnerArgument, ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr byte_copy:const ByteCopy, ptr next:Application,
 }
 export func application(value:const Expression in N, use:const FreeUse in N)
     -> ref Application in N ∀[owner N] {
     return make Application in N {
         expression = value; callee = use; form <- FreeInvocation:CallForm
-        method = null; body = null; handler = null; prefix = null; computation = null; predicate = null; placement = null; status_body = null; construction = null; byte_copy = null; inputs = make CallInputs in N { first = null; last = null }; next = null
+        method = null; body = null; handler = null; actions = null; prefix = null; computation = null; predicate = null; placement = null; status_body = null; construction = null; byte_copy = null; inputs = make CallInputs in N { first = null; last = null }; next = null
     }
 }
 
@@ -68,6 +68,12 @@ export data OwnerArgument {
 # returned application. Its callee still has a separate body demand.
 export data PredicateBody { const ref bytes:const ArrayLoan, const ref result:const Application }
 export data ArrayLoan { const ref declaration:const Statement, const ref source:const Application }
+# Statement and expression links in the selected body determine order.
+# A present continuation is the first statement still to check.
+export data Actions {
+    const ref facts:const Computation, ptr calls:const Application, ptr members:const MemberCall,
+    ptr workspace:const Workspace, ptr text:const TextCopy, ptr continuation:const Statement,
+}
 export data MemberCall {
     const ref expression:const Expression, const ref inputs:CallInputs,
     ptr method:const MemberMethod, ptr body:const MethodBody, ptr primitive:const FreeUse, ptr next:MemberCall,
@@ -208,7 +214,7 @@ export data ProviderCheck {
 export data StatusBody {
     ptr provider:const ProviderCheck,
     ptr delivery:const Delivery, ptr literal:const LiteralReturn, ptr reported:TextReturn,
-    ptr first_member:MemberCall, ptr last_member:MemberCall,
+    ptr first_member:MemberCall,
     ptr matched:const MatchReturn,
     ptr status_test:const StatusTest,
     ptr presence:const PresenceTest,
@@ -221,7 +227,7 @@ export data StatusBody {
 export func supply(inputs:CallInputs in N, value:const Expression in N, form:InputForm)
     -> ref CallInput in N ∀[owner N] {
     const ref item = make CallInput in N {
-        expression = value; form <- form; magnitude <- 0; flag <- false; computed = null; annotation = null; read = null; nested = null; forwarded = null; record = null; acquisition = null; workspace = null; text = null
+        expression = value; form <- form; magnitude <- 0; flag <- false; slot = null; computed = null; annotation = null; read = null; nested = null; forwarded = null; record = null; acquisition = null; workspace = null; text = null
         bytes = null; borrow = null; supplier = null; presence = null; returned = null; formal = null; next = null
     }
     case inputs.last of {
@@ -509,6 +515,9 @@ export func same_scalar(left:const MethodType in N, right:const MethodType in N)
         UInt64Type -> { return case right of { UInt64Type -> true; _ -> false } }
         UInt8Type -> { return case right of { UInt8Type -> true; _ -> false } }
         BoolType -> { return case right of { BoolType -> true; _ -> false } }
+        EnumType { const ref a = domain } -> {
+            return case right of { EnumType { const ref b = domain } -> same_key(a, b); _ -> false }
+        }
         UInt64Brand { const ref a = brand } -> {
             return case right of { UInt64Brand { const ref b = brand } -> same_key(a, b); _ -> false }
         }
@@ -518,6 +527,12 @@ export func same_scalar(left:const MethodType in N, right:const MethodType in N)
 
 func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:const FormalInput in N, arg:const CallInput in N)
     -> bool ∀[const owner N] {
+    if (arg.form == (LocalValue:InputForm)) {
+        case arg.slot of {
+            null -> { return false }
+            ref local:const ValueSlot in N -> { return same_scalar(slot.target, local.target) }
+        }
+    }
     if (arg.form == (Computed:InputForm)) {
         case arg.computed of {
             null -> { return false }

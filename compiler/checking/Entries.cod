@@ -5,16 +5,17 @@ using "bytes" ByteOffset
 using "cod/operators" { (==), (<), (>), (-), (*), (+), (/), (%) }
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, matches }
-using "./../formation" MethodType { EnumType, ArrayReference, VoidType }
-using "./../Syntax.cod" { Unit, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, CallClause, Operation }
-using "./../Formation.cod" { MethodBody, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, Facility, CatchBinding, DefinitionKey, same_key }
+using "./../formation" { BuilderMethods, FormalInput, MethodType { EnumType, ArrayReference, VoidType } }
+using "./../Syntax.cod" { Unit, Parameter, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, CallClause, Operation }
+using "./../Formation.cod" { MethodBody, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, BuilderParameter, Facility, CatchBinding, DefinitionKey, same_key }
 using "./../Entry.cod" { EntryNames, lexical_argument }
 using "./../Revision.cod" Revision
 using "./Locals.cod" { Environment, local_input }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { Application, InstalledHandle, HandleBorrow, covered, application, OwnerArgument, permits_here, selected_result, CallInputs, MemberCall, StatusBody, Workspace, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, supply }
+using "./Calls.cod" { Application, InstalledHandle, HandleBorrow, covered, application, OwnerArgument, permits_here, selected_result, CallInputs, MemberCall, Workspace, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, supply }
 
 export data EntryChecks {
+    ptr first_member:MemberCall, ptr last_member:MemberCall,
     ptr tests:CountTest, ptr reads:LaunchRead, ptr calls:Application,
     outcome:CallCheck, ptr gap:const Expression,
 }
@@ -22,7 +23,7 @@ export data EntryChecks {
 # An empty call list has no selection failure. The caller still needs
 # its own completion, even when the body returns a literal directly.
 export func new_checks() -> ref EntryChecks in N ∀[owner N] {
-    return make EntryChecks in N { tests = null; reads = null; calls = null; outcome <- Accepted:CallCheck; gap = null }
+    return make EntryChecks in N { first_member = null; last_member = null; tests = null; reads = null; calls = null; outcome <- Accepted:CallCheck; gap = null }
 }
 
 export data Checking {
@@ -358,7 +359,33 @@ func positional_inputs(check:Checking in N, inputs:CallInputs in N, facility:Fac
 
 # The resolved local supplies the receiver. Only the selected nominal
 # view can supply a member, including when two locals share a spelling.
-export func member_statement(check:Checking in N, result:StatusBody in N, env:Environment in N,
+func receiver_members(source:const SourceBytes in N, names:const EntryNames in N,
+    loan:const CallInput in N, builder:const Workspace in N) -> ptr const BuilderMethods in N ∀[const owner N] {
+    case loan.forwarded of {
+        null -> { return builder.local.members }
+        ref prior:const CallInput in N -> {
+            case prior.formal of {
+                null -> { return null in N }
+                ref slot:const FormalInput in N -> {
+                    ptr cursor:const BuilderParameter in N = names.parameters
+                    while (true) {
+                        case cursor of {
+                            null -> { return null in N }
+                            ref param:const BuilderParameter in N -> {
+                                val site <- param.declaration.name
+                                if (matches(slot.label, source, site.first, site.past)) return param.members
+                                cursor = param.next
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+export func member_statement(check:Checking in N, names:const EntryNames in N, env:Environment in N,
     expression:const Expression in N) -> bool ∀[owner N] {
     if (expression.kind != (Call:ExpressionKind)) return stop(check, expression)
     case expression.clause of { null -> {}; _ -> { return stop(check, expression) } }
@@ -370,14 +397,14 @@ export func member_statement(check:Checking in N, result:StatusBody in N, env:En
             case field.label of {
                 null -> { return stop(check, field) }
                 ref name:const ByteSpan in N -> {
-                    return receiver_call(check, result, env, expression, field, name)
+                    return receiver_call(check, names, env, expression, field, name)
                 }
             }
         }
     }
 }
 
-func receiver_call(check:Checking in N, result:StatusBody in N, env:Environment in N,
+func receiver_call(check:Checking in N, names:const EntryNames in N, env:Environment in N,
     expression:const Expression in N, field:const Expression in N, name:ByteSpan) -> bool ∀[owner N] {
     const ref inputs = make CallInputs in N { first = null; last = null }
     case field.child of {
@@ -398,16 +425,21 @@ func receiver_call(check:Checking in N, result:StatusBody in N, env:Environment 
                     const ref call = make MemberCall in N {
                         expression = expression; inputs = inputs; method = null; body = null; primitive = null; next = null
                     }
-                    check.result.outcome <- select_member(call, builder.local.members, check.source, name)
+                    case receiver_members(check.source, names, loan, builder) of {
+                        null -> { return stop(check, field) }
+                        ref methods:const BuilderMethods in N -> {
+                            check.result.outcome <- select_member(call, methods, check.source, name)
+                        }
+                    }
                     if (check.result.outcome != (Accepted:CallCheck)) {
                         check.result.gap = expression
                         return false
                     }
-                    case result.last_member of {
-                        null -> { result.first_member = call }
+                    case check.result.last_member of {
+                        null -> { check.result.first_member = call }
                         ref previous:MemberCall in N -> { previous.next = call }
                     }
-                    result.last_member = call
+                    check.result.last_member = call
                     return true
                 }
             }

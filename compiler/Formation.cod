@@ -273,6 +273,9 @@ export data FreeUse {
 export data LocalUse { site:ByteSpan, binder:ByteSpan, ptr next:LocalUse }
 # The product is the type of the local. Its selected storage allows
 # empty workspace construction but supplies no conformance evidence.
+export data BuilderParameter {
+    const ref declaration:const Parameter, const ref members:const BuilderMethods, ptr next:const BuilderParameter,
+}
 export data BuilderLocal {
     const ref declaration:const Statement, const ref product:const DefinitionKey, const ref members:const BuilderMethods,
 }
@@ -320,7 +323,7 @@ export data RecordLocal {
     const ref declaration:const Statement, const ref product:const DefinitionKey, ptr next:const RecordLocal,
 }
 export data EntryNames {
-    ptr records:const RecordLocal,
+    ptr records:const RecordLocal, ptr parameters:const BuilderParameter,
     ptr annotations:const ScalarAnnotation,
     ptr byte_copy:const ByteCopy,
     ptr presence:PresenceBinding, ptr last_presence:PresenceBinding,
@@ -334,7 +337,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { records = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -564,6 +567,31 @@ export func array_copy(scope:const Bindings in W, source:const SourceBytes in N,
                             return make ByteCopy in N {
                                 array = retained_key(array) where [N -> D]; axis = actual
                                 owner_name <- owner_name; size_call = size_call; byte_call = byte_call
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# A forwarded builder retains the actual workspace. The formal's type
+# spelling determines the member family visible in this body.
+export func parameter_members(names:EntryNames in N, scope:const Bindings in W,
+    source:const SourceBytes in N, param:const Parameter in N) -> void ∀[owner N, const owner W] {
+    case param.target of {
+        null -> {}
+        ref ty:const TypeUse in N -> {
+            case lookup(scope, source, ty.type_name.first, ty.type_name.past) of {
+                null -> {}
+                ref head:const Binding in W -> {
+                    case head.builder of {
+                        null -> {}
+                        ref methods:const BuilderMethods in W -> {
+                            names.parameters = make BuilderParameter in N {
+                                declaration = param; members = copy_builder(methods, false) where [N -> W]
+                                next = names.parameters
                             }
                         }
                     }

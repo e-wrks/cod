@@ -3,10 +3,10 @@ default {}
 
 using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, PresenceBinding, RecordLocal, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, resolve_product }
+using "./Formation.cod" { Bindings, EntryNames, PresenceBinding, RecordLocal, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members, resolve_product }
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
-using "./Syntax.cod" { Unit, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Transfer, Block, CaseItems, CaseArm, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Argument, Operation, CallClause }
+using "./Syntax.cod" { Unit, RegionOptions, Routine, Parameter, TypeUse, Statement, StatementKind, Transfer, Block, CaseItems, CaseArm, CallbackLiteral, HandlerList, CatchClause, TypeAnnotation, Expression, ExpressionKind, Alternatives, Argument, Operation, CallClause }
 using "./ByteCopy.cod" resolve_copy
 export EntryNames
 
@@ -78,6 +78,18 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
     case value.kind of {
         Integer -> { return true }
         BooleanLiteral -> { return true }
+        Conditional -> {
+            case value.child of {
+                null -> { return stop(names, value.first, value.past) }
+                ref test:const Expression in N -> { if (!operand(names, scope, source, locals, test)) return false }
+            }
+            case value.alternatives of {
+                null -> { return stop(names, value.first, value.past) }
+                ref arms:const Alternatives in N -> {
+                    return operand(names, scope, source, locals, arms.yes) && operand(names, scope, source, locals, arms.no)
+                }
+            }
+        }
         Annotation -> {
             case value.label of {
                 null -> { return stop(names, value.first, value.past) }
@@ -188,7 +200,7 @@ func construction(names:EntryNames in N, scope:const Bindings in W, source:const
     ptr locals:const Local in N, item:const Statement in N, value:const Expression in N) -> bool ∀[owner N, const owner W] {
     case item.target of { null -> {}; _ -> { return false } }
     if (value.kind == (Call:ExpressionKind)) { return operand(names, scope, source, locals, value) }
-    if (value.kind == (Construction:ExpressionKind) || value.kind == (FieldWrites:ExpressionKind)) {
+    if (null_fields(source, value)) {
         case value.label of {
             null -> { return false }
             ref site:const ByteSpan in N -> {
@@ -570,6 +582,7 @@ func body_names(names:EntryNames in N, scope:const Bindings in W, source:const S
         case cursor of {
             null -> { more <- false }
             ref param:const Parameter in N -> {
+                parameter_members(names, scope, source, param)
                 locals = make Local in N { receiver <- false; name <- param.name; previous = locals }
                 cursor = param.next
             }

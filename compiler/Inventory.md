@@ -13,6 +13,43 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Follow the filename
+
+At [2738f3b5](https://github.com/e-wrks/cod/tree/2738f3b5b40a1caf8a51b9977790ffb6c22b8434)
+the [selected load](#check-the-call-to-load) carries a checked
+[statement sequence](checking/Sequence.cod) up to the pointer binding
+for `read_bytes`. The grouped syntax supplies the order and branches.
+[Scalar checking](checking/Scalars.cod) pairs each comparison with its
+enum domain and records both arms of the demand expression. Input five
+to [host_file](Project.cod) reads that local slot.
+
+The test calls [project_request](Discovery.cod). There are four static
+append sites. The selected arm appends the project or bundled root.
+The separator and path follow. All three executed calls use the same
+builder. Its actual target travels with the loan. The formal's type
+spelling supplies the member family admitted at the use. Each site
+retains its selected method and the [checked append](checking/Append.cod)
+when available. See CoD v0.12.1 [Member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#member-selection-and-receiver-access).
+On normal return `load` takes the filename snapshot.
+
+A private 104-unit observer built at `-O2` followed the checked calls
+from the real `cfe` entry and returned 89. Changing only the first arm
+to `ReadBundled` gave 80. Passing bundled instead of root or root instead
+of path to append gave 67. Doubling the selected primitive call in
+[StringBuilder](../bundled/string/Builder.cod) withheld its evidence (62).
+
+A separate 87-unit seed client exposed `host_file` and repeated the
+demand and snapshot expressions. After another append the two snapshots
+still contained `根/界.cod` and `packages/界.cod` (93). Changing only
+the second test in `project_request` from `ReadProject` to `ReadBundled`
+failed the first comparison (45). This runs the helper directly. Running
+the checked sequence in a saved compiler remains open.
+
+The [same verified seed](../design/Building.md#run-the-output-guard)
+and packaged `-O2` build gave two complete reads of 116 files each,
+including 24 pcl, with 1,524,677 bytes for `cfe` and 1,524,659 for
+`cod`. Both self-inputs still stopped at preparation.
+
 ### Check the call to load
 
 After the [entry guard](../design/Building.md#run-the-entry-name-check),

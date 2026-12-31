@@ -420,11 +420,7 @@ func result_type(here resolve(name:ByteSpan) -> ref const MethodType in W,
                     if (result.type_name.first != routine.result.first) return null in W
                     case ty of {
                         UInt64Type -> {}; UInt64Brand -> {}; Int32Type -> {}; BoolType -> {}
-                        VoidType -> {
-                            if (!routine.procedure) {
-                                case routine.receiver of { null -> { return null in W }; _ -> {} }
-                            }
-                        }
+                        VoidType -> {}
                         _ -> { return null in W }
                     }
                 }
