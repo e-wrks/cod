@@ -213,7 +213,7 @@ func construction(entry:const ReachedText in N, source:const SourceBytes in N, c
     }
     # Only closed cells are checked here. Their facts belong to this
     # construction, independently of ordinary scalar-returning calls.
-    const ref path = make Active in N { body = body; parent = null }
+    const ref path = make Active in N { installed = null; body = body; parent = null }
     case selected_result(call) of {
         null -> { return null in N }
         ref result:const MethodType in N -> {

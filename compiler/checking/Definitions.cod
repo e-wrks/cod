@@ -7,7 +7,7 @@ using "./../Formation.cod" { MethodBody, Package, EntryNames, RecordLocal, RootP
 using "./../formation" { FreeMethod, MemberMethod, BodyOrdinal, DefinitionKey }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
-using "./Calls.cod" Application
+using "./Calls.cod" { Actions, Application }
 using "./../Syntax.cod" Expression
 
 # An operator family can come from the catalogue while its overload
@@ -52,7 +52,11 @@ export func selected_file(entry:const ReachedText in N, call:const Application i
 # The entry's call list supplies the initial work. A status returned
 # through a region adds one continuation. A repeat on this path stays
 # pending at its definition, while a separate caller gets its own loans.
-export data Active { const ref body:const MethodBody, ptr parent:const Active }
+export data Active {
+    const ref body:const MethodBody, ptr parent:const Active,
+    # Only the invocations below a completed installation see its slots.
+    ptr installed:const Actions,
+}
 
 export func entered(ptr first:const Active in N, body:const MethodBody in N) -> bool ∀[const owner N] {
     ptr cursor:const Active in N = first
