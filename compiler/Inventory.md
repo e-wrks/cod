@@ -13,6 +13,44 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Keep two tokens across recursive lookahead
+
+At [6d80f3b5](https://github.com/e-wrks/cod/tree/6d80f3b526d2a927a85c924c9382a3de86913709)
+a 128-unit observer prepared [the first guard of `following_item`](grammar/heads/publication/Publication.cod#L255)
+inside the `unit` branch of `starts_statement`, returning false after
+each bounded prefix. [The scanner](grammar/heads/Names.cod#L83)
+receives the [current value](checking/Sequence.cod#L30) of the
+boundary after `behave`. Both `unit T behave @x` and
+`unit T behave Name::@x` ruled out a statement. Replacing `@x`
+with `9` in either accepted the statement in this comparison.
+The view cases and each scratch allocation failure also passed.
+
+Separate selections of `symbol_definition`, `begins_binding` and
+`declaration_start` reached [`name_run`](grammar/heads/Heads.cod#L115).
+[Checking](checking/Bodies.cod#L283) compares each selected formal's
+role, type and access on a direct self call. [Preparation](Values.cod#L985)
+allows that edge in a condition of the same computation. It uses the
+current function's slots while preparing the steps and restores the
+previous function even on failure. Only completed functions can enter
+the shared list. Each call prepares its own arguments in order under
+CoD v0.12.2 [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Calls.md#argument-binding-and-defaults).
+This covers the direct recursion here. Mutual recursion remains open.
+
+On the selected functions `T[U[V]];` left `word` on `V` and `after`
+on `;`. Only `CatchTypes` of the two forms `NestedTypes` and
+`CatchTypes` accepted `T[U)`. Exchanging just the two recursive
+token arguments changed `T[U];` from true with `U` and `;` to false
+with `]` and `U`. The runs at packaged `-O0` and `-O2` covered both
+edge widths with shared and separate token backings, twenty nested
+calls and a failing scan. A separate 35-unit seed client with
+`NameRun` and `name_run` exposed confirmed the nested and catch cases.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read 137 sources including 24 pcl
+through EOF, 2,080,001 bytes for `cfe` and 2,079,983 for `cod`.
+The intact guard sequence still needs [`inputs`](grammar/heads/callables/Callables.cod#L86).
+Both commands stopped at preparation with status 1 before a successor.
+
 ### Share completed functions in one read
 
 At [bad79116](https://github.com/e-wrks/cod/tree/bad791162bce602caf0ecf99b41f585efda35e90)
