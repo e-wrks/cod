@@ -13,6 +13,40 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the diagnostic progress installation
+
+At [11834bc3](https://github.com/e-wrks/cod/tree/11834bc31c21fa05e887ddf215a96718578dd202)
+[with_progress](grammar/Progress.cod) selects the value member
+`Grammar::@diag_progress_state`. [Formation](Formation.cod) retains
+the original cap, member and local product for that qualified use.
+The constructor belongs to `DiagnosticProgress`. The limited check
+covers one grouped constructor with ordinary Boolean parameters and
+positional literals. It matches the public labels to the arm’s local
+bindings by position. [The checker](checking/Installations.cod) keeps
+the two prepared arguments separate from the order of the field writes.
+
+The immediately following `return read()` calls the first niladic
+formal. Its input carries the full body supplied in `read_module`.
+The checked call still needs execution. The preceding state must remain
+visible through initialization and its cleanup. The fresh installation
+then covers the invocation and its cleanup, with the prior state restored
+on exit. See CoD v0.12.1 [Initializing a bits symbol](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#initializing-a-bits-symbol)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+
+A private 121-source observer followed the checked `cfe` entry.
+With arguments `true, false`, reversing the writes changed their order
+while leaving `dependency_failed` true and `reported_here` false.
+Exchanging the right sides instead exchanged the flags. Reordering
+the declarations or renaming the labels and arm parameters preserved
+the assignments. Renaming `read` preserved the invocation. Inserting
+`note_local()` before it left that statement pending.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Both read their
+130 files through EOF, including 24 pcl sources. Totals were 1,779,457
+bytes for `cfe` and 1,779,439 for `cod`. The intact entries stopped at
+preparation with status 1. Neither produced a successor.
+
 ### Bind the progress result
 
 At [28df7a06](https://github.com/e-wrks/cod/tree/28df7a06111e2de4f92bb70caa5ed149973b2e0c)
