@@ -13,6 +13,36 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Keep the token in collect
+
+At [3d06e270](https://github.com/e-wrks/cod/tree/3d06e270dc0888980f4205535eb807437db3e87d)
+[collect](Parser.cod) constructs `Pending` under the N grant on
+`unit`. It supplies its own lexical owner as L to
+[new_lexeme](TokenReader.cod). That function returns a direct
+`make` by init. [Checking](checking/Sequence.cod) keeps the result
+fields and the selected activation. No input parameter supplies L.
+The full body passed to [during](../bundled/pcl/Parsing.cod) belongs
+to this same `collect` invocation. It receives a separate scope for
+its return and cleanup. See CoD v0.12.1 [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+
+A private 121-source observer found twelve null writes under N,
+then the lexical token. Changing only the clause to `[N -> L]`
+selected the unit input while preserving the checked result fields.
+Moving `kind` in the declaration or the initializer changed the two
+orders independently. Markers 4294967301, 4294967307 and `Word`
+reached the checked fields. The observer followed the full body
+and all four forwarded inputs to `during`. Prepending a call to
+`note_syntax` displaced `item` as the first selected call.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Traces covered
+130 sources each including 24 pcl through EOF, 1,797,636 bytes for
+`cfe` and 1,797,618 for `cod`. Both intact entries returned 1 at
+preparation and produced no successor. The cut restoration, active
+input installation and execution of the supplied body remain open.
+Checking stops before the following read of `pending.misplaced`.
+
 ### Follow the call to collect
 
 At [075973a6](https://github.com/e-wrks/cod/tree/075973a60e12ac249260f0da2a389745183bf083)
