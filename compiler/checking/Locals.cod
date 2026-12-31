@@ -8,11 +8,11 @@ using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statem
 using "./../Formation.cod" { EntryNames, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
 using "./Definitions.cod" Active
-using "./Calls.cod" { ViewReceipt, BodyInvocation, SumMatch, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply }
+using "./Calls.cod" { ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply }
 
 export data Environment {
     ptr invocation:const BodyInvocation, ptr borrowed:const ViewReceipt,
-    ptr decision:const SumMatch, ptr dynamic:const Active,
+    ptr pending:const Statement, ptr dynamic:const Active,
     ptr matched:const ArrayMatch, ptr handle:const LocalHandle, ptr buffer:const ArrayAllocation,
     # A supplied body uses its own name stream in the supplier's activation.
     const ref caller:const Application, const ref routine:const Routine, const ref names:const EntryNames,
@@ -23,7 +23,7 @@ export func environment(caller:const Application in N, routine:const Routine in 
     -> ref Environment in N ∀[owner N] {
     return make Environment in N {
         invocation = null; borrowed = null;
-        decision = null; dynamic = null; matched = null; handle = null; buffer = null;
+        pending = null; dynamic = null; matched = null; handle = null; buffer = null;
         caller = caller; routine = routine; names = names; current = names.locals; present = null; link = null; received = null; loan = null; slots = null; records = null; acquired = null; enclosing = null; workspace = null; text = null; bytes = null; presence = null; returned = null
     }
 }
@@ -361,6 +361,7 @@ export func relay(ptr caller:const Application in N, actuals:CallInputs in N, va
         ArrayInput -> {}
         RequiredLoanInput -> {}
         ViewReference -> {}
+        LexicalView -> {}
         SuppliedBody -> { case caller of { null -> { return false }; _ -> {} } }
         _ -> { return false }
     }
@@ -369,6 +370,7 @@ export func relay(ptr caller:const Application in N, actuals:CallInputs in N, va
     arg.function = source.function
     arg.computed = source.computed
     arg.component = source.component
+    arg.view_argument = source.view_argument
     if (arg.form == (SuppliedBody:InputForm)) { arg.relay = caller }
     arg.supplier = source.supplier
     arg.group = source.group

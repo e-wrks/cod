@@ -13,6 +13,46 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Read the token in the declarations loop
+
+At [1fe9cc38](https://github.com/e-wrks/cod/tree/1fe9cc3899e7e21bb9a5dcac766dfd683172c6e5),
+the production checker follows [`declarations`](Parser.cod) through
+`while (r.token.kind != (End:TokenKind))`. It selects the token
+component, follows the named return of [`current_reader`](grammar/reader/Reader.cod)
+through the forwarding return of `reader` and retains the fourth
+actual input. A role alone cannot identify a target. The same loop
+passes both the run and the issue under P to `module_statement`.
+
+[Component selection](checking/Views.cod) and [projection](checking/Scalars.cod)
+use a common representation for loans through a formal or an installed symbol.
+The former records the receiving formal and its role. The latter
+records the qualified read and its installing scope. Each use retains
+target access and the allocation grant separately. See CoD v0.12.1
+[Lexical records](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#lexical-records)
+and [Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#borrowing-a-lexical-record).
+
+A private 128-unit observer checked the intact `cfe` entry. It returned
+82 for the guard, both arguments to `starts_statement`, the four
+components supplied to `module_statement` and the other branch passing
+the original request handler, reader and local Boolean to `declaration`.
+The handler and receipt both retain the particular full invocation
+inside `collect`. Reversing the named return kept 82. Adding a second
+token field supplied by the same input kept 82 until the guard used
+the other field (205). Supplying the same token as arguments four
+and five kept 82 until changing just the return or the forwarding
+argument to select five (204).
+
+[Checking the sequence](checking/Sequence.cod) reaches
+`initial <- false` and leaves the nested branch on `r.at(";")`
+pending. Its body, the later `end_of_input`, complete callee bodies
+and execution of this loop remain open. The [bounded collect
+comparison](#supply-the-reader-from-collect) still ends before
+`declarations`. All four variants passed at packaged `-O0` and `-O2`.
+Both commands rebuilt with [the verified seed](../translator/README.md#store-target-access-in-a-method-result)
+at `-O2` read 137 files including 24 pcl through EOF, 2,026,383 bytes
+for `cfe` and 2,026,365 for `cod`. Both returned 1 at preparation and
+published no successor.
+
 ### Borrow the reader at declarations
 
 At [486a8557](https://github.com/e-wrks/cod/tree/486a855760acdee74bc734238e4935fe6250fbc7),

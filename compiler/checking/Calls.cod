@@ -13,10 +13,14 @@ using "./Launch.cod" LaunchRead
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
 export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, RequiredLoanInput, ReturnedLoan, ArrayInput, ArrayStorage, MatchedArray, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, LocalValue, RecordLoan, ArraySize, Computed, ViewReference, LexicalView, RunePlace, SelectedFunction }
+export data ViewAccess =
+    InstalledView { const ref provider:const Actions, const ref read:const EffectRead, const ref installed:const ViewInstallation }
+  | FormalView { const ref input:const CallInput, const ref role:const ViewRole }
+
 export data ViewLoan {
-    const ref provider:const Actions, const ref record:const ViewReturn,
-    const ref read:const EffectRead, const ref installed:const ViewInstallation,
-    const ref selected:const ViewSelection, readonly:bool, allocation:bool,
+    const ref access:const ViewAccess, const ref record:const ViewReturn,
+    const ref selected:const ViewSelection, const ref actual:const CallInput,
+    readonly:bool, allocation:bool,
 }
 # Keep the visible slot identities at supply. Receiving another local
 # after the call must not add it to this lexical environment.
@@ -173,6 +177,7 @@ export data ViewInput {
 }
 
 export data ViewReceipt {
+    ptr invocation:const BodyInvocation,
     const ref declaration:const Statement,
     const ref source:const Application,
     const ref first:const ViewInput,
@@ -218,7 +223,6 @@ export data SumMatch {
 }
 
 export data Actions {
-    ptr decision:const SumMatch,
     ptr handler:const ExitHandler, ptr departure:const ExitUse,
     ptr components:const ViewReturn,
     ptr borrowed:const ViewReceipt, ptr installed:const ViewInstallation,
@@ -500,7 +504,7 @@ export func permits_owner(inputs:const CallInputs in N, binder:const ByteSpan in
 func witness(arg:const CallInput in N) -> ptr const CallInput in N ∀[const owner N] {
     case arg.component of {
         null -> {}
-        ref loan:const ViewLoan in N -> { return loan.selected.target }
+        ref loan:const ViewLoan in N -> { return loan.actual }
     }
     case arg.loan of {
         null -> {}
@@ -753,6 +757,20 @@ export func same_array(a:const ArrayShape in N, b:const ArrayShape in N) -> bool
 }
 
 func array_input(arg:const CallInput in N, expected:const ArrayShape in N, slot:const FormalInput in N) -> bool ∀[const owner N] {
+    case arg.component of {
+        null -> {}
+        ref loan:const ViewLoan in N -> {
+            if ((loan.readonly && !slot.readonly) || (slot.requires_allocation && !loan.allocation)) return false
+            case arg.forwarded of {
+                null -> {}
+                ref prior:const CallInput in N -> { if (!grants(prior, slot)) return false }
+            }
+            return case loan.selected.field.target of {
+                ArrayType { const ref shape = shape } -> same_array(shape, expected)
+                _ -> false
+            }
+        }
+    }
     case arg.matched of {
         null -> {}
         ref match:const ArrayMatch in N -> {
@@ -963,10 +981,40 @@ export func writable_owner(actual:const CallInput in N) -> bool ∀[const owner 
     }
 }
 
+# A relay can narrow a grant but cannot reacquire one from the
+# original producer after an intervening formal gave it up.
+func relay_roles(given:const ViewRole in N, needed:const ViewRole in N) -> bool ∀[const owner N] {
+    if (needed.requires_allocation && !given.requires_allocation) return false
+    case needed.next of {
+        null -> { return case given.next of { null -> true; _ -> false } }
+        ref rest:const ViewRole in N -> {
+            case given.next of {
+                null -> { return false }
+                ref following:const ViewRole in N -> { return relay_roles(following, rest) }
+            }
+        }
+    }
+}
+
 func view_argument(header:const MethodHeader in N, inputs:const CallInputs in N,
     slot:const FormalInput in N, arg:const CallInput in N, key:const DefinitionKey in N, roles:const ViewRole in N)
     -> bool ∀[const owner N] {
     if (arg.form != (LexicalView:InputForm)) return false
+    case arg.forwarded of {
+        null -> {}
+        ref prior:const CallInput in N -> {
+            case prior.formal of {
+                null -> { return false }
+                ref before:const FormalInput in N -> {
+                    if (before.readonly && !slot.readonly) return false
+                    case before.target of {
+                        ViewResult { const ref given = first } -> { if (!relay_roles(given, roles)) return false }
+                        _ -> { return false }
+                    }
+                }
+            }
+        }
+    }
     case arg.view_argument of {
         null -> { return false }
         ref record:const ViewReceipt in N -> {

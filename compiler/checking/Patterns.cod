@@ -150,7 +150,6 @@ export func match_subject(ctx:Context in N, check:Checking in N, env:Environment
                 ref value:const CheckedValue in N -> {
                     const ref decision = make SumMatch in N { previous = ctx.facts.decisions; statement = item; subject = value; first = null }
                     ctx.facts.decisions = decision
-                    env.decision = decision
                     case value.alternatives of {
                         null -> { return true }
                         ref schema:const SumSchema in N -> {

@@ -11,7 +11,7 @@ using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./Construction.cod" named_field
 using "./Effects.cod" { effect_read, installing_scope }
-using "./Calls.cod" { writable_owner, ViewLoan, InputForm, prepared_input, result_input, Application, Actions, ViewReceipt, ViewInput, ViewReturn, ViewSelection, CallInput, same_array }
+using "./Calls.cod" { ViewAccess { InstalledView, FormalView }, selected_result, writable_owner, ViewLoan, InputForm, prepared_input, result_input, Application, Actions, ViewReceipt, ViewInput, ViewReturn, ViewSelection, CallInput, same_array }
 using "./Locals.cod" { Environment, actual }
 
 # Pair the view's declaration binders with the selected result arguments.
@@ -355,8 +355,8 @@ func component(provider:const Actions in N, record:const ViewReturn in N, read:c
                     val readonly <- site.contract.record_readonly ||
                         case selection.field.declaration.readonly of { null -> false; _ -> true }
                     return make ViewLoan in N {
-                        provider = provider; record = record; read = read
-                        installed = site; selected = selection; readonly <- readonly
+                        access = make InstalledView in N { provider = provider; read = read; installed = site }
+                        record = record; selected = selection; actual = selection.target; readonly <- readonly
                         allocation <- site.contract.readonly[site.contract.roles[i]] == 0:UInt8
                     }
                 }
@@ -382,22 +382,30 @@ func select_loan(provider:const Actions in N, source:const SourceBytes in N, rea
     }
 }
 
-func select_field(provider:const Actions in N, result:const ViewReturn in N, source:const SourceBytes in N,
-    read:const EffectRead in N, site:const ViewInstallation in N, receipt:const ViewReceipt in N, label:const ByteSpan in N)
-    -> ptr const ViewLoan in N ∀[owner N] {
+func selected_field(result:const ViewReturn in N, source:const SourceBytes in N, label:ByteSpan)
+    -> ptr const ViewSelection in N ∀[const owner N] {
     ptr cursor:const ViewSelection in N = result.first
     while (true) {
         case cursor of {
             null -> { return null in N }
             ref selection:const ViewSelection in N -> {
                 if (matches(selection.field.name, source, label.first, label.past)) {
-                    return component(provider, result, read, site, receipt, selection)
+                    return selection
                 }
                 cursor = selection.next
             }
         }
     }
     return null in N
+}
+
+func select_field(provider:const Actions in N, result:const ViewReturn in N, source:const SourceBytes in N,
+    read:const EffectRead in N, site:const ViewInstallation in N, receipt:const ViewReceipt in N, label:const ByteSpan in N)
+    -> ptr const ViewLoan in N ∀[owner N] {
+    case selected_field(result, source, label) of {
+        null -> { return null in N }
+        ref field:const ViewSelection in N -> { return component(provider, result, read, site, receipt, field) }
+    }
 }
 
 func selected_loan(source:const SourceBytes in N, env:const Environment in N, base:const Expression in N,
@@ -438,4 +446,128 @@ export func view_input(env:const Environment in N, source:const SourceBytes in N
             }
         }
     }
+}
+
+# Follow only the value returned by the checked body. An earlier
+# effect such as look must still run before this result exists.
+func returned_call(body:const Actions in N) -> ptr const Application in N ∀[const owner N] {
+    ptr cursor:const Application in N = body.calls
+    case body.returned of {
+        null -> { return null in N }
+        ref item:const Statement in N -> {
+            case item.value of {
+                null -> { return null in N }
+                ref result:const Expression in N -> {
+                    while (true) {
+                        case cursor of {
+                            null -> { return null in N }
+                            ref call:const Application in N -> {
+                                if (call.expression is result) return call
+                                cursor = call.next
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+# Map a role by position in the view, independently of the order
+# of the ordinary parameters and the labels in the named return.
+func formal_role(call:const Application in N, selected:const ViewRole in N, first:const ViewRole in N)
+    -> ptr const ViewRole in N ∀[const owner N] {
+    ptr offered:const ViewRole in N = null
+    case selected_result(call) of {
+        null -> { return null in N }
+        ref result:const MethodType in N -> {
+            case result of {
+                ViewResult { const ref roles = first } -> { offered = roles }
+                _ -> { return null in N }
+            }
+        }
+    }
+    ptr expected:const ViewRole in N = first
+    while (true) {
+        case offered of {
+            null -> { return null in N }
+            ref item:const ViewRole in N -> {
+                if (item is selected) return expected
+                offered = item.next
+            }
+        }
+        case expected of {
+            null -> { return null in N }
+            ref role:const ViewRole in N -> { expected = role.next }
+        }
+    }
+    return null in N
+}
+
+func select_formal(input:const CallInput in N, receipt:const ViewReceipt in N, formal:const FormalInput in N,
+    roles:const ViewRole in N, source:const SourceBytes in N, label:ByteSpan, call:const Application in N,
+    record:const ViewReturn in N) -> ptr const ViewLoan in N ∀[owner N] {
+    case selected_field(record, source, label) of {
+        null -> { return null in N }
+        ref field:const ViewSelection in N -> {
+            ptr target:const CallInput in N = field.target
+            if (call is not receipt.source) { target = field.target.forwarded }
+            case target of {
+                null -> { return null in N }
+                ref arg:const CallInput in N -> {
+                    case formal_role(call, field.role, roles) of {
+                        null -> { return null in N }
+                        ref role:const ViewRole in N -> {
+                            return make ViewLoan in N {
+                                access = make FormalView in N { input = input; role = role }
+                                record = record; selected = field; actual = arg
+                                readonly <- formal.readonly || case field.field.declaration.readonly of { null -> false; _ -> true }
+                                allocation <- role.requires_allocation
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# Admit a direct named return or one checked forwarding return.
+export func formal_component(input:const CallInput in N, roles:const ViewRole in N,
+    source:const SourceBytes in N, label:ByteSpan) -> ptr const ViewLoan in N ∀[owner N] {
+    case input.formal of {
+        null -> { return null in N }
+        ref formal:const FormalInput in N -> {
+            case input.view_argument of {
+                null -> { return null in N }
+                ref receipt:const ViewReceipt in N -> {
+                    ptr cursor:const Application in N = receipt.source
+                    while (true) {
+                        case cursor of {
+                            null -> { return null in N }
+                            ref call:const Application in N -> {
+                                case call.actions of {
+                                    null -> { return null in N }
+                                    ref body:const Actions in N -> {
+                                        case body.continuation of { null -> {}; _ -> { return null in N } }
+                                        case body.components of {
+                                            null -> {
+                                                if (call is not receipt.source) return null in N
+                                                cursor = returned_call(body)
+                                            }
+                                            ref record:const ViewReturn in N -> {
+                                                return select_formal(input, receipt, formal, roles, source, label, call, record)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return null in N
 }

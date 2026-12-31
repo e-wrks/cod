@@ -9,16 +9,16 @@ using "./../Entry.cod" grouped_write
 using "./Runes.cod" { scalar_literal, decode_inputs }
 using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
 using "./../Formation.cod" { MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
-using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { RunePredicate, UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
+using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { ViewResult, RunePredicate, UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
-using "./Views.cod" view_input
+using "./Views.cod" { view_input, formal_component }
 using "./Locals.cod" { Environment, bound_slot, relay }
 using "./Entries.cod" { Checking, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { prepared_input, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     ptr sequence_check:Checking,
@@ -356,7 +356,26 @@ func relay_slot(ptr caller:const Application in N, inputs:CallInputs in N, value
     }
 }
 
+# Each selected component already has a checked slot. Pass the
+# target at this occurrence without constructing a second selection.
+export func pass_component(inputs:CallInputs in N, value:const CheckedValue in N) -> bool ∀[owner N] {
+    case value.slot of {
+        null -> { return false }
+        ref slot:const ValueSlot in N -> {
+            case slot.component of {
+                null -> { return false }
+                ref loan:const ViewLoan in N -> {
+                    const ref input = supply(inputs, value.expression, ViewReference:InputForm)
+                    input.component = loan
+                    return true
+                }
+            }
+        }
+    }
+}
+
 func argument(ctx:Context in N, inputs:CallInputs in N, value:const CheckedValue in N) -> bool ∀[owner N] {
+    if (pass_component(inputs, value)) return true
     if (value.operation_kind == (TextLiteral:ValueAction)) {
         supply(inputs, value.expression, ImageText:InputForm):void
         return true
@@ -495,13 +514,13 @@ func invoke_slot(ctx:Context in N, expr:const Expression in N, slot:const ValueS
 
 # Follow the receiving routine with the actual closed selections
 # available to its statements, including a match in a loop.
-func takes_function(inputs:const CallInputs in N) -> bool ∀[const owner N] {
+func needs_sequence(inputs:const CallInputs in N) -> bool ∀[const owner N] {
     ptr cursor:const CallInput in N = inputs.first
     while (true) {
         case cursor of {
             null -> { return false }
             ref arg:const CallInput in N -> {
-                if (arg.form == (SelectedFunction:InputForm)) return true
+                if (arg.form == (SelectedFunction:InputForm) || arg.form == (ViewReference:InputForm)) return true
                 cursor = arg.next
             }
         }
@@ -557,7 +576,7 @@ func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse 
             case selected.header of {
                 null -> { return null in N }
                 ref header:const MethodHeader in N -> {
-                    if (header.procedure || takes_function(call.inputs)) return sequence_result(ctx, call, header)
+                    if (header.procedure || needs_sequence(call.inputs)) return sequence_result(ctx, call, header)
                     case header.result of {
                         ProductType -> { return sequence_result(ctx, call, header) }
                         SumType -> { return sequence_result(ctx, call, header) }
@@ -799,29 +818,18 @@ export func bind_component(ctx:Context in N, origin:const CallInput in N, loan:c
         loan.selected.field.target, origin, false, null in N, loan)
 }
 
-func borrowed_field(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
-    base:const Expression in N, symbol:const Expression in N)
+func installed_component(ctx:Context in N, expr:const Expression in N, symbol:const Expression in N)
     -> ptr const CheckedValue in N ∀[owner N] {
-    ptr selected:const CallInput in N = null
     case ctx.sequence_check of {
         null -> { return null in N }
         ref check:const Checking in N -> {
             case check.env of {
                 null -> { return null in N }
                 ref env:const Environment in N -> {
-                    selected = view_input(env, ctx.source, base, symbol)
-                }
-            }
-        }
-    }
-    case selected of {
-        null -> { return null in N }
-        ref origin:const CallInput in N -> {
-            case origin.component of {
-                null -> { return null in N }
-                ref loan:const ViewLoan in N -> {
-                    bind_component(ctx, origin, loan)
-                    return projected(ctx, expr, label, loan.selected.field.target, origin, loan.readonly, null in N, null in N)
+                    case view_input(env, ctx.source, expr, symbol) of {
+                        null -> { return null in N }
+                        ref origin:const CallInput in N -> { return component_read(ctx, origin) }
+                    }
                 }
             }
         }
@@ -868,18 +876,44 @@ func part(ctx:Context in N, expr:const Expression in N, label:ByteSpan, slot:con
     }
 }
 
+# A component is a fixed loan at its own use site, whether the
+# lexical record came from a formal or an installed symbol.
+func component_read(ctx:Context in N, origin:const CallInput in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    case origin.component of {
+        null -> { return null in N }
+        ref loan:const ViewLoan in N -> {
+            bind_component(ctx, origin, loan)
+            const ref value = record(ctx, origin.expression, ReadSlot:ValueAction, loan.selected.field.target)
+            value.slot = ctx.facts.slots
+            return value
+        }
+    }
+}
+
 func project(ctx:Context in N, expr:const Expression in N, base:const Expression in N, label:ByteSpan)
     -> ptr const CheckedValue in N ∀[owner N] {
+    if (base.kind == (SymbolRead:ExpressionKind)) return installed_component(ctx, expr, base)
     if (base.kind == (Field:ExpressionKind)) {
-        case base.child of {
-            null -> { return null in N }
-            ref symbol:const Expression in N -> {
-                if (symbol.kind == (SymbolRead:ExpressionKind)) return borrowed_field(ctx, expr, label, base, symbol)
-            }
-        }
         case operand(ctx, base) of {
             null -> { return null in N }
             ref value:const CheckedValue in N -> {
+                case value.slot of {
+                    null -> {}
+                    ref base_slot:const ValueSlot in N -> {
+                        case base_slot.component of {
+                            null -> { return null in N }
+                            ref loan:const ViewLoan in N -> {
+                                case base_slot.input of {
+                                    null -> { return null in N }
+                                    ref origin:const CallInput in N -> {
+                                        return projected(ctx, expr, label, value.target, origin, loan.readonly, null in N, null in N)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 case value.projection of {
                     null -> { return null in N }
                     ref prior:const Projection in N -> {
@@ -911,6 +945,21 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
         null -> { return null in N }
         ref slot:const ValueSlot in N -> {
             case slot.target of {
+                ViewResult { const ref roles = first } -> {
+                    case slot.input of {
+                        null -> { return null in N }
+                        ref input:const CallInput in N -> {
+                            case formal_component(input, roles, ctx.source, label) of {
+                                null -> { return null in N }
+                                ref loan:const ViewLoan in N -> {
+                                    const ref arg = prepared_input(expr, ViewReference:InputForm)
+                                    arg.component = loan
+                                    return component_read(ctx, arg)
+                                }
+                            }
+                        }
+                    }
+                }
                 ArrayType { const ref vector = shape } -> { return array_field(ctx, expr, base, label, slot, vector.axis) }
                 _ -> {}
             }
