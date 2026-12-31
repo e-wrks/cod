@@ -7678,6 +7678,7 @@ func method_type(scope:Bindings in W, aliases:Synonyms in W, source:const Source
     }
     case lookup(scope, source, site.first, site.past) of {
         null -> {
+            if (named(source, site.first, site.past, "UInt8")) return make UInt8Type in W {}
             if (named(source, site.first, site.past, "UInt64")) return make UInt64Type in W {}
             if (named(source, site.first, site.past, "Rune")) return make RuneType in W {}
             if (named(source, site.first, site.past, "Int32")) return make Int32Type in W {}

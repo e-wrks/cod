@@ -7,12 +7,12 @@ using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { CaseArm, Receiver, CallbackLiteral, CallbackHead, Expression, ExpressionKind, Operation, Argument, Statement }
 using "./../Formation.cod" { SumCase, SumSchema, EffectRead, ExitInstallation, ViewInstallation, ViewSchema, Facility, DelayedTransfer, ProductSlot, ArraySlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, SuppliedGroup, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
-using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { ViewResult, RunePredicate, RuneType, HereType, RequiredProduct, NullableProduct, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
+using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { WordReference, ViewResult, RunePredicate, RuneType, HereType, RequiredProduct, NullableProduct, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
-export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, RequiredLoanInput, ReturnedLoan, ArrayInput, ArrayStorage, MatchedArray, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, LocalValue, RecordLoan, ArraySize, Computed, ViewReference, LexicalView, RunePlace, SelectedFunction, LinkInput }
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, RequiredLoanInput, ReturnedLoan, ArrayInput, ArrayStorage, MatchedArray, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, LocalValue, RecordLoan, ArraySize, Computed, ViewReference, LexicalView, RunePlace, WordPlace, SelectedFunction, LinkInput }
 export data ViewAccess =
     InstalledView { const ref provider:const Actions, const ref read:const EffectRead, const ref installed:const ViewInstallation }
   | FormalView { const ref input:const CallInput, const ref role:const ViewRole }
@@ -56,7 +56,7 @@ export data CallInputs { ptr first:CallInput, ptr last:CallInput }
 # These decisions belong to one application. The tree still orders
 # the operations, including conditional evaluation of a right operand.
 export enum ValueAction:UInt8 {
-    BuildBits, DecodeRune, BuildSum, Number, Choice, Truth, Complement, TextLiteral, ReadSlot, BuildSupply, SupplyGroup, RelayView, RelayGroup, ReadCapture, ReadPart, LoadByte, ElementPlace, BytePlace, Grouping, Conversion,
+    BuildBits, DecodeRune, BuildSum, Number, Choice, Truth, Complement, TextLiteral, ReadSlot, PassSlot, BuildSupply, SupplyGroup, RelayView, RelayGroup, ReadCapture, ReadPart, LoadByte, ElementPlace, BytePlace, Grouping, Conversion,
     Add, AddToSlot, Subtract, Multiply, Divide, Remainder, AtLeast, AtMost, Less, Greater, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, NewRecord, NewWords, NewBytes, CopyText, NullLink, ClearLink, ReadField, PendingCall, ElementCount, Accessor, CaseAnswer,
 }
 export data FieldMatch {
@@ -1173,8 +1173,34 @@ func view_argument(header:const MethodHeader in N, inputs:const CallInputs in N,
     }
 }
 
+# This loan is a writable local of the invoking full scope. A value
+# parameter, projection or received reference needs different evidence.
+func word_place(arg:const CallInput in N) -> ptr const ValueSlot in N ∀[const owner N] {
+    case arg.computed of {
+        null -> { return null in N }
+        ref read:const CheckedValue in N -> {
+            if (read.operation_kind != (ReadSlot:ValueAction)) return null in N
+            case read.slot of {
+                null -> { return null in N }
+                ref slot:const ValueSlot in N -> {
+                    if (!slot.writable) return null in N
+                    case slot.input of { null -> {}; _ -> { return null in N } }
+                    case slot.target of { UInt64Type -> { return slot }; _ -> { return null in N } }
+                }
+            }
+        }
+    }
+}
+
 func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:const FormalInput in N, arg:const CallInput in N)
     -> bool ∀[const owner N] {
+    case slot.target of {
+        WordReference -> {
+            case word_place(arg) of { null -> { return false }; _ -> {} }
+            return loan_owner(header, inputs, slot, arg)
+        }
+        _ -> {}
+    }
     if (arg.form == (SelectedFunction:InputForm)) {
         return case slot.target of { RunePredicate -> true; _ -> false }
     }
@@ -1310,6 +1336,16 @@ func receive(inputs:CallInputs in N, header:const MethodHeader in N) -> void ∀
                     null -> { assert false }
                     ref slot:const FormalInput in N -> {
                         arg.formal = slot
+                        # Only the winning signature turns the local use
+                        # into a loan. A value candidate needs its read.
+                        case slot.target of {
+                            WordReference -> {
+                                arg.slot = word_place(arg)
+                                arg.computed = null
+                                arg.form <- WordPlace:InputForm
+                            }
+                            _ -> {}
+                        }
                         slots = slot.next
                     }
                 }

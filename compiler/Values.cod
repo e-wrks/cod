@@ -26,7 +26,7 @@ export StatementKind
 # A binder offset identifies a slot only inside this function.
 # Number the invocations separately even when their spans coincide.
 export type ValueId =: UInt64
-export enum Passing:UInt8 { OrdinarySlot, GroupSlot, ViewSlot }
+export enum Passing:UInt8 { OrdinarySlot, GroupSlot, ViewSlot, WordSlot }
 export data Slot {
     binder:ByteOffset, passing:Passing, pair:bool, parameter:bool, managed:bool, counted:bool, ptr next:const Slot,
 }
@@ -211,6 +211,12 @@ func slots(graph:Functions in G, fn:Function in G, facts:const Computation in N,
                     }
                     ArrayType { const ref vector = shape } -> { if (edge == 0:ByteLength && !octets(vector)) return false }
                     _ -> {}
+                }
+                case item.input of {
+                    null -> {}
+                    ref arg:const CallInput in N -> {
+                        if (arg.form == (WordPlace:InputForm)) { passing <- WordSlot:Passing }
+                    }
                 }
                 case item.component of {
                     null -> {}
@@ -422,6 +428,7 @@ func pass_input(input:Term in G, dest:const Slot in G) -> bool ∀[const owner G
     if (!dest.parameter) return false
     if (input.operation_kind == (RelayGroup:ValueAction) || input.operation_kind == (SupplyGroup:ValueAction) ||
         input.operation_kind == (BuildSupply:ValueAction)) return dest.passing == (GroupSlot:Passing)
+    if (input.operation_kind == (PassSlot:ValueAction)) return dest.passing == (WordSlot:Passing)
     if (input.operation_kind == (RelayView:ValueAction)) return dest.passing == (ViewSlot:Passing)
     if (dest.passing != (OrdinarySlot:Passing)) return false
     if (input.operation_kind == (ReadCapture:ValueAction)) return dest.managed
@@ -2635,6 +2642,17 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
 func actual_term(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, arg:const CallInput in N, edge:ByteLength, captured:bool)
     -> ptr Term in G ∀[owner G, const owner N] {
+    if (arg.form == (WordPlace:InputForm)) {
+        if (captured) return null in G
+        case arg.slot of {
+            null -> { return null in G }
+            ref slot:const ValueSlot in N -> {
+                const ref pass = operation(graph, PassSlot:ValueAction)
+                pass.binder <- slot.binder.first
+                return pass
+            }
+        }
+    }
     case arg.link_owner of {
         null -> {}
         ref input:const CallInput in N -> {
