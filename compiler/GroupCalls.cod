@@ -5,7 +5,7 @@ using "cod/operators" { (==), (+) }
 using "bytes" ByteLength
 using "pcl" ByteSpan
 using "./ResultSlots.cod" ComponentIndex
-using "./formation" { FormalInput, MethodType { ProductType, ArrayType, RuneType, HereType } }
+using "./formation" { FormalInput, MethodType { ProductType, ArrayType, RuneType, ViewResult, HereType } }
 using "./Syntax.cod" { Routine, Parameter, Statement, StatementKind, Expression, ExpressionKind }
 using "./Formation.cod" { MethodBody, EntryNames, LocalUse, ExitInstallation }
 using "./checking/Calls.cod" { ViewReceipt, InputForm, Actions, RecordBuild, Application, CallInputs, CallInput, RequiredLoan, CapturedSlots, BodyInvocation, ExitHandler, CheckedValue, ValueAction }
@@ -34,7 +34,7 @@ export func initial_handler(ptr routine:const Actions in N, ptr first:const Stat
     }
 }
 
-func returns_here(actions:const Actions in N, site:const BodyInvocation in N) -> bool ∀[const owner N] {
+func follows_destination(actions:const Actions in N, site:const BodyInvocation in N) -> bool ∀[const owner N] {
     case site.scope of {
         null -> { return false }
         ref scope:const Actions in N -> {
@@ -42,7 +42,12 @@ func returns_here(actions:const Actions in N, site:const BodyInvocation in N) ->
                 null -> { return true }
                 ref target:const ExitHandler in N -> {
                     case actions.handler of {
-                        null -> { return false }
+                        null -> {
+                            case actions.outward of {
+                                null -> { return false }
+                                ref shared:const ExitHandler in N -> { return target is shared }
+                            }
+                        }
                         ref selected:const ExitHandler in N -> { return target is selected }
                     }
                 }
@@ -62,7 +67,7 @@ export func invoked_site(ptr routine:const Actions in N, item:const Statement in
                 case cursor of {
                     null -> { return null in N }
                     ref site:const BodyInvocation in N -> {
-                        if (site.statement is item && site.expression is item.value && returns_here(actions, site)) return site
+                        if (site.statement is item && site.expression is item.value && follows_destination(actions, site)) return site
                         cursor = site.next
                     }
                 }
@@ -100,6 +105,7 @@ export func supply_position(supply:const CallInput in N, ptr input:const CallInp
                                         ProductType -> position
                                         ArrayType -> position
                                         RuneType -> position
+                                        ViewResult -> position
                                         _ -> 0:ComponentIndex
                                     }
                                 }

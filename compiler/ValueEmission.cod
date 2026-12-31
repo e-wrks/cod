@@ -10,7 +10,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "./TreeEmission.cod" { decimal, numbered, header }
 using "./ResultSlots.cod" ComponentIndex
-using "./Values.cod" { StorageUse, immediate, Handler, LoanSlot, ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Passing, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
+using "./Values.cod" { StorageUse, immediate, Handler, LoanSlot, LoanSource, ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Passing, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
 using "./Predicate.cod" Predicate
 using "./RuneEmission.cod" { decoder, span_append }
 using "./Launch.cod" ArgumentLoad
@@ -74,14 +74,20 @@ func environment(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner
         case cursor of {
             null -> { return }
             ref item:const Term in G -> {
-                evaluate(out, item)
-                tag(out, "  %owner_pair", item.id)
-                if (item.managed) { numbered(out, " = insertvalue { ptr, i64 } poison, ptr %data", item.binder) }
-                else { out.append(" = insertvalue { ptr, i64 } poison, ptr null") }
-                tag(out, ", 0\n  %loan", item.id)
-                tag(out, " = insertvalue { ptr, i64 } %owner_pair", item.id)
-                tag(out, ", i64 %v", item.id)
-                tag(out, ", 1\n  %component", item.id)
+                if (item.operation_kind == (RelayView:ValueAction)) {
+                    tag(out, "  %loan", item.id)
+                    numbered(out, " = insertvalue { ptr, i64 } zeroinitializer, ptr %view", item.binder)
+                    tag(out, ", 0\n  %component", item.id)
+                } else {
+                    evaluate(out, item)
+                    tag(out, "  %owner_pair", item.id)
+                    if (item.managed) { numbered(out, " = insertvalue { ptr, i64 } poison, ptr %data", item.binder) }
+                    else { out.append(" = insertvalue { ptr, i64 } poison, ptr null") }
+                    tag(out, ", 0\n  %loan", item.id)
+                    tag(out, " = insertvalue { ptr, i64 } %owner_pair", item.id)
+                    tag(out, ", i64 %v", item.id)
+                    tag(out, ", 1\n  %component", item.id)
+                }
                 tag(out, " = getelementptr { ptr, i64 }, ptr %supply_record", expr.id)
                 out.append(", i64 ")
                 decimal(out, item.component:UInt64)
@@ -123,6 +129,13 @@ func controller(out:StringBuilder in O, value:const Term in G) -> void ∀[owner
         if (value.operation_kind == (Invoke:ValueAction) && !value.managed) { out.append("ptr %scratch") }
         else { numbered(out, "ptr %data", value.binder) }
     }
+}
+
+# Only the full body invoked by the installing activation creates
+# and tests the departure marker. An intervening scope drains with
+# its ordinary failure result, preserving the caller's marker.
+func owns_transfer(fn:const Function in G) -> bool ∀[const owner G] {
+    return fn.transfer && case fn.handler of { null -> false; _ -> true }
 }
 
 func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
@@ -184,7 +197,7 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
                         out.append("ptr %installed")
                         comma <- true
                     }
-                    if (fn.transfer && fn.result != (GroupResult:ResultForm)) {
+                    if (fn.transfer && !owns_transfer(fn)) {
                         if (comma) { out.append(", ") }
                         out.append("ptr %transfer")
                         comma <- true
@@ -1099,18 +1112,26 @@ func capture_loans(out:StringBuilder in O, first:const LoanSlot in G) -> void �
             ref item:const LoanSlot in G -> {
                 val id <- item.id
                 load_loan(out, id, item.index) {
-                    case item.receiver of {
-                        null -> { if (item.environment) { out.append("%environment") } else { out.append("%installed") } }
-                        ref name:const ByteSpan in G -> { numbered(out, "%view", name.first) }
-                    }
+                    if (item.origin == (RecordSlot:LoanSource)) {
+                        case item.receiver of {
+                            null -> { out.append("%installed") }
+                            ref name:const ByteSpan in G -> { numbered(out, "%view", name.first) }
+                        }
+                    } else { out.append("%environment") }
                 }
-                numbered(out, "\n  %data", item.binder)
-                tag(out, " = extractvalue { ptr, i64 } %loan", id)
-                tag(out, ", 0\n  %offset", id)
-                tag(out, " = extractvalue { ptr, i64 } %loan", id)
-                numbered(out, ", 1\n  %slot", item.binder)
-                tag(out, " = alloca i64\n  store i64 %offset", id)
-                numbered(out, ", ptr %slot", item.binder)
+                if (item.origin == (SuppliedView:LoanSource)) {
+                    numbered(out, "\n  %view", item.binder)
+                    tag(out, " = extractvalue { ptr, i64 } %loan", id)
+                    out.append(", 0")
+                } else {
+                    numbered(out, "\n  %data", item.binder)
+                    tag(out, " = extractvalue { ptr, i64 } %loan", id)
+                    tag(out, ", 0\n  %offset", id)
+                    tag(out, " = extractvalue { ptr, i64 } %loan", id)
+                    numbered(out, ", 1\n  %slot", item.binder)
+                    tag(out, " = alloca i64\n  store i64 %offset", id)
+                    numbered(out, ", ptr %slot", item.binder)
+                }
                 out.append("\n")
                 cursor = item.next
             }
@@ -1131,7 +1152,7 @@ func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> 
         out.append("ptr %installed")
         comma <- true
     }
-    if (header && fn.transfer && fn.result != (GroupResult:ResultForm)) {
+    if (header && fn.transfer && !owns_transfer(fn)) {
         if (comma) { out.append(", ") }
         out.append("ptr %transfer")
         comma <- true
@@ -1213,7 +1234,7 @@ func drain(out:StringBuilder in O, finished:bool, hold:bool, fn:const Function i
     # Ordinary helpers leave their result undelivered on both paths.
     # Only a reached behavior marks the group's single checked target.
     out.append("  br label %drain\nfailure:\n")
-    if (fn.transfer && fn.result == (GroupResult:ResultForm)) {
+    if (owns_transfer(fn)) {
         out.append("  %taken = load i1, ptr %transfer\n  br i1 %taken, label %outward, label %drain\n")
     } else { out.append("  br label %drain\n") }
     out.append("outward:\n  br label %drain\n")
@@ -1270,7 +1291,7 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
                 out.append(") {\n")
                 parameters(out, fn, false)
                 val cleanup <- case fn.cleanup of { null -> false; _ -> true }
-                if (fn.transfer && fn.result == (GroupResult:ResultForm)) {
+                if (owns_transfer(fn)) {
                     out.append("  %transfer = alloca i1\n  store i1 false, ptr %transfer\n")
                 }
                 if (cleanup) { out.append("  %registered = alloca i1\n  store i1 false, ptr %registered\n") }

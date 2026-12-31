@@ -58,8 +58,9 @@ export data ChoiceArm {
     id:ValueId, fallback:bool, variant:AlternativeIndex, ptr first:ReceiptSlot, ptr body:Step, ptr next:ChoiceArm,
 }
 # Lexical components are loans in private slots, never graph edges.
+export enum LoanSource:UInt8 { RecordSlot, SuppliedSlot, SuppliedView }
 export data LoanSlot {
-    environment:bool,
+    origin:LoanSource,
     ptr receiver:const ByteSpan,
     id:ValueId, index:ComponentIndex, binder:ByteOffset, ptr next:LoanSlot,
 }
@@ -121,7 +122,7 @@ func capture(graph:Functions in G, fn:Function in G, facts:const Computation in 
         }
     }
     fn.captures = make LoanSlot in G {
-        environment <- false; receiver = receiver; id <- fresh(graph); binder <- binder
+        origin <- RecordSlot:LoanSource; receiver = receiver; id <- fresh(graph); binder <- binder
         index <- component_index(loan.record.schema, loan.selected.field); next = fn.captures
     }
     return true
@@ -159,7 +160,8 @@ func unpack_inputs(graph:Functions in G, fn:Function in G, facts:const Computati
                         if (position == 0:ComponentIndex || !captured_layout(supply, slot.input)) return false
                         if (!unpacked(fn.captures, slot.binder.first)) {
                             fn.captures = make LoanSlot in G {
-                                environment <- true; receiver = null; id <- fresh(graph)
+                                origin <- case slot.target of { ViewResult -> SuppliedView:LoanSource; _ -> SuppliedSlot:LoanSource }
+                                receiver = null; id <- fresh(graph)
                                 binder <- slot.binder.first; index <- position - 1:ComponentIndex; next = fn.captures
                             }
                         }
@@ -206,7 +208,6 @@ func slots(graph:Functions in G, fn:Function in G, facts:const Computation in N,
                 val pair <- false
                 case item.target of {
                     ViewResult -> {
-                        if (fn.result == (GroupResult:ResultForm)) return false
                         case item.input of {
                             null -> { return false }
                             ref arg:const CallInput in N -> {
@@ -1167,7 +1168,7 @@ func return_loans(step:Step in G, graph:Functions in G, facts:const Computation 
                     ref slot:const ValueSlot in N -> {
                         case slot.target of { ProductType -> {}; ArrayType -> {}; _ -> { return false } }
                         const ref write = make LoanSlot in G {
-                            environment <- false; receiver = null; id <- fresh(graph); binder <- slot.binder.first
+                            origin <- RecordSlot:LoanSource; receiver = null; id <- fresh(graph); binder <- slot.binder.first
                             index <- component_index(result.schema, selected.field); next = null
                         }
                         case last of {
@@ -1721,7 +1722,17 @@ func invoke_body(graph:Functions in G, entry:const ReachedText in N, facts:const
             case supplied_function(graph, entry, site, scope, edge, provider) of {
                 null -> { return null in G }
                 ref fn:Function in G -> {
-                    if (fn.transfer) { case target of { null -> { return null in G }; _ -> {} } }
+                    if (fn.transfer) {
+                        case target of {
+                            null -> {
+                                case graph.current of {
+                                    null -> { return null in G }
+                                    ref enclosing:const Function in G -> { if (!enclosing.transfer) return null in G }
+                                }
+                            }
+                            _ -> {}
+                        }
+                    }
                     fn.handler = target
                     const ref invoke = operation(graph, Invoke:ValueAction)
                     case formal(facts, site.input) of {
@@ -1946,12 +1957,6 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     case routine of {
         null -> {}
         ref actions:const Actions in N -> {
-            if (result == (GroupResult:ResultForm)) {
-                case actions.borrowed of {
-                    null -> { if (!supplied_slots(graph, fn, facts)) return null in G }
-                    _ -> {}
-                }
-            }
             case actions.outward of {
                 null -> { if (result == (BottomResult:ResultForm)) return null in G }
                 _ -> {
@@ -1968,6 +1973,19 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
         }
     }
     if (!slots(graph, fn, facts, edge, provider)) return null in G
+    # Add the supplier slots last so the view itself is available
+    # before unpacking the component loans from that view.
+    if (result == (GroupResult:ResultForm)) {
+        case routine of {
+            null -> { return null in G }
+            ref actions:const Actions in N -> {
+                case actions.borrowed of {
+                    null -> { if (!supplied_slots(graph, fn, facts)) return null in G }
+                    _ -> {}
+                }
+            }
+        }
+    }
     # An installed record can be needed only by the next call.
     case facts.installation of {
         null -> {}
@@ -2509,8 +2527,8 @@ func anchored_call(graph:Functions in G, entry:const ReachedText in N, source:co
     anchor:const CallInput in N, edge:ByteLength) -> ptr Term in G ∀[owner G, const owner N] {
     const ref invoke = operation(graph, Invoke:ValueAction)
     case call.destination of {
-        null -> { invoke.called = routine_body(graph, entry, call, edge, ScalarResult:ResultForm, null in N) }
-        _ -> { invoke.called = routine_body(graph, entry, call, edge, PlacedResult:ResultForm, null in N) }
+        null -> { invoke.called = routine_body(graph, entry, call, edge, ScalarResult:ResultForm, facts.installation) }
+        _ -> { invoke.called = routine_body(graph, entry, call, edge, PlacedResult:ResultForm, facts.installation) }
     }
     ptr witness:const CallInput in N = null
     case call.destination of { null -> { witness = anchor }; _ -> {} }
@@ -2819,6 +2837,7 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
                             if (copied_product(slot)) return null in G
                             const ref read = slot_read(graph, slot.binder.first)
                             case slot.target of {
+                                ViewResult -> { read.operation_kind <- RelayView:ValueAction }
                                 RuneType -> { if (slot.writable) return null in G }
                                 _ -> { read.managed <- true }
                             }
@@ -2876,6 +2895,16 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
         ref input:const CallInput in N -> {
             if (captured || edge == 0:ByteLength) return null in G
             case result_binder(graph) of { null -> {}; _ -> { return null in G } }
+            # A nested result uses the selected input of that call.
+            # It is evaluated only once, with the outer arguments in order.
+            if (arg.form == (NestedCall:InputForm)) {
+                case arg.nested of {
+                    null -> { return null in G }
+                    ref call:const Application in N -> {
+                        return anchored_call(graph, entry, source, facts, call, input, edge)
+                    }
+                }
+            }
             case formal(facts, input) of {
                 null -> { return null in G }
                 ref slot:const ValueSlot in N -> {
@@ -2965,11 +2994,6 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
                 }
             }
         }
-    }
-    # An ordinary returned product needs its selected input controller
-    # alongside the offset. Only placed nested products have it here.
-    if (arg.form == (NestedCall:InputForm)) {
-        case arg.link_owner of { null -> {}; _ -> { return null in G } }
     }
     # An expression has its own checked operands. A direct loan
     # in a procedure call instead records the selected input or local.
