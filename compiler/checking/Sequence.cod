@@ -12,7 +12,7 @@ using "./Definitions.cod" Active
 using "./Records.cod" { declared_product, selected_product }
 using "./Installations.cod" { initialize_value, returning_body }
 using "./Initialization.cod" { construct_local, assign_record }
-using "./Calls.cod" { Actions, Initializers, Substitution, RequiredLoan, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
+using "./Calls.cod" { Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, supplied_call, invocation, void_call, member_statement }
 using "./Locals.cod" { Environment, environment, materialize, bound_value }
 using "./Scalars.cod" { Context, value_context, scalar_statement, bind_call, checked_operand, cell_literal }
@@ -65,6 +65,14 @@ func allocate(ctx:Context in N, check:Checking in N, env:Environment in N, site:
     }
 }
 
+func product_owner(call:const Application in N, role:const ByteSpan in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    case call.destination of {
+        null -> { return result_input(call, role) }
+        ref dest:const ResultOwner in N -> { return dest.allocator }
+    }
+}
+
 func fixed(check:Checking in N, env:Environment in N, names:const EntryNames in N, item:const Statement in N) -> bool ∀[owner N] {
     case names.text of {
         null -> {}
@@ -88,12 +96,7 @@ func fixed(check:Checking in N, env:Environment in N, names:const EntryNames in 
                 ref result:const MethodType in N -> {
                     case result of {
                         RequiredProduct { const ref name = role } -> {
-                            ptr actual:const CallInput in N = result_input(call, name)
-                            case call.destination of {
-                                null -> {}
-                                ref dest:const ResultOwner in N -> { actual = dest.allocator }
-                            }
-                            case actual of {
+                            case product_owner(call, name) of {
                                 null -> { return false }
                                 ref input:const CallInput in N -> {
                                     env.loan = make RequiredLoan in N {
@@ -343,10 +346,41 @@ func return_group(ctx:const Context in N, check:Checking in N, env:const Environ
     }
 }
 
+# Only the immediate return of the bound target is covered here.
+# A rebind would require following the new target instead.
+func return_record(env:Environment in N, item:const Statement in N, expr:const Expression in N,
+    key:const DefinitionKey in N, role:const ByteSpan in N) -> bool ∀[owner N] {
+    case env.records of {
+        null -> { return false }
+        ref build:const RecordBuild in N -> {
+            case build.declaration.next of {
+                null -> { return false }
+                ref next:const Statement in N -> { if (next is not item) return false }
+            }
+            if (!same_key(build.fields.product.key, key) || !bound_value(env, build.declaration, expr)) return false
+            case build.anchor of {
+                null -> { return false }
+                ref actual:const CallInput in N -> {
+                    case product_owner(env.caller, role) of {
+                        null -> { return false }
+                        ref selected:const CallInput in N -> { return actual is selected }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
     item:const Statement in N, expr:const Expression in N, outer:bool) -> bool ∀[owner N] {
     if (item.kind == (Loop:StatementKind) || item.kind == (Iteration:StatementKind)) {
         return scalar_statement(ctx, check, env, item, expr) && arm(ctx, check, env, names, item.group, false)
+    }
+    if (item.kind == (FixedReference:StatementKind) || item.kind == (ReferenceBinding:StatementKind)) {
+        case selected_product(ctx.entry, names, expr) of {
+            null -> {}
+            ref product:const RootProduct in N -> { return construct_local(ctx, check, env, names, item, product, expr) }
+        }
     }
     case item.kind of {
         Assertion -> { return scalar_statement(ctx, check, env, item, expr) }
@@ -402,10 +436,6 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         }
         ReferenceAssignment -> { return assign_record(ctx, check, env, item, expr) }
         FixedReference -> {
-            case selected_product(ctx.entry, names, expr) of {
-                null -> {}
-                ref product:const RootProduct in N -> { return construct_local(ctx, check, env, names, item, product, expr) }
-            }
             case names.allocated of {
                 null -> {}
                 ref site:const ArraySlot in N -> {
@@ -431,7 +461,10 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         Return -> {
             case item.next of { null -> {}; _ -> { return false } }
             case ctx.result of {
-                RequiredProduct -> { return return_group(ctx, check, env, expr) }
+                RequiredProduct { const ref key = product, const ref role = role } -> {
+                    if (expr.kind == (Name:ExpressionKind)) return return_record(env, item, expr, key, role)
+                    return return_group(ctx, check, env, expr)
+                }
                 _ -> {}
             }
             case env.acquired of {

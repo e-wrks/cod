@@ -564,6 +564,7 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                         }
                     }
                     ValueBinding -> { if (!body_scope) return stop(names, item.first, item.past) }
+                    ReferenceBinding -> { if (!body_scope) return stop(names, item.first, item.past) }
                     FixedReference -> { if (!body_scope) return stop(names, item.first, item.past) }
                     PointerBinding -> {
                         if (!body_scope) return stop(names, item.first, item.past)
@@ -585,7 +586,7 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                         case item.next of { null -> { return true }; _ -> { return stop(names, item.first, item.past) } }
                     }
                     ref value:const Expression in N -> {
-                        if (item.kind == (FixedReference:StatementKind)) {
+                        if (item.kind == (FixedReference:StatementKind) || item.kind == (ReferenceBinding:StatementKind)) {
                             if (!construction(names, scope, source, locals, item, value)) return stop(names, value.first, value.past)
                         } else {
                             if (!operand(names, scope, source, locals, value)) return false
@@ -624,7 +625,8 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                     }
                 }
                 if (item.kind == (OwnedRegion:StatementKind) || item.kind == (FixedReference:StatementKind) ||
-                    item.kind == (PointerBinding:StatementKind) || item.kind == (OwnedHandle:StatementKind) ||
+                    item.kind == (PointerBinding:StatementKind) || item.kind == (ReferenceBinding:StatementKind) ||
+                    item.kind == (OwnedHandle:StatementKind) ||
                     item.kind == (ValueBinding:StatementKind)) {
                     case item.binding of {
                         null -> { return stop(names, item.first, item.past) }

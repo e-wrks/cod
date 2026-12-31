@@ -3,6 +3,7 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" ByteSpan
+using "./../Spelling.cod" same_word
 using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, Member, FieldMode, Transfer }
 using "./../Formation.cod" { ProductField, RootProduct, EntryNames, links_to, same_key }
 using "./../formation" { ArrayShape, octets, MethodType { ArrayReference, ArrayType, ProductType } }
@@ -60,7 +61,16 @@ func placement(ctx:const Context in N, env:const Environment in N, expr:const Ex
     -> ptr const CallInput in N ∀[const owner N] {
     case expr.placement of {
         null -> { return null in N }
-        ref role:const ByteSpan in N -> { return anchor(ctx.source, env.caller, role) }
+        ref role:const ByteSpan in N -> {
+            # A result-only role has no ordinary input on this activation.
+            case env.caller.destination of {
+                null -> {}
+                ref dest:const ResultOwner in N -> {
+                    if (same_word(ctx.source, role.first, role.past, dest.binder.first, dest.binder.past)) return dest.allocator
+                }
+            }
+            return anchor(ctx.source, env.caller, role)
+        }
     }
 }
 
