@@ -7,7 +7,7 @@ using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" named
 using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
 using "./../Formation.cod" { MethodBody, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
-using "./../formation" { MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ByteArrayType, StringType } }
+using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_body, member_body, selected_file, Active, entered }
 using "./Locals.cod" { Environment, bound_slot }
@@ -278,7 +278,7 @@ func argument(inputs:CallInputs in N, value:const CheckedValue in N) -> bool ∀
     }
     case value.target of {
         StringType -> {}
-        ByteArrayType -> {
+        ArrayType -> {
             case value.projection of {
                 null -> {}
                 ref field:const Projection in N -> {
@@ -393,7 +393,8 @@ func indexed(ctx:Context in N, expr:const Expression in N, child:const Expressio
         null -> { return null in N }
         ref array:const CheckedValue in N -> {
             case array.target of {
-                ByteArrayType { const ref position = axis } -> {
+                ArrayType { const ref vector = shape } -> {
+                    if (!octets(vector)) return null in N
                     case expr.arguments of {
                         null -> { return null in N }
                         ref index:const Argument in N -> {
@@ -402,7 +403,7 @@ func indexed(ctx:Context in N, expr:const Expression in N, child:const Expressio
                             case operand(ctx, index.value) of {
                                 null -> { return null in N }
                                 ref value:const CheckedValue in N -> {
-                                    if (!same_scalar(position, value.target)) return null in N
+                                    if (!same_scalar(vector.axis, value.target)) return null in N
                                     return record(ctx, expr, LoadByte:ValueAction, make UInt8Type in N {})
                                 }
                             }
@@ -589,7 +590,7 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
         null -> { return null in N }
         ref slot:const ValueSlot in N -> {
             case slot.target of {
-                ByteArrayType { const ref axis = axis } -> { return array_field(ctx, expr, base, label, slot, axis) }
+                ArrayType { const ref vector = shape } -> { return array_field(ctx, expr, base, label, slot, vector.axis) }
                 _ -> {}
             }
             case slot.input of {

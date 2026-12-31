@@ -16,6 +16,16 @@ data RegionField {
     const ref target:const DefinitionKey, readonly:bool, ptr next:const RegionField,
 }
 
+# Element and index are independent. Both host filenames and line
+# tables use UInt64 indices, but only the former contain octets.
+export data ArrayShape {
+    const ref head:const DefinitionKey, const ref axis:const MethodType, const ref element:const MethodType,
+}
+
+export func octets(shape:const ArrayShape in N) -> bool ∀[const owner N] {
+    return case shape.element of { UInt8Type -> true; _ -> false }
+}
+
 # The definition travels through aliases, including namespace exports.
 export data MethodType =
     UInt8Type {} | UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | HereVoid {} | StringType {} | CStringType {}
@@ -24,10 +34,10 @@ export data MethodType =
   | RegionType { const ref member:const RegionField }
   | ProductType { const ref product:const DefinitionKey }
   | HandleType { const ref resource:const DefinitionKey }
-  | ByteArrayType { const ref head:const DefinitionKey, const ref axis:const MethodType }
-  | ArrayReference { const ref head:const DefinitionKey, const ref axis:const MethodType,
+  | ArrayType { const ref shape:const ArrayShape }
+  | ArrayReference { const ref shape:const ArrayShape,
         const ref role:const ByteSpan, const ref label:const SourceBytes }
-  | ArrayPointer { const ref head:const DefinitionKey, const ref axis:const MethodType,
+  | ArrayPointer { const ref shape:const ArrayShape,
         const ref role:const ByteSpan, const ref label:const SourceBytes }
   | NullableProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan, readonly:bool }
   | CheckedType { const ref exception:const DefinitionKey }
@@ -83,6 +93,14 @@ func copy_identity(key:const DefinitionKey in N) -> ref const DefinitionKey in W
     }
 }
 
+export func copy_array(shape:const ArrayShape in N) -> ref const ArrayShape in W ∀[const owner N, owner W] {
+    return make ArrayShape in W {
+        head = copy_identity(shape.head) where [W -> W]
+        axis = copy_type(shape.axis) where [W -> W]
+        element = copy_type(shape.element) where [W -> W]
+    }
+}
+
 func copy_field(field:const RegionField in N) -> ref const RegionField in W ∀[const owner N, owner W] {
     const ref first = make RegionField in W {
         schema = copy_identity(field.schema) where [W -> W]
@@ -121,20 +139,20 @@ export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀
         }
         ProductType { const ref key = product } -> { return make ProductType in W { product = copy_identity(key) where [W -> W] } }
         HandleType { const ref key = resource } -> { return make HandleType in W { resource = copy_identity(key) where [W -> W] } }
-        ByteArrayType { const ref vector = head, const ref index = axis } -> {
-            return make ByteArrayType in W {
-                head = copy_identity(vector) where [W -> W]; axis = copy_type(index) where [W -> W]
+        ArrayType { const ref vector = shape } -> {
+            return make ArrayType in W {
+                shape = copy_array(vector) where [W -> W]
             }
         }
-        ArrayReference { const ref vector = head, const ref index = axis, const ref site = role, const ref name = label } -> {
+        ArrayReference { const ref vector = shape, const ref site = role, const ref name = label } -> {
             return make ArrayReference in W {
-                head = copy_identity(vector) where [W -> W]; axis = copy_type(index) where [W -> W]
+                shape = copy_array(vector) where [W -> W]
                 role = copy_role(site) where [W -> W]; label = copy_bytes(name) where [W -> S]
             }
         }
-        ArrayPointer { const ref vector = head, const ref index = axis, const ref site = role, const ref name = label } -> {
+        ArrayPointer { const ref vector = shape, const ref site = role, const ref name = label } -> {
             return make ArrayPointer in W {
-                head = copy_identity(vector) where [W -> W]; axis = copy_type(index) where [W -> W]
+                shape = copy_array(vector) where [W -> W]
                 role = copy_role(site) where [W -> W]; label = copy_bytes(name) where [W -> S]
             }
         }
@@ -304,7 +322,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
                 case target of { HandleType -> {}; _ -> { return false } }
             } else {
                 case header.first of { null -> { return false }; _ -> {} }
-                case target of { ByteArrayType -> {}; _ -> { return false } }
+                case target of { ArrayType -> {}; _ -> { return false } }
             }
         }
     }
@@ -327,7 +345,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
                         # The handle mode conveys a live selection with
                         # an owner witness and no disposal obligation.
                         HandleType -> { if (!handle || readonly || allocates) return false }
-                        ByteArrayType -> {}
+                        ArrayType -> {}
                         StringType -> { if (!readonly || allocates) return false }
                         CStringType -> { if (!readonly || allocates) return false }
                         _ -> { return false }
@@ -397,17 +415,17 @@ func reference_result(mode:ByteSpan, routine:const Routine in N, source:const So
                             if (!named(source, mode.first, mode.past, "ptr")) return null in W
                             return make NullableProduct in W { product = key; role = copy_role(binder.name) where [W -> W]; readonly <- readonly }
                         }
-                        ByteArrayType { const ref vector = head, const ref index = axis } -> {
+                        ArrayType { const ref vector = shape } -> {
                             if (!readonly || binder.kind != (Owner:BinderKind)) return null in W
                             if (named(source, mode.first, mode.past, "ptr")) {
                                 return make ArrayPointer in W {
-                                    head = vector; axis = index; role = copy_role(binder.name) where [W -> W]
+                                    shape = vector; role = copy_role(binder.name) where [W -> W]
                                     label = copy_span(source, binder.name.first, binder.name.past) where [W -> S]
                                 }
                             }
                             if (!named(source, mode.first, mode.past, "ref")) return null in W
                             return make ArrayReference in W {
-                                head = vector; axis = index; role = copy_role(binder.name) where [W -> W]
+                                shape = vector; role = copy_role(binder.name) where [W -> W]
                                 label = copy_span(source, binder.name.first, binder.name.past) where [W -> S]
                             }
                         }
@@ -495,7 +513,7 @@ func inputs(here resolve(name:ByteSpan) -> ref const MethodType in W, routine:co
                     case routine.qualifier of { null -> { return null in W }; _ -> {} }
                     case routine.parameters of { null -> {}; _ -> { return null in W } }
                     const ref target = resolve(receiver.type_name)
-                    case target of { ByteArrayType -> {}; _ -> { return null in W } }
+                    case target of { ArrayType -> {}; _ -> { return null in W } }
                     # The implicit self owner has the receiver site and no grant.
                     input(header, label, target, true, false, copy_role(receiver.type_name) where [W -> W])
                 }

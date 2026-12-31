@@ -13,7 +13,7 @@ using "./Append.cod" append_effect
 using "./Resources.cod" check_provider
 using "./RegionResults.cod" check_construction
 using "./../Formation.cod" { MethodBody, EntryNames, ByteCopy, same_key, FreeUse, DefinitionKey }
-using "./../formation" { FreeMethod, MemberMethod, MethodHeader, RegionField, MethodType { BoolType, RegionType, ArrayReference, StringType }, FormalInput }
+using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, RegionField, MethodType { BoolType, RegionType, ArrayReference, StringType }, FormalInput }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
@@ -59,8 +59,8 @@ func check_result(entry:const ReachedText in N, call:Application in N, method:co
         null -> { return false }
         ref header:const MethodHeader in N -> {
             case header.result of {
-                ArrayReference { const ref vector = head, const ref index = axis, const ref binder = role } -> {
-                    copy_result(entry, call, body, header, vector, index, binder)
+                ArrayReference { const ref vector = shape, const ref binder = role } -> {
+                    if (octets(vector)) { copy_result(entry, call, body, header, vector.head, vector.axis, binder) }
                     return true
                 }
                 RegionType { const ref field = member } -> {

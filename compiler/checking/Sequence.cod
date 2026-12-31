@@ -6,7 +6,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Argument, Block, CaseArm, Statement, StatementKind, Routine, Expression, ExpressionKind }
 using "./../Spelling.cod" same_word
 using "./../Formation.cod" { RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ByteSlot, same_key, FreeUse, DefinitionKey }
-using "./../formation" MethodType { ArrayPointer, VoidType }
+using "./../formation" { ArrayShape, octets, MethodType { ArrayPointer, VoidType } }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
 using "./Records.cod" { declared_product, selected_product }
@@ -77,8 +77,8 @@ func fixed(check:Checking in N, env:Environment in N, names:const EntryNames in 
 
 func matches_slot(slot:const ByteSlot in N, result:const MethodType in N) -> bool ∀[const owner N] {
     case result of {
-        ArrayPointer { const ref vector = head, const ref index = axis } -> {
-            return same_key(slot.vector, vector) && same_scalar(slot.axis, index)
+        ArrayPointer { const ref vector = shape } -> {
+            return octets(vector) && same_key(slot.vector, vector.head) && same_scalar(slot.axis, vector.axis)
         }
         _ -> { return false }
     }
@@ -415,9 +415,12 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
                             if (!step(ctx, check, env, names, item, expr, true)) return null in N
                         }
                     }
-                    # The following array producer needs its own placement
-                    # and element checks. Keep the next statement pending.
-                    if (item.kind == (OwnedRegion:StatementKind)) { more <- false }
+                    # The following read_module needs both loans from
+                    # the acquisition. Keep its statement pending.
+                    case env.acquired of {
+                        null -> {}
+                        _ -> { case env.bytes of { null -> {}; _ -> { more <- false } } }
+                    }
                     # Only the absent arm of the product match continues.
                     if ((matches && !open_match) || item.kind == (Return:StatementKind)) { returned = item }
                     cursor = item.next
