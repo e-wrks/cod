@@ -13,6 +13,46 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Append the first initializer and later writes
+
+At [b39a7b99](https://github.com/e-wrks/cod/tree/b39a7b990098e6750bc5219bdeaf0688898ef624),
+[initializer](Parser.cod#L855) reserves an Argument, then saves its
+name and marker in the document. Each save can move the Argument.
+[Initialization](checking/Initialization.cod) checks the selected
+result and owner at the link write. [ValueEmission](ValueEmission.cod)
+reads the target base after evaluating the source. If the second
+save fails, the first link is present on the new Argument but the
+list still ends at the previous item. A successful append updates
+that item's next link before replacing last.
+
+[Entries](checking/Entries.cod) prepares an ordinary method activation
+for both append and [Reader.accept](grammar/reader/Reader.cod).
+The comma test uses the Boolean answer. At the semicolon the caller
+discards that answer after the call succeeds. An advance and a
+subsequent failure still take effect. Accessors and primitive builder
+operations keep their separate paths. See CoD v0.13.1 [member selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#member-selection-and-receiver-access),
+[normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context)
+and [relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
+
+The private 128-unit observer extended [the marker comparison](#keep-the-initializer-name-and-marker)
+with the real initializer and loop. It shortened initializer_source to
+take one word and return a Name leaf. At comma_list it checked AllowEmpty
+and returned PositionalInit. In `make Link {word=x,} after`, append_value
+links the value without either saved span. With or without a semicolon
+between `a=b` and `other <- x`, both writes remain in order. A four-write
+case followed all three next links. Exchanging only the operands changed
+the saved ranges. Reversing the saves changed which link survived a
+failed second save. An assertion after advancing over the semicolon
+failed the enclosing operation with the new token still visible.
+
+Packaged `-O0` and `-O2` each passed 4,344 checks across equal 32 and
+64 bit layouts, shared and separate input storage, moves, each failed
+reservation and cut restoration. Grouping the first value and reading
+the remaining comma list stay open. With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `e8598125` and cod `7d377644` read 137 sources
+including 24 pcl through EOF, 2,210,521 and 2,210,503 bytes. Both
+stopped at preparation with status 1.
+
 ### Keep the initializer name and marker
 
 At [c8ca73ca](https://github.com/e-wrks/cod/tree/c8ca73cad01c0a61f5ba6df22dac42eaf5771a25),
