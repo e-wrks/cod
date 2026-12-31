@@ -5,21 +5,22 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Spelling.cod" { named, matches, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statement }
-using "./../Formation.cod" { RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
+using "./../Formation.cod" { EntryNames, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
 using "./Calls.cod" { Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply }
 
 export data Environment {
     ptr matched:const ArrayMatch, ptr handle:const LocalHandle, ptr buffer:const ArrayAllocation,
-    const ref caller:const Application, const ref routine:const Routine,
+    # A supplied body uses its own name stream in the supplier's activation.
+    const ref caller:const Application, const ref routine:const Routine, const ref names:const EntryNames,
     ptr present:const ProductMatch, ptr link:const ProductReceipt, ptr received:const ArrayLoan, ptr loan:const RequiredLoan, ptr slots:const ValueSlot, ptr records:const RecordBuild, ptr current:const LocalUse, ptr acquired:const Acquisition, ptr enclosing:const Acquisition, ptr workspace:const Workspace, ptr text:const TextCopy, ptr bytes:const ArrayLoan, ptr presence:const PresenceTest, ptr returned:const ResultLoan,
 }
 
-export func environment(caller:const Application in N, routine:const Routine in N, ptr first:const LocalUse in N)
+export func environment(caller:const Application in N, routine:const Routine in N, names:const EntryNames in N)
     -> ref Environment in N ∀[owner N] {
     return make Environment in N {
         matched = null; handle = null; buffer = null;
-        caller = caller; routine = routine; current = first; present = null; link = null; received = null; loan = null; slots = null; records = null; acquired = null; enclosing = null; workspace = null; text = null; bytes = null; presence = null; returned = null
+        caller = caller; routine = routine; names = names; current = names.locals; present = null; link = null; received = null; loan = null; slots = null; records = null; acquired = null; enclosing = null; workspace = null; text = null; bytes = null; presence = null; returned = null
     }
 }
 

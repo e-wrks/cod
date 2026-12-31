@@ -7,7 +7,7 @@ using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, matches, same_word }
 using "./../formation" { ReceiverMethods, FormalInput, MethodType { RequiredProduct, ParameterLoan, EnumType, ArrayPointer, ArrayReference, VoidType } }
 using "./../Syntax.cod" { Unit, Parameter, Statement, StatementKind, Block, BlockForm, CallbackLiteral, Expression, ExpressionKind, Argument, CallClause, Operation }
-using "./../Formation.cod" { SuppliedGroup, EntryNames, MethodBody, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, ReceiverParameter, Facility, CatchBinding, DefinitionKey, same_key }
+using "./../Formation.cod" { SuppliedGroup, EntryNames, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, ReceiverParameter, Facility, CatchBinding, DefinitionKey, same_key }
 using "./../Entry.cod" EntryNames
 using "./../Revision.cod" Revision
 using "./Substitution.cod" specialize
@@ -188,19 +188,9 @@ export func annotation_at(ptr first:const ScalarAnnotation in N, value:const Exp
     return null in N
 }
 
-func caller_names(env:const Environment in N) -> ptr const EntryNames in N ∀[const owner N] {
-    case env.caller.body of {
-        null -> { return null in N }
-        ref body:const MethodBody in N -> { return body.names }
-    }
-}
-
 func annotation(env:const Environment in N, value:const Expression in N)
     -> ptr const ScalarAnnotation in N ∀[const owner N] {
-    case caller_names(env) of {
-        null -> { return null in N }
-        ref names:const EntryNames in N -> { return annotation_at(names.annotations, value) }
-    }
+    return annotation_at(env.names.annotations, value)
 }
 
 func annotated_input(check:Checking in N, inputs:CallInputs in N, value:const Expression in N)
@@ -239,11 +229,7 @@ func supplied(check:Checking in N, inputs:CallInputs in N, value:const Expressio
     case check.env of {
         null -> { return false }
         ref env:const Environment in N -> {
-            ptr cursor:const SuppliedGroup in N = null
-            case caller_names(env) of {
-                null -> { return false }
-                ref names:const EntryNames in N -> { cursor = names.groups }
-            }
+            ptr cursor:const SuppliedGroup in N = env.names.groups
             while (true) {
                 case cursor of {
                     null -> { return false }
@@ -488,12 +474,7 @@ func bind_result_owner(check:Checking in N, call:Application in N) -> bool ∀[o
                     case check.env of {
                         null -> { return false }
                         ref env:const Environment in N -> {
-                            case caller_names(env) of {
-                                null -> { return false }
-                                ref names:const EntryNames in N -> {
-                                    return specialize(call, check.source, env.caller, names, ty_name, owner_name, site)
-                                }
-                            }
+                            return specialize(call, check.source, env.caller, env.names, ty_name, owner_name, site)
                         }
                     }
                 }

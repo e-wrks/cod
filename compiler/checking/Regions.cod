@@ -703,7 +703,7 @@ export func predicate_body(source:const SourceBytes in N, caller:const Applicati
         null -> { return null in N }
         ref item:const Statement in N -> {
             if (item.kind != (FixedReference:StatementKind)) return null in N
-            const ref env = environment(caller, body.routine, names.locals)
+            const ref env = environment(caller, body.routine, names)
             const ref check = make Checking in N {
                 source = source; result = calls; env = env; handler = null; installed = null; current = names.first
                 last_test = null; last_read = null; last_call = null
@@ -792,7 +792,7 @@ export func status_body(source:const SourceBytes in N, caller:const Application 
     body:const MethodBody in N, names:const EntryNames in N,
     result:StatusBody in N, calls:EntryChecks in N) -> bool ∀[owner N] {
     if (!returns_status(caller)) return false
-    const ref env = environment(caller, body.routine, names.locals)
+    const ref env = environment(caller, body.routine, names)
     const ref check = make Checking in N {
         source = source; result = calls; env = env; handler = null; installed = null; current = names.first
         last_test = null; last_read = null; last_call = null

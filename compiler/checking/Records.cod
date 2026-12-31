@@ -81,7 +81,7 @@ export func call_prefix(entry:const ReachedText in N, source:const SourceBytes i
         null -> { return null in N }
         ref block:const Block in N -> { cursor = block.body }
     }
-    const ref env = environment(caller, body.routine, names.locals)
+    const ref env = environment(caller, body.routine, names)
     const ref check = make Checking in N {
         source = source; result = calls; env = env; handler = null; installed = null; current = names.first
         last_test = null; last_read = null; last_call = null

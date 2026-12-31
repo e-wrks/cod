@@ -10,7 +10,7 @@ using "./../Formation.cod" { FreeUse, LocalUse, FreeRole, MethodBody, EntryNames
 using "./../Revision.cod" { ReachedText, Revision }
 using "./../Project.cod" reached_file
 using "./Calls.cod" { Application, Delivery, CallInputs, CallInput, InputForm, ProviderCheck, ProviderReturn, ProviderGap, HereInvocation, InstalledHandle, CallCheck, application }
-using "./Locals.cod" { environment, occurrence }
+using "./Locals.cod" { Environment, environment, occurrence }
 using "./NativeCalls.cod" { acquire, terminal }
 
 func pending(call:const Application in N, first:ByteOffset, past:ByteOffset)
@@ -159,7 +159,7 @@ func send_body(entry:const ReachedText in N, result:ProviderCheck in N, called:c
                 ref item:const Statement in N -> {
                     result.gap = pending(send, item.first, item.past)
                     case names.gap of { null -> {}; _ -> { return } }
-                    const ref env = environment(send, body.routine, names.locals)
+                    const ref env = environment(send, body.routine, names)
                     case reached_file(entry, send.callee.key.package, send.callee.key.filename) of {
                         null -> { result.outcome <- MissingDefinition:CallCheck }
                         ref file:const ReachedText in N -> {
@@ -182,9 +182,11 @@ func send_body(entry:const ReachedText in N, result:ProviderCheck in N, called:c
 # through restoration and disposal. A flush departure leaves the same
 # installation through the provider's own throws clause.
 func finish(entry:const ReachedText in N, result:ProviderCheck in N, called:const HereInvocation in N,
-    source:const SourceBytes in N, routine:const Routine in N, item:const Statement in N) -> void ∀[owner N] {
+    source:const SourceBytes in N, routine:const Routine in N, names:const EntryNames in N, item:const Statement in N)
+    -> void ∀[owner N] {
     result.gap = pending(result.invocation, item.first, item.past)
-    const ref env = environment(result.invocation, routine, called.local.next)
+    const ref env = environment(result.invocation, routine, names)
+    env.current = called.local.next
     const ref live = called.installed
     case terminal(entry, result, source, env, live, live.acquisition.callee.next, item) of {
         null -> {}
@@ -204,7 +206,7 @@ func finish(entry:const ReachedText in N, result:ProviderCheck in N, called:cons
 }
 
 func delivered(entry:const ReachedText in N, result:ProviderCheck in N, called:const HereInvocation in N,
-    source:const SourceBytes in N, routine:const Routine in N) -> void ∀[owner N] {
+    source:const SourceBytes in N, routine:const Routine in N, names:const EntryNames in N) -> void ∀[owner N] {
     case called.supplied.body of {
         null -> { assert false }
         ref body:const MethodBody in N -> { send_body(entry, result, called, body) }
@@ -216,7 +218,7 @@ func delivered(entry:const ReachedText in N, result:ProviderCheck in N, called:c
         ref invocation:const Statement in N -> {
             case invocation.next of {
                 null -> {}
-                ref item:const Statement in N -> { finish(entry, result, called, source, routine, item) }
+                ref item:const Statement in N -> { finish(entry, result, called, source, routine, names, item) }
             }
         }
     }
@@ -249,7 +251,7 @@ export func check_provider(entry:const ReachedText in N, delivery:const Delivery
                                     case result.invoked of {
                                         null -> {}
                                         ref called:const HereInvocation in N -> {
-                                            delivered(entry, result, called, file.revision.source, body.routine)
+                                            delivered(entry, result, called, file.revision.source, body.routine, names)
                                         }
                                     }
                                 }

@@ -38,20 +38,20 @@ data Parent {
 
 # Record the argument checks established by the declaring head.
 # Each world owns its copy, with no links to the declaring binders.
-type ParameterIndex =: UInt64
+export type ParameterIndex =: UInt64
 enum SlotRole:UInt8 { Unclassified, TypeSlot, ViewOwner }
 array TypeSlots[ParameterIndex]:SlotRole
 
 # Each view argument identifies a binder of the member. Reordering
 # arguments or repeating an owner changes this mapping.
-type OwnerIndex =: UInt64
-array Roles[ParameterIndex]:OwnerIndex
-array Restrictions[OwnerIndex]:UInt8
+export type OwnerIndex =: UInt64
+export array Roles[ParameterIndex]:OwnerIndex
+export array Restrictions[OwnerIndex]:UInt8
 
 # The record is local to the file declaring the symbol. Const on
 # that record is independent of the per-owner restrictions, even
 # when the record takes no owner arguments.
-data ViewContract {
+export data ViewContract {
     const ref original:const SourceBytes, record_readonly:bool,
     const ref roles:const Roles, const ref readonly:const Restrictions,
 }
@@ -348,7 +348,13 @@ export data ValueInstallation {
 # Registration captures the activation. Both operands belong to the
 # delayed group and are evaluated only when that activation drains.
 export data DelayedTransfer { const ref registration:const Statement, const ref write:const Operation }
+export data ViewInstallation {
+    const ref statement:const Statement, const ref capability:const DefinitionKey,
+    const ref symbol:const SourceBytes, declaration:ByteSpan,
+    const ref schema:const DefinitionKey, const ref contract:const ViewContract,
+}
 export data EntryNames {
+    ptr installed:const ViewInstallation,
     ptr delayed:const DelayedTransfer,
     ptr installation:const ValueInstallation,
     ptr groups:const SuppliedGroup, ptr handle:const DefinitionKey,
@@ -366,7 +372,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { delayed = null; installation = null; groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { installed = null; delayed = null; installation = null; groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -458,11 +464,32 @@ func selected_value(scope:const Bindings in W, item:const Statement in N)
     return null in W
 }
 
+export func resolve_view(scope:const Bindings in W, item:const Statement in N)
+    -> ptr const ViewInstallation in N ∀[owner N, const owner W] {
+    case selected_value(scope, item) of {
+        null -> { return null in N }
+        ref selected:const QualifiedValue in W -> {
+            case selected.member.contract of {
+                LexicalView { const ref ty = contract_view } -> {
+                    return make ViewInstallation in N {
+                        statement = item; capability = copy_identity(selected.capability) where [N -> W]
+                        symbol = copy_bytes(selected.member.name) where [N -> S]
+                        declaration <- selected.member.declaration; schema = retained_key(selected.product) where [N -> D]
+                        contract = copy_view(ty) where [N -> W]
+                    }
+                }
+                _ -> { return null in N }
+            }
+        }
+    }
+}
+
 export func resolve_installation(scope:const Bindings in W, unit:const Unit in N, source:const SourceBytes in N,
     item:const Statement in N, inputs:const InstallationInputs in N) -> ptr const ValueInstallation in N ∀[owner N, const owner W] {
     case selected_value(scope, item) of {
         null -> { return null in N }
         ref selected:const QualifiedValue in W -> {
+            case selected.member.contract of { PlainValue -> {}; _ -> { return null in N } }
             case constructor_body(unit, source, selected.product.original) of {
                 null -> { return null in N }
                 ref body:const Routine in N -> {
@@ -5124,9 +5151,9 @@ func mark_exports(ptr failed:const FailedRequest in N, unit:const Unit in N, sco
     }
 }
 
-func copy_view(dest:Bindings in W, source:const ViewContract in O)
+func copy_view(source:const ViewContract in O)
     -> ref ViewContract in W ∀[owner W, const owner O] {
-    const ref original = copy(dest, source.original, 0:ByteOffset, source.original.size)
+    const ref original = copy_bytes(source.original) where [W -> S]
     const ref roles = make Roles(source.roles.size, 0:OwnerIndex) in W
     for (i in 0:ParameterIndex .. roles.size) { roles[i] <- source.roles[i] }
     const ref readonly = make Restrictions(source.readonly.size, 0) in W
@@ -5212,7 +5239,7 @@ func copy_contract(dest:Bindings in W, source:const Contract in O)
             return make FunctionHolder in W { value = value }
         };
         LexicalView { const ref ty = contract_view } -> {
-            return make LexicalView in W { contract_view = copy_view(dest, ty) }
+            return make LexicalView in W { contract_view = copy_view(ty) where [W -> W] }
         };
         Callable { const ref signature = signature } -> {
             return make Callable in W { signature = copy_signature(dest, signature) }
@@ -6617,24 +6644,34 @@ func qualify_call(head:const Binding in W, file:const SourceBytes in W, package:
     }
 }
 
-# PlainValue carries a spelling in the declaring file. Only detach
-# a local constructor here. An imported name needs its own resolution.
+# Both contracts carry a spelling in the declaring file. Resolve only
+# local declarations here. An imported name needs its own resolution.
 func qualified_value(scope:Bindings in W, file:const SourceBytes in W, package:Package,
     key:const DefinitionKey in W, member:const Requirement in W, site:ByteSpan) -> void ∀[owner W] {
     if (key.package != package || !same(key.filename, file)) { return }
+    ptr target:const Binding in W = null
     case member.contract of {
         PlainValue { const ref name = spelling } -> {
-            case lookup(scope, name, 0:ByteOffset, name.size) of {
-                null -> {}
-                ref product:const Binding in W -> {
-                    if (!plain_product(product) || product.package != package || !same(product.filename, file)) { return }
-                    scope.values = make QualifiedValue in W {
-                        site <- site; capability = key; member = member; product = product; next = scope.values
-                    }
-                }
-            }
+            target = lookup(scope, name, 0:ByteOffset, name.size)
+        }
+        LexicalView { const ref ty = contract_view } -> {
+            target = lookup(scope, ty.original, 0:ByteOffset, ty.original.size)
         }
         _ -> {}
+    }
+    case target of {
+        null -> {}
+        ref product:const Binding in W -> {
+            if (product.package != package || !same(product.filename, file)) { return }
+            case member.contract of {
+                PlainValue -> { if (!plain_product(product)) { return } }
+                LexicalView -> { if (product.nominal_form != (ViewFamily:NominalForm)) { return } }
+                _ -> { return }
+            }
+            scope.values = make QualifiedValue in W {
+                site <- site; capability = key; member = member; product = product; next = scope.values
+            }
+        }
     }
 }
 

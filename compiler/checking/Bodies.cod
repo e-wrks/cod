@@ -6,6 +6,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Expression, Statement, Routine }
 using "./Definitions.cod" { declared_body, member_body, selected_file, Active, entered }
 using "./Sequence.cod" { actions, group_actions }
+using "./Views.cod" checked_installation
 using "./Records.cod" call_prefix
 using "./Scalars.cod" check_values
 using "./Regions.cod" { status_body, predicate_body }
@@ -286,8 +287,11 @@ func follow_actions(entry:const ReachedText in N, call:Application in N, path:co
                             link_calls(entry, nested)
                             link_members(entry, nested)
                             if (nested.outcome == (Accepted:CallCheck)) {
+                                # A nested supplier needs this activation. Check any
+                                # selected view return before entering the installed body.
                                 call.actions = checked
                                 check_actions(entry, nested.calls, path)
+                                if (!checked_installation(checked)) { call.actions = null in N; return }
                                 case checked.invoked of {
                                     null -> {}
                                     ref input:const CallInput in N -> { follow_group(entry, call, path, input) }
