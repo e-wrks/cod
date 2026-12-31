@@ -5,9 +5,9 @@ using "cod/operators" (==)
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, Member, FieldMode }
-using "./../Formation.cod" { ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, LocalUse, links_to, same_key }
+using "./../Formation.cod" { ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, LocalUse, links_to, same_key }
 using "./../formation" { FormalInput, ArrayShape, octets, MethodType { ArrayReference, ArrayType, NullableProduct, RequiredProduct, ProductType } }
-using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
+using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
 using "./Locals.cod" { Environment, owner_role, matches_owner, anchor, loan_anchor, bound_value, fixed_input }
 using "./Entries.cod" Checking
 using "./Scalars.cod" { Context, checked_operand, record, save_value, word_product, cell_literal }
@@ -126,6 +126,16 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
         ArrayType { const ref expected = shape } -> {
             if (write.field.declaration.mode != (Required:FieldMode) || expr.kind != (Name:ExpressionKind)) return false
             case write.field.declaration.readonly of { null -> { return false }; _ -> {} }
+            case env.buffer of {
+                null -> {}
+                ref buffer:const ArrayAllocation in N -> {
+                    if (bound_value(env, buffer.site.declaration, expr)) {
+                        if (buffer.allocator is not owner_input || !octets(expected) || !same_array(expected, buffer.site.shape)) return false
+                        write.byte_slot = buffer.site.declaration
+                        return true
+                    }
+                }
+            }
             case env.bytes of {
                 null -> {
                     write.value = checked_operand(ctx, check, env, expr)
@@ -139,7 +149,7 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
                 }
                 ref path:const ArrayLoan in N -> {
                     if (!bound_value(env, path.declaration, expr) || !placed_bytes(path, expected, owner_input)) return false
-                    write.bytes = path
+                    write.byte_slot = path.declaration
                     return true
                 }
             }

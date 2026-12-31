@@ -290,12 +290,17 @@ export func (Diagnostic in P).expected_failure(ref source:const SourceBytes in S
 
 export func (Diagnostic in P).custom_failure(offset:ByteOffset, message:const String in T)
     -> void ∀[owner P, const owner T] {
+    record_custom(self, offset, message)
+}
+
+func record_custom(ref diagnostic:Diagnostic in P, offset:ByteOffset, message:const String in T)
+    -> void ∀[owner P, const owner T] {
     ref bytes = make SourceBytes(utf8_size(message):ByteOffset, 0:UInt8) in P;
     copy_spelling(bytes, message);
     const ref text = make CustomMessage in P { bytes = bytes; next = null };
-    (self.custom = text):void;
-    (self.expected = null):void;
-    self.offset <- offset;
-    self.unexpected <- NoUnexpected:UnexpectedKind;
-    (self.unexpected_past <- offset):void
+    (diagnostic.custom = text):void;
+    (diagnostic.expected = null):void;
+    diagnostic.offset <- offset;
+    diagnostic.unexpected <- NoUnexpected:UnexpectedKind;
+    (diagnostic.unexpected_past <- offset):void
 }

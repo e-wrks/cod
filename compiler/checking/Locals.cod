@@ -8,9 +8,10 @@ using "./../Syntax.cod" { Expression, ExpressionKind, Routine, Parameter, Statem
 using "./../Formation.cod" { EntryNames, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { RegionType } }
 using "./Definitions.cod" Active
-using "./Calls.cod" { ResultOwner, ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
+using "./Calls.cod" { ExitUse, ResultOwner, ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
 
 export data Environment {
+    ptr outgoing:const ExitUse,
     ptr invocation:const BodyInvocation, ptr borrowed:const ViewReceipt,
     ptr pending:const Statement, ptr dynamic:const Active,
     ptr matched:const ArrayMatch, ptr handle:const LocalHandle, ptr buffer:const ArrayAllocation,
@@ -22,6 +23,7 @@ export data Environment {
 export func environment(caller:const Application in N, routine:const Routine in N, names:const EntryNames in N)
     -> ref Environment in N ∀[owner N] {
     return make Environment in N {
+        outgoing = null;
         invocation = null; borrowed = null;
         pending = null; dynamic = null; matched = null; handle = null; buffer = null;
         caller = caller; routine = routine; names = names; current = names.locals; present = null; link = null; received = null; loan = null; slots = null; records = null; acquired = null; enclosing = null; workspace = null; text = null; bytes = null; presence = null; returned = null

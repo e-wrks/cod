@@ -194,7 +194,7 @@ func payload(ctx:Context in N, check:Checking in N, env:Environment in N,
                             ref value:const CheckedValue in N -> {
                                 if (!same_scalar(value.target, field.target)) return false
                                 const ref write = make FieldWrite in N {
-                                    field = field; input = arg; value = value; next = null; nested = null; bytes = null
+                                    field = field; input = arg; value = value; next = null; nested = null; byte_slot = null
                                 }
                                 case last of {
                                     null -> { build.first = write }

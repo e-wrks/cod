@@ -32,7 +32,7 @@ data ViewRole { requires_allocation:bool, const ref binder:const ByteSpan, ptr n
 
 # The definition travels through aliases, including namespace exports.
 export data MethodType =
-    UInt8Type {} | UInt32Type {} | RuneType {} | RunePredicate {} | UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | HereType { const ref signature:const BodySignature } | StringType {} | CStringType {}
+    UInt8Type {} | UInt32Type {} | RuneType {} | RunePredicate {} | UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | BottomType {} | HereType { const ref signature:const BodySignature } | StringType {} | CStringType {}
   | SumType { const ref domain:const DefinitionKey }
   | EnumType { const ref domain:const DefinitionKey }
   | UInt64Brand { const ref brand:const DefinitionKey }
@@ -154,6 +154,7 @@ export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀
         Int32Type -> { return make Int32Type in W {} }
         BoolType -> { return make BoolType in W {} }
         VoidType -> { return make VoidType in W {} }
+        BottomType -> { return make BottomType in W {} }
         HereType { const ref body = signature } -> {
             return make HereType in W { signature = make BodySignature in W {
                 first = copy_parameter(body.first) where [W -> W]; result = copy_type(body.result) where [W -> W]
@@ -728,7 +729,7 @@ func result_type(here resolve(name:ByteSpan) -> ref const MethodType in W,
                     if (result.type_name.first != routine.result.first) return null in W
                     case ty of {
                         UInt64Type -> {}; UInt64Brand -> {}; Int32Type -> {}; BoolType -> {}; EnumType -> {}
-                        VoidType -> {}
+                        VoidType -> {}; BottomType -> {}
                         _ -> { return null in W }
                     }
                 }

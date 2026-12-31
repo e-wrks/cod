@@ -7,7 +7,7 @@ using "./../Syntax.cod" { Argument, Member, FieldMode, CallbackLiteral, BlockFor
 using "./../Spelling.cod" { named, same_word }
 using "./../Entry.cod" { first_arm, binding_for, grouped_write }
 using "./../Formation.cod" { links_to, ProductField, Facility, LocalUse, ViewInstallation, DelayedTransfer, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
-using "./../formation" { ViewRole, ArrayShape, octets, MethodType { NullableProduct, UInt64Brand, UInt64Type, BoolType, ProductType, SumType, ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType } }
+using "./../formation" { ViewRole, ArrayShape, octets, MethodType { NullableProduct, UInt64Brand, UInt64Type, BoolType, ProductType, SumType, ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType, BottomType } }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
 using "./Effects.cod" departure
@@ -165,7 +165,7 @@ func ordinary_call(ctx:Context in N, check:Checking in N, env:Environment in N, 
 }
 
 func effect(ctx:Context in N, check:Checking in N, names:const EntryNames in N, env:Environment in N,
-    expr:const Expression in N) -> bool ∀[owner N] {
+    expr:const Expression in N, terminal:bool) -> bool ∀[owner N] {
     case expr.child of {
         null -> { return false }
         ref callee:const Expression in N -> {
@@ -175,7 +175,17 @@ func effect(ctx:Context in N, check:Checking in N, names:const EntryNames in N, 
         }
     }
     if (!ordinary_call(ctx, check, env, expr)) return false
-    return case void_call(check) of { null -> false; _ -> true }
+    case check.last_call of {
+        null -> { return false }
+        ref call:const Application in N -> {
+            case selected_result(call) of {
+                null -> { return false }
+                ref result:const MethodType in N -> {
+                    return case result of { VoidType -> true; BottomType -> terminal; _ -> false }
+                }
+            }
+        }
+    }
 }
 
 # A placed result brings its caller's grant. A local like the spelling
@@ -464,6 +474,7 @@ func arm_body(ctx:Context in N, check:Checking in N, env:Environment in N, names
                             Branch -> {}
                             ValueTransfer -> {}
                             Assertion -> {}
+                            Behavior -> {}
                             _ -> { return false }
                         }
                         if (!step(ctx, check, env, names, item, expr, false)) return false
@@ -976,7 +987,17 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                 }
                 return scalar_statement(ctx, check, env, item, expr)
             }
-            return effect(ctx, check, names, env, expr)
+            return effect(ctx, check, names, env, expr, case item.next of { null -> true; _ -> false })
+        }
+        Behavior -> {
+            case item.next of { null -> {}; _ -> { return false } }
+            case env.dynamic of {
+                null -> { return false }
+                ref dynamic:const Active in N -> {
+                    env.outgoing = departure(names, dynamic, expr, env.outgoing)
+                    return case env.outgoing of { null -> false; _ -> true }
+                }
+            }
         }
         Branch -> {
             return test(ctx, check, names, env, item, expr) &&
@@ -1118,7 +1139,6 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
     ptr delayed:const DelayedTransfer in N = null
     ptr result_fields:const Initializers in N = null
     ptr initialization:const Initializers in N = null
-    ptr outgoing:const ExitUse in N = null
     ptr handler:const ExitHandler in N = null
     ptr first_call:BodyInvocation in N = null
     ptr last_call:BodyInvocation in N = null
@@ -1216,11 +1236,6 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                     }
                                 } else {
                                     case item.kind of {
-                                        Behavior -> {
-                                            case item.next of { null -> {}; _ -> { return null in N } }
-                                            outgoing = departure(names, dynamic, expr)
-                                            case outgoing of { null -> { return null in N }; _ -> {} }
-                                        }
                                         ViewBinding -> {
                                             borrowed = view_receipt(check, invocation, item, expr)
                                             case borrowed of { null -> { return null in N }; _ -> {} }
@@ -1298,6 +1313,9 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                     }
                     # Only the absent arm of the product match continues.
                     if ((matches && !open_match) || item.kind == (Return:StatementKind)) { returned = item }
+                    if (item.kind == (Behavior:StatementKind)) {
+                        case ctx.result of { BottomType -> { returned = item }; _ -> {} }
+                    }
                     case env.pending of {
                         null -> { cursor = item.next }
                         ref pending:const Statement in N -> { cursor = pending; more <- false }
@@ -1351,7 +1369,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
         }
     }
     return make Actions in N {
-        components = components; borrowed = borrowed; installed = installed; delayed = delayed; result_fields = result_fields; initialization = initialization; invocations = first_call; handler = handler; departure = outgoing;
+        components = components; borrowed = borrowed; installed = installed; delayed = delayed; result_fields = result_fields; initialization = initialization; invocations = first_call; handler = handler; departure = env.outgoing;
         acquired = env.acquired; records = env.records;
         present = env.present; link = env.link; facts = ctx.facts; calls = nested.calls; members = nested.first_member
         matched = env.matched; handle = env.handle; buffer = env.buffer; workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; loan = env.loan; returned = returned; continuation = cursor

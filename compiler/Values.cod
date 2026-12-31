@@ -1241,6 +1241,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                 case actions.departure of {
                     null -> { return false }
                     ref use:const ExitUse in N -> {
+                        case use.prior of { null -> {}; _ -> { return false } }
                         return case item.value of { null -> false; ref expr:const Expression in N -> use.expression is expr }
                     }
                 }
@@ -2122,9 +2123,9 @@ func field_value(graph:Functions in G, entry:const ReachedText in N, source:cons
             return product_value(graph, entry, source, facts, edge, storage_edge, owner_slot, nested)
         }
     }
-    case write.bytes of {
+    case write.byte_slot of {
         null -> {}
-        ref bytes:const ArrayLoan in N -> { return fixed_read(graph, bytes.declaration) }
+        ref site:const Statement in N -> { return fixed_read(graph, site) }
     }
     case write.value of {
         null -> {
