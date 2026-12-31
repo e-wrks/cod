@@ -5,11 +5,11 @@ using "cod/operators" { (==), (+) }
 using "bytes" ByteLength
 using "pcl" ByteSpan
 using "./ResultSlots.cod" ComponentIndex
-using "./formation" { FormalInput, MethodType { ProductType, ArrayType, RuneType, StringType, ViewResult, HereType } }
+using "./formation" { FormalInput, MethodType { ProductType, ArrayType, RuneType, EnumType, StringType, ViewResult, HereType } }
 using "./Syntax.cod" { Routine, Parameter, Statement, StatementKind, Expression, ExpressionKind }
 using "./Formation.cod" { MethodBody, EntryNames, SuppliedGroup, LocalUse, ExitInstallation }
 using "./checking/Locals.cod" live_flag
-using "./checking/Calls.cod" { ValueSlot, ViewReceipt, InputForm, Actions, RecordBuild, Application, CallInputs, CallInput, RequiredLoan, CapturedSlots, BodyInvocation, ExitHandler, CheckedValue, ValueAction }
+using "./checking/Calls.cod" { niladic_result, ValueSlot, ViewReceipt, InputForm, Actions, RecordBuild, Application, CallInputs, CallInput, RequiredLoan, CapturedSlots, BodyInvocation, ExitHandler, CheckedValue, ValueAction }
 
 # The installed literal has no preparation effects. Its return is
 # available only after the installation in the selected block.
@@ -148,7 +148,9 @@ func position_of(supply:const CallInput in N, ptr input:const CallInput in N,
                                         ProductType -> position
                                         ArrayType -> position
                                         RuneType -> position
+                                        EnumType -> position
                                         StringType -> if (image_text(item)) { position } else { 0:ComponentIndex }
+                                        HereType -> case niladic_result(item) of { null -> 0:ComponentIndex; _ -> position }
                                         ViewResult -> position
                                         _ -> 0:ComponentIndex
                                     }

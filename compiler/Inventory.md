@@ -13,6 +13,53 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Keep type arguments across the closing bracket
+
+At [e23f6669](https://github.com/e-wrks/cod/tree/e23f6669b7f986fba698bb23e7582e1554c3cc7f)
+[construction](Parser.cod#L941) takes a copy of the first type
+argument link, clears the builder and can append positional arguments
+to a separate list. The [link read](checking/Links.cod#L18) still
+starts at args. Its [owner](checking/Locals.cod#L189) follows the
+record’s anchor in the current activation, including at [assignment](checking/Links.cod#L331).
+
+The [two rules](grammar/types/Applications.cod#L114) supplied to
+squares use the same Reader and immutable ArgumentSite. The
+[close test](grammar/reader/Reader.cod#L165) after a comma can
+invoke outside from inside another full group. [Checking](checking/Bodies.cod#L607)
+follows each site with the current installation. The [environment](Values.cod#L2937)
+carries the enum value and the pointer for the [selected niladic
+formal](GroupCalls.cod#L149) at separate positions. The [callee](ValueEmission.cod#L1114)
+uses that pointer for the reached invocation. A closing bracket
+skips outside in both tests. Under InParentheses, a right parenthesis
+instead stays current. [missing_site](grammar/reader/Reader.cod#L79)
+returns an empty span at the [starting offset](checking/Scalars.cod#L1514).
+Its diagnostic uses the token’s byte length via the [component
+accessor](checking/Scalars.cod#L1181).
+
+See CoD v0.13.1 [direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access),
+[member selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#member-selection-and-receiver-access)
+and [place selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#payload-transfer-and-place-selection).
+
+The [private caller](#use-the-lexical-reader-for-a-positional-label)
+restored construction and type_arguments. After the actual gap guard,
+type_argument read a name and appended a Name leaf with append_value.
+At each of packaged `-O0` and `-O2`, 3,056 comparisons used the
+original site and 3,952 selected InParentheses at the construction
+call. Another 3,456 used `@界` as the enclosing boundary and checked
+all four bytes. A further 424 put a failing assertion in a helper
+called by the observer. A trailing comma before the close skipped
+the failure and a comma before a second name reached it. The runs
+compared both matching widths, moving storage, failed reservations,
+both lists, diagnostics and the remaining token. An assertion
+followed by a return directly in the supplied Boolean body still
+withheld output. The full argument make, applications and quantities
+remain open. The intact collect caller also withheld output.
+
+With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `6a6a05b0` and cod `d54da040` read all 137
+sources including 24 pcl through EOF, 2,253,440 and 2,253,422 bytes.
+Both stopped at preparation with status 1.
+
 ### Use the lexical Reader for a positional label
 
 At [dd0e9d75](https://github.com/e-wrks/cod/tree/dd0e9d758714d6a28aaf87fb1e34702ada5a6a42)

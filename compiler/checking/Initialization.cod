@@ -8,7 +8,7 @@ using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, Membe
 using "./../Formation.cod" { ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, LocalUse, links_to, same_key }
 using "./../formation" { FormalInput, ArrayShape, octets, MethodType { ArrayReference, ArrayType, NullableProduct, RequiredProduct, ProductType } }
 using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, formal, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
-using "./Locals.cod" { Environment, owner_role, matches_owner, anchor, loan_anchor, bound_value, fixed_input, record_at }
+using "./Locals.cod" { Environment, owner_role, matches_owner, anchor, loan_anchor, field_owner, bound_value, fixed_input, record_at }
 using "./Entries.cod" Checking
 using "./Scalars.cod" { Context, checked_operand, placed_value, record, save_value, word_product, cell_literal }
 using "./Records.cod" selected_product
@@ -65,29 +65,6 @@ func matching_formal(ctx:const Context in N, value:const CheckedValue in N,
                     if (!shares_owner(ctx, arg, owner_input)) return null in N
                     return arg.formal
                 }
-            }
-        }
-    }
-}
-
-# A field selection keeps its own base. The grant for a local
-# record is the anchor of the make in this activation.
-export func field_owner(env:const Environment in N, ptr owner_input:const CallInput in N)
-    -> ptr const CallInput in N ∀[const owner N] {
-    case owner_input of {
-        null -> { return null in N }
-        ref root:const CallInput in N -> {
-            case root.formal of { null -> {}; _ -> { return root } }
-            case root.record of {
-                null -> {}
-                ref build:const RecordBuild in N -> {
-                    if (build.activation is env.caller) return build.anchor
-                    return null in N
-                }
-            }
-            case root.loan of {
-                null -> { return root }
-                ref loan:const RequiredLoan in N -> { return loan_anchor(loan) }
             }
         }
     }

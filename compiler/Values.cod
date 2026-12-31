@@ -58,7 +58,7 @@ export data ChoiceArm {
     id:ValueId, fallback:bool, variant:AlternativeIndex, ptr first:ReceiptSlot, ptr body:Step, ptr next:ChoiceArm,
 }
 # Lexical components are loans in private slots, never graph edges.
-export enum LoanSource:UInt8 { RecordSlot, SuppliedSlot, SuppliedView, LiveSlot }
+export enum LoanSource:UInt8 { RecordSlot, SuppliedSlot, SuppliedView, SuppliedRule, LiveSlot }
 export data LoanSlot {
     origin:LoanSource,
     ptr receiver:const ByteSpan,
@@ -161,7 +161,11 @@ func unpack_slot(graph:Functions in G, fn:Function in G, facts:const Computation
             if (slot.writable || copied_product(slot)) return false
             val uniform <- graph.captured_edge == fn.storage_edge && fn.storage_edge != 0:ByteLength
             if (!captured_layout(supply, slot.input, uniform)) return false
-            case slot.target of { ViewResult -> { origin <- SuppliedView:LoanSource }; _ -> {} }
+            case slot.target of {
+                ViewResult -> { origin <- SuppliedView:LoanSource }
+                HereType -> { origin <- SuppliedRule:LoanSource }
+                _ -> {}
+            }
         }
     }
     val position <- supply_position(supply, slot.input, null in N, null in N, slot)
@@ -2952,7 +2956,12 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
                             const ref read = slot_read(graph, slot.binder.first)
                             case slot.target of {
                                 ViewResult -> { read.operation_kind <- RelayView:ValueAction }
+                                HereType -> {
+                                    if (!supplied(arg)) return null in G
+                                    read.operation_kind <- RelayGroup:ValueAction
+                                }
                                 RuneType -> { if (slot.writable) return null in G }
+                                EnumType -> { if (slot.writable) return null in G }
                                 StringType -> { read.counted <- true }
                                 _ -> { read.managed <- true }
                             }

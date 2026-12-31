@@ -14,7 +14,7 @@ using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" { view_input, formal_component }
 using "./Locals.cod" { Environment, matches_owner, visible_slot, local_input, fixed_input, relay }
-using "./Entries.cod" { Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, remember_call, magnitude, command_text, annotation_at }
+using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
@@ -1167,6 +1167,11 @@ func parameter_member(ctx:Context in N, expr:const Expression in N, base:const E
         null -> {}
         ref size:const CheckedValue in N -> { return size }
     }
+    return read_accessor(ctx, expr, label, param, read)
+}
+
+func read_accessor(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
+    param:const ValueSlot in N, read:const CheckedValue in N) -> ptr const CheckedValue in N ∀[owner N] {
     case receiver_rows(ctx, param) of {
         null -> { return null in N }
         ref rows:const ReceiverMethods in N -> { return accessor(ctx, expr, label, read, rows) }
@@ -1175,6 +1180,15 @@ func parameter_member(ctx:Context in N, expr:const Expression in N, base:const E
 
 func receiver_rows(ctx:const Context in N, param:const ValueSlot in N)
     -> ptr const ReceiverMethods in N ∀[const owner N] {
+    case param.component of {
+        null -> {}
+        ref part:const ViewLoan in N -> {
+            case scope(ctx) of {
+                null -> { return null in N }
+                ref env:const Environment in N -> { return component_members(env.names, part) }
+            }
+        }
+    }
     ptr cursor:const ReceiverParameter in N = ctx.parameters
     while (true) {
         case cursor of {
@@ -1266,16 +1280,22 @@ func component_read(ctx:Context in N, origin:const CallInput in N)
     }
 }
 
-# A parameter spelling carries one effective member view. A stored
-# field and an accessor cannot both provide this name.
+# Ordinary parameters use their effective rows. A component already
+# has a read and uses its selected product in the same scope.
+# A stored field and an accessor cannot both provide this name.
 func product_read(ctx:Context in N, expr:const Expression in N, base:const Expression in N,
-    label:ByteSpan, slot:const ValueSlot in N, arg:const CallInput in N, readonly:bool)
+    label:ByteSpan, slot:const ValueSlot in N, arg:const CallInput in N, readonly:bool, ptr read:const CheckedValue in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     case product_type(ctx.entry, slot.target) of {
         null -> { return null in N }
         ref product:const RootProduct in N -> {
             case product_member(ctx.source, product, label) of {
-                null -> { return parameter_member(ctx, expr, base, label, slot) }
+                null -> {
+                    case read of {
+                        null -> { return parameter_member(ctx, expr, base, label, slot) }
+                        ref component:const CheckedValue in N -> { return read_accessor(ctx, expr, label, slot, component) }
+                    }
+                }
                 _ -> {}
             }
             ptr cursor:const MemberMethod in N = null
@@ -1354,7 +1374,7 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
                                             ArrayType {} -> { return array_size(ctx, expr, label, value) }
                                             _ -> {}
                                         }
-                                        return projected(ctx, expr, label, value.target, origin, loan.readonly, null in N, null in N, null in N)
+                                        return product_read(ctx, expr, base, label, base_slot, origin, loan.readonly, value)
                                     }
                                 }
                             }
@@ -1434,7 +1454,7 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
                     case arg.formal of {
                         null -> { return null in N }
                         ref formal:const FormalInput in N -> {
-                            return product_read(ctx, expr, base, label, slot, arg, formal.readonly)
+                            return product_read(ctx, expr, base, label, slot, arg, formal.readonly, null in N)
                         }
                     }
                 }
@@ -1500,6 +1520,7 @@ func member_result(ctx:Context in N, selected:const MemberCall in N) -> ptr cons
                 ref target:const MethodType in N -> {
                     case target of {
                         BoolType -> {}
+                        UInt64Brand -> {}
                         ProductType -> { if (!word_product(ctx.entry, target)) return null in N }
                         _ -> { return null in N }
                     }

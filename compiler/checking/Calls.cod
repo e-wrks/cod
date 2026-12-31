@@ -1555,6 +1555,7 @@ export func select_member(call:MemberCall in N, methods:const ReceiverMethods in
                     }
                     if (use == (ValueMember:MemberUse)) {
                         case header.result of {
+                            UInt64Brand -> { return Accepted:CallCheck }
                             ProductType -> { return Accepted:CallCheck }
                             BoolType -> { return Accepted:CallCheck }
                             _ -> { return OutsideSubset:CallCheck }

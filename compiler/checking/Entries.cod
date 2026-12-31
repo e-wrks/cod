@@ -414,6 +414,14 @@ export func positional_inputs(here prepare(ref item:const Expression in N) -> bo
     return true
 }
 
+export func component_members(names:const EntryNames in N, part:const ViewLoan in N)
+    -> ptr const ReceiverMethods in N ∀[const owner N] {
+    case part.selected.field.target of {
+        ProductType { const ref key = product } -> { return inferred_members(names, key) }
+        _ -> { return null in N }
+    }
+}
+
 # The resolved local supplies the receiver. Only the selected nominal
 # view can supply a member, including when two locals share a spelling.
 func receiver_members(check:const Checking in N, names:const EntryNames in N,
@@ -426,12 +434,7 @@ func receiver_members(check:const Checking in N, names:const EntryNames in N,
             }
             case loan.component of {
                 null -> {}
-                ref part:const ViewLoan in N -> {
-                    case part.selected.field.target of {
-                        ProductType { const ref key = product } -> { return inferred_members(names, key) }
-                        _ -> { return null in N }
-                    }
-                }
+                ref part:const ViewLoan in N -> { return component_members(names, part) }
             }
             case loan.view_argument of {
                 null -> {}
