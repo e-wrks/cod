@@ -13,6 +13,48 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Classify a statement after the option guard
+
+At [13c90077](https://github.com/e-wrks/cod/tree/13c90077b90b7acf24de20f9852cbe75e3d1e5e3)
+the production checker followed [read_statement](Parser.cod#L3051)
+through its option guard and statement classification. In the unedited
+input a 128-unit observer found the selected option return with the
+original draft argument. The checker reached the call of `take` in
+the deferred or try branch. Its body and the following conditional
+construction remained open.
+
+A separate extraction ran the complete [statement_kind](Parser.cod#L2796),
+including [statement_head](grammar/heads/bindings/Bindings.cod#L304).
+At packaged `-O0` and `-O2` it matched a 75-unit seed client exposing
+only the classifier on 40 inputs. These included `case`, `if.then`,
+`own handle h`, `M::action z =` and `for x in y`. At each token
+layout and level, 126 comparisons including every reached allocation
+failure preserved the source and token. Failure withheld the result.
+
+The unedited `read_statement` still stops before emission. To check
+its first return we kept both headers, the condition and its call of
+[option_statement](Parser.cod#L2913). We shortened the callee to
+construct and return a statement marked `UnlessOption`, and replaced
+the suffix after the guard with a similar `ValueTransfer` result.
+These markers identify the branch in the comparison only.
+
+For `'unless`, `ModulePrefix` skipped [the lookahead](Parser.cod#L2875).
+`GroupItem` and `DirectItem` took it and returned the option target.
+`'unlessx` fell through. [Checking](checking/Sequence.cod#L578) tied
+the returned key and access to the caller's result and the owner to
+the forwarded draft. With a moving document each normal path delivered
+the exact new offset and span. Failing lookahead allocation reached
+neither construction. Failure at the selected construction also
+withheld delivery. The 62 comparisons per width and level used one
+document layout at a time and left the session unused. See
+[CoD v0.12.2, Symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Source.md#symbolic-tokens-and-operations)
+and [Scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/ResultsAndCleanup.md#scalar-result-reception).
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read 137 files including 24 pcl
+through EOF, 2,104,196 bytes for `cfe` and 2,104,178 for `cod`.
+Both stopped at preparation with status 1 before a successor.
+
 ### Carry nullable links into a new draft
 
 At [d2b32a59](https://github.com/e-wrks/cod/tree/d2b32a59aa45683588b872fe68671df943eda505)

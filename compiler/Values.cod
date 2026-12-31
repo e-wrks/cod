@@ -2609,7 +2609,18 @@ export func active_result(graph:Functions in G, entry:const ReachedText in N,
     case selected_result(call) of {
         null -> { return null in G }
         ref result:const MethodType in N -> {
-            case result of { UInt64Brand -> {}; BoolType -> {}; EnumType -> {}; _ -> { return null in G } }
+            case result of {
+                UInt64Brand -> {}
+                BoolType -> {}
+                EnumType -> {}
+                # A result in an input owner returns its offset. A caller
+                # placement still requires the separate destination.
+                RequiredProduct -> {
+                    case call.placement of { null -> {}; _ -> { return null in G } }
+                    case call.destination of { null -> {}; _ -> { return null in G } }
+                }
+                _ -> { return null in G }
+            }
         }
     }
     return routine_body(graph, entry, call, edge, ScalarResult:ResultForm, provider)

@@ -19,7 +19,7 @@ using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { construct_local, assign_record, assign_local, bits_return }
 using "./Calls.cod" { ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
-using "./Locals.cod" { Environment, actual, bound_slot, fixed_at, anchor, environment, materialize, bound_value }
+using "./Locals.cod" { Environment, matches_owner, actual, bound_slot, fixed_at, anchor, environment, materialize, bound_value }
 using "./Scalars.cod" { record, Context, slot, bind_component, value_context, delayed_write, scalar_statement, member_test, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
@@ -373,6 +373,7 @@ func arm(ctx:Context in N, check:Checking in N, env:Environment in N, names:cons
                                 }
                             }
                             case ctx.result of {
+                                RequiredProduct -> { return forwarded_return(ctx, check, env, expr) }
                                 ProductType -> { return bits_return(ctx, check, env, expr) }
                                 SumType -> { return sum_return(ctx, check, env, expr) }
                                 _ -> {}
@@ -572,6 +573,51 @@ func return_group(ctx:const Context in N, check:Checking in N, env:const Environ
     }
 }
 
+# Forward the returned target under the receiving procedure's result
+# role. A coincident owner at one call does not change the roles.
+func forwards_target(source:const SourceBytes in N, result:const MethodType in N,
+    key:const DefinitionKey in N, limited:bool, arg:const CallInput in N) -> bool ∀[const owner N] {
+    case result of {
+        RequiredProduct { const ref target = product, const ref site = role, val readonly <-, } -> {
+            if (!same_key(key, target) || (limited && !readonly)) return false
+            return case arg.forwarded of {
+                null -> false
+                ref original:const CallInput in N -> matches_owner(source, original, site)
+            }
+        }
+        _ -> { return false }
+    }
+}
+
+func forwarded_return(ctx:Context in N, check:Checking in N, env:Environment in N,
+    expr:const Expression in N) -> bool ∀[owner N] {
+    if (expr.kind != (Call:ExpressionKind) || !ordinary_call(ctx, check, env, expr)) return false
+    case check.last_call of {
+        null -> { return false }
+        ref call:const Application in N -> {
+            case selected_result(call) of {
+                null -> { return false }
+                ref answer:const MethodType in N -> {
+                    case answer of {
+                        RequiredProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
+                            case result_input(call, role) of {
+                                null -> { return false }
+                                ref arg:const CallInput in N -> {
+                                    if (!forwards_target(ctx.source, ctx.result, key, readonly, arg)) return false
+                                }
+                            }
+                            const ref value = record(ctx, expr, PendingCall:ValueAction, answer)
+                            value.call = call
+                            return true
+                        }
+                        _ -> { return false }
+                    }
+                }
+            }
+        }
+    }
+}
+
 # Only the immediate return of the bound target is covered here.
 # A rebind would require following the new target instead.
 func return_record(ctx:Context in N, env:Environment in N, item:const Statement in N, expr:const Expression in N,
@@ -632,6 +678,12 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         return scalar_statement(ctx, check, env, item, expr) && arm(ctx, check, env, names, item.group, false)
     }
     if (!outer && item.kind == (FixedReference:StatementKind)) {
+        # Keep a conditional make pending until its fields and binding
+        # can be retained on this arm alone.
+        if (expr.kind == (FieldWrites:ExpressionKind) || expr.kind == (Construction:ExpressionKind)) {
+            env.pending = item
+            return true
+        }
         # Only a placed loan can join the enclosing list here. Later
         # reads still need the binder selected inside this arm.
         if (!fixed(ctx, check, env, names, item)) return false
@@ -758,6 +810,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             case ctx.result of {
                 RequiredProduct { const ref key = product, const ref role = role } -> {
                     if (expr.kind == (Name:ExpressionKind)) return return_record(ctx, env, item, expr, key, role)
+                    case expr.literal of { null -> { return forwarded_return(ctx, check, env, expr) }; _ -> {} }
                     return return_group(ctx, check, env, expr)
                 }
                 ViewResult -> {
