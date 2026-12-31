@@ -483,9 +483,19 @@ func inputs(here resolve(name:ByteSpan) -> ref const MethodType in W, routine:co
     case routine.receiver of {
         null -> {}
         ref receiver:const TypeUse in N -> {
-            case receiver.owner_name of { null -> { return null in W }; _ -> {} }
             const ref label = text_bytes("self") where [W -> W]
-            if (!typed_input(resolve, header, routine, source, receiver, label, false)) return null in W
+            case receiver.owner_name of {
+                null -> {
+                    case routine.accessor of { null -> { return null in W }; _ -> {} }
+                    case routine.qualifier of { null -> { return null in W }; _ -> {} }
+                    case routine.parameters of { null -> {}; _ -> { return null in W } }
+                    const ref target = resolve(receiver.type_name)
+                    case target of { ByteArrayType -> {}; _ -> { return null in W } }
+                    # The implicit self owner has the receiver site and no grant.
+                    input(header, label, target, true, false, copy_role(receiver.type_name) where [W -> W])
+                }
+                _ -> { if (!typed_input(resolve, header, routine, source, receiver, label, false)) return null in W }
+            }
         }
     }
     case routine.failure of {
@@ -537,14 +547,14 @@ func record_method(here resolve(name:ByteSpan) -> ref const MethodType in W, met
 # even when the same declaration arrives through different aliases.
 data MemberMethod {
     package:Package, const ref filename:const SourceBytes, ordinal:BodyOrdinal,
-    const ref spelling:const SourceBytes, name:ByteSpan, published:bool,
+    const ref spelling:const SourceBytes, name:ByteSpan, published:bool, accessor:bool,
     ptr header:const MethodHeader, ptr next:MemberMethod,
 }
-data BuilderMethods {
+data ReceiverMethods {
     const ref storage:const DefinitionKey, ptr first:MemberMethod, ptr last:MemberMethod,
 }
 
-func include_member(dest:BuilderMethods in W, method:MemberMethod in W) -> void ∀[const owner W] {
+func include_member(dest:ReceiverMethods in W, method:MemberMethod in W) -> void ∀[const owner W] {
     case dest.last of {
         null -> { dest.first = method }
         ref prior:MemberMethod in W -> { prior.next = method }
@@ -552,21 +562,21 @@ func include_member(dest:BuilderMethods in W, method:MemberMethod in W) -> void 
     dest.last = method
 }
 
-func record_member(here resolve(name:ByteSpan) -> ref const MethodType in W, dest:BuilderMethods in W,
+func record_member(here resolve(name:ByteSpan) -> ref const MethodType in W, dest:ReceiverMethods in W,
     file:const SourceBytes in F, package:Package, ordinal:BodyOrdinal, routine:const Routine in N, source:const SourceBytes in I)
     -> bool ∀[owner W, const owner F, const owner N, const owner I] {
     val name <- routine.name
     const ref item = make MemberMethod in W {
         package <- package; filename = copy_bytes(file) where [W -> S]; ordinal <- ordinal
         spelling = copy_span(source, name.first, name.past) where [W -> S]
-        name <- name; published <- routine.published
+        name <- name; published <- routine.published; accessor <- case routine.accessor of { null -> false; _ -> true }
         header = method_header(resolve, routine, source) where [W -> W]; next = null
     }
     include_member(dest, item)
     return case item.header of { null -> false; _ -> true }
 }
 
-func contains_member(dest:const BuilderMethods in W, method:const MemberMethod in N)
+func contains_member(dest:const ReceiverMethods in W, method:const MemberMethod in N)
     -> bool ∀[const owner W, const owner N] {
     ptr cursor:const MemberMethod in W = dest.first
     while (true) {
@@ -590,13 +600,13 @@ func copy_member(item:const MemberMethod in N) -> ref MemberMethod in W ∀[owne
     }
     const ref method = make MemberMethod in W {
         package <- item.package; filename = copy_bytes(item.filename) where [W -> S]; ordinal <- item.ordinal
-        spelling = copy_bytes(item.spelling) where [W -> S]; name <- item.name; published <- item.published
+        spelling = copy_bytes(item.spelling) where [W -> S]; name <- item.name; published <- item.published; accessor <- item.accessor
         header = header; next = null
     }
     return method
 }
 
-func merge_members(dest:BuilderMethods in W, origin:const BuilderMethods in N, public_only:bool)
+func merge_members(dest:ReceiverMethods in W, origin:const ReceiverMethods in N, public_only:bool)
     -> void ∀[owner W, const owner N] {
     ptr cursor:const MemberMethod in N = origin.first
     while (true) {
@@ -612,9 +622,9 @@ func merge_members(dest:BuilderMethods in W, origin:const BuilderMethods in N, p
     }
 }
 
-func copy_builder(origin:const BuilderMethods in N, public_only:bool)
-    -> ref BuilderMethods in W ∀[owner W, const owner N] {
-    const ref dest = make BuilderMethods in W {
+func copy_members(origin:const ReceiverMethods in N, public_only:bool)
+    -> ref ReceiverMethods in W ∀[owner W, const owner N] {
+    const ref dest = make ReceiverMethods in W {
         storage = copy_identity(origin.storage) where [W -> W]; first = null; last = null
     }
     merge_members(dest, origin, public_only)

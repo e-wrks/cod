@@ -5,21 +5,22 @@ using "cod/operators" { (==), (>) }
 using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" named
-using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, Parameter, Routine, Transfer }
-using "./../Formation.cod" { MethodBody, ProductField, RootProduct, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
-using "./../formation" { FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ByteArrayType, StringType } }
+using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
+using "./../Formation.cod" { MethodBody, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
+using "./../formation" { MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ByteArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
-using "./Definitions.cod" { declared_body, selected_file, Active, entered }
+using "./Definitions.cod" { declared_body, member_body, selected_file, Active, entered }
 using "./Locals.cod" { Environment, bound_slot }
 using "./Entries.cod" { Checking, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
-using "./Calls.cod" { ProductReceipt, ProductMatch, Projection, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./../Project.cod" reached_file
+using "./Calls.cod" { ProductReceipt, ProductMatch, Projection, MemberCall, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     const ref entry:const ReachedText, const ref source:const SourceBytes, const ref path:const Active,
     const ref result:const MethodType, const ref facts:Computation, ptr annotations:const ScalarAnnotation,
-    ptr receiver:const ProductMatch, ptr local:const LocalUse, ptr free:const FreeUse,
+    ptr parameters:const ReceiverParameter, ptr receiver:const ProductMatch, ptr local:const LocalUse, ptr free:const FreeUse,
 }
 
 func slot(facts:Computation in N, binder:ByteSpan, target:const MethodType in N,
@@ -33,6 +34,21 @@ func parameters(facts:Computation in N, routine:const Routine in N, inputs:const
     -> bool ∀[owner N] {
     ptr cursor:const Parameter in N = routine.parameters
     ptr actual:const CallInput in N = inputs.first
+    case routine.receiver of {
+        null -> {}
+        ref receiver:const TypeUse in N -> {
+            case actual of {
+                null -> { return false }
+                ref arg:const CallInput in N -> {
+                    case arg.formal of {
+                        null -> { return false }
+                        ref formal:const FormalInput in N -> { slot(facts, receiver.type_name, formal.target, arg, false) }
+                    }
+                    actual = arg.next
+                }
+            }
+        }
+    }
     while (true) {
         case cursor of {
             null -> { return case actual of { null -> true; _ -> false } }
@@ -81,7 +97,7 @@ func family(ctx:Context in N, first:ByteOffset, past:ByteOffset) -> ptr const Fr
 func record(ctx:Context in N, expr:const Expression in N, operation_kind:ValueAction, target:const MethodType in N)
     -> ref CheckedValue in N ∀[owner N] {
     const ref checked = make CheckedValue in N {
-        expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; projection = null; slot = null; call = null; next = ctx.facts.values
+        expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; member = null; projection = null; slot = null; call = null; next = ctx.facts.values
     }
     ctx.facts.values = checked
     return checked
@@ -436,6 +452,78 @@ func member_value(ctx:Context in N, expr:const Expression in N, label:ByteSpan, 
     }
 }
 
+func accessor_body(ctx:Context in N, expr:const Expression in N, call:MemberCall in N,
+    method:const MemberMethod in N, body:const MethodBody in N, names:const EntryNames in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    if (entered(ctx.path, body)) return null in N
+    const ref path = make Active in N { body = body; parent = ctx.path }
+    case method.header of {
+        null -> { return null in N }
+        ref header:const MethodHeader in N -> {
+            case reached_file(ctx.entry, method.package, method.filename) of {
+                null -> { return null in N }
+                ref file:const ReachedText in N -> {
+                    call.computation = complete(ctx.entry, call.inputs, path, names, file.revision.source, header.result)
+                    case call.computation of { null -> { return null in N }; _ -> {} }
+                    const ref read = record(ctx, expr, Accessor:ValueAction, header.result)
+                    read.member = call
+                    return read
+                }
+            }
+        }
+    }
+}
+
+# The parameter spelling selects the effective view. The winning
+# declaration supplies its own body, source bytes and receiver slot.
+func accessor(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
+    base:const CheckedValue in N, methods:const ReceiverMethods in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    const ref inputs = make CallInputs in N { first = null; last = null }
+    if (!argument(inputs, base)) return null in N
+    const ref call = make MemberCall in N {
+        expression = expr; inputs = inputs; method = null; body = null; primitive = null; computation = null; next = null
+    }
+    if (select_member(call, methods, ctx.source, label, true) != (Accepted:CallCheck)) return null in N
+    case call.method of {
+        null -> { return null in N }
+        ref method:const MemberMethod in N -> {
+            call.body = member_body(ctx.entry, method)
+            case call.body of {
+                null -> { return null in N }
+                ref body:const MethodBody in N -> {
+                    case body.names of {
+                        null -> { return null in N }
+                        ref names:const EntryNames in N -> { return accessor_body(ctx, expr, call, method, body, names) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func array_field(ctx:Context in N, expr:const Expression in N, base:const Expression in N,
+    label:ByteSpan, param:const ValueSlot in N, axis:const MethodType in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    const ref read = record(ctx, base, ReadSlot:ValueAction, param.target)
+    read.slot = param
+    if (named(ctx.source, label.first, label.past, "size")) return record(ctx, expr, ElementCount:ValueAction, axis)
+    ptr cursor:const ReceiverParameter in N = ctx.parameters
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref view_site:const ReceiverParameter in N -> {
+                val site <- view_site.declaration.name
+                if (site.first == param.binder.first && site.past == param.binder.past) {
+                    return accessor(ctx, expr, label, read, view_site.members)
+                }
+                cursor = view_site.next
+            }
+        }
+    }
+    return null in N
+}
+
 func project(ctx:Context in N, expr:const Expression in N, base:const Expression in N, label:ByteSpan)
     -> ptr const CheckedValue in N ∀[owner N] {
     if (base.kind == (Field:ExpressionKind)) {
@@ -472,6 +560,10 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
     case local(ctx, base) of {
         null -> { return null in N }
         ref slot:const ValueSlot in N -> {
+            case slot.target of {
+                ByteArrayType { const ref axis = axis } -> { return array_field(ctx, expr, base, label, slot, axis) }
+                _ -> {}
+            }
             case slot.input of {
                 null -> { return null in N }
                 ref arg:const CallInput in N -> {
@@ -676,14 +768,14 @@ func statements(ctx:Context in N, block:const Block in N, outer:bool) -> bool �
     return false
 }
 
-export func value_context(entry:const ReachedText in N, call:const Application in N, path:const Active in N,
+export func value_context(entry:const ReachedText in N, inputs:const CallInputs in N, path:const Active in N,
     names:const EntryNames in N, source:const SourceBytes in N, result:const MethodType in N)
     -> ptr Context in N ∀[owner N] {
     const ref facts = make Computation in N { values = null; slots = null }
-    if (!parameters(facts, path.body.routine, call.inputs)) return null in N
+    if (!parameters(facts, path.body.routine, inputs)) return null in N
     return make Context in N {
         entry = entry; source = source; path = path; result = result; facts = facts
-        receiver = null; annotations = names.annotations; local = names.locals; free = names.first
+        parameters = names.parameters; receiver = null; annotations = names.annotations; local = names.locals; free = names.first
     }
 }
 
@@ -731,21 +823,20 @@ export func scalar_statement(ctx:Context in N, check:Checking in N, env:Environm
     return true
 }
 
-func complete(entry:const ReachedText in N, call:Application in N, path:const Active in N,
+func complete(entry:const ReachedText in N, inputs:const CallInputs in N, path:const Active in N,
     names:const EntryNames in N, source:const SourceBytes in N, result:const MethodType in N)
-    -> bool ∀[owner N] {
-    case names.gap of { null -> {}; _ -> { return false } }
-    case value_context(entry, call, path, names, source, result) of {
-        null -> { return false }
+    -> ptr const Computation in N ∀[owner N] {
+    case names.gap of { null -> {}; _ -> { return null in N } }
+    case value_context(entry, inputs, path, names, source, result) of {
+        null -> { return null in N }
         ref ctx:Context in N -> {
             case path.body.routine.block of {
-                null -> { return false }
-                ref block:const Block in N -> { if (!statements(ctx, block, true)) return false }
+                null -> { return null in N }
+                ref block:const Block in N -> { if (!statements(ctx, block, true)) return null in N }
             }
-            case ctx.local of { null -> {}; _ -> { return false } }
-            case ctx.free of { null -> {}; _ -> { return false } }
-            call.computation = ctx.facts
-            return true
+            case ctx.local of { null -> {}; _ -> { return null in N } }
+            case ctx.free of { null -> {}; _ -> { return null in N } }
+            return ctx.facts
         }
     }
 }
@@ -783,7 +874,8 @@ func demand(entry:const ReachedText in N, call:Application in N, ptr parent:cons
                             case result_type(call) of {
                                 null -> { return null in N }
                                 ref result:const MethodType in N -> {
-                                    if (!complete(entry, call, path, names, file.revision.source, result)) return null in N
+                                    call.computation = complete(entry, call.inputs, path, names, file.revision.source, result)
+                                    case call.computation of { null -> { return null in N }; _ -> {} }
                                     return result
                                 }
                             }
