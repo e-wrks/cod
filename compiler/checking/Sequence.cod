@@ -44,7 +44,7 @@ func scalar_input(ctx:const Context in N, env:const Environment in N, value:cons
                     null -> { return false }
                     ref slot:const ValueSlot in N -> {
                         if (copied_product(slot)) return true
-                        return case slot.target of { UInt64Brand -> true; UInt64Type -> true; UInt8Type -> true; RuneType -> true; EnumType -> true; BoolType -> true; NullableProduct -> true; _ -> false }
+                        return case slot.target of { UInt64Brand -> true; UInt64Type -> true; UInt8Type -> true; RuneType -> true; BoolType -> true; NullableProduct -> true; _ -> false }
                     }
                 }
             }
