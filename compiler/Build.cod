@@ -6,8 +6,9 @@ using "std:text-storage" { utf8_slice, utf8_size }
 using "cod/operators" { (==), (>=), (+), (/), (%) }
 using "string/Builder.cod" StringBuilder
 using "pcl" SourceBytes
+using "bytes" ByteOffset
 using "./Spelling.cod" text_bytes
-using "./Preparation.cod" { ExitProgram, CountGuard, ExitStep, StatusMagnitude }
+using "./Preparation.cod" { ExitProgram, CountGuard, ExitStep, ErrorRecord, StatusMagnitude }
 
 using "./checking" LaunchCount
 
@@ -26,9 +27,75 @@ func decimal(out:StringBuilder in O, value:UInt64) -> void ∀[owner O] {
     out.append(utf8_slice("0123456789", digit, digit + 1:UInt64))
 }
 
-func terminate(out:StringBuilder in O, step:const ExitStep in G) -> void ∀[owner O, const owner G] {
-    out.append("  call void @exit(i32 ")
-    decimal(out, step.status:UInt64)
+# A private extra byte gives even the empty constant a backing. The
+# synchronous loan covers just the record, including any final LF.
+func constant(out:StringBuilder in O, step:const ExitStep in G, name:const String in T)
+    -> bool ∀[owner O, const owner G, const owner T] {
+    case step.record of {
+        null -> { return false }
+        ref record:const ErrorRecord in G -> {
+            out.append(name)
+            out.append(" = private constant [")
+            decimal(out, record.bytes.size:UInt64 + 1:UInt64)
+            out.append(" x i8] [")
+            for (i in 0:ByteOffset .. record.bytes.size) {
+                out.append("i8 ")
+                decimal(out, record.bytes[i]:UInt64)
+                out.append(", ")
+            }
+            out.append("i8 0]\n")
+            return true
+        }
+    }
+}
+
+# The one closed installation has no previous binding. Pass the
+# installed target to both native leaves. An acquisition failure has
+# nothing to release. Only a declared I/O failure enters the catch.
+func delivery(out:StringBuilder in O) -> void ∀[owner O] {
+    out.append("declare i32 @cod_stderr_acquire(ptr)\n")
+    out.append("declare i32 @cod_stderr_write(ptr, ptr, i64)\n")
+    out.append("declare i32 @cod_stderr_flush(ptr)\n")
+    out.append("declare void @cod_dispose_StandardError(ptr)\n")
+    out.append("declare void @abort() noreturn\n")
+    out.append("declare void @llvm.trap() noreturn\n")
+    out.append("define internal i32 @report(ptr %data, i64 %size, i32 %normal, i32 %failed) {\n")
+    out.append("acquire:\n  %slot = alloca ptr\n  %open = call i32 @cod_stderr_acquire(ptr %slot)\n")
+    out.append("  %ready = icmp eq i32 %open, 0\n  br i1 %ready, label %send, label %done\n")
+    out.append("send:\n  %handle = load ptr, ptr %slot\n")
+    out.append("  %write = call i32 @cod_stderr_write(ptr %handle, ptr %data, i64 %size)\n")
+    out.append("  %ok = icmp eq i32 %write, 0\n  br i1 %ok, label %flush, label %release\n")
+    out.append("flush:\n  %finish = call i32 @cod_stderr_flush(ptr %handle)\n  br label %release\n")
+    out.append("release:\n  %sent = phi i32 [ %write, %send ], [ %finish, %flush ]\n")
+    out.append("  call void @cod_dispose_StandardError(ptr %handle)\n  br label %done\n")
+    out.append("done:\n  %status = phi i32 [ %open, %acquire ], [ %sent, %release ]\n")
+    out.append("  switch i32 %status, label %boundary [ i32 0, label %success i32 1, label %io i32 2, label %failure ]\n")
+    out.append("success:\n  ret i32 %normal\nio:\n  ret i32 %failed\n")
+    out.append("failure:\n  call void @abort()\n  unreachable\nboundary:\n  call void @llvm.trap()\n  unreachable\n}\n")
+}
+
+func terminate(out:StringBuilder in O, step:const ExitStep in G, name:const String in T, result:const String in R)
+    -> void ∀[owner O, const owner G, const owner T, const owner R] {
+    case step.record of {
+        null -> {
+            out.append("  call void @exit(i32 ")
+            decimal(out, step.status:UInt64)
+        }
+        ref record:const ErrorRecord in G -> {
+            out.append("  ")
+            out.append(result)
+            out.append(" = call i32 @report(ptr ")
+            out.append(name)
+            out.append(", i64 ")
+            decimal(out, record.bytes.size:UInt64)
+            out.append(", i32 ")
+            decimal(out, step.status:UInt64)
+            out.append(", i32 ")
+            decimal(out, record.failed:UInt64)
+            out.append(")\n  call void @exit(i32 ")
+            out.append(result)
+        }
+    }
     out.append(")\n  unreachable\n")
 }
 
@@ -36,6 +103,14 @@ func terminate(out:StringBuilder in O, step:const ExitStep in G) -> void ∀[own
 func emit(out:StringBuilder in O, program:const ExitProgram in G) -> void ∀[owner O, const owner G] {
     out.append("target triple = \"x86_64-conda-linux-gnu\"\n")
     out.append("declare void @exit(i32) noreturn\n")
+    val needed <- constant(out, program.fallback, "@fallback")
+    case program.guard of {
+        null -> {}
+        ref guard:const CountGuard in G -> {
+            if (constant(out, guard.matched, "@matched")) { needed <- true }
+        }
+    }
+    if (needed) { delivery(out) }
     out.append("define i32 @main(i32 %argc, ptr %argv) {\n")
     case program.guard of {
         null -> {}
@@ -43,11 +118,11 @@ func emit(out:StringBuilder in O, program:const ExitProgram in G) -> void ∀[ow
             out.append("  %count = zext i32 %argc to i64\n  %ok = icmp eq i64 %count, ")
             decimal(out, test.expected:UInt64)
             out.append("\n  br i1 %ok, label %yes, label %no\nyes:\n")
-            terminate(out, test.matched)
+            terminate(out, test.matched, "@matched", "%yes_status")
             out.append("no:\n")
         }
     }
-    terminate(out, program.fallback)
+    terminate(out, program.fallback, "@fallback", "%no_status")
     out.append("}\n")
 }
 

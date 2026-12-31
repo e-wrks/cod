@@ -381,6 +381,21 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
     bridge.write_bytes(forward + b'using "os" exit\nexit(17)\n')
     expect(PENDING)
 
+    probe = edited / "__main__.cod"
+    probe.write_text('using "os" { argv, exit }\nusing "cod/operators" (==)\n'
+                     'using "compiler/Command.cod" usage as help\n'
+                     'if (argv.size == 2) { exit(42) }\nexit(help("cfe ROOT ENTRY BUNDLED OUTPUT"))\n')
+    # A selected declaration alone cannot justify the generated write.
+    spelling = edited / "compiler/Spelling.cod"
+    original_copy = spelling.read_bytes()
+    changed = original_copy.replace(b"utf8_byte(text, i:UInt64) }\n    return bytes",
+                                    b"utf8_byte(text, 0:UInt64) }\n    return bytes")
+    if changed == original_copy:
+        raise SystemExit("missed the text_bytes copy")
+    spelling.write_bytes(changed)
+    expect(PENDING, edited)
+    spelling.write_bytes(original_copy)
+
     def silent(argv, status):
         result = subprocess.run(argv, env={}, capture_output=True)
         if (result.returncode, result.stdout, result.stderr) != (status, b"", b""):
@@ -416,20 +431,42 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
         # Fail the final rename. A directory cannot be replaced by a file.
         directory = work / "directory"
         directory.mkdir()
-        command = [binary, project, main.name, "bundled", directory]
-        result = subprocess.run(command, env={}, capture_output=True)
+        failed_save = [binary, project, main.name, "bundled", directory]
+        result = subprocess.run(failed_save, env={}, capture_output=True)
         if (result.returncode, result.stdout, result.stderr) != (
                 1, b"", b"error: cannot build or launch program\n") or not directory.is_dir():
             raise SystemExit(result)
         # The temporary bitcode can acquire descriptor 2. It must be
         # closed before reporting the failed publication.
-        closed = subprocess.run(command, env={}, stdout=subprocess.PIPE,
+        closed = subprocess.run(failed_save, env={}, stdout=subprocess.PIPE,
                                 preexec_fn=lambda: os.close(2))
         if closed.returncode != 74 or closed.stdout:
             raise SystemExit(closed)
         if list(work.glob(".cod-*")):
             raise SystemExit("left an unpublished image")
-    print(cmd, "read its sources, preserved failures and ran selected process exits")
+    def delivered(argv, status, data, closed=False):
+        result = subprocess.run(argv, env={}, capture_output=True,
+                                preexec_fn=(lambda: os.close(2)) if closed else None)
+        if (result.returncode, result.stdout, result.stderr) != (status, b"", data):
+            raise SystemExit(f"{result!r}, expected {status} and {data!r}")
+
+    launch = [binary, edited, probe.name, "bundled", *args]
+    if args:
+        silent(launch, 0)
+        delivered([output, ""], 42, b"", closed=True)
+    image = [output] if args else launch
+    delivered(image, 1, b"usage: cfe ROOT ENTRY BUNDLED OUTPUT\n")
+    delivered(image, 74, b"", closed=True)
+    # The compiler must use the actual member inputs and handler literals.
+    command.write_bytes(body.replace(b'usage: ', b'args: ')
+                        .replace(b'return 74', b'return 71', 1)
+                        .replace(b'return 1\n}', b'return 17\n}', 1))
+    probe.write_text(probe.read_text().replace("cfe ROOT ENTRY BUNDLED OUTPUT", "two 界"))
+    if args:
+        silent(launch, 0)
+    delivered(image, 17, "args: two 界\n".encode())
+    delivered(image, 71, b"", closed=True)
+    print(cmd, "read its sources, preserved failures and delivered checked exits and usage")
 
 
 if __name__ == "__main__":

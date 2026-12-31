@@ -192,9 +192,62 @@ the defining package, filename and literal span separately from the
 outer call's span. Require the end of the sequence and empty dependency
 prefixes as above.
 
-Both [compiler entries](../translator/README.md#carry-a-checked-status-into-preparation)
-still need the effects of their selected calls, including the shared
-`usage` path. Neither builds a successor yet.
+## Run the protected usage branch
+
+In a private checkout with the [built commands](#run-the-seed-built-readers),
+put the following in a new `__main__.cod` beside `compiler/`.
+
+```cod
+using "os" { argv, exit }
+using "cod/operators" (==)
+using "compiler/Command.cod" usage as help
+if (argv.size == 2) { exit(42) }
+exit(help("cfe ROOT ENTRY BUNDLED OUTPUT"))
+```
+
+```bash
+env -i "$out/bin/cfe" . __main__.cod bundled "$out/image" || exit 1
+env -i "$out/image"                  # 1, usage on stderr
+env -i "$out/image" 2>&-             # 74
+env -i "$out/image" "" 2>&-          # 42
+env -i "$out/bin/cod" . __main__.cod bundled    # 1, usage on stderr
+```
+
+The [command comparison](../workloads/launch/commands.py) creates this
+client in a disposable copy. Saving is silent. Each usage run writes
+`usage: cfe ROOT ENTRY BUNDLED OUTPUT` followed by one LF.
+An independent [literal result](#keep-the-launch-count-at-execution)
+runs without acquiring stderr on the other branch.
+
+[Preparation](../compiler/Preparation.cod) follows the [checked append
+and byte operations](../compiler/Inventory.md#check-the-operations-behind-the-usage-text).
+The [message](../compiler/Message.cod) combines the entry's literal
+argument with the selected method's own literal pieces in statement
+order, up to the immutable snapshot. The current subset admits ordinary
+double quotes, nonzero UTF-8 and the LF escape. Dynamic arguments,
+other escapes and triple quotes remain outside this path.
+
+The [delivery check](../compiler/StandardError.cod) follows that
+snapshot into the placed copy and the supplied invocation. It requires
+the selected bundled native targets and a single live installation.
+[CoD lowering](../compiler/Build.cod) emits the stored bytes and
+executes acquisition, write, success-only flush and one disposal per
+acquisition. A declared I/O failure reaches the selected handler after
+cleanup. Native failure and malformed status terminate separately
+without entering that handler. General exception dispatch is still open.
+See the [target adapter](../tools/README.md#link-a-production-program)
+and CoD v0.12.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#direct-lexical-access).
+
+At [fefdab98](https://github.com/e-wrks/cod/tree/fefdab98b9e219085f3fe855fa13647954d157e9)
+a changed prefix and two changed returns produced `args: two 界` plus LF,
+status 17 on success and 71 with closed stderr. Changing the source
+index to zero kept the prior file. In a separate failed save, both
+staged files used descriptor 2 in sequence. Both closed before the
+rename failed. The command removed the staged files and returned 74.
+
+The real [cfe](../compiler/cfe/__main__.cod) and
+[cod](../compiler/cod/__main__.cod) entries still need their reachable
+`save` and `run` continuations. Neither can build a successor.
 
 ## What establishes readiness
 

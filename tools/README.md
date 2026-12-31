@@ -41,9 +41,25 @@ as NUL-separated strings. The [command build](../translator/units.py)
 embeds that argv prefix in the [host provider](../compiler/HostPosix.c)
 and uses the pinned `llvm-config` for the LLVM C headers and libraries.
 Keep the same absolute installation at runtime. The compiler spawns
-that driver directly with an empty environment, `-O1`, the verified
-bitcode and a private output path. No compiler is selected from the
+that driver directly with an empty environment, `-O1 -pthread`, the
+verified bitcode, the target adapter object and a private output path. No compiler is selected from the
 invoking user's PATH. See [the launch check](../design/Building.md#save-and-run-a-checked-exit).
+
+The compiler and its output have different byte owners. The compiler
+uses [regional loans](../translator/runtime/delivery.hpp). Each
+generated program gets a [C11 adapter](../compiler/StandardErrorAbi.c)
+compiled together with the unchanged [bundled provider](../bundled/os/file/StandardErrorPosix.c).
+Only the generated program uses this object's `input_bytes`. It bounds
+the synchronous loan against the image constant. See CoD v0.12.1
+[Borrowed locations](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/NativeInterop.md#borrowed-locations)
+and [Native handles](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/NativeInterop.md#native-handles).
+
+The build writes the target object as a private byte initializer in
+`stderr_object.inc`. The host provider carries it in the compiler image.
+On a production build it stages `stderr.o` beside `module.bc`, closes
+both before linking and removes both on departure. Launch requires no
+access to the provider source or the generated tree. [CoD emission](../compiler/Build.cod)
+alone decides when to call its leaves.
 
 ## Exercise the C boundary
 

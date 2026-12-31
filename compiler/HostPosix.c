@@ -13,6 +13,10 @@
 #include <llvm-c/BitWriter.h>
 #include <llvm-c/IRReader.h>
 
+static const unsigned char runtime[] = {
+#include "stderr_object.inc"
+};
+
 typedef struct {
     LLVMContextRef context;
     LLVMModuleRef module;
@@ -69,8 +73,8 @@ static int wait_status(pid_t child, int *status) {
 
 /* No user flags or executable search. Keep tool output off the program's
    streams. The command reports a failed build through its own writer. */
-static int link_image(char *bitcode, char *image) {
-    char *argv[] = {COD_HOST_CC, "-O1", bitcode, "-o", image, NULL};
+static int link_image(char *bitcode, char *support, char *image) {
+    char *argv[] = {COD_HOST_CC, "-O1", "-pthread", bitcode, support, "-o", image, NULL};
     char *env[] = {NULL};
     posix_spawn_file_actions_t actions;
     int error = posix_spawn_file_actions_init(&actions);
@@ -100,14 +104,18 @@ static int launch(char *image, uint64_t *code) {
 
 /* A private file can acquire fd 2 when stderr was closed. Own and close
    it explicitly before spawning the driver or delivering any diagnostic. */
-static int write_bitcode(LLVMModuleRef module, const char *path) {
+static int write_file(const char *path, const void *data, size_t size) {
     FILE *file = fopen(path, "wb");
     if (!file) return errno;
-    LLVMMemoryBufferRef bytes = LLVMWriteBitcodeToMemoryBuffer(module);
-    size_t size = LLVMGetBufferSize(bytes);
-    int error = fwrite(LLVMGetBufferStart(bytes), 1, size, file) == size ? 0 : EIO;
-    LLVMDisposeMemoryBuffer(bytes);
+    int error = fwrite(data, 1, size, file) == size ? 0 : EIO;
     if (fclose(file) && !error) error = errno;
+    return error;
+}
+
+static int write_bitcode(LLVMModuleRef module, const char *path) {
+    LLVMMemoryBufferRef bytes = LLVMWriteBitcodeToMemoryBuffer(module);
+    int error = write_file(path, LLVMGetBufferStart(bytes), LLVMGetBufferSize(bytes));
+    LLVMDisposeMemoryBuffer(bytes);
     return error;
 }
 
@@ -123,16 +131,19 @@ static int deliver(HostModule *unit, const char *output, uint64_t *code) {
                      prefix, output ? output : "");
     if (n < 0 || n >= PATH_MAX - 16) return ENAMETOOLONG;
     if (!mkdtemp(stage)) return errno;
-    char bitcode[PATH_MAX], image[PATH_MAX];
+    char bitcode[PATH_MAX], support[PATH_MAX], image[PATH_MAX];
     snprintf(bitcode, sizeof bitcode, "%s/module.bc", stage);
+    snprintf(support, sizeof support, "%s/stderr.o", stage);
     snprintf(image, sizeof image, "%s/program", stage);
     int error = write_bitcode(unit->module, bitcode);
-    if (!error) error = link_image(bitcode, image);
+    if (!error) error = write_file(support, runtime, sizeof runtime);
+    if (!error) error = link_image(bitcode, support, image);
     if (!error) {
         if (!output) error = launch(image, code);
         else if (rename(image, output)) error = errno;
     }
     unlink(image);
+    unlink(support);
     unlink(bitcode);
     rmdir(stage);
     return error;
