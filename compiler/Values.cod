@@ -19,7 +19,7 @@ using "./checking/Definitions.cod" { selected_file, declared_product, declared_b
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
 using "./checking/Locals.cod" loan_anchor
-using "./checking/Calls.cod" { TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -1072,7 +1072,7 @@ func transfer(step:Step in G, graph:Functions in G, entry:const ReachedText in N
                                     null -> {}
                                     ref build:const RecordBuild in N -> {
                                         if (storage_edge != edge) return false
-                                        step.value = placed_record(graph, entry, source, facts, edge, storage_edge, build)
+                                        step.value = placed_record(graph, entry, source, facts, edge, storage_edge, build.anchor, build.fields)
                                         case step.value of {
                                             null -> { return false }
                                             ref value:Term in G -> { value.managed <- true return true }
@@ -1439,26 +1439,26 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                         }
                     }
                 }
-                case actions.result_fields of {
+                case actions.result_build of {
                     null -> {}
-                    ref fields:const Initializers in N -> {
-                        if (result != (PlacedResult:ResultForm)) return false
+                    ref build:const ResultBuild in N -> {
                         case actions.returned of {
                             null -> { return false }
                             ref returned:const Statement in N -> { if (item is not returned) return false }
                         }
-                        case item.value of {
-                            null -> { return false }
-                            ref expr:const Expression in N -> {
-                                # The written placement names the result controller.
-                                case expr.placement of {
-                                    null -> { return false }
-                                    ref site:const ByteSpan in N -> {
-                                        step.value = product_value(graph, entry, source, facts, edge, edge, site.first, fields)
-                                        return case step.value of { null -> false; _ -> true }
-                                    }
-                                }
+                        case build.anchor of {
+                            null -> { if (result != (PlacedResult:ResultForm)) return false }
+                            ref input:const CallInput in N -> {
+                                if (result != (ScalarResult:ResultForm)) return false
+                                step.value = placed_record(graph, entry, source, facts, edge, fn.storage_edge, input, build.fields)
+                                return case step.value of { null -> false; _ -> true }
                             }
+                        }
+                        # Bind a result-only role at its checked placement site.
+                        step.value = product_value(graph, entry, source, facts, edge, edge, build.site, build.fields)
+                        case step.value of {
+                            null -> { return false }
+                            ref record:Term in G -> { record.forward_destination <- true return true }
                         }
                     }
                 }
@@ -2523,7 +2523,7 @@ func construction(graph:Functions in G, entry:const ReachedText in N, source:con
                         null -> { return null in G }
                         ref build:const RecordBuild in N -> {
                             if (build.declaration is not item) return null in G
-                            return placed_record(graph, entry, source, actions.facts, edge, storage_edge, build)
+                            return placed_record(graph, entry, source, actions.facts, edge, storage_edge, build.anchor, build.fields)
                         }
                     }
                 }
@@ -2533,9 +2533,10 @@ func construction(graph:Functions in G, entry:const ReachedText in N, source:con
 }
 
 func placed_record(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
-    facts:const Computation in N, edge:ByteLength, storage_edge:ByteLength, build:const RecordBuild in N)
+    facts:const Computation in N, edge:ByteLength, storage_edge:ByteLength, ptr anchor:const CallInput in N,
+    fields:const Initializers in N)
     -> ptr Term in G ∀[owner G, const owner N] {
-    case build.anchor of {
+    case anchor of {
         null -> { return null in G }
         ref arg:const CallInput in N -> {
             case formal(facts, arg) of {
@@ -2545,7 +2546,7 @@ func placed_record(graph:Functions in G, entry:const ReachedText in N, source:co
                         null -> {}
                         ref layout:const ByteSpan in G -> { if (!result_role(layout, arg)) return null in G }
                     }
-                    return product_value(graph, entry, source, facts, edge, storage_edge, slot.binder.first, build.fields)
+                    return product_value(graph, entry, source, facts, edge, storage_edge, slot.binder.first, fields)
                 }
             }
         }
@@ -2589,10 +2590,10 @@ func lexical_read(graph:Functions in G, facts:const Computation in N, arg:const 
             case loan.source.actions of {
                 null -> { return null in G }
                 ref source:const Actions in N -> {
-                    case source.result_fields of {
+                    case source.result_build of {
                         null -> { return null in G }
-                        ref fields:const Initializers in N -> {
-                            if (!scalar_fields(fields.product)) return null in G
+                        ref build:const ResultBuild in N -> {
+                            if (!scalar_fields(build.fields.product)) return null in G
                         }
                     }
                 }
@@ -3191,7 +3192,7 @@ func checked_body(graph:Functions in G, entry:const ReachedText in N, call:const
                 null -> {
                     if (result == (PlacedResult:ResultForm)) {
                         case actions.returned of { null -> { return null in G }; _ -> {} }
-                        case actions.result_fields of {
+                        case actions.result_build of {
                             null -> { if (!placed_receipt(actions)) return null in G }
                             _ -> {}
                         }
