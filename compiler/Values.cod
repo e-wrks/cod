@@ -126,29 +126,6 @@ func capture(graph:Functions in G, fn:Function in G, facts:const Computation in 
     return true
 }
 
-# All dynamic reads in this subset must agree on one installation.
-# A nested call may use that same record or need none at all.
-func available(facts:const Computation in N) -> ptr const Actions in N ∀[const owner N] {
-    ptr cursor:const ValueSlot in N = facts.slots
-    while (true) {
-        case cursor of {
-            null -> { return facts.installation }
-            ref slot:const ValueSlot in N -> {
-                case slot.component of {
-                    null -> { cursor = slot.next }
-                    ref loan:const ViewLoan in N -> {
-                        case loan.access of {
-                            InstalledView { const ref site = provider } -> { return site }
-                            _ -> { cursor = slot.next }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    return null in N
-}
-
 func supplied(arg:const CallInput in N) -> bool ∀[const owner N] {
     if (arg.form != (SuppliedBody:InputForm)) return false
     case arg.group of { null -> { return false }; _ -> {} }
@@ -678,7 +655,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                             }
                         }
                         case value.target of {
-                            VoidType -> { invoke.called = prepare_update(graph, entry, call, edge, available(facts)) }
+                            VoidType -> { invoke.called = prepare_update(graph, entry, call, edge, facts.installation) }
                             NullableProduct { const ref role = role } -> {
                                 case result_input(call, role) of {
                                     null -> { return null in G }
@@ -692,7 +669,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                                 invoke.called = walk(graph, entry, call, edge)
                             }
                             ProductType -> { invoke.called = plain_result(graph, entry, call, edge) }
-                            _ -> { invoke.called = active_result(graph, entry, call, edge, available(facts)) }
+                            _ -> { invoke.called = active_result(graph, entry, call, edge, facts.installation) }
                         }
                         case invoke.called of { null -> { return null in G }; _ -> {} }
                         return operands(invoke, graph, entry, source, facts, edge, call.inputs, false)
@@ -1592,7 +1569,8 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
 }
 
 func full_group(graph:Functions in G, entry:const ReachedText in N, site:const BodyInvocation in N,
-    scope:const Actions in N, group:const SuppliedGroup in N, method:const FreeMethod in N, edge:ByteLength)
+    scope:const Actions in N, group:const SuppliedGroup in N, method:const FreeMethod in N, edge:ByteLength,
+    ptr provider:const Actions in N)
     -> ptr Function in G ∀[owner G, const owner N] {
     case site.result of { VoidType -> {}; _ -> { return null in G } }
     case scope.continuation of { null -> {}; _ -> { return null in G } }
@@ -1627,7 +1605,7 @@ func full_group(graph:Functions in G, entry:const ReachedText in N, site:const B
                     }
                     val span <- make ByteSpan { first <- group.expression.first; past <- group.expression.past }
                     return body(graph, entry, file.revision.source, scope.facts, edge, edge, scope,
-                        method.package, method.filename, span, literal.body, GroupResult:ResultForm, null in N, null in G)
+                        method.package, method.filename, span, literal.body, GroupResult:ResultForm, provider, null in G)
                 }
             }
         }
@@ -1635,7 +1613,7 @@ func full_group(graph:Functions in G, entry:const ReachedText in N, site:const B
 }
 
 func supplied_function(graph:Functions in G, entry:const ReachedText in N, site:const BodyInvocation in N,
-    scope:const Actions in N, edge:ByteLength) -> ptr Function in G ∀[owner G, const owner N] {
+    scope:const Actions in N, edge:ByteLength, ptr provider:const Actions in N) -> ptr Function in G ∀[owner G, const owner N] {
     case site.input.supplier of {
         null -> { return null in G }
         ref caller:const Application in N -> {
@@ -1644,7 +1622,7 @@ func supplied_function(graph:Functions in G, entry:const ReachedText in N, site:
                 ref method:const FreeMethod in N -> {
                     case site.input.group of {
                         null -> { return null in G }
-                        ref group:const SuppliedGroup in N -> { return full_group(graph, entry, site, scope, group, method, edge) }
+                        ref group:const SuppliedGroup in N -> { return full_group(graph, entry, site, scope, group, method, edge, provider) }
                     }
                 }
             }
@@ -1653,11 +1631,11 @@ func supplied_function(graph:Functions in G, entry:const ReachedText in N, site:
 }
 
 func invoke_body(graph:Functions in G, entry:const ReachedText in N, facts:const Computation in N, site:const BodyInvocation in N,
-    ptr target:const Handler in G, edge:ByteLength) -> ptr Term in G ∀[owner G, const owner N] {
+    ptr target:const Handler in G, edge:ByteLength, ptr provider:const Actions in N) -> ptr Term in G ∀[owner G, const owner N] {
     case site.scope of {
         null -> { return null in G }
         ref scope:const Actions in N -> {
-            case supplied_function(graph, entry, site, scope, edge) of {
+            case supplied_function(graph, entry, site, scope, edge, provider) of {
                 null -> { return null in G }
                 ref fn:Function in G -> {
                     if (fn.transfer) { case target of { null -> { return null in G }; _ -> {} } }
@@ -1718,18 +1696,20 @@ func steps(graph:Functions in G, entry:const ReachedText in N, source:const Sour
                         }
                     }
                     ref site:const BodyInvocation in N -> {
+                        ptr provider:const Actions in N = facts.installation
                         case target of {
                             null -> {
                                 case routine of {
                                     null -> { graph.failed <- true; return null in G }
                                     ref actions:const Actions in N -> {
                                         if (!under_installation(actions, site)) { graph.failed <- true; return null in G }
+                                        provider = actions
                                     }
                                 }
                             }
                             _ -> {}
                         }
-                        step.value = invoke_body(graph, entry, facts, site, target, edge)
+                        step.value = invoke_body(graph, entry, facts, site, target, edge, provider)
                         case step.value of { null -> { graph.failed <- true; return null in G }; _ -> {} }
                     }
                 }
@@ -1901,7 +1881,16 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     }
     if (!slots(graph, fn, facts, edge, provider)) return null in G
     # An installed record can be needed only by the next call.
-    case facts.installation of { null -> {}; _ -> { fn.installed <- true } }
+    case facts.installation of {
+        null -> {}
+        ref needed:const Actions in N -> {
+            case provider of {
+                null -> { return null in G }
+                ref supplied:const Actions in N -> { if (needed is not supplied) return null in G }
+            }
+            fn.installed <- true
+        }
+    }
     # A direct self call can use the current formals even inside a
     # condition. Nested preparations restore the caller before testing
     # failure. Only a completed function enters the reusable list.
@@ -2976,7 +2965,7 @@ func member_statement(graph:Functions in G, entry:const ReachedText in N, source
                         }
                     }
                     const ref invoke = operation(graph, Invoke:ValueAction)
-                    invoke.called = discarded_member(graph, entry, call, edge, available(actions.facts))
+                    invoke.called = discarded_member(graph, entry, call, edge, actions.facts.installation)
                     return operands(invoke, graph, entry, source, actions.facts, edge, call.inputs, false)
                 }
                 members = call.next
@@ -3022,7 +3011,7 @@ func statement_call(graph:Functions in G, entry:const ReachedText in N, source:c
                                 }
                             }
                         }
-                        invoke.called = prepare_update(graph, entry, call, width, available(actions.facts))
+                        invoke.called = prepare_update(graph, entry, call, width, actions.facts.installation)
                     }
                     return operands(invoke, graph, entry, source, actions.facts, edge, call.inputs, captured)
                 }

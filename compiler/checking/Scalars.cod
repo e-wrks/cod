@@ -1083,16 +1083,27 @@ func accessor(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
     }
 }
 
+# The receiver is already recorded, whether read from a parameter
+# or selected from a live view.
+func array_size(ctx:Context in N, expr:const Expression in N, label:ByteSpan, read:const CheckedValue in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    case read.target of {
+        ArrayType { const ref vector = shape } -> {
+            if (named(ctx.source, label.first, label.past, "size")) return record(ctx, expr, ElementCount:ValueAction, vector.axis)
+        }
+        _ -> {}
+    }
+    return null in N
+}
+
 func parameter_member(ctx:Context in N, expr:const Expression in N, base:const Expression in N,
     label:ByteSpan, param:const ValueSlot in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     const ref read = record(ctx, base, ReadSlot:ValueAction, param.target)
     read.slot = param
-    case param.target of {
-        ArrayType { const ref vector = shape } -> {
-            if (named(ctx.source, label.first, label.past, "size")) return record(ctx, expr, ElementCount:ValueAction, vector.axis)
-        }
-        _ -> {}
+    case array_size(ctx, expr, label, read) of {
+        null -> {}
+        ref size:const CheckedValue in N -> { return size }
     }
     case receiver_rows(ctx, param) of {
         null -> { return null in N }
@@ -1269,6 +1280,10 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
                                 case base_slot.input of {
                                     null -> { return null in N }
                                     ref origin:const CallInput in N -> {
+                                        case value.target of {
+                                            ArrayType {} -> { return array_size(ctx, expr, label, value) }
+                                            _ -> {}
+                                        }
                                         return projected(ctx, expr, label, value.target, origin, loan.readonly, null in N, null in N, null in N)
                                     }
                                 }
