@@ -14,7 +14,7 @@ using "./Substitution.cod" specialize
 using "./Views.cod" view_input
 using "./Locals.cod" { Environment, anchor, local_input }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { Application, InstalledHandle, HandleBorrow, covered, application, OwnerArgument, ResultOwner, permits_owner, selected_result, CapturedSlots, CallInputs, MemberCall, Workspace, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, append_input, supply }
+using "./Calls.cod" { Application, InstalledHandle, HandleBorrow, covered, application, OwnerArgument, ResultOwner, permits_owner, selected_result, CapturedSlots, CallInputs, MemberCall, Workspace, MemberUse, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, append_input, supply }
 
 export data EntryChecks {
     ptr first_member:MemberCall, ptr last_member:MemberCall,
@@ -31,6 +31,14 @@ export func new_checks() -> ref EntryChecks in N ∀[owner N] {
 export data Checking {
     const ref source:const SourceBytes, const ref result:EntryChecks, ptr env:Environment,
     ptr handler:const CatchBinding, ptr installed:const InstalledHandle, ptr current:const FreeUse, ptr last_test:CountTest, ptr last_read:LaunchRead, ptr last_call:Application,
+}
+
+export func body_check(source:const SourceBytes in N, names:const EntryNames in N, result:EntryChecks in N,
+    ptr env:Environment in N) -> ref Checking in N ∀[owner N] {
+    return make Checking in N {
+        source = source; result = result; env = env; handler = null; installed = null; current = names.first
+        last_test = null; last_read = null; last_call = null
+    }
 }
 
 func stop(check:Checking in N, value:const Expression in N) -> bool ∀[owner N] {
@@ -442,12 +450,12 @@ export func member_statement(check:Checking in N, names:const EntryNames in N, e
         return positional_inputs((item) => {{
             return argument(check, inputs, Ordinary:Facility, item, null in N)
         }}, check, expression)
-    }}, check, names, env, expression)
+    }}, check, names, env, expression, CallMember:MemberUse)
 }
 
 export func member_invocation(here prepare(ref inputs:CallInputs in N) -> bool,
     check:Checking in N, names:const EntryNames in N, env:Environment in N,
-    expression:const Expression in N) -> bool ∀[owner N] {
+    expression:const Expression in N, use:MemberUse) -> bool ∀[owner N] {
     if (expression.kind != (Call:ExpressionKind)) return stop(check, expression)
     case expression.clause of { null -> {}; _ -> { return stop(check, expression) } }
     case expression.literal of { null -> {}; _ -> { return stop(check, expression) } }
@@ -458,7 +466,7 @@ export func member_invocation(here prepare(ref inputs:CallInputs in N) -> bool,
             case field.label of {
                 null -> { return stop(check, field) }
                 ref name:const ByteSpan in N -> {
-                    return receiver_call(prepare, check, names, env, expression, field, name)
+                    return receiver_call(prepare, check, names, env, expression, field, name, use)
                 }
             }
         }
@@ -467,7 +475,7 @@ export func member_invocation(here prepare(ref inputs:CallInputs in N) -> bool,
 
 func receiver_call(here prepare(ref inputs:CallInputs in N) -> bool,
     check:Checking in N, names:const EntryNames in N, env:Environment in N,
-    expression:const Expression in N, field:const Expression in N, name:ByteSpan) -> bool ∀[owner N] {
+    expression:const Expression in N, field:const Expression in N, name:ByteSpan, use:MemberUse) -> bool ∀[owner N] {
     const ref inputs = make CallInputs in N { first = null; last = null }
     case field.child of {
         null -> { return stop(check, field) }
@@ -487,7 +495,7 @@ func receiver_call(here prepare(ref inputs:CallInputs in N) -> bool,
             case receiver_members(check.source, names, loan) of {
                 null -> { return stop(check, field) }
                 ref methods:const ReceiverMethods in N -> {
-                    check.result.outcome <- select_member(call, methods, check.source, name, false)
+                    check.result.outcome <- select_member(call, methods, check.source, name, use)
                 }
             }
             if (check.result.outcome != (Accepted:CallCheck)) {

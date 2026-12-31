@@ -16,10 +16,10 @@ using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { construct_local, assign_record, bits_return }
-using "./Calls.cod" { Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
-using "./Entries.cod" { Checking, EntryChecks, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
+using "./Calls.cod" { MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
+using "./Entries.cod" { Checking, EntryChecks, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Locals.cod" { Environment, actual, environment, materialize, bound_value }
-using "./Scalars.cod" { Context, slot, bind_component, value_context, delayed_write, scalar_statement, bind_call, pass_component, computed, checked_operand, cell_literal }
+using "./Scalars.cod" { Context, slot, bind_component, value_context, delayed_write, scalar_statement, member_test, bind_call, pass_component, computed, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
 using "./Links.cod" { return_absence, return_link, receive_product, rebind, bind_target }
@@ -69,15 +69,39 @@ func effect_inputs(ctx:Context in N, check:Checking in N, env:Environment in N, 
     }}, check, expression)
 }
 
+func member(ctx:Context in N, check:Checking in N, names:const EntryNames in N, env:Environment in N,
+    expr:const Expression in N, use:MemberUse) -> bool ∀[owner N] {
+    return member_invocation((inputs) => {{
+        return effect_inputs(ctx, check, env, inputs, Ordinary:Facility, expr)
+    }}, check, names, env, expr, use)
+}
+
+func test(ctx:Context in N, check:Checking in N, names:const EntryNames in N, env:Environment in N,
+    item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
+    if (expr.kind == (Call:ExpressionKind)) {
+        case expr.child of {
+            null -> { return false }
+            ref callee:const Expression in N -> {
+                if (callee.kind == (Field:ExpressionKind)) {
+                    if (!member(ctx, check, names, env, expr, TestMember:MemberUse)) return false
+                    case check.result.last_member of {
+                        null -> { return false }
+                        ref selected:const MemberCall in N -> { member_test(ctx, selected); return true }
+                    }
+                }
+            }
+        }
+    }
+    return scalar_statement(ctx, check, env, item, expr)
+}
+
 func effect(ctx:Context in N, check:Checking in N, names:const EntryNames in N, env:Environment in N,
     expr:const Expression in N) -> bool ∀[owner N] {
     case expr.child of {
         null -> { return false }
         ref callee:const Expression in N -> {
             if (callee.kind == (Field:ExpressionKind)) {
-                return member_invocation((inputs) => {{
-                    return effect_inputs(ctx, check, env, inputs, Ordinary:Facility, expr)
-                }}, check, names, env, expr)
+                return member(ctx, check, names, env, expr, CallMember:MemberUse)
             }
         }
     }
@@ -637,20 +661,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             return effect(ctx, check, names, env, expr)
         }
         Branch -> {
-            # Scalar invocation currently selects named functions. Stop
-            # before a receiver call without consuming its operands.
-            if (expr.kind == (Call:ExpressionKind)) {
-                case expr.child of {
-                    null -> { return false }
-                    ref callee:const Expression in N -> {
-                        if (callee.kind == (Field:ExpressionKind)) {
-                            env.pending = item
-                            return true
-                        }
-                    }
-                }
-            }
-            return scalar_statement(ctx, check, env, item, expr) &&
+            return test(ctx, check, names, env, item, expr) &&
                 arm(ctx, check, env, names, item.group, false) && arm(ctx, check, env, names, item.alternative, false)
         }
         _ -> { return false }
@@ -758,10 +769,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
             env.records = outer.records
         }
     }
-    const ref check = make Checking in N {
-        source = ctx.source; result = nested; env = env; handler = null; installed = null; current = names.first
-        last_test = null; last_read = null; last_call = null
-    }
+    const ref check = body_check(ctx.source, names, nested, env)
     ctx.sequence_check = check
     ptr cursor:const Statement in N = block.body
     ptr components:const ViewReturn in N = null

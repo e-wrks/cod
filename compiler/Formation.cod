@@ -4084,6 +4084,7 @@ func collect_type(aliases:Synonyms in W, scope:Bindings in W, file:const SourceB
                 null -> { parent.nominal_form <- PlainView:NominalForm };
                 ref first:const Binder in N -> {
                     parent.nominal_form <- ViewFamily:NominalForm
+                    parent.receiver_methods = make ReceiverMethods in W { storage = null; first = null; last = null }
                     if (member_slots(first) != 0:MemberArity) { parent.type_slots = type_slots(decl.form, first) where [W -> W] }
                 }
             }
@@ -7884,7 +7885,7 @@ func receiver_member(scope:Bindings in W, aliases:Synonyms in W, file:const Sour
         ref head:Binding in W -> {
             if (!head.extend) return;
             case head.vector of {
-                null -> { if (accessor || readonly) return }
+                null -> { if (accessor || (readonly && head.nominal_form != (ViewFamily:NominalForm))) return }
                 _ -> { if (!accessor || !readonly) return }
             }
             case head.receiver_methods of {
