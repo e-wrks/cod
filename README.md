@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Follow the [publication search](compiler/Discovery.cod) through the cursor and its package and path checks. An unrelated head must leave the earlier matching record reachable.
+- **In progress** `prod-compiler` — Check the [byte comparison](compiler/Spelling.cod) and its selected [length accessor](bundled/bytes/Storage.cod) for a matching package.
+- **Delivered** `prod-compiler` — Checking [the publication walk](compiler/Inventory.md#follow-the-publication-cursor) keeps the package guard, both path arguments and the link to the next record.
 - **Delivered** `prod-compiler` — The checker [binds the state update](compiler/Inventory.md#check-the-matched-publication-update) to the same publication as the assertion. The early return skips insertion.
-- **Delivered** `prod-compiler` — Both load arms [bind the publication lookup](compiler/Inventory.md#bind-the-publication-lookup). Its writable result keeps the sources owner even with a shorter-lived path.
 
 ### Proof
 
