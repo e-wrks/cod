@@ -914,8 +914,23 @@ func conditional(ctx:Context in N, expr:const Expression in N, test:const Expres
                     case operand(ctx, arms.no) of {
                         null -> { return null in N }
                         ref no:const CheckedValue in N -> {
-                            if (!same_scalar(yes.target, no.target)) return null in N
-                            return record(ctx, expr, Choice:ValueAction, yes.target)
+                            if (same_scalar(yes.target, no.target)) return record(ctx, expr, Choice:ValueAction, yes.target)
+                            # A product result is a copy. Two loans with the
+                            # same target type do not establish such a value.
+                            if (yes.operation_kind != (PendingCall:ValueAction) ||
+                                no.operation_kind != (PendingCall:ValueAction)) return null in N
+                            case yes.target of {
+                                ProductType { const ref a = product } -> {
+                                    case no.target of {
+                                        ProductType { const ref b = product } -> {
+                                            if (!same_key(a, b) || !word_product(ctx.entry, yes.target)) return null in N
+                                            return record(ctx, expr, ChooseBits:ValueAction, yes.target)
+                                        }
+                                        _ -> { return null in N }
+                                    }
+                                }
+                                _ -> { return null in N }
+                            }
                         }
                     }
                 }
@@ -1552,7 +1567,8 @@ func statement(ctx:Context in N, item:const Statement in N, expr:const Expressio
                         ref site:const ByteSpan in N -> {
                             case value.target of {
                                 ProductType -> {
-                                    if (value.operation_kind != (PendingCall:ValueAction) || !word_product(ctx.entry, value.target)) return false
+                                    if (value.operation_kind != (PendingCall:ValueAction) && value.operation_kind != (ChooseBits:ValueAction)) return false
+                                    if (!word_product(ctx.entry, value.target)) return false
                                 }
                                 RuneType -> {}
                                 UInt8Type -> {}
