@@ -8,14 +8,14 @@ using "string/Builder.cod" StringBuilder
 using "./Message.cod" literal
 using "./GroupCalls.cod" { supplier_roles, uses_receipt, call_width, captured_layout, initial_handler, invoked_site, supply_position, shares_supply }
 using "./ResultSlots.cod" { ComponentIndex, component_index, AlternativeIndex, Part, position, variant_index }
-using "./Spelling.cod" { text_bytes, copy_bytes }
+using "./Spelling.cod" { text_bytes, copy_bytes, same }
 using "./Syntax.cod" { CallbackLiteral, BlockForm, Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
 using "./Revision.cod" { ReachedText, Revision }
 using "./Formation.cod" { ViewInstallation, DelayedTransfer, ViewSchema, SuppliedGroup, EntryNames, ExitInstallation, SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
-using "./formation" { DefinitionKey, ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { HereType, EnumType, BoolType, RequiredProduct, ViewResult, SumType, RunePredicate, UInt8Type, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, StringType, ArrayType } }
+using "./formation" { DefinitionKey, ArrayShape, octets, BodyOrdinal, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { HereType, EnumType, BoolType, RequiredProduct, ViewResult, SumType, RunePredicate, UInt8Type, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, StringType, ArrayType } }
 using "./ProductStorage.cod" { FieldLocation, locate, projected_position, scalar_fields }
 using "./Project.cod" reached_file
-using "./checking/Definitions.cod" { selected_file, declared_product }
+using "./checking/Definitions.cod" { selected_file, declared_product, declared_body }
 using "./Entry.cod" grouped_write
 using "./checking/Views.cod" view_schema
 using "./checking/Calls.cod" { FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, selected_result, fact, Computation, CheckedValue, ValueSlot, ValueAction }
@@ -34,7 +34,11 @@ export enum ResultForm:UInt8 { ScalarResult, VoidResult, PlacedResult, Immediate
 # The selected single-brace group's return belongs to one activation.
 # Zero is reserved for ordinary completion of a full body.
 export data Handler { id:ValueId, answer:bool }
+# Only ordinary free calls have a reusable body here. A graph belongs
+# to one read, with one declaring interpretation for these methods.
+data ClosedBody { ordinal:BodyOrdinal, edge:ByteLength, sequence:bool }
 export data Function {
+    ptr reuse:const ClosedBody,
     id:ValueId, package:Package, const ref file:const SourceBytes, site:ByteSpan,
     result:ResultForm, scratch:bool, installed:bool, ptr cleanup:const Step, ptr handler:const Handler, ptr captures:LoanSlot, ptr slots:const Slot, ptr body:Step, ptr next:const Function,
 }
@@ -1491,7 +1495,7 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     const ref fn = make Function in G {
         id <- fresh(graph); package <- package; file = copy_bytes(filename) where [G -> S]
         site <- site; result <- result
-        scratch <- false; installed <- false; cleanup = null; handler = null; captures = null; slots = null; body = null; next = null
+        reuse = null; scratch <- false; installed <- false; cleanup = null; handler = null; captures = null; slots = null; body = null; next = null
     }
     if (!slots(graph, fn, facts, edge, provider)) return null in G
     # An installed record can be needed only by the next call.
@@ -1549,8 +1553,7 @@ func scalar_call(graph:Functions in G, entry:const ReachedText in N, call:const 
     case call.method of {
         null -> { return null in G }
         ref method:const FreeMethod in N -> {
-            return selected_function(graph, entry, call.computation, call.body,
-                method.package, method.filename, method.name, width, width, null in N, result, null in N)
+            return ordinary_function(graph, entry, call, method, call.computation, width, null in N, result, null in N)
         }
     }
 }
@@ -1641,10 +1644,115 @@ export func supplier(graph:Functions in G, entry:const ReachedText in N, call:co
     }
 }
 
+# Operands are still prepared at every use. In particular two function
+# arguments can select different predicates without taking runtime slots.
+func reusable_body(entry:const ReachedText in N, call:const Application in N, method:const FreeMethod in N,
+    facts:const Computation in N, ptr routine:const Actions in N, result:ResultForm, ptr provider:const Actions in N)
+    -> bool ∀[const owner N] {
+    if (result != (ScalarResult:ResultForm) && result != (VoidResult:ResultForm)) return false
+    case provider of { null -> {}; _ -> { return false } }
+    case routine of {
+        null -> {}
+        ref actions:const Actions in N -> {
+            case actions.handler of { null -> {}; _ -> { return false } }
+            case actions.departure of { null -> {}; _ -> { return false } }
+            case actions.installed of { null -> {}; _ -> { return false } }
+            case actions.invocations of { null -> {}; _ -> { return false } }
+        }
+    }
+    case call.substitution of { null -> {}; _ -> { return false } }
+    case call.function_slot of { null -> {}; _ -> { return false } }
+    case call.placement of { null -> {}; _ -> { return false } }
+    case call.destination of { null -> {}; _ -> { return false } }
+    case call.handler of { null -> {}; _ -> { return false } }
+    case facts.supply of { null -> {}; _ -> { return false } }
+    case facts.installation of { null -> {}; _ -> { return false } }
+
+    # The same source interpreted in another world needs a separate
+    # preparation. Share only the body linked in its declaring revision.
+    case call.body of {
+        null -> { return false }
+        ref selected:const MethodBody in N -> {
+            case declared_body(entry, method) of {
+                null -> { return false }
+                ref defining:const MethodBody in N -> { if (selected is not defining) return false }
+            }
+        }
+    }
+    ptr cursor:const ValueSlot in N = facts.slots
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref slot:const ValueSlot in N -> {
+                case slot.component of { null -> {}; _ -> { return false } }
+                case slot.target of {
+                    RunePredicate -> { return false }
+                    HereType -> { return false }
+                    ViewResult -> { return false }
+                    _ -> {}
+                }
+                cursor = slot.next
+            }
+        }
+    }
+    return false
+}
+
+func previous_function(graph:const Functions in G, method:const FreeMethod in N,
+    edge:ByteLength, result:ResultForm, sequence:bool) -> ptr const Function in G ∀[const owner G, const owner N] {
+    ptr cursor:const Function in G = graph.first
+    while (true) {
+        case cursor of {
+            null -> { return null in G }
+            ref fn:const Function in G -> {
+                case fn.reuse of {
+                    null -> {}
+                    ref key:const ClosedBody in G -> {
+                        if (key.ordinal == method.ordinal && key.edge == edge && key.sequence == sequence &&
+                            fn.result == result && fn.package == method.package && same(fn.file, method.filename)) return fn
+                    }
+                }
+                cursor = fn.next
+            }
+        }
+    }
+    return null in G
+}
+
+# One selected ordinary declaration determines the formal slots. Both
+# incoming and allocation edges use this width. Other layouts and
+# installed contexts still take their own preparation path.
+func ordinary_function(graph:Functions in G, entry:const ReachedText in N, call:const Application in N,
+    method:const FreeMethod in N, ptr computation:const Computation in N, edge:ByteLength,
+    ptr routine:const Actions in N, result:ResultForm, ptr provider:const Actions in N)
+    -> ptr const Function in G ∀[owner G, const owner N] {
+    val sequence <- case routine of { null -> false; _ -> true }
+    val reusable <- case computation of {
+        null -> false
+        ref facts:const Computation in N -> reusable_body(entry, call, method, facts, routine, result, provider)
+    }
+    if (reusable) {
+        case previous_function(graph, method, edge, result, sequence) of {
+            null -> {}
+            ref earlier:const Function in G -> { return earlier }
+        }
+    }
+    case selected_function(graph, entry, computation, call.body, method.package, method.filename,
+        method.name, edge, edge, routine, result, provider) of {
+        null -> { return null in G }
+        ref fn:Function in G -> {
+            if (reusable && !fn.installed) {
+                fn.reuse = make ClosedBody in G { ordinal <- method.ordinal; edge <- edge; sequence <- sequence }
+            }
+            return fn
+        }
+    }
+}
+
 func selected_function(graph:Functions in G, entry:const ReachedText in N, ptr computation:const Computation in N,
     ptr implementation:const MethodBody in N, package:Package, filename:const SourceBytes in N, site:ByteSpan, edge:ByteLength, storage_edge:ByteLength, ptr routine:const Actions in N, result:ResultForm,
     ptr provider:const Actions in N)
-    -> ptr const Function in G ∀[owner G, const owner N] {
+    -> ptr Function in G ∀[owner G, const owner N] {
     case computation of {
         null -> { return null in G }
         ref facts:const Computation in N -> {
@@ -1726,7 +1834,7 @@ export func decision(graph:Functions in G, entry:const ReachedText in N, call:co
                             const ref fn = make Function in G {
                                 id <- fresh(graph); package <- method.package; file = copy_bytes(method.filename) where [G -> S]
                                 result <- ScalarResult:ResultForm; site <- make ByteSpan { first <- expr.first; past <- expr.past }
-                                scratch <- false; installed <- false; cleanup = null; handler = null; captures = null; slots = make Slot in G { passing <- OrdinarySlot:Passing; pair <- false; binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
+                                reuse = null; scratch <- false; installed <- false; cleanup = null; handler = null; captures = null; slots = make Slot in G { passing <- OrdinarySlot:Passing; pair <- false; binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
                                 body = make Step in G {
                                     loans = null; arms = null; answer = null; kind <- Return:StatementKind; id <- fresh(graph); binder <- 0:ByteOffset; value = value
                                     limit = null; destination = null; group = null; alternative = null; next = null
@@ -2408,8 +2516,7 @@ func routine_body(graph:Functions in G, entry:const ReachedText in N, call:const
             case call.method of {
                 null -> { return null in G }
                 ref method:const FreeMethod in N -> {
-                    return selected_function(graph, entry, actions.facts, call.body,
-                        method.package, method.filename, method.name, edge, edge, actions, result, provider)
+                    return ordinary_function(graph, entry, call, method, actions.facts, edge, actions, result, provider)
                 }
             }
         }
