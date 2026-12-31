@@ -171,6 +171,7 @@ export data OwnerArgument {
 export data PredicateBody { const ref bytes:const ArrayLoan, const ref result:const Application }
 # A required product returned under an input role can be lent without a new placement.
 export data RequiredLoan {
+    const ref lexical:const Computation,
     ptr prior:const RequiredLoan,
     const ref declaration:const Statement, const ref source:const Application,
     # Absent only for a result in the activation selected by source.placement.

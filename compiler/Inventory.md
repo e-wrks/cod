@@ -13,6 +13,53 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Keep the document target through make
+
+At [ec50c910](https://github.com/e-wrks/cod/tree/ec50c910b449c8724527fd56c4bf291d259d644a),
+[primary](Parser.cod#L1344) distinguishes `make exception Fault` from
+`make exception in pool`. The former enters the exception branch.
+The latter reads a type named exception. For `make ( ⊗× ) next`,
+[construction](Parser.cod#L923) saves the byte range of ⊗× in the
+document after consuming the closing parenthesis.
+
+[GroupCalls](GroupCalls.cod) checks which captured parameters the
+call after Reader reception can use. The bounded document path
+requires the same link width for the document and parse session.
+[Values](Values.cod) saves that width during supplier preparation
+and restores the previous one on either exit. The controller
+still comes from the actual argument selected for the result role.
+The two nullable links into new_draft may both be absent. Its
+result still belongs to the document. That draft then supplies
+input three of primary. [Sequence](checking/Sequence.cod) retains
+the declaring computation of each fixed loan. Reading the result
+uses the slot there even after later growth. See CoD v0.13.1
+[owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#owner-qualified-construction)
+and [relocation](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
+
+A private 128-unit client prepared collect through during and
+delivered. It dropped note_syntax, returned an absent chain after
+during and replaced the declarations loop with its module_statement
+call. After new_draft that procedure called primary directly. The
+comparison kept the make dispatch and ordinary head, marked the
+exception and other paths with distinct leaves, and returned a
+shortened Expression just before or just after allocating Arguments.
+Two more versions compared first and past on that returned loan in
+opposite orders. The failing assertion kept the earlier writes,
+drained the saved cuts and released the lexical token.
+
+At packaged `-O0` and `-O2`, 3,112 checks per setting covered both
+equal widths, source bytes inside or outside the document, movement
+on every growth and failure at each allocation. Crossed widths
+with a document use withheld this path before emission. The
+[earlier reader loop](#run-the-declaration-loop-on-the-delivered-reader) still worked at all four widths.
+The unedited client emitted nothing. The argument lists, full
+exception branch and enclosing statement dispatch remain open.
+
+With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `13c12b59` and cod `1c0f1fa3` each read
+137 sources including 24 pcl through EOF, 2,201,799 and 2,201,781
+bytes respectively. Both stopped at preparation with status 1.
+
 ### Select a family at the requested spelling
 
 At [e54d8ecb](https://github.com/e-wrks/cod/tree/e54d8ecb302583c90ed7716fa5b37bdaed412601),

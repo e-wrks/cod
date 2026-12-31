@@ -175,9 +175,9 @@ export func shares_supply(outer:const CallInput in N, inner:const CallInput in N
     }
 }
 
-# A call after reception can use the lexical record while other
-# formals remain idle. Until their layout and callback destinations
-# are available, reject even forwarding one of those parameters.
+# A call after reception may use the lexical record. A captured
+# product can be used when its layout agrees. Until callback
+# destinations are represented, their formals must remain unused.
 func unused(names:const EntryNames in N, parameter:const Parameter in N) -> bool ∀[const owner N] {
     ptr cursor:const LocalUse in N = names.locals
     while (true) {
@@ -192,8 +192,8 @@ func unused(names:const EntryNames in N, parameter:const Parameter in N) -> bool
     return false
 }
 
-func view_only(body:const MethodBody in N, names:const EntryNames in N, inputs:const CallInputs in N,
-    receipt:const ViewReceipt in N) -> bool ∀[const owner N] {
+func received_inputs(body:const MethodBody in N, names:const EntryNames in N, inputs:const CallInputs in N,
+    receipt:const ViewReceipt in N, uniform:bool) -> bool ∀[const owner N] {
     case names.groups of { null -> {}; _ -> { return false } }
     case names.allocated of { null -> {}; _ -> { return false } }
     case names.records of { null -> {}; _ -> { return false } }
@@ -220,7 +220,14 @@ func view_only(body:const MethodBody in N, names:const EntryNames in N, inputs:c
                                     }
                                 }
                             }
-                            if (!unused(names, parameter)) return false
+                            if (!unused(names, parameter)) {
+                                if (!uniform) return false
+                                case product_role(arg) of { null -> { return false }; _ -> {} }
+                                case arg.record of {
+                                    null -> { case product_role(arg.forwarded) of { null -> { return false }; _ -> {} } }
+                                    ref record:const RecordBuild in N -> { case product_role(record.anchor) of { null -> { return false }; _ -> {} } }
+                                }
+                            }
                         }
                         parameters = parameter.next
                     }
@@ -233,7 +240,7 @@ func view_only(body:const MethodBody in N, names:const EntryNames in N, inputs:c
 }
 
 export func uses_receipt(actions:const Actions in N, call:const Application in N,
-    receipt:const ViewReceipt in N) -> bool ∀[const owner N] {
+    receipt:const ViewReceipt in N, uniform:bool) -> bool ∀[const owner N] {
     case receipt.invocation of {
         null -> { return false }
         ref site:const BodyInvocation in N -> { if (site.scope is not actions) return false }
@@ -255,7 +262,7 @@ export func uses_receipt(actions:const Actions in N, call:const Application in N
         ref body:const MethodBody in N -> {
             case body.names of {
                 null -> { return false }
-                ref names:const EntryNames in N -> { return view_only(body, names, call.inputs, receipt) }
+                ref names:const EntryNames in N -> { return received_inputs(body, names, call.inputs, receipt, uniform) }
             }
         }
     }
