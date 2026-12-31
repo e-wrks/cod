@@ -10,7 +10,7 @@ using "./Spelling.cod" { text_bytes, copy_bytes }
 using "./Syntax.cod" { Routine, Block, CaseArm, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
 using "./Revision.cod" { ReachedText, Revision }
 using "./Formation.cod" { MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
-using "./formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodType { UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, StringType, ArrayType } }
+using "./formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodType { RunePredicate, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, StringType, ArrayType } }
 using "./ProductStorage.cod" { FieldLocation, locate }
 using "./Project.cod" reached_file
 using "./checking/Definitions.cod" selected_file
@@ -68,6 +68,8 @@ func slots(fn:Function in G, facts:const Computation in N, edge:ByteLength) -> b
                 # A direct span still describes bytes. A managed array
                 # instead supplies its controller and count offset.
                 case item.target of {
+                    # A supplied function is not a scalar argument.
+                    RunePredicate -> { return false }
                     ArrayType { const ref vector = shape } -> { if (edge == 0:ByteLength && !octets(vector)) return false }
                     _ -> {}
                 }

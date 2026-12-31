@@ -9,7 +9,7 @@ using "./../Entry.cod" grouped_write
 using "./Runes.cod" { scalar_literal, decode_inputs }
 using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
 using "./../Formation.cod" { MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
-using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
+using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { RunePredicate, UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" view_input
@@ -18,7 +18,7 @@ using "./Entries.cod" { Checking, remember_call, magnitude, command_text, annota
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     ptr sequence_check:Checking,
@@ -265,9 +265,43 @@ func binary(ctx:Context in N, expr:const Expression in N, op:const Operation in 
     }
 }
 
+# A contributed overload could accept the bare literal under a
+# different type. Only the uncontested intrinsic gives this context.
+func unsigned_comparison(use:const FreeUse in N, target:const MethodType in N)
+    -> bool ∀[const owner N] {
+    case target of { UInt64Type -> {}; _ -> { return false } }
+    case use.methods of {
+        null -> {}
+        ref methods:const FreeMethods in N -> { case methods.first of { null -> {}; _ -> { return false } } }
+    }
+    return case use.facility of {
+        StandardAtMost -> true; StandardAtLeast -> true
+        StandardLess -> true; StandardGreater -> true
+        _ -> false
+    }
+}
+
+func leading_number(ctx:Context in N, expr:const Expression in N, op:const Operation in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    case family(ctx, op.first, op.past) of {
+        null -> { return null in N }
+        ref use:const FreeUse in N -> {
+            case operand(ctx, op.right) of {
+                null -> { return null in N }
+                ref right:const CheckedValue in N -> {
+                    if (!unsigned_comparison(use, right.target)) return null in N
+                    case number(ctx, op.left, right.target) of {
+                        null -> { return null in N }
+                        ref left:const CheckedValue in N -> { return binary(ctx, expr, op, left, use, right) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func operation(ctx:Context in N, expr:const Expression in N, op:const Operation in N, left:const CheckedValue in N)
     -> ptr const CheckedValue in N ∀[owner N] {
-    case op.negation of { null -> {}; _ -> { return null in N } }
     val both <- named(ctx.source, op.first, op.past, "&&") || named(ctx.source, op.first, op.past, "and")
     if (both || named(ctx.source, op.first, op.past, "||") || named(ctx.source, op.first, op.past, "or")) {
         case left.target of { BoolType -> {}; _ -> { return null in N } }
@@ -285,7 +319,10 @@ func operation(ctx:Context in N, expr:const Expression in N, op:const Operation 
         ref use:const FreeUse in N -> {
             ptr result:const CheckedValue in N = null
             if (op.right.kind == (Integer:ExpressionKind)) {
-                case left.target of { UInt8Type -> {}; _ -> { return null in N } }
+                case left.target of {
+                    UInt8Type -> {}
+                    _ -> { if (!unsigned_comparison(use, left.target)) return null in N }
+                }
                 result = number(ctx, op.right, left.target)
             } else {
                 result = operand(ctx, op.right)
@@ -317,6 +354,7 @@ func argument(ctx:Context in N, inputs:CallInputs in N, value:const CheckedValue
         return true
     }
     case value.target of {
+        RunePredicate -> { return relay_slot(null in N, inputs, value) }
         ProductType -> { return relay_slot(null in N, inputs, value) }
         HereType -> {
             case ctx.sequence_check of {
@@ -398,6 +436,71 @@ func sequence_result(ctx:Context in N, call:Application in N, header:const Metho
     }
 }
 
+func operands(ctx:Context in N, inputs:CallInputs in N, ptr cursor:const Argument in N)
+    -> bool ∀[owner N] {
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref arg:const Argument in N -> {
+                if (!positional(arg)) return false
+                if (!actual(ctx, inputs, arg.value)) return false
+                cursor = arg.next
+            }
+        }
+    }
+    return true
+}
+
+func actual(ctx:Context in N, inputs:CallInputs in N, expr:const Expression in N)
+    -> bool ∀[owner N] {
+    if (expr.kind == (Name:ExpressionKind)) {
+        case family(ctx, expr.first, expr.past) of {
+            null -> {}
+            ref use:const FreeUse in N -> { return supply_function(inputs, expr, use) }
+        }
+    }
+    case operand(ctx, expr) of {
+        null -> { return false }
+        ref value:const CheckedValue in N -> { return argument(ctx, inputs, value) }
+    }
+}
+
+func invoke_slot(ctx:Context in N, expr:const Expression in N, slot:const ValueSlot in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    case slot.target of { RunePredicate -> {}; _ -> { return null in N } }
+    case slot.input of {
+        null -> { return null in N }
+        ref input:const CallInput in N -> {
+            case input.function of {
+                null -> { return null in N }
+                ref chosen:const FunctionValue in N -> {
+                    const ref call = application(expr, chosen.use)
+                    if (!operands(ctx, call.inputs, expr.arguments)) return null in N
+                    if (!bind_function(call, slot, chosen)) return null in N
+                    return invoke(ctx, call)
+                }
+            }
+        }
+    }
+}
+
+# Follow the receiving routine with the actual closed selections
+# available to its statements, including a match in a loop.
+func takes_function(inputs:const CallInputs in N) -> bool ∀[const owner N] {
+    ptr cursor:const CallInput in N = inputs.first
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref arg:const CallInput in N -> {
+                if (arg.form == (SelectedFunction:InputForm)) return true
+                cursor = arg.next
+            }
+        }
+    }
+    return false
+}
+
 func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     if (use.role != (FreeFamily:FreeRole)) return null in N
@@ -421,20 +524,7 @@ func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse 
             }
         }
     }
-    val more <- true
-    while (more) {
-        case cursor of {
-            null -> { more <- false }
-            ref arg:const Argument in N -> {
-                if (!positional(arg)) return null in N
-                case operand(ctx, arg.value) of {
-                    null -> { return null in N }
-                    ref value:const CheckedValue in N -> { if (!argument(ctx, call.inputs, value)) return null in N }
-                }
-                cursor = arg.next
-            }
-        }
-    }
+    if (!operands(ctx, call.inputs, cursor)) return null in N
     if (use.facility == (TextDecode:Facility)) {
         if (!decode_inputs(ctx.facts, call.inputs)) return null in N
         const ref read = record(ctx, expr, DecodeRune:ValueAction, make UInt64Type in N {})
@@ -459,7 +549,7 @@ func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse 
             case selected.header of {
                 null -> { return null in N }
                 ref header:const MethodHeader in N -> {
-                    if (header.procedure) return sequence_result(ctx, call, header)
+                    if (header.procedure || takes_function(call.inputs)) return sequence_result(ctx, call, header)
                     case header.result of {
                         ProductType -> { return sequence_result(ctx, call, header) }
                         SumType -> { return sequence_result(ctx, call, header) }
@@ -847,6 +937,8 @@ func operand(ctx:Context in N, expr:const Expression in N) -> ptr const CheckedV
             case expr.operation of {
                 null -> { return null in N }
                 ref op:const Operation in N -> {
+                    case op.negation of { null -> {}; _ -> { return null in N } }
+                    if (op.left.kind == (Integer:ExpressionKind)) return leading_number(ctx, expr, op)
                     case operand(ctx, op.left) of {
                         null -> { return null in N }
                         ref left:const CheckedValue in N -> { return operation(ctx, expr, op, left) }
@@ -891,7 +983,12 @@ func operand(ctx:Context in N, expr:const Expression in N) -> ptr const CheckedV
                     case expr.literal of { null -> {}; _ -> { return null in N } }
                     case expr.clause of { null -> {}; _ -> { return null in N } }
                     case family(ctx, child.first, child.past) of {
-                        null -> { return null in N }
+                        null -> {
+                            case local(ctx, child) of {
+                                null -> { return null in N }
+                                ref slot:const ValueSlot in N -> { return invoke_slot(ctx, expr, slot) }
+                            }
+                        }
                         ref use:const FreeUse in N -> { return invocation(ctx, expr, use) }
                     }
                 }

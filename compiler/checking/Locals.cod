@@ -347,6 +347,7 @@ export func field_receiver(env:Environment in N, source:const SourceBytes in N,
 export func relay(ptr caller:const Application in N, actuals:CallInputs in N, value:const Expression in N, source:const CallInput in N)
     -> bool ∀[owner N] {
     case source.form of {
+        SelectedFunction -> {}
         LaunchText -> {}
         ImageText -> {}
         LocalText -> {}
@@ -363,6 +364,7 @@ export func relay(ptr caller:const Application in N, actuals:CallInputs in N, va
     }
     const ref arg = supply(actuals, value, source.form)
     arg.forwarded = source
+    arg.function = source.function
     arg.computed = source.computed
     arg.component = source.component
     if (arg.form == (SuppliedBody:InputForm)) { arg.relay = caller }
