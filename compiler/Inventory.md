@@ -13,6 +13,52 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Append initializer elements through the supplied rule
+
+At [92ebb374](https://github.com/e-wrks/cod/tree/92ebb3747ff5fcec82c0eeb8d972b54cc0aacff4),
+[init_inputs](Parser.cod#L872) supplies its actual element rule to
+[comma_list](Parser.cod#L157). In `make Link {a,, b,}` the middle
+gap records an expected initializer in the parser session and adds
+a zero-length MissingArgument at the comma in the document. The
+trailing comma adds nothing. A failed document reservation can
+leave the diagnostic registered and only the earlier arguments linked.
+
+[GroupCalls](GroupCalls.cod) selects the Reader slot from the lexical
+supplier. [Values](Values.cod) unpacks that live record before using
+its components. Each loan keeps its controller and offset. The
+ordinary expression result uses the selected draft input. The gap
+uses the explicit placement from args. [Bodies](checking/Bodies.cod)
+joins the invoked rule's demand for an installed input and its
+departure destination with the caller's. [ValueEmission](ValueEmission.cod)
+lets intervening full scopes drain and pass the departure on. Only
+the invocation under the selected installer owns the marker for
+rejection. A failed diagnostic allocation leaves that marker clear.
+See CoD v0.13.1 [effect installations in here callbacks](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#effect-installations-in-here-callbacks)
+and [bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#bottom-returning-here-symbols).
+
+A private 128-unit observer retained the earlier
+[shortened declarations and collect](#pass-the-installed-input-to-list-helpers).
+After new_draft the test caller takes the keyword and enters
+[construction](Parser.cod#L923) directly. It restores all of
+init_inputs and the three expression overloads. The test keeps the
+terminal part of primary. Type arguments, nonempty positional inputs,
+postfix and the last brace path of payload remain outside this run.
+Separate comparisons shortened the six- or eight-input expression
+or rejected a selected word. With the terminal rule, `make Link {x,;}`
+records the expected expression at the semicolon, skips attachment
+and returns through delivered with ConsumedFailure. Both this path
+and allocation failure restore cuts before releasing token storage.
+
+At each of packaged `-O0` and `-O2`, 4,128 comparisons covered the
+lists and rejection, plus 3,480 [close tests](#run-the-list-close-tests).
+They included both matching link widths, separate or shared source
+and document storage, moving growth and failing each reservation in
+turn. The intact caller withheld output. Nested construction through
+primary remains open. With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `7b394d66` and cod `46dd3c94` each read 137
+sources including 24 pcl to EOF, 2,229,319 and 2,229,301 bytes.
+Both stopped at preparation with status 1.
+
 ### Run the list close tests
 
 At [587e8c95](https://github.com/e-wrks/cod/tree/587e8c953a659b056caf0cf96652c03b76eb0199),
