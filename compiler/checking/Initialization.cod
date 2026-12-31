@@ -422,7 +422,7 @@ export func assign_local(ctx:Context in N, check:Checking in N, env:Environment 
                 case env.current of {
                     null -> { return false }
                     ref use:const LocalUse in N -> {
-                        case record_at(env, use.binder) of {
+                        case record_at(env.records, use.binder) of {
                             null -> { return false }
                             ref build:const RecordBuild in N -> {
                                 if (build.activation is not env.caller || !same_key(build.fields.product.key, dest.slot.target)) return false

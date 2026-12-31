@@ -404,16 +404,29 @@ func layout(records:const RecordBuild in N, ptr input:const CallInput in N) -> L
     }
 }
 
-# Only session products enter the nested reader until its captured
-# document arguments can carry a separate layout.
-export func captured_layout(supply:const CallInput in N, ptr input:const CallInput in N) -> bool ∀[const owner N] {
-    case product_role(input) of { null -> { return true }; _ -> {} }
+# Document slots can use the invocation's layout when the supplier
+# has already established that both link widths agree.
+export func captured_layout(supply:const CallInput in N, ptr input:const CallInput in N, uniform:bool) -> bool ∀[const owner N] {
+    case input of {
+        null -> { return true }
+        ref actual:const CallInput in N -> {
+            case actual.formal of {
+                null -> { return false }
+                ref slot:const FormalInput in N -> {
+                    case slot.target of { ProductType -> {}; _ -> { return true } }
+                    case slot.binder of { null -> { return false }; _ -> {} }
+                }
+            }
+        }
+    }
     case supply.captured of {
         null -> { return false }
         ref visible:const CapturedSlots in N -> {
             case visible.records of {
                 null -> { return true }
-                ref records:const RecordBuild in N -> { return layout(records, input) == (Session:Layout) }
+                ref records:const RecordBuild in N -> {
+                    return case layout(records, input) of { Session -> true; Document -> uniform; _ -> false }
+                }
             }
         }
     }

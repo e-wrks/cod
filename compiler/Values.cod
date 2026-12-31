@@ -18,7 +18,7 @@ using "./Project.cod" reached_file
 using "./checking/Definitions.cod" { selected_file, declared_product, declared_body }
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
-using "./checking/Locals.cod" { loan_anchor, bound_slot, visible_slot, live_flag }
+using "./checking/Locals.cod" { loan_anchor, fixed_at, record_at, bound_slot, visible_slot, live_flag }
 using "./checking/Calls.cod" { copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
@@ -131,15 +131,15 @@ func capture(graph:Functions in G, fn:Function in G, facts:const Computation in 
 # A forwarded rule names the original supplier's parameters. Unpack
 # only those it uses. Fixed words keep their value, managed loans
 # keep their controller and local flags keep their live storage.
-func supplied_slots(graph:Functions in G, fn:Function in G, facts:const Computation in N)
+func supplied_slots(graph:Functions in G, fn:Function in G, actions:const Actions in N)
     -> bool ∀[owner G, const owner N] {
-    case facts.supply of {
+    case actions.facts.supply of {
         null -> { return false }
         ref supply:const CallInput in N -> {
             case supply.group of {
                 null -> { return false }
                 ref group:const SuppliedGroup in N -> {
-                    return unpack_inputs(graph, fn, facts, supply, group.names.locals)
+                    return unpack_inputs(graph, fn, actions, supply, group.names.locals)
                 }
             }
         }
@@ -158,7 +158,9 @@ func unpack_slot(graph:Functions in G, fn:Function in G, facts:const Computation
             origin <- LiveSlot:LoanSource
         }
         _ -> {
-            if (slot.writable || copied_product(slot) || !captured_layout(supply, slot.input)) return false
+            if (slot.writable || copied_product(slot)) return false
+            val uniform <- graph.captured_edge == fn.storage_edge && fn.storage_edge != 0:ByteLength
+            if (!captured_layout(supply, slot.input, uniform)) return false
             case slot.target of { ViewResult -> { origin <- SuppliedView:LoanSource }; _ -> {} }
         }
     }
@@ -171,16 +173,23 @@ func unpack_slot(graph:Functions in G, fn:Function in G, facts:const Computation
     return true
 }
 
-func unpack_inputs(graph:Functions in G, fn:Function in G, facts:const Computation in N,
+func unpack_inputs(graph:Functions in G, fn:Function in G, actions:const Actions in N,
     supply:const CallInput in N, ptr cursor:const LocalUse in N) -> bool ∀[owner G, const owner N] {
     while (true) {
         case cursor of {
             null -> { return true }
             ref use:const LocalUse in N -> {
-                case visible_slot(facts, use.binder) of {
-                    null -> { return false }
+                case visible_slot(actions.facts, use.binder) of {
+                    null -> {
+                        # A fixed result is bound in the invocation or read
+                        # from its supplier at the actual operand.
+                        case fixed_at(actions.loan, use.binder) of {
+                            null -> { case record_at(actions.records, use.binder) of { null -> { return false }; _ -> {} } }
+                            ref loan:const RequiredLoan in N -> { if (loan.lexical is not actions.facts) return false }
+                        }
+                    }
                     ref slot:const ValueSlot in N -> {
-                        if (!unpack_slot(graph, fn, facts, supply, slot)) return false
+                        if (!unpack_slot(graph, fn, actions.facts, supply, slot)) return false
                     }
                 }
                 cursor = use.next
@@ -1230,7 +1239,7 @@ func captured_inputs(facts:const Computation in N, inputs:const CallInputs in N)
                     ref arg:const CallInput in N -> {
                         if (arg.form == (LexicalView:InputForm) || arg.form == (SuppliedBody:InputForm)) return false
                         case arg.record of { null -> {}; _ -> { return false } }
-                        if (!captured_layout(supply, arg.forwarded)) return false
+                        if (!captured_layout(supply, arg.forwarded, false)) return false
                         cursor = arg.next
                     }
                 }
@@ -2050,7 +2059,7 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
             null -> { return null in G }
             ref actions:const Actions in N -> {
                 case actions.borrowed of {
-                    null -> { if (!supplied_slots(graph, fn, facts)) return null in G }
+                    null -> { if (!supplied_slots(graph, fn, actions)) return null in G }
                     _ -> {}
                 }
             }
@@ -3048,15 +3057,33 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
             }
         }
     }
-    if (captured && arg.form != (SuppliedBody:InputForm)) {
+    if (arg.form != (SuppliedBody:InputForm)) {
         case facts.supply of {
-            null -> { return null in G }
+            null -> { if (captured) return null in G }
             ref supply:const CallInput in N -> {
-                val position <- supply_position(supply, arg.forwarded, arg.loan, arg.record, null in N)
-                if (position == 0:ComponentIndex) return null in G
-                const ref read = operation(graph, ReadCapture:ValueAction)
-                read.component <- position - 1:ComponentIndex
-                return read
+                # A record made by the supplier uses its position in the
+                # environment. The element's own result has a local slot.
+                # A call following reception already checked each used
+                # input in uses_receipt. Unused document formals there
+                # do not require the session layout.
+                val from_supplier <- captured
+                case arg.record of {
+                    null -> {}
+                    ref build:const RecordBuild in N -> {
+                        if (!captured && build.activation is supply.supplier) {
+                            case product_role(build.anchor) of { null -> { return null in G }; _ -> {} }
+                            if (edge == 0:ByteLength || graph.captured_edge != edge) return null in G
+                            from_supplier <- true
+                        }
+                    }
+                }
+                if (from_supplier) {
+                    val position <- supply_position(supply, arg.forwarded, arg.loan, arg.record, null in N)
+                    if (position == 0:ComponentIndex) return null in G
+                    const ref read = operation(graph, ReadCapture:ValueAction)
+                    read.component <- position - 1:ComponentIndex
+                    return read
+                }
             }
         }
     }

@@ -143,9 +143,8 @@ export func bound_slot(ptr first:const ValueSlot in N, site:ByteSpan) -> ptr con
     return null in N
 }
 
-export func fixed_at(env:const Environment in N, site:ByteSpan)
+export func fixed_at(ptr cursor:const RequiredLoan in N, site:ByteSpan)
     -> ptr const RequiredLoan in N ∀[const owner N] {
-    ptr cursor:const RequiredLoan in N = env.loan
     while (true) {
         case cursor of {
             null -> { return null in N }
@@ -158,9 +157,8 @@ export func fixed_at(env:const Environment in N, site:ByteSpan)
     return null in N
 }
 
-export func record_at(env:const Environment in N, site:ByteSpan)
+export func record_at(ptr cursor:const RecordBuild in N, site:ByteSpan)
     -> ptr const RecordBuild in N ∀[const owner N] {
-    ptr cursor:const RecordBuild in N = env.records
     while (true) {
         case cursor of {
             null -> { return null in N }
@@ -208,7 +206,7 @@ export func fixed_input(env:const Environment in N, value:const Expression in N,
             }
         }
     }
-    case fixed_at(env, site) of {
+    case fixed_at(env.loan, site) of {
         null -> {}
         ref loan:const RequiredLoan in N -> {
             const ref input = prepared_input(value, RequiredLoanInput:InputForm)
@@ -216,7 +214,7 @@ export func fixed_input(env:const Environment in N, value:const Expression in N,
             return input
         }
     }
-    case record_at(env, site) of {
+    case record_at(env.records, site) of {
         null -> { return null in N }
         ref build:const RecordBuild in N -> {
             const ref input = prepared_input(value, RecordLoan:InputForm)

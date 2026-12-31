@@ -7,14 +7,14 @@ using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, matches, same_word, text_escape }
 using "./../formation" { ReceiverMethods, MemberMethod, FormalInput, MethodType { ProductType, ViewResult, RequiredProduct, ParameterLoan, EnumType, ArrayPointer, ArrayReference, VoidType } }
 using "./../Syntax.cod" { Unit, Parameter, Statement, StatementKind, Block, BlockForm, CallbackLiteral, Expression, ExpressionKind, Argument, CallClause, Operation }
-using "./../Formation.cod" { ProductField, SuppliedGroup, EntryNames, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, inferred_members, ReceiverParameter, Facility, CatchBinding, DefinitionKey, same_key }
+using "./../Formation.cod" { RootProduct, ProductField, SuppliedGroup, EntryNames, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, inferred_members, ReceiverParameter, Facility, CatchBinding, DefinitionKey, same_key }
 using "./../Entry.cod" EntryNames
 using "./../Revision.cod" Revision
 using "./Substitution.cod" specialize
 using "./Views.cod" view_input
 using "./Locals.cod" { Environment, anchor, local_input, self_argument }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { ViewSelection, ViewLoan, Application, ViewReceipt, InstalledHandle, HandleBorrow, covered, application, member_application, OwnerArgument, ResultOwner, permits_owner, selected_result, CapturedSlots, CallInputs, MemberCall, Workspace, MemberUse, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, append_input, supply }
+using "./Calls.cod" { Initializers, RecordBuild, ViewSelection, ViewLoan, Application, ViewReceipt, InstalledHandle, HandleBorrow, covered, application, member_application, OwnerArgument, ResultOwner, permits_owner, selected_result, CapturedSlots, CallInputs, MemberCall, Workspace, MemberUse, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, append_input, supply }
 
 export data EntryChecks {
     ptr first_member:MemberCall, ptr last_member:MemberCall,
@@ -420,6 +420,10 @@ func receiver_members(check:const Checking in N, names:const EntryNames in N,
     loan:const CallInput in N) -> ptr const ReceiverMethods in N ∀[const owner N] {
     case loan.forwarded of {
         null -> {
+            case loan.record of {
+                null -> {}
+                ref build:const RecordBuild in N -> { return inferred_members(names, build.fields.product.key) }
+            }
             case loan.component of {
                 null -> {}
                 ref part:const ViewLoan in N -> {
