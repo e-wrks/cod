@@ -13,6 +13,55 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Move the cursor after scanning trivia
+
+At [2530c80b](https://github.com/e-wrks/cod/tree/2530c80b592a6aae5743e59b1246473c5f5478ae),
+[`look`](TokenReader.cod) reads the offset in the session and
+the size of the borrowed source before calling [scan](Lexer.cod).
+If the new token starts elsewhere it calls the selected
+[`move_cursor`](../bundled/pcl/Session.cod) with that first byte.
+Its `set_offset` clears the continuation only on a change. It always
+clears retry and error recovery and stores the supplied offset.
+
+[Preparation](Values.cod) uses the same argument loop for the
+procedure, the selected member and its helper. The receiver keeps
+its controller and offset. The following scalar is a value read
+at its argument site. [Layout](ProductStorage.cod) uses the
+selected declaration's size and alignment for direct inline fields
+of a borrowed product. In `run.state.offset` it adds the position
+of `state` to the session offset before accessing `offset`.
+A stored link instead occupies one edge of the actual owner.
+Deeper inline layouts without checked initializers remain pending.
+See CoD v0.12.1 [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#stored-fields),
+[Payload transfer and place selection](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#payload-transfer-and-place-selection)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement).
+
+A private 126-source observer took the checked application from
+the real reader and emitted its callees. Test entries called
+`look` and the selected member independently at packaged `-O0`
+and `-O2` with both edge widths. The comparison inspected the
+entire session and token including the surrounding bytes.
+
+- With `x  #abc`, LF and `x5`, offset zero kept both links and
+  recovery 17. A direct move to zero cleared retry and recovery
+  alone. From byte one the token covered [8,10), the cursor moved
+  to 8 and both links and recovery cleared. Cuts, registered count,
+  error offset, hint offset and outcome survived. A direct move
+  to 4,294,967,301 kept all offset bits.
+- The scanner reached a bad byte inside a comment and an empty
+  final token after spaces. Starting past the end failed without
+  moving the cursor. Reversing each guard independently, passing
+  the token end, adding one inside the selected method and moving
+  the error declaration before state each gave the expected
+  field effects at both widths.
+
+Both commands built with the [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2`. Each read 135 sources including
+24 pcl through EOF, 1,943,497 bytes for `cfe` and 1,943,479 for
+`cod`. Both returned 1 before publication. The isolated lookahead
+still needs its [reader](grammar/reader/Reader.cod) to deliver
+the borrowed components. Neither command built a successor.
+
 ### Scan a token into the caller's lexeme
 
 At [30c04441](https://github.com/e-wrks/cod/tree/30c044416db302b36630880432ebbbdce5be5200),
