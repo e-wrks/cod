@@ -479,7 +479,7 @@ func allocator(source:const SourceBytes in N, caller:const Application in N, wri
 }
 
 func placement(check:Checking in N, call:Application in N, binder:const ByteSpan in N,
-    spelling:const SourceBytes in N, lexical:bool) -> bool ∀[owner N] {
+    spelling:const SourceBytes in N, allow_here:bool) -> bool ∀[owner N] {
     ptr written:const Argument in N = null
     case call.expression.clause of {
         null -> { return false }
@@ -497,8 +497,8 @@ func placement(check:Checking in N, call:Application in N, binder:const ByteSpan
             case check.env of {
                 null -> { return false }
                 ref env:const Environment in N -> {
-                    if (lexical) {
-                        if (!named(check.source, item.value.first, item.value.past, "here")) return false
+                    if (named(check.source, item.value.first, item.value.past, "here")) {
+                        if (!allow_here) return false
                         if (!permits_owner(call.inputs, binder, env.caller, null in N)) return false
                         call.placement = make OwnerArgument in N {
                             written = item; binder = binder; activation = env.caller

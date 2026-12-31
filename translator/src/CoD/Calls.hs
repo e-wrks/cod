@@ -1799,8 +1799,8 @@ inspectArms scope locals site@(Written _ subject) arms check = do
     bindStored _ fields (env,code) (ValueField binder) = do
       L.Field _ slot shape pos <- fieldAt fields binder
       case (slot,shape) of
-        (Inline h,L.Direct C.WordCell) ->
-          receiveScalar env code binder (storedScalar h C.WordCell) (C.Read C.WordCell pos C.CaseTarget)
+        (Inline h,L.Direct cell) | cell == C.WordCell || cell == C.Logical ->
+          receiveScalar env code binder (storedScalar h cell) (C.Read cell pos C.CaseTarget)
         _ -> at binder "unsupported stored value"
     copied fields = foldM (bindField (numbered fields)) (locals,[])
     bindField fields (env,code) (ValueField binder@(Written _ label)) = do

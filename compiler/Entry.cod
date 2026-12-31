@@ -3,7 +3,7 @@ default {}
 
 using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, arm_binding, PresenceBinding, RecordLocal, byte_slot, byte_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members, resolve_product }
+using "./Formation.cod" { Bindings, EntryNames, arm_binding, PresenceBinding, RecordLocal, pointer_slot, byte_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, RootProduct, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members, resolve_product }
 using "./ByteCopy.cod" zero_filled_size
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
@@ -461,7 +461,7 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                         case item.target of {
                             null -> { return stop(names, item.first, item.past) }
                             ref ty:const TypeUse in N -> {
-                                if (!byte_slot(names, scope, source, item, ty)) return stop(names, item.first, item.past)
+                                if (!pointer_slot(names, scope, source, item, ty)) return stop(names, item.first, item.past)
                             }
                         }
                     }

@@ -3528,3 +3528,23 @@ for `cfe` and 1,382,091 for `cod`. Both returned 1 without a successor.
 The [saved and immediate comparison](../design/Building.md#run-the-protected-usage-branch)
 exercised the shared `usage` and `report` implementations on a separate
 entry with a supported continuation.
+
+## Store target access in a method result
+
+The production checker copies a nullable product's target access with
+its key and result role. At [305879bf](https://github.com/e-wrks/cod/tree/305879bf68c9a75d60c896d297267e7bd871bc4a)
+the seed uses the existing one-byte Boolean cell in a stored alternative.
+The earlier seed at [5685b4ef](#carry-a-checked-status-into-preparation)
+stopped at `selected_result(size)` in InputOperation.cod with the new
+MethodType. Dropping that cell would lose the distinction between a
+writable result of `find` and a readonly loan of the same publication.
+
+Two clean builds with the [pinned tools](../tools/README.md) produced
+SHA-256 `bce9f32ee1d54e4dcd7e01aa1e4d4ffcd31e652119cc9b9e6a7d11d3edeac521`.
+Both passed the source, meaning, launch and delivery comparisons.
+The command inventories, both C++ trees and RequireOperand output
+matched. In a separate client three Boolean fields surrounded a required
+link and a branded 4294967301. Opposite triples retained their values
+while the linked cell changed from 71 to 83. Both 32- and 64-bit owners
+gave 64 at `-O0` and `-O2`. Both seeds also generated identical trees
+for each [publication lookup caller](../compiler/Inventory.md#bind-the-publication-lookup).

@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Follow [note_source](compiler/Discovery.cod) from each load arm. A prior publication with matching package and path must retain its identity after growth.
+- **In progress** `prod-compiler` — Check the [publication walk and update](compiler/Discovery.cod). Repeating a package and path must change the original record without adding a duplicate.
+- **Delivered** `prod-compiler` — Both load arms now [bind the publication lookup](compiler/Inventory.md#bind-the-publication-lookup). Its writable result keeps the sources owner even with a shorter-lived path.
 - **Delivered** `prod-compiler` — Both [saved entries](design/Building.md#run-the-protected-project-read) distinguished empty content, absence and I/O failure through the protected project read with bounded continuations.
-- **Delivered** `prod-compiler` — An [isolated emitted read](compiler/Inventory.md#emit-the-checked-file-read) used the bundled input provider and distinguished empty content, absence and I/O failure at both widths.
 
 ### Proof
 

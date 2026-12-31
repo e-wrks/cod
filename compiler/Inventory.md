@@ -13,6 +13,34 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Bind the publication lookup
+
+At [27b73b82](https://github.com/e-wrks/cod/tree/27b73b82c6560d57d2271654ccb568a269781d98),
+both arms of [load](Project.cod) reach the call to `find` inside
+[note_source](Discovery.cod) during checking. The grant on the sources
+parameter places the filename in D. The selected result role of `find`
+retains D even on absence. The writable target permits a later state
+change under a borrowing role. Allocation still needs its own grant.
+See CoD v0.12.1 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement)
+and [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction).
+
+A private 108-unit observer followed the checked calls from the cfe
+entry. It found both placements and both writable receipts (96), also
+with renamed locals and owner binders. A readonly receipt gave 97.
+A forwarding helper took the path first and the sources second. With
+the filename in D and again in the short-lived lexical owner, the result
+still selected the second input (96). With both formals under a single
+owner and the allocated array first, checking stops explicitly. The
+current receipt follows a forwarded product as its owner witness.
+The body of `find`, the match on
+`prior` and execution of the update or insertion remain open.
+
+Using the [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2`, the [per-file comparison](../translator/README.md#independent-reads-and-their-limit)
+matched all 122 files and EOFs per command, including 24 pcl files.
+`cfe` read 1,616,606 bytes and `cod` read 1,616,588. Both returned 1 on
+their own sources with the preparation diagnostic and no successor.
+
 ### Emit the checked file read
 
 At [13f59274](https://github.com/e-wrks/cod/tree/13f59274587e0a422a3f1d159c525e968fe9496e)

@@ -6,7 +6,7 @@ using "./../Spelling.cod" matches
 using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, Operation, Argument, Statement }
-using "./../Formation.cod" { Facility, ByteSlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, PointerField, same_key }
+using "./../Formation.cod" { Facility, ProductSlot, ByteSlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, PointerField, same_key }
 using "./../formation" { FreeMethods, FreeMethod, MemberMethod, BuilderMethods, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereVoid, HandleType, ByteArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
@@ -84,7 +84,13 @@ export data LocalHandle { const ref declaration:const Statement, const ref acqui
 export data ArrayMatch {
     const ref subject:const ArrayLoan, const ref binding:const PresenceBinding, const ref owner_input:const CallInput,
 }
+# An ordinary nullable receipt records the actual input that lent
+# the result owner. Absence does not change it.
+export data ProductReceipt {
+    const ref slot:const ProductSlot, const ref call:const Application, const ref owner_input:const CallInput,
+}
 export data Actions {
+    ptr link:const ProductReceipt,
     ptr matched:const ArrayMatch,
     ptr handle:const LocalHandle, ptr buffer:const ByteAllocation,
     const ref facts:const Computation, ptr calls:const Application, ptr members:const MemberCall,
@@ -333,6 +339,15 @@ export func permits_owner(inputs:const CallInputs in N, binder:const ByteSpan in
 # A received array, an allocation and an anchored record can all
 # witness the same owner while retaining different target permissions.
 func witness(arg:const CallInput in N) -> ptr const CallInput in N ∀[const owner N] {
+    case array_loan_input(arg) of {
+        null -> {}
+        ref loan:const ArrayLoan in N -> {
+            case loan.source.destination of {
+                null -> {}
+                ref target:const ResultOwner in N -> { return target.allocator }
+            }
+        }
+    }
     case arg.matched of {
         null -> {}
         ref match:const ArrayMatch in N -> { return match.owner_input }
