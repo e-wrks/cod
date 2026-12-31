@@ -13,6 +13,47 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the input handle
+
+At [180c11aa](https://github.com/e-wrks/cod/tree/180c11aa4206f7206c616b7228377ce322a8aeaf)
+[read_if_present](../bundled/os/file/Input.cod) receives the
+[lexical path](#keep-the-path-and-file-bytes-in-their-own-owners).
+The [acquisition check](checking/NativeCalls.cod) shared with the
+stderr installation selects the constructor and its nominal result.
+The local owns the successful acquisition. Every handle argument
+borrows that same instance. See CoD v0.12.1
+[Native handles](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/NativeInterop.md#native-handles).
+
+The [checked sequence](checking/Sequence.cod) retains the branch on
+`!present`. An ordinary false from open returns absence in B. A checked
+I/O departure skips the return. A present file, even an empty one,
+reaches size, exact read and finish. The size slot converted to
+`ByteOffset` gives the extent of the zero-filled array in B. The read
+borrows writable bytes under a nonallocating owner. Only after finish
+does the function lend those bytes readonly. Scope exit still owes
+disposal on every acquired path.
+
+A private 104-unit observer at `-O2` found all four loans and the
+selected buffer through the actual `cfe` entry (94). Renaming the
+handle local and both array types or inserting a prior routine kept
+94. Removing the negation gave 155. Dropping read or finish gave
+144 or 151, and doubling finish gave 154. Changing the native finish
+declaration and its call together gave 152. A nonzero fill left the
+body outside this subset (130).
+
+A separate saved `cod` with [the bounded compile tail](../design/Building.md#run-the-entry-name-check)
+exercised [Boolean negation](ValueEmission.cod) on the final comparison
+in [logical_file](Discovery.cod). For `界/__main__.cod`, `界/start.cod`
+and `a/`, the original gave 37, 1, 1. Both `!` and `not` gave 1, 37, 1
+with the expected diagnostic on each failure. Two spaced negations
+restored the first results. The trailing slash failed before the comparison.
+
+The [same seed](../design/Building.md#run-the-output-guard) and packaged
+`-O2` build read 116 files each, 24 pcl, with 1,544,777 bytes for
+`cfe` and 1,544,759 for `cod`. Each file matched the inventory through
+EOF. Both commands returned 1 at preparation. Emitting the checked
+file operations and producing a successor remain open.
+
 ### Keep the path and file bytes in their own owners
 
 At [1ed836b7](https://github.com/e-wrks/cod/tree/1ed836b7292b6b02ea19b98daa01fb66b2da8152)
