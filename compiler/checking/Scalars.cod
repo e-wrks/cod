@@ -100,7 +100,7 @@ func family(ctx:Context in N, first:ByteOffset, past:ByteOffset) -> ptr const Fr
 export func record(ctx:Context in N, expr:const Expression in N, operation_kind:ValueAction, target:const MethodType in N)
     -> ref CheckedValue in N ∀[owner N] {
     const ref checked = make CheckedValue in N {
-        expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; presence = null; record = null; member = null; projection = null; slot = null; call = null; next = ctx.facts.values
+        expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; presence = null; record = null; member = null; projection = null; part = null; slot = null; call = null; next = ctx.facts.values
     }
     ctx.facts.values = checked
     return checked
@@ -325,22 +325,7 @@ func argument(ctx:Context in N, inputs:CallInputs in N, value:const CheckedValue
         }
         _ -> { computed(inputs, value) return true }
     }
-    case value.slot of {
-        null -> { return false }
-        ref item:const ValueSlot in N -> {
-            case item.input of {
-                null -> { return false }
-                ref original:const CallInput in N -> {
-                    if (original.form != (ArrayInput:InputForm) && original.form != (ImageText:InputForm)) return false
-                    const ref arg = supply(inputs, value.expression, original.form)
-                    arg.bytes = original.bytes
-                    arg.computed = original.computed
-                    arg.forwarded = original
-                    return true
-                }
-            }
-        }
-    }
+    return relay_slot(null in N, inputs, value)
 }
 
 func positional(arg:const Argument in N) -> bool ∀[const owner N] {
@@ -371,12 +356,12 @@ func text_byte(inputs:const CallInputs in N) -> bool ∀[const owner N] {
     }
 }
 
-# A procedure can observe an installation or transfer through a
-# supplied group. Follow its own statement sequence under this caller.
-func procedure_result(ctx:Context in N, call:Application in N, header:const MethodHeader in N)
+# Follow procedures and producers of product values under this caller.
+# Their statements are a separate demand from the use of the result.
+func sequence_result(ctx:Context in N, call:Application in N, header:const MethodHeader in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     case header.departure of { null -> {}; _ -> { return null in N } }
-    case header.result of { BoolType -> {}; _ -> { if (!word(header.result)) return null in N } }
+    case header.result of { BoolType -> {}; ProductType -> {}; _ -> { if (!word(header.result)) return null in N } }
     case ctx.sequence_check of {
         null -> { return null in N }
         ref check:Checking in N -> {
@@ -425,7 +410,11 @@ func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse 
             case selected.header of {
                 null -> { return null in N }
                 ref header:const MethodHeader in N -> {
-                    if (header.procedure) return procedure_result(ctx, call, header)
+                    if (header.procedure) return sequence_result(ctx, call, header)
+                    case header.result of {
+                        ProductType -> { return sequence_result(ctx, call, header) }
+                        _ -> {}
+                    }
                 }
             }
         }
@@ -533,21 +522,24 @@ func conditional(ctx:Context in N, expr:const Expression in N, test:const Expres
     }
 }
 
+func product_type(entry:const ReachedText in N, ty:const MethodType in N)
+    -> ptr const RootProduct in N ∀[const owner N] {
+    case ty of {
+        ProductType {const ref key = product} -> { return declared_product(entry, key) }
+        _ -> { return null in N }
+    }
+}
+
 # Keep the declaring product, the actual owner input and each
 # intervening link. A readonly root or link limits later access.
 func projected(ctx:Context in N, expr:const Expression in N, label:ByteSpan, ty:const MethodType in N,
     origin:const CallInput in N, readonly:bool, ptr base:const Projection in N,
     ptr receiver:const ProductMatch in N) -> ptr const CheckedValue in N ∀[owner N] {
-    case ty of {
-        ProductType {const ref key = product} -> {
-            case declared_product(ctx.entry, key) of {
-                null -> { return null in N }
-                ref product:const RootProduct in N -> {
-                    return member_value(ctx, expr, label, product, origin, readonly, base, receiver)
-                }
-            }
+    case product_type(ctx.entry, ty) of {
+        null -> { return null in N }
+        ref product:const RootProduct in N -> {
+            return member_value(ctx, expr, label, product, origin, readonly, base, receiver)
         }
-        _ -> { return null in N }
     }
 }
 
@@ -679,6 +671,46 @@ func borrowed_field(ctx:Context in N, expr:const Expression in N, label:ByteSpan
     }
 }
 
+# The value receipt currently supports a product of inline words.
+# A product header alone could also describe a loan-bearing record.
+func word_product(entry:const ReachedText in N, ty:const MethodType in N) -> bool ∀[const owner N] {
+    ptr cursor:const ProductField in N = null
+    case product_type(entry, ty) of {
+        null -> { return false }
+        ref product:const RootProduct in N -> { cursor = product.first }
+    }
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref field:const ProductField in N -> {
+                if (field.declaration.mode != (Plain:FieldMode) || !word(field.target)) return false
+                cursor = field.next
+            }
+        }
+    }
+    return true
+}
+
+# Read a saved value from its own slot, independently of any loans
+# passed to the producer.
+func part(ctx:Context in N, expr:const Expression in N, label:ByteSpan, slot:const ValueSlot in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    case product_type(ctx.entry, slot.target) of {
+        null -> { return null in N }
+        ref product:const RootProduct in N -> {
+            case product_member(ctx.source, product, label) of {
+                null -> { return null in N }
+                ref field:const ProductField in N -> {
+                    const ref read = record(ctx, expr, ReadPart:ValueAction, field.target)
+                    read.slot = slot
+                    read.part = field
+                    return read
+                }
+            }
+        }
+    }
+}
+
 func project(ctx:Context in N, expr:const Expression in N, base:const Expression in N, label:ByteSpan)
     -> ptr const CheckedValue in N ∀[owner N] {
     if (base.kind == (Field:ExpressionKind)) {
@@ -726,7 +758,7 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
                 _ -> {}
             }
             case slot.input of {
-                null -> { return null in N }
+                null -> { return part(ctx, expr, label, slot) }
                 ref arg:const CallInput in N -> {
                     case arg.formal of {
                         null -> { return null in N }
@@ -881,6 +913,7 @@ func destination(ctx:Context in N, dest:const Expression in N) -> ptr const Chec
     case operand(ctx, dest) of {
         null -> { return null in N }
         ref left:const CheckedValue in N -> {
+            if (left.operation_kind == (ReadPart:ValueAction)) return null in N
             case left.slot of {
                 null -> {
                     case left.projection of {
@@ -983,6 +1016,9 @@ func statement(ctx:Context in N, item:const Statement in N, expr:const Expressio
                         null -> { return false }
                         ref site:const ByteSpan in N -> {
                             case value.target of {
+                                ProductType -> {
+                                    if (value.operation_kind != (PendingCall:ValueAction) || !word_product(ctx.entry, value.target)) return false
+                                }
                                 EnumType -> {}
                                 BoolType -> {}
                                 _ -> { if (!word(value.target)) return false }
