@@ -1,0 +1,277 @@
+"""Prepare the filename builder from its supplied texts and the selected writes."""
+default {}
+
+using "bytes" ByteOffset
+using "cod/operators" (==)
+using "string/Builder.cod" StringBuilder
+using "pcl" { ByteSpan, SourceBytes }
+using "./Syntax.cod" { StatementKind, Statement, Expression, Block, Routine }
+using "./Formation.cod" { BuilderLocal, MethodBody }
+using "./Revision.cod" { Revision, ReachedText }
+using "./checking" { Actions, Application, CallInput, CallInputs, MemberCall, InputForm, Workspace }
+using "./checking/Calls.cod" ValueSlot
+using "./checking/Definitions.cod" selected_file
+using "./Launch.cod" { parameter, ArgumentLoad }
+using "./Values.cod" { Functions, Function, ValueId, decision, LiteralData, fresh }
+using "./Message.cod" literal
+using "./Spelling.cod" text_bytes
+using "./InputOperation.cod" { first_statement, follows }
+
+export data Piece {
+    id:ValueId, ptr argument:const ArgumentLoad, size:UInt64, ptr next:Piece,
+}
+export data Filename {
+    role:UInt64, const ref demand:const Function, const ref condition:const Function,
+    const ref yes:const Piece, const ref no:const Piece, ptr tail:const Piece,
+}
+
+# Follow the actuals from the append through the joining routine,
+# load and read_project to the command parameter.
+func launch(caller:const Application in N, loads:const ArgumentLoad in G, input:const CallInput in N)
+    -> ptr const ArgumentLoad in G ∀[const owner N, const owner G] {
+    ptr cursor:const CallInput in N = input
+    while (true) {
+        case cursor of {
+            null -> { return null in G }
+            ref current:const CallInput in N -> {
+                case parameter(caller, current, loads) of {
+                    null -> { cursor = current.forwarded }
+                    ref arg:const ArgumentLoad in G -> { return arg }
+                }
+            }
+        }
+    }
+    return null in G
+}
+
+func piece(graph:Functions in G, caller:const Application in N, loads:const ArgumentLoad in G,
+    source:const SourceBytes in N, input:const CallInput in N) -> ptr Piece in G ∀[owner G, const owner N] {
+    val id <- fresh(graph)
+    case input.forwarded of {
+        null -> {
+            if (input.form != (ImageText:InputForm)) return null in G
+            const ref out = make StringBuilder()
+            if (!literal(out, source, input.expression)) return null in G
+            const ref text = make String(out)
+            const ref bytes = text_bytes(text) where [G -> W]
+            graph.literals = make LiteralData in G { id <- id; bytes = bytes; next = graph.literals }
+            return make Piece in G { id <- id; argument = null; size <- bytes.size:UInt64; next = null }
+        }
+        _ -> {
+            case launch(caller, loads, input) of {
+                null -> { return null in G }
+                ref arg:const ArgumentLoad in G -> {
+                    return make Piece in G { id <- id; argument = arg; size <- 0:UInt64; next = null }
+                }
+            }
+        }
+    }
+}
+
+# Consume every append in its own arm, before the common suffix.
+func append(graph:Functions in G, loads:const ArgumentLoad in G, caller:const Application in N,
+    source:const SourceBytes in N, builder:const Workspace in N, call:const MemberCall in N,
+    ptr statement:const Statement in N, single:bool) -> ptr Piece in G ∀[owner G, const owner N] {
+    case statement of {
+        null -> { return null in G }
+        ref item:const Statement in N -> {
+            if (single) { case item.next of { null -> {}; _ -> { return null in G } } }
+            if (item.kind != (ExpressionStatement:StatementKind)) return null in G
+            case call.primitive of { null -> { return null in G }; _ -> {} }
+            case item.value of {
+                null -> { return null in G }
+                ref use:const Expression in N -> { if (use is not call.expression) return null in G }
+            }
+            case call.inputs.first of {
+                null -> { return null in G }
+                ref dest:const CallInput in N -> {
+                    case dest.workspace of {
+                        null -> { return null in G }
+                        ref local:const Workspace in N -> { if (local is not builder) return null in G }
+                    }
+                    case dest.next of {
+                        null -> { return null in G }
+                        ref input:const CallInput in N -> {
+                            return piece(graph, caller, loads, source, input)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func branch(graph:Functions in G, loads:const ArgumentLoad in G, caller:const Application in N,
+    source:const SourceBytes in N, builder:const Workspace in N, call:const MemberCall in N,
+    ptr arm:const Block in N) -> ptr Piece in G ∀[owner G, const owner N] {
+    case arm of {
+        null -> { return null in G }
+        ref block:const Block in N -> { return append(graph, loads, caller, source, builder, call, block.body, true) }
+    }
+}
+
+func writes(graph:Functions in G, loads:const ArgumentLoad in G, caller:const Application in N,
+    source:const SourceBytes in N, builder:const Workspace in N, first:const MemberCall in N, test:const Statement in N,
+    role:UInt64, demand:const Function in G, condition:const Function in G) -> ptr const Filename in G ∀[owner G, const owner N] {
+    ptr cursor:const MemberCall in N = null
+    ptr sequence:Piece in G = null
+    ptr last:Piece in G = null
+    ptr selected:const Piece in G = branch(graph, loads, caller, source, builder, first, test.group)
+    ptr other:const Piece in G = null
+    case first.next of {
+        null -> { return null in G }
+        ref second:const MemberCall in N -> {
+            other = branch(graph, loads, caller, source, builder, second, test.alternative)
+            cursor = second.next
+        }
+    }
+    ptr suffix:const Statement in N = test.next
+    while (true) {
+        case suffix of {
+            null -> {
+                case cursor of { null -> {}; _ -> { return null in G } }
+                case selected of {
+                    null -> { return null in G }
+                    ref yes:const Piece in G -> {
+                        case other of {
+                            null -> { return null in G }
+                            ref no:const Piece in G -> {
+                                return make Filename in G {
+                                    role <- role; demand = demand; condition = condition; yes = yes; no = no; tail = sequence
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            ref item:const Statement in N -> {
+                case cursor of {
+                    null -> { return null in G }
+                    ref call:const MemberCall in N -> {
+                        case append(graph, loads, caller, source, builder, call, item, false) of {
+                            null -> { return null in G }
+                            ref value:Piece in G -> {
+                                case last of { null -> { sequence = value }; ref prior:Piece in G -> { prior.next = value } }
+                                last = value
+                            }
+                        }
+                        cursor = call.next
+                    }
+                }
+                suffix = item.next
+            }
+        }
+    }
+    return null in G
+}
+
+func choice(graph:Functions in G, entry:const ReachedText in N, call:const Application in N,
+    steps:const Actions in N, input:const CallInput in N, item:const Statement in N)
+    -> ptr const Function in G ∀[owner G, const owner N] {
+    case item.value of {
+        null -> { return null in G }
+        ref expr:const Expression in N -> { return decision(graph, entry, call, steps.facts, input, expr) }
+    }
+}
+
+func joining(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
+    loads:const ArgumentLoad in G, builder:const Workspace in N, join:const Application in N,
+    steps:const Actions in N, arg:const CallInput in N, role:UInt64, demand:const Function in G)
+    -> ptr const Filename in G ∀[owner G, const owner N] {
+    case steps.continuation of { null -> {}; _ -> { return null in G } }
+    case selected_file(entry, join) of {
+        null -> { return null in G }
+        ref file:const ReachedText in N -> {
+            case first_statement(join) of {
+                null -> { return null in G }
+                ref test:const Statement in N -> {
+                    if (test.kind != (Branch:StatementKind)) return null in G
+                    case choice(graph, entry, join, steps, arg, test) of {
+                        null -> { return null in G }
+                        ref condition:const Function in G -> {
+                            case steps.members of {
+                                null -> { return null in G }
+                                ref first:const MemberCall in N -> {
+                                    return writes(graph, loads, caller, file.revision.source, builder, first, test,
+                                        role, demand, condition)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# The only local argument is the demand just computed. Text inputs are
+# already prepared launch arguments and the builder is the live workspace.
+func demand_input(join:const Application in N, site:ByteSpan, builder:const Workspace in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    ptr cursor:const CallInput in N = join.inputs.first
+    ptr found:const CallInput in N = null
+    while (true) {
+        case cursor of {
+            null -> { return found }
+            ref item:const CallInput in N -> {
+                case item.form of {
+                    LaunchText -> {}
+                    ImageText -> {}
+                    BuilderLoan -> {
+                        case item.workspace of {
+                            null -> { return null in N }
+                            ref dest:const Workspace in N -> { if (dest is not builder) return null in N }
+                        }
+                    }
+                    LocalValue -> {
+                        case found of { null -> {}; _ -> { return null in N } }
+                        case item.slot of {
+                            null -> { return null in N }
+                            ref value:const ValueSlot in N -> {
+                                if (value.binder.first != site.first) return null in N
+                                found = item
+                            }
+                        }
+                    }
+                    _ -> { return null in N }
+                }
+                cursor = item.next
+            }
+        }
+    }
+    return null in N
+}
+
+export func filename(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
+    loads:const ArgumentLoad in G, load:const Application in N, steps:const Actions in N,
+    role:const CallInput in N, builder:const Workspace in N, join:const Application in N)
+    -> ptr const Filename in G ∀[owner G, const owner N] {
+    case first_statement(load) of {
+        null -> { return null in G }
+        ref item:const Statement in N -> {
+            if (item.kind != (ValueBinding:StatementKind) || !follows(builder.local.declaration, item)) return null in G
+            case choice(graph, entry, load, steps, role, item) of {
+                null -> { return null in G }
+                ref demand:const Function in G -> {
+                    case item.binding of {
+                        null -> { return null in G }
+                        ref site:const ByteSpan in N -> {
+                            case demand_input(join, site, builder) of {
+                                null -> { return null in G }
+                                ref arg:const CallInput in N -> {
+                                    case join.actions of {
+                                        null -> { return null in G }
+                                        ref actions:const Actions in N -> {
+                                            return joining(graph, entry, caller, loads, builder, join, actions,
+                                                arg, role.magnitude, demand)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

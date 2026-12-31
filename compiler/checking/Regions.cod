@@ -211,7 +211,7 @@ func leading(check:Checking in N, result:StatusBody in N, first:const Statement 
 # Only the taken branch constructs text. The lexical target survives
 # delivery to report, but the binding is confined to this branch.
 func text_return(check:Checking in N, env:Environment in N, result:StatusBody in N,
-    names:const EntryNames in N, block:const Block in N) -> ptr const TextReturn in N ∀[owner N] {
+    names:const EntryNames in N, block:const Block in N) -> ptr TextReturn in N ∀[owner N] {
     case block.body of {
         null -> { return null in N }
         ref first:const Statement in N -> { return text_status(check, env, result, names, first) }
@@ -268,7 +268,7 @@ func protected_test(check:Checking in N, env:Environment in N, result:StatusBody
     case test of {
         null -> { return false }
         ref selected:const Condition in N -> {
-            ptr taken:const TextReturn in N = null
+            ptr taken:TextReturn in N = null
             case branch.group of {
                 null -> { return false }
                 ref block:const Block in N -> { taken = text_return(check, env, result, names, block) }
@@ -276,7 +276,7 @@ func protected_test(check:Checking in N, env:Environment in N, result:StatusBody
             check.handler = null
             case taken of {
                 null -> { return false }
-                ref normal:const TextReturn in N -> {
+                ref normal:TextReturn in N -> {
                     return handle_read(check, env, result, handler, item, branch, selected, normal)
                 }
             }
@@ -286,7 +286,7 @@ func protected_test(check:Checking in N, env:Environment in N, result:StatusBody
 
 func handle_read(check:Checking in N, env:Environment in N, result:StatusBody in N,
     handler:const CatchBinding in N, item:const Statement in N, branch:const Statement in N,
-    selected:const Condition in N, normal:const TextReturn in N) -> bool ∀[owner N] {
+    selected:const Condition in N, normal:TextReturn in N) -> bool ∀[owner N] {
     val clause <- handler.clause.keyword
     result.gap = make ByteSpan in N { first <- clause.first; past <- clause.past }
     case handler.target of { null -> { return false }; _ -> {} }
@@ -300,7 +300,7 @@ func handle_read(check:Checking in N, env:Environment in N, result:StatusBody in
     env.current = locals
     case check.last_call of {
         null -> { return false }
-        ref status:const Application in N -> {
+        ref status:Application in N -> {
             result.protected = make ProtectedTest in N {
                 condition = selected; branch = branch; taken = normal
                 handler = handler; status = status; following = item.next
@@ -598,6 +598,7 @@ func after_try(check:Checking in N, env:Environment in N, result:StatusBody in N
     case next of {
         null -> { return true }
         ref item:const Statement in N -> {
+            if (item.kind == (Return:StatementKind)) return literal_return(check, env, result, item)
             if (item.kind != (Match:StatementKind)) return true
             case names.presence of {
                 null -> { return true }

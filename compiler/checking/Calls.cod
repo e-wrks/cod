@@ -121,9 +121,10 @@ export data RecordBuild {
     const ref declaration:const Statement, const ref fields:const Initializers,
     const ref activation:const Application, ptr anchor:const CallInput, ptr previous:const RecordBuild,
 }
-# Ends at the selected call. This is not a checked return from its caller.
+# A direct return of this receipt closes the prefix only when it is the final statement.
 export data CallPrefix {
     const ref records:const RecordBuild, const ref binding:const Statement, const ref call:const Application,
+    ptr returned:const Statement,
 }
 
 # The initializer produces this owner only on normal delivery. One
@@ -167,8 +168,8 @@ export data TextReturn { const ref text:const TextCopy, const ref status:Applica
 # On normal delivery the condition chooses the branch. A checked
 # departure skips both continuations and enters the handler instead.
 export data ProtectedTest {
-    const ref condition:const Condition, const ref branch:const Statement, const ref taken:const TextReturn,
-    const ref handler:const CatchBinding, const ref status:const Application,
+    const ref condition:const Condition, const ref branch:const Statement, const ref taken:TextReturn,
+    const ref handler:const CatchBinding, const ref status:Application,
     ptr following:const Statement,
 }
 # Test the current slot after the read. Its earlier initialization
@@ -236,7 +237,7 @@ export data StatusBody {
     ptr matched:const MatchReturn,
     ptr status_test:const StatusTest,
     ptr presence:const PresenceTest,
-    ptr protected:const ProtectedTest,
+    ptr protected:ProtectedTest,
     ptr workspace:const Workspace, ptr bytes:const ArrayLoan,
     ptr early:EarlyReturn, ptr completion:RegionReturn,
     outcome:CallCheck, ptr gap:const ByteSpan,

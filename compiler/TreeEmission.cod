@@ -32,17 +32,27 @@ export func acquire(out:StringBuilder in O, tree:const TreeLayout in G) -> void 
     if (tree.edge == 4:ByteLength) { out.append("i8 32, i8 4") }
     else { out.append("i8 64, i8 8") }
     out.append(", i8 0, i8 0], ptr %tree\n")
+    initialize(out, tree, "%tree")
+}
+
+export func initialize(out:StringBuilder in O, tree:const TreeLayout in G, base:const String in T)
+    -> void ∀[owner O, const owner G, const owner T] {
     ptr cursor:const ZeroStore in G = tree.first
     while (true) {
         case cursor of {
             null -> { return }
             ref field:const ZeroStore in G -> {
-                numbered(out, "  %field", field.at)
-                out.append(" = getelementptr i8, ptr %tree, i64 ")
+                out.append("  ")
+                out.append(base)
+                numbered(out, ".field", field.at)
+                out.append(" = getelementptr i8, ptr ")
+                out.append(base)
+                out.append(", i64 ")
                 decimal(out, field.at:UInt64)
                 if (tree.edge == 4:ByteLength) { out.append("\n  store i32 0, ptr ") }
                 else { out.append("\n  store i64 0, ptr ") }
-                numbered(out, "%field", field.at)
+                out.append(base)
+                numbered(out, ".field", field.at)
                 out.append("\n")
                 cursor = field.next
             }
@@ -51,9 +61,9 @@ export func acquire(out:StringBuilder in O, tree:const TreeLayout in G) -> void 
 }
 
 # Pair each parameter with the operand at its written position. Keep
-# the backing and root offset separate even while this root cannot move.
+# the backing and root offset separate and pass a controller when the callee can grow the owner.
 export func parameters(out:StringBuilder in O, first:const ArgumentLoad in G, tree:const TreeLayout in G,
-    header:bool) -> void ∀[owner O, const owner G] {
+    header:bool, moving:bool) -> void ∀[owner O, const owner G] {
     ptr cursor:const ArgumentLoad in G = first
     while (true) {
         case cursor of {
@@ -73,7 +83,8 @@ export func parameters(out:StringBuilder in O, first:const ArgumentLoad in G, tr
                             }
                         }
                         FromRoot -> {
-                            out.append("%tree, i64 ")
+                            if (moving) { out.append("%owner, i64 ") }
+                            else { out.append("%tree, i64 ") }
                             decimal(out, tree.root:UInt64)
                         }
                         EmptyString -> { out.append("@empty") }

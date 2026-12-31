@@ -13,31 +13,33 @@ using "./checking/Calls.cod" { Application, Actions, CallInputs, CallInput, Arra
 using "./NativeTarget.cod" { native_target, copied_text }
 using "./Values.cod" fact
 
-func begins(call:const Application in N, item:const Statement in N) -> bool ∀[const owner N] {
+export func first_statement(call:const Application in N) -> ptr const Statement in N ∀[const owner N] {
     case call.body of {
-        null -> { return false }
+        null -> { return null in N }
         ref body:const MethodBody in N -> {
             case body.routine.block of {
-                null -> { return false }
-                ref block:const Block in N -> {
-                    return case block.body of { null -> false; ref first:const Statement in N -> first is item }
-                }
+                null -> { return null in N }
+                ref block:const Block in N -> { return block.body }
             }
         }
     }
 }
 
-func follows(item:const Statement in N, prior:const Statement in N) -> bool ∀[const owner N] {
+export func begins(call:const Application in N, item:const Statement in N) -> bool ∀[const owner N] {
+    return case first_statement(call) of { null -> false; ref first:const Statement in N -> first is item }
+}
+
+export func follows(item:const Statement in N, prior:const Statement in N) -> bool ∀[const owner N] {
     return case prior.next of { null -> false; ref next:const Statement in N -> item is next }
 }
 
-func invokes(item:const Statement in N, call:const Application in N) -> bool ∀[const owner N] {
+export func invokes(item:const Statement in N, call:const Application in N) -> bool ∀[const owner N] {
     return case item.value of { null -> false; ref expr:const Expression in N -> expr is call.expression }
 }
 
 # The checked operator consumes the actual local, not another slot
 # of the same type or a replacement literal.
-func reads(facts:const Computation in N, expr:const Expression in N, from:const Statement in N)
+func reads(facts:const Computation in N, expr:const Expression in N, origin:const Statement in N)
     -> bool ∀[const owner N] {
     case fact(facts, expr) of {
         null -> { return false }
@@ -46,7 +48,7 @@ func reads(facts:const Computation in N, expr:const Expression in N, from:const 
             case value.slot of {
                 null -> { return false }
                 ref slot:const ValueSlot in N -> {
-                    case from.binding of {
+                    case origin.binding of {
                         null -> { return false }
                         ref name:const ByteSpan in N -> { return name.first == slot.binder.first }
                     }
@@ -57,11 +59,11 @@ func reads(facts:const Computation in N, expr:const Expression in N, from:const 
 }
 
 func unary(facts:const Computation in N, value:const CheckedValue in N, op:ValueAction,
-    from:const Statement in N) -> bool ∀[const owner N] {
+    origin:const Statement in N) -> bool ∀[const owner N] {
     if (value.operation_kind != op) return false
     case value.expression.child of {
         null -> { return false }
-        ref child:const Expression in N -> { return reads(facts, child, from) }
+        ref child:const Expression in N -> { return reads(facts, child, origin) }
     }
 }
 

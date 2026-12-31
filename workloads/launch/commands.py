@@ -475,9 +475,25 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
     delivered(image, 17, "args: two 界\n".encode())
     delivered(image, 71, b"", closed=True)
     if args:
-        # Keep both commands through the entry check. Only the continuation
-        # starting with the diagnostic builder is still bounded here.
-        before, tail = body.rsplit(b"    const ref messages = make StringBuilder()", 1)
+        # Keep compile through the protected read and its handler. Bound
+        # the two load answers and the continuations after load and try.
+        before, tail = body.split(b"    case project.texts of", 1)
+        project_source = edited / "compiler/Project.cod"
+        original = project_source.read_bytes()
+        trimmed = original.replace(b"            note_source(sources, path, demand, false)\n", b"", 1)
+        start = trimmed.index(b"            note_source(sources, path, demand, true)")
+        end = trimmed.index(b"\n        }", start)
+        trimmed = trimmed[:start] + b"            return true" + trimmed[end:]
+        start = trimmed.index(b"    case dest.revision of", trimmed.index(b"export proc read_project"))
+        end = trimmed.index(b"    return clean", start)
+        project_source.write_bytes(trimmed[:start] + trimmed[end:])
+        local = work / "local"
+        installed = work / "installed"
+        leaf = "界/__main__.cod"
+        for directory in (local, installed):
+            (directory / "界").mkdir(parents=True)
+        (installed / leaf).write_bytes(b"installed")
+        target = local / leaf
         invalid = b"error: expected a project-relative __main__.cod entry\n"
         bounded = before + b"    return 37\n}\n\nexport proc save(" + tail.split(b"export proc save(", 1)[1]
         missing = b"error: missing executable path\n"
@@ -494,23 +510,35 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
                 delivered([output, "", "y", "z", *extra], 1, roots)
                 delivered([output, "x", "y", "", *extra], 1, roots)
                 delivered([output, "x", "y", "", *extra], 74, b"", closed=True)
-                delivered([output, "x", "界/__main__.cod", "z", *extra], 37, b"", closed=True)
+                request = [output, local, leaf, installed, *extra]
+                delivered(request, 1, b"")
+                delivered(request, 74, b"", closed=True)
+                target.mkdir()
+                delivered(request, 1, b"error: cannot read project\n")
+                delivered(request, 74, b"", closed=True)
+                target.rmdir()
+                for contents in (b"", bytes(range(256)) * 1024):
+                    target.write_bytes(contents)
+                    delivered(request, 37, b"", closed=True)
+                target.unlink()
                 for path in ("", "a/", "a/.", "..", "a\\__main__.cod", "a//__main__.cod", "__Main__.cod"):
                     delivered([output, "x", path, "z", *extra], 1, invalid)
                 delivered([output, "x", "a/", "z", *extra], 74, b"", closed=True)
+        target.touch()
+        (local / "界/start.cod").touch()
         # A grouped receiver retains the pointer as well as the byte count.
         grouped = provider_text.replace(b"if (source[i] == 92", b"if ((source)[i] == 92")
         if grouped == provider_text:
             raise SystemExit("missed the first path byte test")
         discovery.write_bytes(grouped)
         silent(save, 0)
-        delivered([output, "x", "界/__main__.cod", "z"], 37, b"")
+        delivered([output, local, "界/__main__.cod", installed], 37, b"")
         delivered([output, "x", "a\\__main__.cod", "z"], 1, invalid)
         # Change just the comparison literal in the selected definition.
         discovery.write_bytes(provider_text.replace(b'"__main__.cod"', b'"start.cod"'))
         silent(save, 0)
-        delivered([output, "x", "界/start.cod", "z"], 37, b"")
-        delivered([output, "x", "界/__main__.cod", "z"], 1, invalid)
+        delivered([output, local, "界/start.cod", installed], 37, b"")
+        delivered([output, local, "界/__main__.cod", installed], 1, invalid)
         discovery.write_bytes(provider_text)
         # The same selected report runs in independent sibling branches.
         # One UTF-8 scalar measures three bytes. The first true test wins.
@@ -521,7 +549,8 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
         silent([binary, edited, "compiler/cfe/__main__.cod", "bundled", output], 0)
         delivered([output, "", "y", "z", "界"], 1, missing)
         delivered([output, "", "y", "z", "a"], 1, b"root!\n")
-        delivered([output, "x", "__main__.cod", "z", ""], 37, b"")
+        delivered([output, local, leaf, installed, ""], 37, b"")
+        project_source.write_bytes(original)
         command.write_bytes(body)
     print(cmd, "read its sources, preserved failures and delivered checked exits and usage")
 
