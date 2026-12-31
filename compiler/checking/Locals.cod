@@ -509,6 +509,7 @@ export func relay(ptr caller:const Application in N, actuals:CallInputs in N, va
     arg.magnitude <- source.magnitude
     arg.workspace = source.workspace
     arg.record = source.record
+    arg.created = source.created
     arg.bytes = source.bytes
     arg.acquisition = source.acquisition
     arg.root = source.root

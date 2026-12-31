@@ -3065,6 +3065,17 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
         ref input:const CallInput in N -> {
             if (captured || edge == 0:ByteLength) return null in G
             case result_binder(graph) of { null -> {}; _ -> { return null in G } }
+            if (arg.form == (RecordLoan:InputForm)) {
+                case arg.created of {
+                    null -> { return null in G }
+                    ref fields:const Initializers in N -> {
+                        case placed_record(graph, entry, source, facts, edge, edge, input, fields) of {
+                            null -> { return null in G }
+                            ref made:Term in G -> { made.managed <- true; return made }
+                        }
+                    }
+                }
+            }
             # A nested result uses the selected input of that call.
             # It is evaluated only once, with the outer arguments in order.
             if (arg.form == (NestedCall:InputForm)) {
