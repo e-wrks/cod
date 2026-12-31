@@ -6,7 +6,7 @@ using "cod/operators" { (==), (<), (>), (-), (*), (+), (/), (%) }
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, matches, same_word }
 using "./../formation" { ReceiverMethods, FormalInput, MethodType { RequiredProduct, ParameterLoan, EnumType, ArrayPointer, ArrayReference, VoidType } }
-using "./../Syntax.cod" { Unit, Parameter, Statement, StatementKind, Block, Expression, ExpressionKind, Argument, CallClause, Operation }
+using "./../Syntax.cod" { Unit, Parameter, Statement, StatementKind, Block, BlockForm, CallbackLiteral, Expression, ExpressionKind, Argument, CallClause, Operation }
 using "./../Formation.cod" { SuppliedGroup, EntryNames, MethodBody, ScalarAnnotation, FreeUse, FreeRole, BuilderLocal, ReceiverParameter, Facility, CatchBinding, DefinitionKey, same_key }
 using "./../Entry.cod" EntryNames
 using "./../Revision.cod" Revision
@@ -499,7 +499,7 @@ func bind_result_owner(check:Checking in N, call:Application in N) -> bool ∀[o
                 }
                 RequiredProduct { const ref binder = role, const ref spelling = label } -> {
                     case call.expression.clause of { null -> { return true }; _ -> {} }
-                    return placement(check, call, binder, spelling, false)
+                    return placement(check, call, binder, spelling, true)
                 }
                 ArrayReference { const ref binder = role, const ref spelling = label } -> {
                     return placement(check, call, binder, spelling, true)
@@ -584,16 +584,15 @@ func arguments(check:Checking in N, call:Application in N, ptr guard:const Count
     # from evaluating the ordinary operands in written order.
     case call.expression.literal of {
         null -> {}
-        _ -> {
+        ref body:const CallbackLiteral in N -> {
             case check.env of {
                 null -> { return stop(check, call.expression) }
                 ref env:const Environment in N -> {
-                    case call.expression.clause of {
-                        null -> {
-                            const ref input = supply(call.inputs, call.expression, SuppliedBody:InputForm)
-                            input.supplier = env.caller
-                        }
-                        _ -> { if (!supplied(check, call.inputs, call.expression)) return stop(check, call.expression) }
+                    if (body.body.form == (FullScope:BlockForm)) {
+                        if (!supplied(check, call.inputs, call.expression)) return stop(check, call.expression)
+                    } else {
+                        const ref input = supply(call.inputs, call.expression, SuppliedBody:InputForm)
+                        input.supplier = env.caller
                     }
                 }
             }

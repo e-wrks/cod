@@ -10,6 +10,7 @@ using "./../formation" { ArrayShape, octets, MethodType { RequiredProduct, Array
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
 using "./Records.cod" { declared_product, selected_product }
+using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, returning_body }
 using "./Initialization.cod" { construct_local, assign_record }
 using "./Calls.cod" { Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
@@ -96,15 +97,15 @@ func fixed(check:Checking in N, env:Environment in N, names:const EntryNames in 
                 ref result:const MethodType in N -> {
                     case result of {
                         RequiredProduct { const ref name = role } -> {
-                            case product_owner(call, name) of {
-                                null -> { return false }
-                                ref input:const CallInput in N -> {
-                                    env.loan = make RequiredLoan in N {
-                                        declaration = item; source = call; owner_input = input; prior = env.loan
-                                    }
-                                    return true
-                                }
+                            ptr input:const CallInput in N = product_owner(call, name)
+                            case input of {
+                                null -> { case call.placement of { null -> { return false }; _ -> {} } }
+                                _ -> {}
                             }
+                            env.loan = make RequiredLoan in N {
+                                declaration = item; source = call; owner_input = input; prior = env.loan
+                            }
+                            return true
                         }
                         ArrayReference -> {
                             case env.bytes of { null -> {}; _ -> { return false } }
@@ -514,6 +515,28 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
     }
 }
 
+# A direct make by init writes the result in the explicit owner
+# selected at the call. It introduces no intermediate binding.
+func direct_result(ctx:Context in N, caller:const Application in N, names:const EntryNames in N,
+    expr:const Expression in N) -> ptr const Initializers in N ∀[owner N] {
+    case caller.placement of {
+        null -> { case caller.destination of { null -> { return null in N }; _ -> {} } }
+        _ -> {}
+    }
+    case ctx.result of {
+        RequiredProduct { const ref key = product, const ref binder = role } -> {
+            case expr.placement of {
+                null -> { return null in N }
+                ref role:const ByteSpan in N -> {
+                    if (!same_word(ctx.source, role.first, role.past, binder.first, binder.past)) return null in N
+                    return product_fields(ctx, names, expr, key)
+                }
+            }
+        }
+        _ -> { return null in N }
+    }
+}
+
 func sequence(ctx:Context in N, caller:const Application in N, names:const EntryNames in N,
     nested:EntryChecks in N, block:const Block in N, ptr enclosing:const Actions in N) -> ptr const Actions in N ∀[owner N] {
     const ref env = environment(caller, ctx.path.body.routine, names.locals)
@@ -526,6 +549,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
         last_test = null; last_read = null; last_call = null
     }
     ptr cursor:const Statement in N = block.body
+    ptr result_fields:const Initializers in N = null
     ptr initialization:const Initializers in N = null
     ptr invoked:const CallInput in N = null
     ptr returned:const Statement in N = null
@@ -570,7 +594,25 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
                     case item.value of {
                         null -> { return null in N }
                         ref expr:const Expression in N -> {
-                            if (!step(ctx, check, env, names, item, expr, true)) return null in N
+                            if (item.kind == (Return:StatementKind) &&
+                                (expr.kind == (Construction:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind))) {
+                                case item.next of { null -> {}; _ -> { return null in N } }
+                                result_fields = direct_result(ctx, caller, names, expr)
+                                case result_fields of { null -> { return null in N }; _ -> {} }
+                            } else {
+                                val group <- case expr.literal of {
+                                    null -> false
+                                    ref supplied:const CallbackLiteral in N -> supplied.body.form == (FullScope:BlockForm)
+                                }
+                                if (group && item.kind == (ExpressionStatement:StatementKind)) {
+                                    if (!supplied_call(check, expr)) return null in N
+                                    case void_call(check) of { null -> { return null in N }; _ -> {} }
+                                    # The continuation can observe effects of the supplied body.
+                                    more <- false
+                                } else {
+                                    if (!step(ctx, check, env, names, item, expr, true)) return null in N
+                                }
+                            }
                         }
                     }
                     # The supplied full body has its own locals. Keep the first
@@ -619,7 +661,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
         }
     }
     return make Actions in N {
-        initialization = initialization; invoked = invoked;
+        result_fields = result_fields; initialization = initialization; invoked = invoked;
         acquired = env.acquired; records = env.records;
         present = env.present; link = env.link; facts = ctx.facts; calls = nested.calls; members = nested.first_member
         matched = env.matched; handle = env.handle; buffer = env.buffer; workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; loan = env.loan; returned = returned; continuation = cursor

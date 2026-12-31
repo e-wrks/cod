@@ -75,6 +75,11 @@ func start_region(ctx:Context in N, call:const Application in N, body:const Meth
 func contents(ctx:Context in N, names:const EntryNames in N, expr:const Expression in N,
     key:const DefinitionKey in N) -> ptr const Initializers in N ∀[owner N] {
     case expr.placement of { null -> {}; _ -> { return null in N } }
+    return product_fields(ctx, names, expr, key)
+}
+
+export func product_fields(ctx:Context in N, names:const EntryNames in N, expr:const Expression in N,
+    key:const DefinitionKey in N) -> ptr const Initializers in N ∀[owner N] {
     case selected_product(ctx.entry, names, expr) of {
         null -> { return null in N }
         ref product:const RootProduct in N -> {
