@@ -2,10 +2,11 @@
 default {}
 
 using "cod/operators" (==)
+using "./NativeTarget.cod" copied_text
 using "./Values.cod" { Functions, Function, function }
 using "./Launch.cod" { ArgumentLoad, parameter }
 using "./Revision.cod" ReachedText
-using "./checking/Calls.cod" { CallInputs, CallInput, InputForm, Application, PredicateBody, ArrayLoan, OwnerArgument }
+using "./checking/Calls.cod" { CallInputs, CallInput, InputForm, Application, PredicateBody, ArrayLoan }
 using "bytes" ByteOffset
 
 export data Predicate {
@@ -16,31 +17,6 @@ export data Predicate {
 func same_bytes(arg:const CallInput in N, form:InputForm, bytes:const ArrayLoan in N) -> bool ∀[const owner N] {
     if (arg.form != form) return false
     return case arg.bytes of { null -> false; ref actual:const ArrayLoan in N -> actual is bytes }
-}
-
-func copy_input(call:const Application in N, copy:const Application in N) -> ptr const CallInput in N ∀[const owner N] {
-    case copy.byte_copy of { null -> { return null in N }; _ -> {} }
-    case copy.placement of {
-        null -> { return null in N }
-        ref placement:const OwnerArgument in N -> { if (placement.activation is not call) return null in N }
-    }
-    case call.inputs.first of {
-        null -> { return null in N }
-        ref input:const CallInput in N -> {
-            case input.next of { null -> {}; _ -> { return null in N } }
-            case copy.inputs.first of {
-                null -> { return null in N }
-                ref text:const CallInput in N -> {
-                    case text.next of { null -> {}; _ -> { return null in N } }
-                    case text.forwarded of {
-                        null -> { return null in N }
-                        ref original:const CallInput in N -> { if (original is input) return input }
-                    }
-                }
-            }
-        }
-    }
-    return null in N
 }
 
 # Only the four checked inputs below are representable here. In
@@ -92,7 +68,7 @@ export func prepare_predicate(graph:Functions in G, entry:const ReachedText in N
     case call.predicate of {
         null -> { return null in G }
         ref body:const PredicateBody in N -> {
-            case copy_input(call, body.bytes.source) of {
+            case copied_text(call, body.bytes.source) of {
                 null -> { return null in G }
                 ref input:const CallInput in N -> {
                     case parameter(caller, input, loads) of {

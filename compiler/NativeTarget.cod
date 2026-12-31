@@ -1,0 +1,64 @@
+"""Use the original provider and its selected declaration at the native boundary."""
+default {}
+
+using "bytes" ByteOffset
+using "cod/operators" (==)
+using "pcl" SourceBytes
+using "./Spelling.cod" named
+using "./Syntax.cod" { NativeHead, Routine }
+using "./Formation.cod" { FreeUse, DefinitionKey, Package, MethodBody }
+using "./formation" { FreeMethod, MethodHeader }
+using "./checking" { CallInputs, CallInput, Application, OwnerArgument }
+
+export func native_target(call:const Application in N, file:const String in F, name:const String in T, constructor:bool)
+    -> bool ∀[const owner N, const owner F, const owner T] {
+    const ref key = call.callee.key
+    if (key.package != (Bundled:Package)) return false
+    if (!named(key.filename, 0:ByteOffset, key.filename.size, file)) return false
+    if (!named(key.original, 0:ByteOffset, key.original.size, name)) return false
+    case call.method of {
+        null -> { return false }
+        ref method:const FreeMethod in N -> {
+            if (method.package != key.package || !named(method.filename, 0:ByteOffset, method.filename.size, file)) return false
+            case method.header of {
+                null -> { return false }
+                ref header:const MethodHeader in N -> { if (header.procedure == constructor) return false }
+            }
+        }
+    }
+    case call.body of {
+        null -> { return false }
+        ref body:const MethodBody in N -> {
+            case body.routine.native of {
+                null -> { return false }
+                ref head:const NativeHead in N -> { return head.constructor == constructor }
+            }
+        }
+    }
+}
+
+# The helper copies its sole argument into its own lexical owner.
+export func copied_text(call:const Application in N, copy:const Application in N) -> ptr const CallInput in N ∀[const owner N] {
+    case copy.byte_copy of { null -> { return null in N }; _ -> {} }
+    case copy.placement of {
+        null -> { return null in N }
+        ref placement:const OwnerArgument in N -> { if (placement.activation is not call) return null in N }
+    }
+    case call.inputs.first of {
+        null -> { return null in N }
+        ref input:const CallInput in N -> {
+            case input.next of { null -> {}; _ -> { return null in N } }
+            case copy.inputs.first of {
+                null -> { return null in N }
+                ref text:const CallInput in N -> {
+                    case text.next of { null -> {}; _ -> { return null in N } }
+                    case text.forwarded of {
+                        null -> { return null in N }
+                        ref original:const CallInput in N -> { if (original is input) return input }
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
