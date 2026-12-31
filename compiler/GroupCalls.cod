@@ -265,7 +265,7 @@ export func uses_receipt(actions:const Actions in N, call:const Application in N
 # that one declaration, before switching to the callee's formals.
 enum Layout:UInt8 { Unknown, Independent, Document, Session }
 
-func product_role(ptr input:const CallInput in N) -> ptr const ByteSpan in N ∀[const owner N] {
+export func product_role(ptr input:const CallInput in N) -> ptr const ByteSpan in N ∀[const owner N] {
     case input of {
         null -> { return null in N }
         ref arg:const CallInput in N -> {
