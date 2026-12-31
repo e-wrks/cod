@@ -16,10 +16,10 @@ using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
-using "./Initialization.cod" { initialized, field_owner, construct_local, assign_record, assign_local, local_bits, bits_return }
+using "./Initialization.cod" { initialized, construct_local, assign_record, assign_local, local_bits, bits_return }
 using "./Calls.cod" { copied_product, Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, annotation_at, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
-using "./Locals.cod" { Environment, borrow_owner, matches_owner, actual, bound_slot, fixed_at, loan_anchor, record_at, anchor, environment, materialize, bound_value }
+using "./Locals.cod" { Environment, borrow_owner, matches_owner, actual, bound_slot, fixed_at, loan_anchor, field_owner, record_at, anchor, environment, materialize, bound_value }
 using "./Scalars.cod" { remember_site, record, Context, slot, required_result, receiver_input, bind_component, value_context, delayed_write, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }

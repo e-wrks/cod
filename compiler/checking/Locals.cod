@@ -184,6 +184,29 @@ export func loan_anchor(loan:const RequiredLoan in N) -> ptr const CallInput in 
     }
 }
 
+# A field selection keeps its own base. The grant for a local
+# record is the anchor of the make in this activation.
+export func field_owner(env:const Environment in N, ptr owner_input:const CallInput in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    case owner_input of {
+        null -> { return null in N }
+        ref root:const CallInput in N -> {
+            case root.formal of { null -> {}; _ -> { return root } }
+            case root.record of {
+                null -> {}
+                ref build:const RecordBuild in N -> {
+                    if (build.activation is env.caller) return build.anchor
+                    return null in N
+                }
+            }
+            case root.loan of {
+                null -> { return root }
+                ref loan:const RequiredLoan in N -> { return loan_anchor(loan) }
+            }
+        }
+    }
+}
+
 export func fixed_input(env:const Environment in N, value:const Expression in N, site:ByteSpan)
     -> ptr CallInput in N ∀[owner N] {
     case env.borrowed of {

@@ -74,11 +74,15 @@ func environment(out:StringBuilder in O, expr:const Term in G) -> void âˆ€[owner
         case cursor of {
             null -> { return }
             ref item:const Term in G -> {
-                if (item.operation_kind == (RelayView:ValueAction) || item.operation_kind == (PassSlot:ValueAction)) {
+                if (item.operation_kind == (RelayView:ValueAction) || item.operation_kind == (PassSlot:ValueAction) ||
+                    item.operation_kind == (RelayGroup:ValueAction)) {
                     tag(out, "  %loan", item.id)
                     out.append(" = insertvalue { ptr, i64 } zeroinitializer, ")
-                    if (item.operation_kind == (PassSlot:ValueAction)) { numbered(out, "ptr %slot", item.binder) }
-                    else { numbered(out, "ptr %view", item.binder) }
+                    case item.operation_kind of {
+                        PassSlot -> { numbered(out, "ptr %slot", item.binder) }
+                        RelayGroup -> { numbered(out, "ptr %supply", item.binder) }
+                        _ -> { numbered(out, "ptr %view", item.binder) }
+                    }
                     tag(out, ", 0\n  %component", item.id)
                 } else {
                     evaluate(out, item)
@@ -1122,9 +1126,13 @@ func capture_loans(out:StringBuilder in O, first:const LoanSlot in G) -> void âˆ
                         }
                     } else { out.append("%environment") }
                 }
-                if (item.origin == (SuppliedView:LoanSource) || item.origin == (LiveSlot:LoanSource)) {
-                    if (item.origin == (LiveSlot:LoanSource)) { numbered(out, "\n  %slot", item.binder) }
-                    else { numbered(out, "\n  %view", item.binder) }
+                if (item.origin == (SuppliedView:LoanSource) || item.origin == (LiveSlot:LoanSource) ||
+                    item.origin == (SuppliedRule:LoanSource)) {
+                    case item.origin of {
+                        LiveSlot -> { numbered(out, "\n  %slot", item.binder) }
+                        SuppliedRule -> { numbered(out, "\n  %supply", item.binder) }
+                        _ -> { numbered(out, "\n  %view", item.binder) }
+                    }
                     tag(out, " = extractvalue { ptr, i64 } %loan", id)
                     out.append(", 0")
                 } else {

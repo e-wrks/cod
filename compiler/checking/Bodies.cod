@@ -569,7 +569,8 @@ func check_group(entry:const ReachedText in N, path:const Active in N, site:Body
                             if (nested.outcome == (Accepted:CallCheck)) {
                                 site.scope = checked
                                 check_actions(entry, nested.calls, path, frame)
-                                if (!effects(checked)) { site.scope = null in N }
+                                if (!effects(checked)) { site.scope = null in N; return }
+                                follow_sites(entry, path, checked, frame)
                             }
                         }
                     }
@@ -599,6 +600,12 @@ func follow_groups(entry:const ReachedText in N, path:const Active in N, actions
     const ref live = make Active in N {
         caller = path.caller; body = path.body; parent = path.parent; installed = actions
     }
+    follow_sites(entry, live, actions, trail)
+}
+
+# A call inside a supplied body keeps the invoking installation live.
+func follow_sites(entry:const ReachedText in N, live:const Active in N, actions:Actions in N, trail:Trail in N)
+    -> void ∀[owner N] {
     ptr cursor:BodyInvocation in N = actions.invocations
     while (true) {
         case cursor of {
