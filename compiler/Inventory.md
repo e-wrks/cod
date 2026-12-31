@@ -13,6 +13,47 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Construct an argument at the call
+
+In [b1f41881](https://github.com/e-wrks/cod/tree/b1f418815295068721f0f82061bb5ae64d03460c),
+[type_argument](grammar/types/Applications.cod#L88) can save the
+mode in N before reading the name. A [pointer assignment](checking/Links.cod#L375)
+and a [field write](checking/Initialization.cod#L191) check the same
+placed result against the destination owner. The pointer changes
+only on successful delivery. The new Argument reads that slot when
+evaluating its mode field.
+
+A make inside a call uses the [ordinary product walk](Entry.cod#L115).
+The [positional check](checking/Sequence.cod#L100) records the selected
+grant and ordered initializers at that operand. The [argument](Values.cod#L3069)
+uses the existing [reservation and stores](ValueEmission.cod#L498).
+Only then does [append](Grouping.cod#L23) receive the controller
+and new offset. For `make Link[T,ref U]`, a failed reservation for
+the second Argument leaves the saved mode and Name for U allocated.
+The list still starts and ends at T, whose next link remains absent.
+This follows CoD v0.13.1 [owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#owner-qualified-construction)
+and [relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
+
+The [bounded caller](#keep-type-arguments-across-the-closing-bracket)
+restored type_argument except its quantity and applied branches.
+At each of packaged `-O0` and `-O2`, 6,368 comparisons checked the
+two matching link widths, separate or shared source and document
+storage, moves and each failed reservation. They included ptr, val
+and ref, comments, UTF-8 names, missing elements and subsequent
+positional arguments. The same count passed for each of three changes
+made separately. Reordering writes preserved the list, exchanging
+the declarations of mode and next moved their offsets, and writing
+null for mode left its saved span unlinked. Another 3,056 per level
+placed the Name producer inside the value initializer with no modes.
+Failure there left a reserved but unlinked Argument. The observer
+withheld output with the two remaining branches restored and on the
+intact collect input.
+
+With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `5f75d454` and cod `f800faef` read all 137
+sources including 24 pcl through EOF, 2,256,642 and 2,256,624 bytes.
+Both stopped at preparation with status 1.
+
 ### Keep type arguments across the closing bracket
 
 At [e23f6669](https://github.com/e-wrks/cod/tree/e23f6669b7f986fba698bb23e7582e1554c3cc7f)
