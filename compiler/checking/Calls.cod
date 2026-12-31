@@ -235,6 +235,8 @@ export data SumMatch {
 
 export data Actions {
     ptr handler:const ExitHandler, ptr departure:const ExitUse,
+    # The destination needed by this activation and its ordinary calls.
+    ptr outward:const ExitHandler,
     ptr components:const ViewReturn,
     ptr borrowed:const ViewReceipt, ptr installed:const ViewInstallation,
     ptr delayed:const DelayedTransfer,

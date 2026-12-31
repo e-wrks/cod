@@ -166,6 +166,11 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
                     out.append("ptr %installed")
                     comma <- true
                 }
+                if (fn.transfer && fn.result != (GroupResult:ResultForm)) {
+                    if (comma) { out.append(", ") }
+                    out.append("ptr %transfer")
+                    comma <- true
+                }
                 if (comma) { case expr.first of { null -> {}; _ -> { out.append(", ") } } }
             }
         }
@@ -897,7 +902,10 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                                 case step.kind of {
                                     Deferred -> { out.append("  store i1 true, ptr %registered\n") }
                                     Installation -> { out.append("  %installed = getelementptr i8, ptr %destination, i64 0\n") }
-                                    Behavior -> { out.append("  br label %outward\n") return true }
+                                    Behavior -> {
+                                        out.append("  store i1 true, ptr %transfer\n  br label %failure\n")
+                                        return true
+                                    }
                                     Return -> { out.append("  br label %normal\n") return true }
                                     _ -> { assert false }
                                 }
@@ -964,7 +972,17 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                                 numbered(out, "  %view", step.binder)
                                 out.append(" = getelementptr i8, ptr %destination, i64 0\n")
                             }
-                            ExpressionStatement -> {}
+                            ExpressionStatement -> {
+                                case value.called of {
+                                    null -> {}
+                                    ref target:const Function in G -> {
+                                        if (target.result == (BottomResult:ResultForm)) {
+                                            out.append("  unreachable\n")
+                                            return true
+                                        }
+                                    }
+                                }
+                            }
                             FixedReference -> {
                                 numbered(out, "  %data", step.binder)
                                 if (value.operation_kind == (NewWords:ValueAction)) {
@@ -1058,6 +1076,11 @@ func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> 
         out.append("ptr %installed")
         comma <- true
     }
+    if (header && fn.transfer && fn.result != (GroupResult:ResultForm)) {
+        if (comma) { out.append(", ") }
+        out.append("ptr %transfer")
+        comma <- true
+    }
     if (!header) {
         case fn.captures of {
             null -> {}
@@ -1129,7 +1152,13 @@ func drain(out:StringBuilder in O, finished:bool, fn:const Function in G) -> voi
     if (!finished) { out.append("  br label %normal\n") }
     out.append("normal:\n")
     if (fn.scratch) { out.append("  %held = load %Scalar, ptr %answer\n") }
-    out.append("  br label %drain\noutward:\n  br label %drain\nfailure:\n  br label %drain\n")
+    # Ordinary helpers leave their result undelivered on both paths.
+    # Only a reached behavior marks the group's single checked target.
+    out.append("  br label %drain\nfailure:\n")
+    if (fn.transfer && fn.result == (GroupResult:ResultForm)) {
+        out.append("  %taken = load i1, ptr %transfer\n  br i1 %taken, label %outward, label %drain\n")
+    } else { out.append("  br label %drain\n") }
+    out.append("outward:\n  br label %drain\n")
     out.append("drain:\n  %pending = phi %Scalar [ zeroinitializer, %failure ], [ ")
     if (fn.scratch) { out.append("%held") }
     else { out.append("{ i1 true, i64 0 }") }
@@ -1178,6 +1207,9 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
                 out.append(") {\n")
                 parameters(out, fn, false)
                 val cleanup <- case fn.cleanup of { null -> false; _ -> true }
+                if (fn.transfer && fn.result == (GroupResult:ResultForm)) {
+                    out.append("  %transfer = alloca i1\n  store i1 false, ptr %transfer\n")
+                }
                 if (cleanup) { out.append("  %registered = alloca i1\n  store i1 false, ptr %registered\n") }
                 if (fn.scratch) { out.append("  %answer = alloca %Scalar\n  %scratch = alloca %Owner\n  store %Owner zeroinitializer, ptr %scratch\n") }
                 val finished <- steps(out, fn.body, fn.scratch)
