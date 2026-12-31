@@ -1,0 +1,74 @@
+"""Lay out the checked fields in declaration order. A link occupies
+one edge regardless of the size or recursion of its target.
+"""
+default {}
+
+using "cod/operators" { (==), (>), (%), (-) }
+using "bytes" { ByteLength, ByteOffset, (+), byte_distance }
+using "./Syntax.cod" { Member, FieldMode }
+using "./Formation.cod" { ProductField, RootProduct }
+using "./formation" MethodType { UInt64Brand, EnumType, ProductType, ByteArrayType }
+
+export data FieldLocation {
+    at:ByteOffset, width:ByteLength, alignment:ByteLength, extent:ByteLength,
+}
+
+func width(field:const ProductField in N, edge:ByteLength) -> ByteLength ∀[const owner N] {
+    if (field.declaration.mode == (Plain:FieldMode)) {
+        return case field.target of {
+            UInt64Brand -> 8:ByteLength
+            EnumType -> 1:ByteLength
+            _ -> 0:ByteLength
+        }
+    }
+    if (field.declaration.mode == (Required:FieldMode) || field.declaration.mode == (Nullable:FieldMode)) {
+        return case field.target of {
+            ProductType -> edge
+            ByteArrayType -> edge
+            _ -> 0:ByteLength
+        }
+    }
+    return 0:ByteLength
+}
+
+func aligned(at:ByteOffset, boundary:ByteLength) -> ByteOffset {
+    val rest <- at:UInt64 % boundary:UInt64
+    if (rest == 0) return at
+    return at + (boundary:UInt64 - rest):ByteLength
+}
+
+# The selected field's offset and the containing object's extent
+# come from the same walk. Padding also applies after the last field.
+export func locate(product:const RootProduct in N, selected:const ProductField in N, edge:ByteLength)
+    -> ptr const FieldLocation in G ∀[const owner N, owner G] {
+    if (edge != 4:ByteLength && edge != 8:ByteLength) return null in G
+    val at <- 0:ByteOffset
+    val position <- 0:ByteOffset
+    val size <- 0:ByteLength
+    val alignment <- 1:ByteLength
+    ptr cursor:const ProductField in N = product.first
+    while (true) {
+        case cursor of {
+            null -> {
+                if (size == 0:ByteLength) return null in G
+                return make FieldLocation in G {
+                    at <- position; width <- size; alignment <- alignment
+                    extent <- byte_distance(0:ByteOffset, aligned(at, alignment))
+                }
+            }
+            ref field:const ProductField in N -> {
+                val count <- width(field, edge)
+                if (count == 0:ByteLength) return null in G
+                if (count > alignment) { alignment <- count }
+                at <- aligned(at, count)
+                if (field is selected) {
+                    position <- at
+                    size <- count
+                }
+                at <- at + count
+                cursor = field.next
+            }
+        }
+    }
+    return null in G
+}
