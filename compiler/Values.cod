@@ -10,9 +10,10 @@ using "./Spelling.cod" { text_bytes, copy_bytes }
 using "./Syntax.cod" { Routine, Block, Statement, StatementKind, Transfer, Expression, Argument, Operation, Alternatives }
 using "./Revision.cod" { ReachedText, Revision }
 using "./Formation.cod" { MethodBody, Package }
-using "./formation" { FreeMethod, MethodType { StringType, ByteArrayType } }
+using "./formation" { FreeMethod, MemberMethod, MethodType { StringType, ByteArrayType } }
+using "./Project.cod" reached_file
 using "./checking/Definitions.cod" selected_file
-using "./checking/Calls.cod" { Application, CallInput, CallInputs, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { Application, MemberCall, CallInput, CallInputs, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -84,7 +85,6 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     case fact(facts, expr) of {
         null -> { return null in G }
         ref value:const CheckedValue in N -> {
-            if (value.operation_kind == (Accessor:ValueAction) || value.operation_kind == (ElementCount:ValueAction)) return null in G
             if (value.operation_kind == (ReadField:ValueAction) || value.operation_kind == (PendingCall:ValueAction)) return null in G
             const ref result = make Term in G {
                 id <- fresh(graph); operation_kind <- value.operation_kind; magnitude <- value.magnitude
@@ -105,6 +105,24 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
             }
             # An enum annotation supplies its resolved code directly.
             if (value.operation_kind == (Number:ValueAction)) return result
+            # A computed field calls the selected body with its receiver
+            # as the only input. The child below supplies that input.
+            if (value.operation_kind == (Accessor:ValueAction)) {
+                case value.member of {
+                    null -> { return null in G }
+                    ref call:const MemberCall in N -> {
+                        case call.method of {
+                            null -> { return null in G }
+                            ref method:const MemberMethod in N -> {
+                                result.called = selected_function(graph, entry, call.computation, call.body,
+                                    method.package, method.filename, method.name)
+                                case result.called of { null -> { return null in G }; _ -> {} }
+                                result.operation_kind <- Invoke:ValueAction
+                            }
+                        }
+                    }
+                }
+            }
             case value.call of {
                 null -> {}
                 ref call:const Application in N -> {
@@ -267,11 +285,12 @@ func steps(graph:Functions in G, entry:const ReachedText in N, source:const Sour
 }
 
 func body(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
-    facts:const Computation in N, method:const FreeMethod in N, block:const Block in N)
+    facts:const Computation in N, package:Package, filename:const SourceBytes in N,
+    site:ByteSpan, block:const Block in N)
     -> ptr const Function in G ∀[owner G, const owner N] {
     const ref fn = make Function in G {
-        id <- fresh(graph); package <- method.package; file = copy_bytes(method.filename) where [G -> S]
-        site <- method.name; slots = null; body = null; next = null
+        id <- fresh(graph); package <- package; file = copy_bytes(filename) where [G -> S]
+        site <- site; slots = null; body = null; next = null
     }
     slots(fn, facts)
     fn.body = steps(graph, entry, source, facts, block)
@@ -283,24 +302,31 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
 
 export func function(graph:Functions in G, entry:const ReachedText in N, call:const Application in N)
     -> ptr const Function in G ∀[owner G, const owner N] {
-    case call.computation of {
+    case call.method of {
+        null -> { return null in G }
+        ref method:const FreeMethod in N -> {
+            return selected_function(graph, entry, call.computation, call.body,
+                method.package, method.filename, method.name)
+        }
+    }
+}
+
+func selected_function(graph:Functions in G, entry:const ReachedText in N, ptr computation:const Computation in N,
+    ptr implementation:const MethodBody in N, package:Package, filename:const SourceBytes in N, site:ByteSpan)
+    -> ptr const Function in G ∀[owner G, const owner N] {
+    case computation of {
         null -> { return null in G }
         ref facts:const Computation in N -> {
-            case call.body of {
+            case implementation of {
                 null -> { return null in G }
                 ref selected:const MethodBody in N -> {
                     case selected.routine.block of {
                         null -> { return null in G }
                         ref block:const Block in N -> {
-                            case call.method of {
+                            case reached_file(entry, package, filename) of {
                                 null -> { return null in G }
-                                ref method:const FreeMethod in N -> {
-                                    case selected_file(entry, call) of {
-                                        null -> { return null in G }
-                                        ref file:const ReachedText in N -> {
-                                            return body(graph, entry, file.revision.source, facts, method, block)
-                                        }
-                                    }
+                                ref file:const ReachedText in N -> {
+                                    return body(graph, entry, file.revision.source, facts, package, filename, site, block)
                                 }
                             }
                         }
