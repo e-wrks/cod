@@ -12,7 +12,7 @@ using "./Spelling.cod" { text_bytes, copy_bytes }
 using "./Syntax.cod" { CallbackLiteral, BlockForm, Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
 using "./Revision.cod" { ReachedText, Revision }
 using "./Formation.cod" { ViewInstallation, DelayedTransfer, ViewSchema, SuppliedGroup, EntryNames, ExitInstallation, SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
-using "./formation" { DefinitionKey, ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { HereType, BoolType, RequiredProduct, ViewResult, SumType, RunePredicate, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, StringType, ArrayType } }
+using "./formation" { DefinitionKey, ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { HereType, BoolType, RequiredProduct, ViewResult, SumType, RunePredicate, UInt8Type, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, StringType, ArrayType } }
 using "./ProductStorage.cod" { FieldLocation, locate, projected_position }
 using "./Project.cod" reached_file
 using "./checking/Definitions.cod" { selected_file, declared_product }
@@ -598,8 +598,13 @@ func element(graph:Functions in G, entry:const ReachedText in N, source:const So
     facts:const Computation in N, edge:ByteLength, dest:const CheckedValue in N)
     -> ptr const Term in G ∀[owner G, const owner N] {
     if (edge == 0:ByteLength) return null in G
-    case dest.target of { UInt64Brand -> {}; UInt64Type -> {}; _ -> { return null in G } }
     const ref place = operation(graph, ElementPlace:ValueAction)
+    case dest.target of {
+        UInt64Brand -> {}
+        UInt64Type -> {}
+        UInt8Type -> { place.operation_kind <- BytePlace:ValueAction }
+        _ -> { return null in G }
+    }
     case dest.expression.child of {
         null -> { return null in G }
         ref receiver:const Expression in N -> {
@@ -998,9 +1003,20 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     case routine of {
         null -> {}
         ref actions:const Actions in N -> {
-            if (item.kind == (FixedReference:StatementKind)) {
+            if (item.kind == (FixedReference:StatementKind) || item.kind == (ReferenceBinding:StatementKind)) {
                 step.value = construction(graph, entry, source, actions, item, edge)
-                return case step.value of { null -> false; _ -> true }
+                case step.value of {
+                    null -> { return false }
+                    ref build:const Term in G -> {
+                        # Only the original binding of a fresh buffer is
+                        # represented. An array rebind is still unsupported.
+                        if (item.kind == (ReferenceBinding:StatementKind) && build.operation_kind != (NewBytes:ValueAction)) return false
+                        if (build.operation_kind == (NewBytes:ValueAction) && result != (VoidResult:ResultForm)) return false
+                        if (build.operation_kind == (NewWords:ValueAction) && result != (PlacedResult:ResultForm)) return false
+                        step.kind <- FixedReference:StatementKind
+                        return true
+                    }
+                }
             }
             if (item.kind == (ExpressionStatement:StatementKind)) {
                 case item.value of {
@@ -1759,8 +1775,21 @@ func construction(graph:Functions in G, entry:const ReachedText in N, source:con
         null -> {}
         ref buffer:const ArrayAllocation in N -> {
             if (buffer.site.declaration is item) {
-                case buffer.site.shape.element of { UInt64Brand -> {}; UInt64Type -> {}; _ -> { return null in G } }
                 const ref result = operation(graph, NewWords:ValueAction)
+                case buffer.site.shape.element of {
+                    UInt64Brand -> {}
+                    UInt64Type -> {}
+                    UInt8Type -> {
+                        case formal(actions.facts, buffer.allocator) of {
+                            null -> { return null in G }
+                            ref slot:const ValueSlot in N -> {
+                                result.operation_kind <- NewBytes:ValueAction
+                                result.binder <- slot.binder.first
+                            }
+                        }
+                    }
+                    _ -> { return null in G }
+                }
                 result.edge <- edge
                 case term(graph, entry, source, actions.facts, edge, buffer.extent.expression) of {
                     null -> { return null in G }
@@ -1824,9 +1853,13 @@ func loan_input(graph:Functions in G, facts:const Computation in N, arg:const Ca
             case formal(facts, original) of {
                 null -> { return null in G }
                 ref slot:const ValueSlot in N -> {
-                    case slot.target of { ProductType -> {}; ArrayType -> {}; _ -> { return null in G } }
                     const ref read = slot_read(graph, slot.binder.first)
-                    read.managed <- true
+                    case slot.target of {
+                        ProductType -> { read.managed <- true }
+                        ArrayType -> { read.managed <- true }
+                        StringType -> {}
+                        _ -> { return null in G }
+                    }
                     read.counted <- counted(slot.target)
                     return read
                 }
@@ -1960,6 +1993,16 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
     case fact(facts, arg.expression) of {
         null -> {}
         _ -> { return term(graph, entry, source, facts, edge, arg.expression) }
+    }
+    if (arg.form == (BrandedLiteral:InputForm) || arg.form == (EnumLiteral:InputForm)) {
+        case arg.forwarded of {
+            null -> {
+                const ref value = operation(graph, Number:ValueAction)
+                value.magnitude <- arg.magnitude
+                return value
+            }
+            _ -> {}
+        }
     }
     if (arg.form == (ImageText:InputForm) && arg.expression.kind == (Text:ExpressionKind)) {
         return text_term(graph, source, arg.expression)
@@ -2166,11 +2209,12 @@ func routine_body(graph:Functions in G, entry:const ReachedText in N, call:const
                     }
                 }
                 ref buffer:const ArrayAllocation in N -> {
-                    if (result != (PlacedResult:ResultForm)) return null in G
-                    case actions.returned of { null -> { return null in G }; _ -> {} }
                     case call.destination of {
-                        null -> { return null in G }
-                        ref dest:const ResultOwner in N -> { if (buffer.allocator is not dest.allocator) return null in G }
+                        null -> { if (result != (VoidResult:ResultForm)) return null in G }
+                        ref dest:const ResultOwner in N -> {
+                            if (result != (PlacedResult:ResultForm) || buffer.allocator is not dest.allocator) return null in G
+                            case actions.returned of { null -> { return null in G }; _ -> {} }
+                        }
                     }
                 }
             }

@@ -13,6 +13,50 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Copy the spelling into the diagnostic owner
+
+At [2de905dc](https://github.com/e-wrks/cod/tree/2de905dc9af918306874cda9ee953a0fd778ff4f)
+production emits the whole [`expected_failure`](../bundled/pcl/WorkingDiagnostics.cod#L284)
+method selected on the compiler input. The [reset](#reset-a-diagnostic-and-prepend-an-expectation)
+clears the old lists before either allocation. `record_expectation`
+allocates a present array even for the empty end-of-input spelling.
+Its loop copies bytes from the incoming string. A second reservation
+for the list item can move that array before the new head is stored.
+
+[Preparation](Values.cod) keeps the granting diagnostic input for
+this local buffer. The spelling arrives as a counted string.
+[Byte allocation](InputEmission.cod) takes the selected fill, with
+zero still required by the checked file operation. [Indexed stores](ValueEmission.cod)
+share the receiver, bounds check and base reload with the line index.
+The element determines the stride and store width. See CoD v0.12.1
+[Bounds and indexed destinations](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/libraries/Collections.md#bounds-and-indexed-destinations)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement).
+
+Two private 128-unit observers exercised the emitted operations at
+packaged `-O0` and `-O2` with both session widths, shared or separate
+source storage, movement on every successful reservation and forced
+failure at each reservation.
+
+- The intact method copied a label containing UTF-8 and NUL and a
+  66,001-byte label. EndOfInput kept zero bytes even for nonempty
+  text. A copy starting at index 1 preserved fill 173 in the first
+  cell of a nonempty array. Increasing the requested label size by one
+  reached the source bounds failure before inserting an item.
+- In a copy of [Choice](../bundled/pcl/Choice.cod#L119) with only the
+  final clear left in `include_continuation`, equality changed only the
+  outcome to EmptySuccess. On mismatch both allocations preceded the
+  clear and EmptyFailure. Either failure preserved the continuation and
+  the earlier reset. Changing the count to 7, kind to Label and spelling
+  to `界` changed the span and item accordingly. The intact continuation
+  match and merge still prevent preparation of the complete input check.
+
+The [bounded collect](#supply-the-reader-from-collect) and its three
+write variants passed. Both `-O2` commands built with
+[the verified seed](../translator/README.md#store-target-access-in-a-method-result)
+read 137 sources including 24 pcl to EOF, 2,040,966 bytes for `cfe`
+and 2,040,948 for `cod`. Both returned 1 at preparation without a
+successor.
+
 ### Reset a diagnostic and prepend an expectation
 
 At [a4e539c7](https://github.com/e-wrks/cod/tree/a4e539c75478621f6fe69b96f89eb512166b7354),
