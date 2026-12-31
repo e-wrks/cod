@@ -361,6 +361,7 @@ export func relay(ptr caller:const Application in N, actuals:CallInputs in N, va
     }
     const ref arg = supply(actuals, value, source.form)
     arg.forwarded = source
+    arg.computed = source.computed
     arg.component = source.component
     if (arg.form == (SuppliedBody:InputForm)) { arg.relay = caller }
     arg.supplier = source.supplier

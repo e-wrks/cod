@@ -656,6 +656,10 @@ func result_type(here resolve(name:ByteSpan) -> ref const MethodType in W,
                     }
                 }
                 ref mode:const ByteSpan in N -> {
+                    if (named(source, mode.first, mode.past, "val")) {
+                        case result.owner_name of { null -> {}; _ -> { return null in W } }
+                        case ty of { ProductType -> { return ty }; _ -> { return null in W } }
+                    }
                     if (!starts_with(source, mode.first, mode.past, "own")) return null in W
                     case ty of { RegionType -> {}; _ -> { return null in W } }
                 }
