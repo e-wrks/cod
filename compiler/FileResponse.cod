@@ -1,0 +1,147 @@
+"""Close a checked file-result arm over its own call and answer."""
+default {}
+
+using "cod/operators" (==)
+using "bytes" ByteLength
+using "pcl" ByteSpan
+using "./Syntax.cod" { Statement, StatementKind, Expression, Block }
+using "./Revision.cod" ReachedText
+using "./checking/Calls.cod" { Application, Actions, CallInput, CallInputs, InputForm, RecordBuild, ValueSlot, ValueAction, CheckedValue }
+using "./Values.cod" { Functions, Function, fact, update }
+using "./Launch.cod" { ArgumentLoad, ArgumentSource }
+using "./Filename.cod" launch
+using "./InputOperation.cod" { first_statement, invokes }
+
+export data Notification {
+    const ref routine:const Function, const ref path:const ArgumentLoad, present:bool,
+}
+export data Response { ptr notification:const Notification, answer:bool }
+
+# Refer to the same demand value used to choose the source root.
+func demand(load:const Application in N, input:const CallInput in N) -> bool ∀[const owner N] {
+    if (input.form != (LocalValue:InputForm)) return false
+    case first_statement(load) of {
+        null -> { return false }
+        ref item:const Statement in N -> {
+            case item.binding of {
+                null -> { return false }
+                ref site:const ByteSpan in N -> {
+                    case input.slot of {
+                        null -> { return false }
+                        ref slot:const ValueSlot in N -> { return slot.binder.first == site.first }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func notification(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
+    loads:const ArgumentLoad in G, load:const Application in N, sources:const RecordBuild in N,
+    call:const Application in N, edge:ByteLength) -> ptr const Notification in G ∀[owner G, const owner N] {
+    ptr cursor:const CallInput in N = call.inputs.first
+    case cursor of {
+        null -> { return null in G }
+        ref table:const CallInput in N -> {
+            case table.record of {
+                null -> { return null in G }
+                ref actual:const RecordBuild in N -> { if (actual is not sources) return null in G }
+            }
+            cursor = table.next
+        }
+    }
+    ptr path:const ArgumentLoad in G = null
+    case cursor of {
+        null -> { return null in G }
+        ref text:const CallInput in N -> {
+            if (text.form != (LaunchText:InputForm)) return null in G
+            path = launch(caller, loads, text)
+            cursor = text.next
+        }
+    }
+    case cursor of {
+        null -> { return null in G }
+        ref request:const CallInput in N -> {
+            if (!demand(load, request)) return null in G
+            cursor = request.next
+        }
+    }
+    val present <- false
+    case cursor of {
+        null -> { return null in G }
+        ref value:const CallInput in N -> {
+            if (value.form != (BooleanInput:InputForm)) return null in G
+            case value.next of { null -> {}; _ -> { return null in G } }
+            present <- value.flag
+        }
+    }
+    case path of {
+        null -> { return null in G }
+        ref spelling:const ArgumentLoad in G -> {
+            if (spelling.source == (FromRoot:ArgumentSource)) return null in G
+            case update(graph, entry, call, edge) of {
+                null -> { return null in G }
+                ref routine:const Function in G -> {
+                    return make Notification in G { routine = routine; path = spelling; present <- present }
+                }
+            }
+        }
+    }
+}
+
+func application(steps:const Actions in N, item:const Statement in N)
+    -> ptr const Application in N ∀[const owner N] {
+    ptr cursor:const Application in N = steps.calls
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref call:const Application in N -> {
+                if (invokes(item, call)) return call
+                cursor = call.next
+            }
+        }
+    }
+    return null in N
+}
+
+export func response(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
+    loads:const ArgumentLoad in G, load:const Application in N, sources:const RecordBuild in N,
+    steps:const Actions in N, block:const Block in N, edge:ByteLength)
+    -> ptr const Response in G ∀[owner G, const owner N] {
+    ptr cursor:const Statement in N = block.body
+    ptr sent:const Notification in G = null
+    case cursor of {
+        null -> { return null in G }
+        ref first:const Statement in N -> {
+            if (first.kind == (ExpressionStatement:StatementKind)) {
+                case application(steps, first) of {
+                    null -> { return null in G }
+                    ref call:const Application in N -> {
+                        sent = notification(graph, entry, caller, loads, load, sources, call, edge)
+                        case sent of { null -> { return null in G }; _ -> {} }
+                    }
+                }
+                cursor = first.next
+            }
+        }
+    }
+    case cursor of {
+        null -> { return null in G }
+        ref item:const Statement in N -> {
+            if (item.kind != (Return:StatementKind)) return null in G
+            case item.next of { null -> {}; _ -> { return null in G } }
+            case item.value of {
+                null -> { return null in G }
+                ref expr:const Expression in N -> {
+                    case fact(steps.facts, expr) of {
+                        null -> { return null in G }
+                        ref literal:const CheckedValue in N -> {
+                            if (literal.operation_kind != (Truth:ValueAction)) return null in G
+                            return make Response in G { notification = sent; answer <- literal.magnitude != 0 }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -10,6 +10,7 @@ using "./InputEmission.cod" input_operation
 using "./Values.cod" Function
 using "./ValueEmission.cod" tag
 using "./Launch.cod" ArgumentLoad
+using "./FileResponse.cod" { Response, Notification }
 using "./ProjectInput.cod" ProjectInput
 using "./Filename.cod" { Filename, Piece }
 
@@ -83,6 +84,10 @@ func path(out:StringBuilder in O, name:const Filename in G) -> void ∀[owner O,
 # follows it. Publish the new base only after successful growth.
 func records(out:StringBuilder in O, read:const ProjectInput in G) -> void ∀[owner O, const owner G] {
     acquire(out, read.sources)
+    out.append("  %sources = alloca %Owner\n  store ptr %tree, ptr %sources\n")
+    out.append("  %used = getelementptr %Owner, ptr %sources, i32 0, i32 1\n  store i64 ")
+    decimal(out, read.sources.extent:UInt64)
+    out.append(", ptr %used\n")
     numbered(out, "  %doc = getelementptr i8, ptr %arg", read.document.site.first)
     out.append(", i64 0\n  %old = load ptr, ptr %doc\n")
     out.append("  %grown = call ptr @realloc(ptr %old, i64 ")
@@ -96,6 +101,32 @@ func records(out:StringBuilder in O, read:const ProjectInput in G) -> void ∀[o
     initialize(out, read.reached, "%grown")
 }
 
+# The selected call receives the original launch text and the same
+# demand used to build the filename. Only this arm can change Sources.
+func notify(out:StringBuilder in O, arm:const Response in G, layout:const TreeLayout in G)
+    -> void ∀[owner O, const owner G] {
+    case arm.notification of {
+        null -> { out.append("  br label %answered\n") }
+        ref notice:const Notification in G -> {
+            val id <- notice.routine.id
+            tag(out, "  %size", id)
+            numbered(out, " = call i64 @strlen(ptr %arg", notice.path.site.first)
+            tag(out, ")\n  %sent", id)
+            tag(out, " = call %Scalar @fn", id)
+            out.append("(ptr %sources, i64 ")
+            decimal(out, layout.root:UInt64)
+            numbered(out, ", ptr %arg", notice.path.site.first)
+            tag(out, ", i64 %size", id)
+            out.append(", i64 %role, i64 ")
+            if (notice.present) { out.append("1") } else { out.append("0") }
+            tag(out, ")\n  %notified", id)
+            tag(out, " = extractvalue %Scalar %sent", id)
+            tag(out, ", 0\n  br i1 %notified", id)
+            out.append(", label %answered, label %failed_join\n")
+        }
+    }
+}
+
 # The completed builder stays immutable until load returns. Its bytes
 # are the snapshot consumed by the path copy inside read_bytes.
 export func read_input(out:StringBuilder in O, read:const ProjectInput in G) -> void ∀[owner O, const owner G] {
@@ -107,15 +138,22 @@ export func read_input(out:StringBuilder in O, read:const ProjectInput in G) -> 
     if (read.reached.edge == 4:ByteLength) { out.append("4294967296") }
     else { out.append("9223372036854775807") }
     out.append(", ptr %data, i64 %count, ptr %received)\n")
-    out.append("  call void @free(ptr %data)\n  call void @free(ptr %tree)\n")
-    out.append("  switch i32 %read, label %depart [ i32 0, label %normal i32 1, label %io_error ]\n")
-    out.append("depart:\n  %failure = insertvalue %Result zeroinitializer, i32 %read, 0\n  ret %Result %failure\n")
+    out.append("  %returned = icmp eq i32 %read, 0\n  br i1 %returned, label %normal, label %depart\n")
+    out.append("depart:\n  call void @free(ptr %data)\n  call void @free(ptr %tree)\n")
+    out.append("  %read_io = icmp eq i32 %read, 1\n  br i1 %read_io, label %io_error, label %escape\n")
+    out.append("escape:\n  %failure = insertvalue %Result zeroinitializer, i32 %read, 0\n  ret %Result %failure\n")
     out.append("failed_join:\n  %partial = load ptr, ptr %builder\n  call void @free(ptr %partial)\n")
-    out.append("  br label %failed_load\nfailed_load:\n  call void @free(ptr %tree)\n  ret %Result { i32 2, i32 0 }\n")
+    out.append("  br label %failed_load\nfailed_load:\n  %book = load ptr, ptr %sources\n")
+    out.append("  call void @free(ptr %book)\n  ret %Result { i32 2, i32 0 }\n")
     out.append("normal:\n  %offset = load i64, ptr %received\n  %present = icmp ne i64 %offset, 0\n")
-    out.append("  %clean = select i1 %present, i1 ")
-    if (read.present) { out.append("true") } else { out.append("false") }
+    out.append("  br i1 %present, label %found, label %not_found\nfound:\n")
+    notify(out, read.present, read.sources)
+    out.append("not_found:\n")
+    notify(out, read.absent, read.sources)
+    out.append("answered:\n  call void @free(ptr %data)\n  %current = load ptr, ptr %sources\n")
+    out.append("  call void @free(ptr %current)\n  %clean = select i1 %present, i1 ")
+    if (read.present.answer) { out.append("true") } else { out.append("false") }
     out.append(", i1 ")
-    if (read.absent) { out.append("true") } else { out.append("false") }
+    if (read.absent.answer) { out.append("true") } else { out.append("false") }
     out.append("\n  br i1 %clean, label %continue, label %rejected\n")
 }
