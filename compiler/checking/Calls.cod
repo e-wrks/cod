@@ -7,7 +7,7 @@ using "bytes" ByteLength
 using "cod/operators" (==)
 using "./../Syntax.cod" { Expression, ExpressionKind, Operation, Argument, Statement }
 using "./../Formation.cod" { Facility, DelayedTransfer, ProductSlot, ArraySlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, SuppliedGroup, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
-using "./../formation" { ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereType, RequiredProduct, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
+using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { HereType, RequiredProduct, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
@@ -132,7 +132,22 @@ export data Projection {
     const ref owner_input:const CallInput, ptr receiver:const ProductMatch, ptr base:const Projection,
     const ref field:const ProductField, readonly:bool,
 }
+# The witnesses fix the owners of the borrowed view in result order.
+# Allocation authority still belongs to the selected input roles.
+export data ViewInput {
+    const ref role:const ViewRole,
+    const ref actual:const CallInput,
+    ptr next:const ViewInput,
+}
+
+export data ViewReceipt {
+    const ref declaration:const Statement,
+    const ref source:const Application,
+    const ref first:const ViewInput,
+}
+
 export data Actions {
+    ptr borrowed:const ViewReceipt,
     ptr delayed:const DelayedTransfer,
     ptr result_fields:const Initializers,
     ptr initialization:const Initializers, ptr invoked:const CallInput,

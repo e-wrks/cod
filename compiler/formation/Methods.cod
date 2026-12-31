@@ -7,7 +7,7 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./Paths.cod" { Package, DefinitionKey }
 using "./../Spelling.cod" { named, starts_with, same, same_word, text_bytes, copy_bytes, copy_span }
-using "./../Syntax.cod" { Routine, Parameter, HereInput, HereReference, NativeHead, Binder, BinderKind, TypeUse, ResultMarker, ThrowsClause }
+using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Routine, Parameter, HereInput, HereReference, NativeHead, Binder, BinderKind, TypeUse, ResultMarker, ThrowsClause }
 
 # Required roots stay in declaration order even when initialized in
 # another order. Their names select the targets of the loans.
@@ -26,12 +26,18 @@ export func octets(shape:const ArrayShape in N) -> bool ∀[const owner N] {
     return case shape.element of { UInt8Type -> true; _ -> false }
 }
 
+# A nominal view result applies the head to owner binders in the
+# selected routine. Positions belong to the view declaration.
+data ViewRole { const ref binder:const ByteSpan, ptr next:const ViewRole }
+
 # The definition travels through aliases, including namespace exports.
 export data MethodType =
     UInt8Type {} | UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | HereType { const ref signature:const BodySignature } | StringType {} | CStringType {}
   | EnumType { const ref domain:const DefinitionKey }
   | UInt64Brand { const ref brand:const DefinitionKey }
   | RegionType { const ref member:const RegionField }
+  | ViewHead { const ref schema:const DefinitionKey }
+  | ViewResult { const ref schema:const DefinitionKey, const ref first:const ViewRole }
   | ProductType { const ref product:const DefinitionKey }
   | HandleType { const ref resource:const DefinitionKey }
   | ArrayType { const ref shape:const ArrayShape }
@@ -123,6 +129,15 @@ func copy_role(site:ByteSpan) -> ref const ByteSpan in W ∀[owner W] {
     return make ByteSpan in W { first <- site.first; past <- site.past }
 }
 
+func copy_roles(first:const ViewRole in N) -> ref const ViewRole in W ∀[const owner N, owner W] {
+    const ref result = make ViewRole in W { binder = copy_role(first.binder) where [W -> W]; next = null }
+    case first.next of {
+        null -> {}
+        ref following:const ViewRole in N -> { result.next = copy_roles(following) where [W -> W] }
+    }
+    return result
+}
+
 export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀[const owner N, owner W] {
     case ty of {
         UInt8Type -> { return make UInt8Type in W {} }
@@ -144,6 +159,12 @@ export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀
         RegionType { const ref field = member } -> {
             return make RegionType in W {
                 member = copy_field(field) where [W -> W]
+            }
+        }
+        ViewHead { const ref key = schema } -> { return make ViewHead in W { schema = copy_identity(key) where [W -> W] } }
+        ViewResult { const ref key = schema, const ref roles = first } -> {
+            return make ViewResult in W {
+                schema = copy_identity(key) where [W -> W]; first = copy_roles(roles) where [W -> W]
             }
         }
         ProductType { const ref key = product } -> { return make ProductType in W { product = copy_identity(key) where [W -> W] } }
@@ -568,6 +589,29 @@ func reference_result(mode:ByteSpan, routine:const Routine in N, source:const So
     }
 }
 
+func view_roles(routine:const Routine in N, source:const SourceBytes in I, arg:const Argument in N)
+    -> ptr const ViewRole in W ∀[const owner N, const owner I, owner W] {
+    case arg.label of { null -> {}; _ -> { return null in W } }
+    case arg.ellipsis of { null -> {}; _ -> { return null in W } }
+    if (arg.value.kind != (Name:ExpressionKind)) return null in W
+    val word <- make ByteSpan { first <- arg.value.first; past <- arg.value.past }
+    case named_binder(routine, source, word) of {
+        null -> { return null in W }
+        ref role:const Binder in N -> {
+            if (role.kind != (Owner:BinderKind) && role.kind != (ConstOwner:BinderKind)) return null in W
+            const ref result = make ViewRole in W { binder = copy_role(role.name) where [W -> W]; next = null }
+            case arg.next of {
+                null -> {}
+                ref following:const Argument in N -> {
+                    result.next = view_roles(routine, source, following) where [W -> W]
+                    case result.next of { null -> { return null in W }; _ -> {} }
+                }
+            }
+            return result
+        }
+    }
+}
+
 func result_type(here resolve(name:ByteSpan) -> ref const MethodType in W,
     routine:const Routine in N, source:const SourceBytes in I)
     -> ptr const MethodType in W ∀[const owner N, const owner I, owner W] {
@@ -582,9 +626,26 @@ func result_type(here resolve(name:ByteSpan) -> ref const MethodType in W,
                     }
                 }
             }
-            if (result.type_name.past != routine.result.past || result.operator_name) return null in W
+            if (result.operator_name || result.symbolic_owner) return null in W
             case result.readonly of { null -> {}; _ -> { return null in W } }
             const ref ty = resolve(result.type_name)
+            case result.arguments of {
+                null -> {}
+                ref arg:const Argument in N -> {
+                    case routine.result_mode of { null -> {}; _ -> { return null in W } }
+                    case result.owner_name of { null -> {}; _ -> { return null in W } }
+                    case ty of {
+                        ViewHead { const ref key = schema } -> {
+                            case view_roles(routine, source, arg) where [W -> W] of {
+                                null -> { return null in W }
+                                ref roles:const ViewRole in W -> { return make ViewResult in W { schema = key; first = roles } }
+                            }
+                        }
+                        _ -> { return null in W }
+                    }
+                }
+            }
+            if (result.type_name.past != routine.result.past) return null in W
             case routine.result_mode of {
                 null -> {
                     if (result.type_name.first != routine.result.first) return null in W

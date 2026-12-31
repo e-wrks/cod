@@ -622,6 +622,7 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                             }
                         }
                     }
+                    ViewBinding -> { if (!body_scope) return stop(names, item.first, item.past) }
                     ValueBinding -> { if (!body_scope) return stop(names, item.first, item.past) }
                     ReferenceBinding -> { if (!body_scope) return stop(names, item.first, item.past) }
                     FixedReference -> { if (!body_scope) return stop(names, item.first, item.past) }
@@ -691,7 +692,7 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                 if (item.kind == (OwnedRegion:StatementKind) || item.kind == (FixedReference:StatementKind) ||
                     item.kind == (PointerBinding:StatementKind) || item.kind == (ReferenceBinding:StatementKind) ||
                     item.kind == (OwnedHandle:StatementKind) ||
-                    item.kind == (ValueBinding:StatementKind)) {
+                    item.kind == (ValueBinding:StatementKind) || item.kind == (ViewBinding:StatementKind)) {
                     case item.binding of {
                         null -> { return stop(names, item.first, item.past) }
                         ref site:const ByteSpan in N -> {

@@ -6,14 +6,14 @@ using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Argument, CallbackLiteral, BlockForm, Block, CaseArm, Statement, StatementKind, Routine, Expression, ExpressionKind }
 using "./../Spelling.cod" same_word
 using "./../Formation.cod" { DelayedTransfer, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
-using "./../formation" { ArrayShape, octets, MethodType { RequiredProduct, ArrayReference, ArrayPointer, VoidType } }
+using "./../formation" { ViewRole, ArrayShape, octets, MethodType { ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType } }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
 using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, returning_body }
 using "./Initialization.cod" { construct_local, assign_record }
-using "./Calls.cod" { Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
+using "./Calls.cod" { ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, supplied_call, invocation, void_call, member_statement }
 using "./Locals.cod" { Environment, environment, materialize, bound_value }
 using "./Scalars.cod" { Context, value_context, delayed_write, scalar_statement, bind_call, checked_operand, cell_literal }
@@ -537,6 +537,51 @@ func direct_result(ctx:Context in N, caller:const Application in N, names:const 
     }
 }
 
+func view_inputs(call:const Application in N, role:const ViewRole in N)
+    -> ptr const ViewInput in N ∀[owner N] {
+    case result_input(call, role.binder) of {
+        null -> { return null in N }
+        ref actual:const CallInput in N -> {
+            const ref result = make ViewInput in N { role = role; actual = actual; next = null }
+            case role.next of {
+                null -> {}
+                ref following:const ViewRole in N -> {
+                    result.next = view_inputs(call, following)
+                    case result.next of { null -> { return null in N }; _ -> {} }
+                }
+            }
+            return result
+        }
+    }
+}
+
+func view_receipt(check:Checking in N, item:const Statement in N, expr:const Expression in N)
+    -> ptr const ViewReceipt in N ∀[owner N] {
+    case item.target of { null -> {}; _ -> { return null in N } }
+    if (!invocation(check, expr, null in N)) return null in N
+    case check.last_call of {
+        null -> { return null in N }
+        ref call:const Application in N -> {
+            case selected_result(call) of {
+                null -> { return null in N }
+                ref result:const MethodType in N -> {
+                    case result of {
+                        ViewResult { const ref roles = first } -> {
+                            case view_inputs(call, roles) of {
+                                null -> { return null in N }
+                                ref first:const ViewInput in N -> {
+                                    return make ViewReceipt in N { declaration = item; source = call; first = first }
+                                }
+                            }
+                        }
+                        _ -> { return null in N }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func sequence(ctx:Context in N, caller:const Application in N, names:const EntryNames in N,
     nested:EntryChecks in N, block:const Block in N, ptr enclosing:const Actions in N) -> ptr const Actions in N ∀[owner N] {
     const ref env = environment(caller, ctx.path.body.routine, names.locals)
@@ -549,6 +594,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
         last_test = null; last_read = null; last_call = null
     }
     ptr cursor:const Statement in N = block.body
+    ptr borrowed:const ViewReceipt in N = null
     ptr delayed:const DelayedTransfer in N = null
     ptr result_fields:const Initializers in N = null
     ptr initialization:const Initializers in N = null
@@ -600,7 +646,10 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
                                     if (item is not item_effect.registration) return null in N
                                     if (!delayed_write(ctx, check, env, item_effect.write)) return null in N
                                     delayed = item_effect
-                                    more <- false
+                                    more <- case item.next of {
+                                        null -> false
+                                        ref next:const Statement in N -> next.kind == (ViewBinding:StatementKind)
+                                    }
                                 }
                             }
                         }
@@ -621,7 +670,13 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
                                     # The continuation can observe effects of the supplied body.
                                     more <- false
                                 } else {
-                                    if (!step(ctx, check, env, names, item, expr, true)) return null in N
+                                    if (item.kind == (ViewBinding:StatementKind)) {
+                                        borrowed = view_receipt(check, item, expr)
+                                        case borrowed of { null -> { return null in N }; _ -> {} }
+                                        more <- false
+                                    } else {
+                                        if (!step(ctx, check, env, names, item, expr, true)) return null in N
+                                    }
                                 }
                             }
                         }
@@ -672,7 +727,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
         }
     }
     return make Actions in N {
-        delayed = delayed; result_fields = result_fields; initialization = initialization; invoked = invoked;
+        borrowed = borrowed; delayed = delayed; result_fields = result_fields; initialization = initialization; invoked = invoked;
         acquired = env.acquired; records = env.records;
         present = env.present; link = env.link; facts = ctx.facts; calls = nested.calls; members = nested.first_member
         matched = env.matched; handle = env.handle; buffer = env.buffer; workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; loan = env.loan; returned = returned; continuation = cursor
