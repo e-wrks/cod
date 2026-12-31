@@ -13,6 +13,49 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the operator rejections
+
+At [87e19ac7](https://github.com/e-wrks/cod/tree/87e19ac7367f27cc089dd5f7cca57bcc1455fccb)
+both [operator_span](Families.cod#L76) guards select a call returning
+`⊥`. The checker keeps that result on the selected header, including
+after copying it. There is no normal successor to the call in its
+arm. See CoD v0.12.2 [Establishing a callable result](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/ResultsAndCleanup.md#establishing-a-callable-result)
+and [Bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Calls.md#bottom-returning-here-symbols).
+
+A private 128-unit observer followed both [reject](TokenReader.cod#L52)
+bodies to the two calls of [fail_at](TokenReader.cod#L16), the early
+token diagnostic and the final token diagnostic. The two direct
+`behave` expressions have separate sites and the same handler as
+the exits in `fail_at`. Renaming the selected capability retained
+that result. Removing the early exit left only the final site.
+This checks the destinations. Execution of the intervening
+calls and transfer remains open.
+
+Two other 128-unit clients emitted the selected updates separately.
+[custom_failure](../bundled/pcl/WorkingDiagnostics.cod#L291) now
+forwards its receiver, offset and message to a private routine,
+as the expectation path already does. This lets the ordinary call
+checks track both reservations under the receiver’s grant.
+The stored byte link uses the checked local declaration, so even
+an empty message has a nonzero count location.
+
+* In 1,152 runs of `record_custom`, either failed reservation left the
+  old diagnostic intact. If only the second failed, the copied bytes
+  remained in the current backing. Success published the message
+  and cleared expectations.
+* In 1,296 runs of [reject_token](../bundled/pcl/ByteInput.cod#L38),
+  either failure preserved the earlier reset. The session error
+  offset and outcome changed only after a successful update.
+
+Both comparisons used packaged LLVM 23.1.7 at `-O0` and `-O2`,
+both session widths and moving growth. The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+built both commands at `-O2`. Each read all 137 sources including
+24 pcl through EOF, 2,149,669 bytes for `cfe` and 2,149,651 for
+`cod`. Both stopped at preparation with status 1 before a successor.
+A separate comparison checked all 32 [routine names](../workloads/projects/README.md#read-working-diagnostics)
+in the production syntax tree. Selecting the historical project
+reader in the seed still stopped at `types/Issued.cod` line 8.
+
 ### Keep the bound and operator sites
 
 At [93a12c29](https://github.com/e-wrks/cod/tree/93a12c29b1e8f1836afc0daba653f68d920245c2)
