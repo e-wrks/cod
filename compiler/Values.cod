@@ -6,17 +6,17 @@ using "bytes" { ByteOffset, ByteLength }
 using "pcl" { ByteSpan, SourceBytes }
 using "string/Builder.cod" StringBuilder
 using "./Message.cod" literal
-using "./ResultSlots.cod" { AlternativeIndex, Part, position, variant_index }
+using "./ResultSlots.cod" { ComponentIndex, component_index, AlternativeIndex, Part, position, variant_index }
 using "./Spelling.cod" { text_bytes, copy_bytes }
 using "./Syntax.cod" { Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
 using "./Revision.cod" { ReachedText, Revision }
 using "./Formation.cod" { SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
-using "./formation" { ArrayShape, octets, FreeMethod, MemberMethod, FormalInput, MethodType { SumType, RunePredicate, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, StringType, ArrayType } }
+using "./formation" { ArrayShape, octets, FreeMethod, MemberMethod, FormalInput, MethodType { RequiredProduct, ViewResult, SumType, RunePredicate, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, StringType, ArrayType } }
 using "./ProductStorage.cod" { FieldLocation, locate, projected_position }
 using "./Project.cod" reached_file
 using "./checking/Definitions.cod" { selected_file, declared_product }
 using "./Entry.cod" grouped_write
-using "./checking/Calls.cod" { SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, selected_result, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, selected_result, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -26,7 +26,7 @@ export type ValueId =: UInt64
 export data Slot {
     binder:ByteOffset, pair:bool, parameter:bool, managed:bool, counted:bool, ptr next:const Slot,
 }
-export enum ResultForm:UInt8 { ScalarResult, VoidResult, PlacedResult, ImmediateResult }
+export enum ResultForm:UInt8 { ScalarResult, VoidResult, PlacedResult, ImmediateResult, LexicalResult }
 export data Function {
     id:ValueId, package:Package, const ref file:const SourceBytes, site:ByteSpan,
     result:ResultForm, ptr slots:const Slot, ptr body:Step, ptr next:const Function,
@@ -40,7 +40,12 @@ export data ReceiptSlot { id:ValueId, second:bool, binder:ByteOffset, ptr next:R
 export data ChoiceArm {
     id:ValueId, fallback:bool, variant:AlternativeIndex, ptr first:ReceiptSlot, ptr body:Step, ptr next:ChoiceArm,
 }
+# Lexical components are loans in private slots, never graph edges.
+export data LoanWrite {
+    id:ValueId, index:ComponentIndex, binder:ByteOffset, ptr next:LoanWrite,
+}
 export data Step {
+    ptr loans:LoanWrite,
     ptr arms:ChoiceArm,
     ptr answer:const PlainResult,
     kind:StatementKind, id:ValueId, binder:ByteOffset, ptr value:Term, ptr limit:Term,
@@ -698,6 +703,38 @@ func transfer(step:Step in G, graph:Functions in G, entry:const ReachedText in N
     return case step.value of { null -> false; _ -> true }
 }
 
+# Each named return operand in this subset selects a direct incoming
+# loan. Preserve written order and the declaration's slot independently.
+func return_loans(step:Step in G, graph:Functions in G, facts:const Computation in N,
+    result:const ViewReturn in N) -> bool ∀[owner G, const owner N] {
+    ptr cursor:const ViewSelection in N = result.first
+    ptr last:LoanWrite in G = null
+    while (true) {
+        case cursor of {
+            null -> { return case last of { null -> false; _ -> true } }
+            ref selected:const ViewSelection in N -> {
+                case formal(facts, selected.target) of {
+                    null -> { return false }
+                    ref slot:const ValueSlot in N -> {
+                        case slot.target of { ProductType -> {}; ArrayType -> {}; _ -> { return false } }
+                        const ref write = make LoanWrite in G {
+                            id <- fresh(graph); binder <- slot.binder.first
+                            index <- component_index(result.schema, selected.field); next = null
+                        }
+                        case last of {
+                            null -> { step.loans = write }
+                            ref prior:LoanWrite in G -> { prior.next = write }
+                        }
+                        last = write
+                    }
+                }
+                cursor = selected.next
+            }
+        }
+    }
+    return false
+}
+
 func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N, result:ResultForm, item:const Statement in N)
     -> bool ∀[owner G, const owner N] {
@@ -749,11 +786,51 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
             if (item.kind == (ExpressionStatement:StatementKind)) {
                 case item.value of {
                     null -> { return false }
-                    ref expr:const Expression in N -> { step.value = statement_call(graph, entry, source, actions, expr, edge) }
+                    ref expr:const Expression in N -> { step.value = statement_call(graph, entry, source, actions, expr, edge, false) }
                 }
                 return case step.value of { null -> false; _ -> true }
             }
             if (item.kind == (Return:StatementKind)) {
+                if (result == (LexicalResult:ResultForm)) {
+                    case actions.returned of {
+                        null -> { return false }
+                        ref returned:const Statement in N -> { if (item is not returned) return false }
+                    }
+                    case actions.components of {
+                        null -> {}
+                        ref returned_view:const ViewReturn in N -> { return return_loans(step, graph, facts, returned_view) }
+                    }
+                    case item.value of {
+                        null -> { return false }
+                        ref expr:const Expression in N -> {
+                            step.value = statement_call(graph, entry, source, actions, expr, edge, true)
+                            return case step.value of { null -> false; _ -> true }
+                        }
+                    }
+                }
+                case actions.result_fields of {
+                    null -> {}
+                    ref fields:const Initializers in N -> {
+                        if (result != (PlacedResult:ResultForm)) return false
+                        case actions.returned of {
+                            null -> { return false }
+                            ref returned:const Statement in N -> { if (item is not returned) return false }
+                        }
+                        case item.value of {
+                            null -> { return false }
+                            ref expr:const Expression in N -> {
+                                # The written placement names the result controller.
+                                case expr.placement of {
+                                    null -> { return false }
+                                    ref site:const ByteSpan in N -> {
+                                        step.value = product_value(graph, entry, source, facts, edge, site.first, fields)
+                                        return case step.value of { null -> false; _ -> true }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 case actions.buffer of {
                     null -> {}
                     ref buffer:const ArrayAllocation in N -> {
@@ -832,7 +909,7 @@ func steps(graph:Functions in G, entry:const ReachedText in N, source:const Sour
             null -> { return first }
             ref item:const Statement in N -> {
                 const ref step = make Step in G {
-                    arms = null; answer = null; kind <- item.kind; id <- fresh(graph); binder <- 0:ByteOffset; value = null; limit = null
+                    loans = null; arms = null; answer = null; kind <- item.kind; id <- fresh(graph); binder <- 0:ByteOffset; value = null; limit = null
                     destination = null; group = null; alternative = null; next = null
                 }
                 if (!operand(step, graph, entry, source, facts, edge, routine, result, item)) {
@@ -1049,7 +1126,7 @@ export func decision(graph:Functions in G, entry:const ReachedText in N, call:co
                                 result <- ScalarResult:ResultForm; site <- make ByteSpan { first <- expr.first; past <- expr.past }
                                 slots = make Slot in G { pair <- false; binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
                                 body = make Step in G {
-                                    arms = null; answer = null; kind <- Return:StatementKind; id <- fresh(graph); binder <- 0:ByteOffset; value = value
+                                    loans = null; arms = null; answer = null; kind <- Return:StatementKind; id <- fresh(graph); binder <- 0:ByteOffset; value = value
                                     limit = null; destination = null; group = null; alternative = null; next = null
                                 }
                                 next = graph.first
@@ -1295,15 +1372,19 @@ func member_statement(graph:Functions in G, entry:const ReachedText in N, source
 }
 
 func statement_call(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N, actions:const Actions in N,
-    expr:const Expression in N, edge:ByteLength) -> ptr Term in G ∀[owner G, const owner N] {
+    expr:const Expression in N, edge:ByteLength, forwarding:bool) -> ptr Term in G ∀[owner G, const owner N] {
     ptr cursor:const Application in N = actions.calls
     while (true) {
         case cursor of {
-            null -> { return member_statement(graph, entry, source, actions, expr, edge) }
+            null -> {
+                if (forwarding) return null in G
+                return member_statement(graph, entry, source, actions, expr, edge)
+            }
             ref call:const Application in N -> {
                 if (call.expression is expr) {
                     const ref invoke = operation(graph, Invoke:ValueAction)
-                    invoke.called = update(graph, entry, call, edge)
+                    if (forwarding) { invoke.called = lexical_result(graph, entry, call, edge) }
+                    else { invoke.called = update(graph, entry, call, edge) }
                     return operands(invoke, graph, entry, source, actions.facts, edge, call.inputs)
                 }
                 cursor = call.next
@@ -1366,19 +1447,45 @@ export func plain_result(graph:Functions in G, entry:const ReachedText in N, cal
     return routine_body(graph, entry, call, edge, ImmediateResult:ResultForm)
 }
 
+export func product_producer(graph:Functions in G, entry:const ReachedText in N,
+    call:const Application in N, edge:ByteLength) -> ptr const Function in G ∀[owner G, const owner N] {
+    if (edge != 4:ByteLength && edge != 8:ByteLength) return null in G
+    case call.placement of { null -> { return null in G }; _ -> {} }
+    case selected_result(call) of {
+        null -> { return null in G }
+        ref result:const MethodType in N -> { case result of { RequiredProduct -> {}; _ -> { return null in G } } }
+    }
+    return routine_body(graph, entry, call, edge, PlacedResult:ResultForm)
+}
+
+export func lexical_result(graph:Functions in G, entry:const ReachedText in N,
+    call:const Application in N, edge:ByteLength) -> ptr const Function in G ∀[owner G, const owner N] {
+    if (edge != 4:ByteLength && edge != 8:ByteLength) return null in G
+    case selected_result(call) of {
+        null -> { return null in G }
+        ref result:const MethodType in N -> { case result of { ViewResult -> {}; _ -> { return null in G } } }
+    }
+    return routine_body(graph, entry, call, edge, LexicalResult:ResultForm)
+}
+
 func routine_body(graph:Functions in G, entry:const ReachedText in N, call:const Application in N,
     edge:ByteLength, result:ResultForm) -> ptr const Function in G ∀[owner G, const owner N] {
     case call.actions of {
         null -> { return null in G }
         ref actions:const Actions in N -> {
-            if (result == (ImmediateResult:ResultForm) || result == (ScalarResult:ResultForm)) {
+            if (result != (PlacedResult:ResultForm) && result != (VoidResult:ResultForm)) {
                 case actions.returned of {
                     null -> { return null in G }
                     ref last:const Statement in N -> { if (last.kind != (Return:StatementKind)) return null in G }
                 }
             }
             case actions.buffer of {
-                null -> { if (result == (PlacedResult:ResultForm)) return null in G }
+                null -> {
+                    if (result == (PlacedResult:ResultForm)) {
+                        case actions.returned of { null -> { return null in G }; _ -> {} }
+                        case actions.result_fields of { null -> { return null in G }; _ -> {} }
+                    }
+                }
                 ref buffer:const ArrayAllocation in N -> {
                     if (result != (PlacedResult:ResultForm)) return null in G
                     case actions.returned of { null -> { return null in G }; _ -> {} }

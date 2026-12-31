@@ -9,7 +9,8 @@ using "./ProductStorage.cod" FieldLocation
 using "pcl" SourceBytes
 using "string/Builder.cod" StringBuilder
 using "./TreeEmission.cod" { decimal, numbered }
-using "./Values.cod" { ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
+using "./ResultSlots.cod" ComponentIndex
+using "./Values.cod" { LoanWrite, ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
 using "./Predicate.cod" Predicate
 using "./RuneEmission.cod" decoder
 using "./Launch.cod" ArgumentLoad
@@ -74,9 +75,13 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
             ref fn:const Function in G -> {
                 if (plain) { tag(out, " = call %Plain @fn", fn.id) }
                 else { tag(out, " = call %Scalar @fn", fn.id) }
+                out.append("(")
+                if (fn.result == (LexicalResult:ResultForm)) {
+                    out.append("ptr %destination")
+                    case expr.first of { null -> {}; _ -> { out.append(", ") } }
+                }
             }
         }
-        out.append("(")
     }
     cursor = expr.first
     more <- true
@@ -674,12 +679,44 @@ func dispatch(out:StringBuilder in O, id:ValueId, answer:ValueId, ptr cursor:con
     out.append(":\n")
 }
 
+# A named component returns the live controller and selected offset.
+# Only the receiving activation has access to the result storage.
+func deliver_loans(out:StringBuilder in O, first:const LoanWrite in G) -> void ∀[owner O, const owner G] {
+    ptr cursor:const LoanWrite in G = first
+    while (true) {
+        case cursor of {
+            null -> { out.append("  ret %Scalar { i1 true, i64 0 }\n") return }
+            ref write:const LoanWrite in G -> {
+                val id <- write.id
+                tag(out, "  %offset", id)
+                numbered(out, " = load i64, ptr %slot", write.binder)
+                tag(out, "\n  %owner", id)
+                numbered(out, " = insertvalue { ptr, i64 } zeroinitializer, ptr %data", write.binder)
+                tag(out, ", 0\n  %loan", id)
+                tag(out, " = insertvalue { ptr, i64 } %owner", id)
+                tag(out, ", i64 %offset", id)
+                tag(out, ", 1\n  %component", id)
+                out.append(" = getelementptr { ptr, i64 }, ptr %destination, i64 ")
+                decimal(out, write.index:UInt64)
+                tag(out, "\n  store { ptr, i64 } %loan", id)
+                tag(out, ", ptr %component", id)
+                out.append("\n")
+                cursor = write.next
+            }
+        }
+    }
+}
+
 func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner O, const owner G] {
     ptr cursor:const Step in G = first
     while (true) {
         case cursor of {
             null -> { return false }
             ref step:const Step in G -> {
+                case step.loans of {
+                    null -> {}
+                    ref first_loan:const LoanWrite in G -> { deliver_loans(out, first_loan) return true }
+                }
                 case step.answer of {
                     null -> {}
                     ref answer:const PlainResult in G -> { deliver(out, step.id, answer) return true }
@@ -693,6 +730,10 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
                             tag(out, "  br label %test", step.id)
                             tag(out, "\ntest", step.id)
                             out.append(":\n")
+                        }
+                        if (step.kind == (Return:StatementKind) && value.operation_kind == (NewRecord:ValueAction)) {
+                            numbered(out, "  %data", value.binder)
+                            out.append(" = getelementptr i8, ptr %destination, i64 0\n")
                         }
                         case step.destination of {
                             null -> { evaluate(out, value) }
@@ -759,7 +800,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
 
 func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> void ∀[owner O, const owner G] {
     ptr cursor:const Slot in G = fn.slots
-    val comma <- header && fn.result == (PlacedResult:ResultForm)
+    val comma <- header && (fn.result == (PlacedResult:ResultForm) || fn.result == (LexicalResult:ResultForm))
     if (comma) { out.append("ptr %destination") }
     while (true) {
         case cursor of {

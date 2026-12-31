@@ -1,8 +1,8 @@
-"""Immediate word fields in checked results and their receiving patterns."""
+"""Declared positions in checked results and their receiving patterns."""
 default {}
 
 using "cod/operators" (+)
-using "./Formation.cod" { ProductField, SumCase, SumSchema }
+using "./Formation.cod" { ViewSchema, ProductField, SumCase, SumSchema }
 
 export type AlternativeIndex =: UInt64
 export enum Part:UInt8 { FirstWord, SecondWord, OutsidePair }
@@ -44,4 +44,22 @@ export func variant_index(schema:const SumSchema in N, selected:const SumCase in
         }
     }
     return index
+}
+
+export type ComponentIndex =: UInt64
+export func component_index(schema:const ViewSchema in N, selected:const ProductField in N)
+    -> ComponentIndex ∀[const owner N] {
+    val index <- 0:ComponentIndex
+    ptr cursor:const ProductField in N = schema.first
+    while (true) {
+        case cursor of {
+            null -> { assert false }
+            ref field:const ProductField in N -> {
+                if (field is selected) return index
+                index <- index + 1:ComponentIndex
+                cursor = field.next
+            }
+        }
+    }
+    return 0:ComponentIndex
 }

@@ -13,6 +13,50 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Deliver the borrowed reader fields
+
+At [9a541a8e](https://github.com/e-wrks/cod/tree/9a541a8eba10ebee4e8229cb317a63f63e06917b),
+[reader](grammar/reader/Reader.cod) calls [look](TokenReader.cod)
+before forwarding the result of `current_reader`. Its `run` and
+`issue` share P. Choosing by owner alone could give both fields
+the session offset. [Preparation](Values.cod) takes each checked
+operand in written order and [locates](ResultSlots.cod) its field
+by identity in the selected declaration. [Emission](ValueEmission.cod)
+passes a private result destination and writes a controller and
+offset for each field. [borrow_input](../bundled/pcl/Parsing.cod)
+uses the same operation to deliver the four fields of `Context`.
+
+See CoD v0.12.1 [Lexical record results](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/ResultsAndCleanup.md#lexical-record-results),
+[Borrowing a lexical record](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#borrowing-a-lexical-record)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement).
+
+Private 126-source observers extracted the selected operations on
+the real `cfe` input. Separate harnesses ran the emitted LLVM with
+both edge widths at packaged `-O0` and `-O2`.
+
+- The reader advanced to `Word` [8,11) after trivia. Starting
+  past the end failed and left the result bytes untouched.
+  The session at 64 and diagnostic at 336 remained distinct after
+  movement. A write of 4,294,967,301 through the returned issue
+  reached the moved diagnostic. The context also retained source
+  and lines at 16 and 48 in one owner. At `-O1`, reversing the
+  run and issue initializers preserved their slots in each record.
+  Reversing their declarations exchanged the slots.
+- Separately, [collect](Parser.cod) supplies its lexical owner to
+  `new_lexeme`. The direct initializer used that placement and
+  returned offset 16 from 13 used bytes. The token retained
+  `End` [0,0) through movement. Changing the written order and
+  values gave `Word` [4294967301,4294967307). Insufficient room
+  failed without moving the backing.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ built both commands at `-O2`. Each read
+135 sources including 24 pcl through EOF, 1,951,749 bytes for
+`cfe` and 1,951,731 for `cod`. Both returned 1 before publication.
+Running the active input reads under the installation, invoking
+the supplied body and draining the enclosing scope remain open.
+Neither command built a successor.
+
 ### Move the cursor after scanning trivia
 
 At [2530c80b](https://github.com/e-wrks/cod/tree/2530c80b592a6aae5743e59b1246473c5f5478ae),
