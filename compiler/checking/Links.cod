@@ -5,12 +5,12 @@ using "cod/operators" (==)
 using "pcl" ByteSpan
 using "./../Syntax.cod" { Expression, ExpressionKind, Statement, Transfer, Member, FieldMode }
 using "./../Formation.cod" { links_to, same_key, ProductSlot, ProductField, PresenceBinding, LocalUse }
-using "./../formation" MethodType { NullableProduct }
-using "./Calls.cod" { ProductReceipt, ProductMatch, Projection, Application, CallInput, CheckedValue, selected_result }
+using "./../formation" MethodType { NullableProduct, ProductType }
+using "./Calls.cod" { ProductReceipt, ProductMatch, Projection, Computation, ValueSlot, ValueAction, Application, CallInput, CheckedValue, selected_result }
 using "./Entries.cod" { Checking, invocation }
-using "./Locals.cod" { Environment, matches_owner, bound_value }
+using "./Locals.cod" { Environment, bound_slot, matches_owner, bound_value }
 using "./Regions.cod" result_input
-using "./Scalars.cod" { Context, checked_operand }
+using "./Scalars.cod" { Context, checked_operand, slot as local_slot, record }
 
 func field_link(ctx:Context in N, check:Checking in N, env:Environment in N,
     slot:const ProductSlot in N, expr:const Expression in N) -> ptr const Projection in N ∀[owner N] {
@@ -28,6 +28,40 @@ func field_link(ctx:Context in N, check:Checking in N, env:Environment in N,
             }
         }
     }
+}
+
+# Use the same activation-local slots as scalar reads. A match binds
+# the selected offset once, independently of later cursor writes.
+func read_link(ctx:Context in N, expr:const Expression in N, binder:ByteSpan)
+    -> ptr CheckedValue in N ∀[owner N] {
+    case bound_slot(ctx.facts.slots, binder) of {
+        null -> { return null in N }
+        ref place:const ValueSlot in N -> {
+            const ref value = record(ctx, expr, ReadSlot:ValueAction, place.target)
+            value.slot = place
+            return value
+        }
+    }
+}
+
+export func bind_target(ctx:Context in N, subject:const ProductReceipt in N, binding:const PresenceBinding in N,
+    expr:const Expression in N) -> bool ∀[owner N] {
+    case subject.slot.declaration.binding of {
+        null -> { return false }
+        ref name:const ByteSpan in N -> {
+            const ref pointer = make NullableProduct in N {
+                product = subject.slot.target; role = subject.slot.owner_name; readonly <- subject.slot.readonly
+            }
+            local_slot(ctx.facts, name, pointer, null in N, true)
+            case read_link(ctx, expr, name) of {
+                null -> { return false }
+                ref read:CheckedValue in N -> { read.presence = binding }
+            }
+        }
+    }
+    const ref product = make ProductType in N { product = binding.target }
+    local_slot(ctx.facts, binding.name, product, null in N, false)
+    return true
 }
 
 # Select by the ordinary inputs. Only then use the selected result
@@ -86,7 +120,11 @@ export func return_link(ctx:Context in N, env:Environment in N, expr:const Expre
             if (expr.kind == (PlacedNull:ExpressionKind)) {
                 case expr.placement of {
                     null -> { return false }
-                    ref site:const ByteSpan in N -> { return matches_owner(ctx.source, link.owner_input, site) }
+                    ref site:const ByteSpan in N -> {
+                        if (!matches_owner(ctx.source, link.owner_input, site)) return false
+                        record(ctx, expr, NullLink:ValueAction, ctx.result):void
+                        return true
+                    }
                 }
             }
             if (expr.kind != (Name:ExpressionKind)) return false
@@ -100,7 +138,7 @@ export func return_link(ctx:Context in N, env:Environment in N, expr:const Expre
                             if (use.site.first != expr.first || use.site.past != expr.past ||
                                 use.binder.first != present.binding.name.first || use.binder.past != present.binding.name.past) return false
                             env.current = use.next
-                            return true
+                            return case read_link(ctx, expr, use.binder) of { null -> false; _ -> true }
                         }
                     }
                 }
@@ -117,7 +155,15 @@ export func rebind(ctx:Context in N, check:Checking in N, env:Environment in N,
         ref link:const ProductReceipt in N -> {
             case item.transfer of {
                 null -> { return false }
-                ref write:const Transfer in N -> { if (!bound_value(env, link.slot.declaration, write.destination)) return false }
+                ref write:const Transfer in N -> {
+                    if (!bound_value(env, link.slot.declaration, write.destination)) return false
+                    case link.slot.declaration.binding of {
+                        null -> { return false }
+                        ref name:const ByteSpan in N -> {
+                            case read_link(ctx, write.destination, name) of { null -> { return false }; _ -> {} }
+                        }
+                    }
+                }
             }
             case field_link(ctx, check, env, link.slot, expr) of {
                 null -> { return false }

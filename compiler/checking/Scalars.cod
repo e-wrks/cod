@@ -23,7 +23,7 @@ export data Context {
     ptr parameters:const ReceiverParameter, ptr receiver:const ProductMatch, ptr local:const LocalUse, ptr free:const FreeUse,
 }
 
-func slot(facts:Computation in N, binder:ByteSpan, target:const MethodType in N,
+export func slot(facts:Computation in N, binder:ByteSpan, target:const MethodType in N,
     ptr input:const CallInput in N, writable:bool) -> void ∀[owner N] {
     facts.slots = make ValueSlot in N {
         binder <- binder; target = target; input = input; writable <- writable; next = facts.slots
@@ -97,7 +97,7 @@ func family(ctx:Context in N, first:ByteOffset, past:ByteOffset) -> ptr const Fr
 export func record(ctx:Context in N, expr:const Expression in N, operation_kind:ValueAction, target:const MethodType in N)
     -> ref CheckedValue in N ∀[owner N] {
     const ref checked = make CheckedValue in N {
-        expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; record = null; member = null; projection = null; slot = null; call = null; next = ctx.facts.values
+        expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; presence = null; record = null; member = null; projection = null; slot = null; call = null; next = ctx.facts.values
     }
     ctx.facts.values = checked
     return checked
@@ -445,7 +445,7 @@ func member_value(ctx:Context in N, expr:const Expression in N, label:ByteSpan, 
             val limited <- readonly || case field.declaration.readonly of { null -> false; _ -> true }
             const ref read = record(ctx, expr, ReadField:ValueAction, field.target)
             read.projection = make Projection in N {
-                owner_input = origin; base = base; receiver = receiver; field = field; readonly <- limited
+                product = product; owner_input = origin; base = base; receiver = receiver; field = field; readonly <- limited
             }
             return read
         }

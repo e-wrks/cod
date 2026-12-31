@@ -17,7 +17,7 @@ using "./Locals.cod" { Environment, environment, materialize, bound_value }
 using "./Scalars.cod" { Context, value_context, scalar_statement, bind_call, checked_operand }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_loan }
-using "./Links.cod" { return_link, receive_product, rebind }
+using "./Links.cod" { return_link, receive_product, rebind, bind_target }
 
 func effect(check:Checking in N, names:const EntryNames in N, env:Environment in N,
     expr:const Expression in N) -> bool ∀[owner N] {
@@ -241,6 +241,7 @@ func match_product(ctx:Context in N, check:Checking in N, env:Environment in N,
     case declared_product(ctx.entry, binding.target) of {
         null -> { return false }
         ref product:const RootProduct in N -> {
+            if (!bind_target(ctx, subject, binding, expr)) return false
             env.present = make ProductMatch in N { subject = subject; binding = binding; product = product }
             ctx.receiver = env.present
             val accepted <- arm(ctx, check, env, names, binding.arm.body, terminal)

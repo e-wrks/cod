@@ -445,7 +445,21 @@ func field_type(scope:const Bindings in W, source:const SourceBytes in N, name:B
                 return make ProductType in N { product = retained_key(head) where [N -> D] }
             }
             if (mode != (Plain:FieldMode)) return null in N
-            if (head.enumeration) return make EnumType in N { domain = retained_key(head) where [N -> D] }
+            if (head.enumeration) {
+                # The stored scalar layout currently admits implicit
+                # UInt8 domains. Copying a family can reverse the list.
+                ptr members:const NestedName in W = head.nested_names
+                case members of { null -> { return null in N }; _ -> {} }
+                while (true) {
+                    case members of {
+                        null -> { return make EnumType in N { domain = retained_key(head) where [N -> D] } }
+                        ref item:const NestedName in W -> {
+                            if (!item.implicit_byte) return null in N
+                            members = item.next
+                        }
+                    }
+                }
+            }
             if (head.kind != (Nominal:Head) || head.nominal_form != (UnsignedForm:NominalForm)) return null in N
             case head.argument of { null -> {}; _ -> { return null in N } }
             case head.declaring of { null -> {}; _ -> { return null in N } }

@@ -4,7 +4,8 @@ The success bit keeps a failed assertion distinct from a Boolean answer.
 default {}
 
 using "cod/operators" { (==), (+) }
-using "bytes" ByteOffset
+using "bytes" { ByteOffset, ByteLength }
+using "./ProductStorage.cod" FieldLocation
 using "pcl" SourceBytes
 using "string/Builder.cod" StringBuilder
 using "./TreeEmission.cod" { decimal, numbered }
@@ -171,6 +172,55 @@ func binary(out:StringBuilder in O, expr:const Term in G, left:ValueId, right:co
     out.append("\n")
 }
 
+# Resolve a counted array only for the synchronous scalar operation.
+# A present array points at its count even when there is no payload.
+func array_value(out:StringBuilder in O, id:ValueId) -> void ∀[owner O] {
+    tag(out, "  %header", id)
+    tag(out, " = getelementptr i8, ptr %base", id)
+    tag(out, ", i64 %offset", id)
+    tag(out, "\n  %v", id)
+    tag(out, " = load i64, ptr %header", id)
+    tag(out, "\n  %p", id)
+    tag(out, " = getelementptr i8, ptr %header", id)
+    out.append(", i64 8\n")
+}
+
+func base(out:StringBuilder in O, id:ValueId, binder:ByteOffset) -> void ∀[owner O] {
+    tag(out, "  %base", id)
+    numbered(out, " = load ptr, ptr %data", binder)
+    out.append("\n")
+}
+
+func field_read(out:StringBuilder in O, expr:const Term in G, source:ValueId, cell:const FieldLocation in G)
+    -> void ∀[owner O, const owner G] {
+    val id <- expr.id
+    base(out, id, expr.binder)
+    tag(out, "  %origin", id)
+    tag(out, " = getelementptr i8, ptr %base", id)
+    tag(out, ", i64 %v", source)
+    tag(out, "\n  %address", id)
+    tag(out, " = getelementptr i8, ptr %origin", id)
+    out.append(", i64 ")
+    decimal(out, cell.at:UInt64)
+    tag(out, "\n  %cell", id)
+    if (cell.width == 1:ByteLength) { out.append(" = load i8") }
+    else {
+        if (cell.width == 4:ByteLength) { out.append(" = load i32") }
+        else { out.append(" = load i64") }
+    }
+    tag(out, ", ptr %address", id)
+    if (expr.counted) { tag(out, "\n  %offset", id) }
+    else { tag(out, "\n  %v", id) }
+    if (cell.width == 8:ByteLength) { tag(out, " = add i64 0, %cell", id) }
+    else {
+        if (cell.width == 1:ByteLength) { tag(out, " = zext i8 %cell", id) }
+        else { tag(out, " = zext i32 %cell", id) }
+        out.append(" to i64")
+    }
+    out.append("\n")
+    if (expr.counted) { array_value(out, id) }
+}
+
 func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
     val id <- expr.id
     val kind <- expr.operation_kind
@@ -179,6 +229,14 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
         return
     }
     if (kind == (ReadSlot:ValueAction)) {
+        if (expr.counted && expr.managed) {
+            base(out, id, expr.binder)
+            tag(out, "  %offset", id)
+            numbered(out, " = load i64, ptr %slot", expr.binder)
+            out.append("\n")
+            array_value(out, id)
+            return
+        }
         if (expr.counted) {
             tag(out, "  %p", id)
             numbered(out, " = getelementptr i8, ptr %data", expr.binder)
@@ -203,6 +261,10 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
         }
         ref left:const Term in G -> {
             evaluate(out, left)
+            case expr.field of {
+                null -> {}
+                ref cell:const FieldLocation in G -> { field_read(out, expr, left.id, cell) return }
+            }
             case left.next of {
                 null -> {
                     # A group preserves the complete counted loan.
@@ -287,7 +349,16 @@ func branch(out:StringBuilder in O, step:const Step in G, condition:ValueId) -> 
     tag(out, ", label %yes", id)
     tag(out, ", label %no", id)
     tag(out, "\nyes", id)
-    arm(out, id, step.group, step.kind == (Loop:StatementKind))
+    if (step.kind == (Match:StatementKind)) {
+        out.append(":\n")
+        store(out, condition, step.binder)
+        if (!steps(out, step.group)) {
+            tag(out, "  br label %after", id)
+            out.append("\n")
+        }
+    } else {
+        arm(out, id, step.group, step.kind == (Loop:StatementKind))
+    }
     tag(out, "no", id)
     arm(out, id, step.alternative, false)
     tag(out, "after", id)
@@ -322,6 +393,9 @@ func steps(out:StringBuilder in O, ptr first:const Step in G) -> bool ∀[owner 
                             }
                             Iteration -> { loop(out, step, value.id) }
                             Branch -> { branch(out, step, value.id) }
+                            Match -> { branch(out, step, value.id) }
+                            PointerBinding -> { store(out, value.id, step.binder) }
+                            ReferenceAssignment -> { store(out, value.id, step.binder) }
                             Assertion -> { branch(out, step, value.id) }
                             ValueBinding -> { store(out, value.id, step.binder) }
                             ValueTransfer -> { store(out, value.id, step.binder) }
@@ -347,7 +421,7 @@ func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> 
                 if (header) {
                     if (!item.parameter) return;
                     if (comma) { out.append(", ") }
-                    if (item.counted) {
+                    if (item.counted || item.managed) {
                         numbered(out, "ptr %data", name)
                         out.append(", ")
                     }
