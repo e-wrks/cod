@@ -149,7 +149,7 @@ data Reduction {
 
 # Only a defining catalog can introduce these operations. Preserve them
 # through aliases and publication independently of the receiving name.
-export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality, StandardAddition, StandardSubtraction, StandardAtMost, StandardLess, TextSize, BuilderStorage, IoException, TextByte, AppendUtf8 }
+export enum Facility:UInt8 { Ordinary, LaunchVector, ProcessExit, StandardEquality, StandardAddition, StandardSubtraction, StandardAtMost, StandardLess, StandardGreater, TextSize, BuilderStorage, IoException, TextByte, AppendUtf8 }
 
 data Binding {
     facility:Facility, ptr methods:FreeMethods, ptr region_field:const RegionField, ptr receiver_methods:ReceiverMethods, ptr vector:const ArrayShape,
@@ -1480,7 +1480,8 @@ func share_operations(dest:Bindings in W, head:Binding in W) -> void ∀[const o
 
 func arithmetic(item:const Binding in W) -> bool ∀[const owner W] {
     return item.facility == (StandardAddition:Facility) || item.facility == (StandardSubtraction:Facility) ||
-        item.facility == (StandardAtMost:Facility) || item.facility == (StandardLess:Facility)
+        item.facility == (StandardAtMost:Facility) || item.facility == (StandardLess:Facility) ||
+        item.facility == (StandardGreater:Facility)
 }
 
 func contribute(methods:FreeMethods in W, item:const Binding in D) -> void ∀[owner W, const owner D] {
@@ -3110,6 +3111,7 @@ func declare(scope:Bindings in W, file:const SourceBytes in W, role:SourceRole, 
         if (named(source, first, past, "-")) { item.facility <- StandardSubtraction:Facility }
         if (named(source, first, past, "<=")) { item.facility <- StandardAtMost:Facility }
         if (named(source, first, past, "<")) { item.facility <- StandardLess:Facility }
+        if (named(source, first, past, ">")) { item.facility <- StandardGreater:Facility }
     }
     scope.first = item
 }

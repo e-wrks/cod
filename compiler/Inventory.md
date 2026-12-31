@@ -13,6 +13,40 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Check the child outcome
+
+At [91e2036e](https://github.com/e-wrks/cod/tree/91e2036e02f17db3f51aa6f4b5552debc454273f)
+[child](../bundled/pcl/Parsing.cod) keeps its entry offset across
+`delivered(parse)`. Rejection skips the first `failed()`. On progress,
+`accepted` chooses consumed success or failure. Without progress and
+without acceptance, a second `failed()` protects any existing failure
+from being overwritten by empty failure. See CoD v0.12.1
+[Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#standard-operator-vocabulary)
+and [Numeric brands](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#numeric-brands).
+
+The [statement checker](checking/Sequence.cod) follows the branch
+using ordinary [scalar operations](checking/Scalars.cod). A private
+122-source observer found distinct call sites for both offset reads
+and both failure tests. Each store selected the same installed
+session component as `succeed` through its own occurrence. Changing
+each of the three answers separately changed the corresponding enum
+code. Removing the second test removed its call. The body still has
+pending calls and cannot be prepared for execution.
+
+Separately, [unsigned comparison](ValueEmission.cod) ran in a saved
+[bounded reader](../design/Building.md#run-the-protected-project-read).
+In a private copy, an extra guard in [logical_file](Discovery.cod)
+rejected the 12-byte `__main__.cod` if the maximum `ByteOffset` was
+greater than the end. It returned 1 with the invalid-entry diagnostic.
+Reversing the operands returned 37. Comparing the end against 12
+and 11 gave 37 and 1 respectively.
+
+The [verified seed](../translator/README.md#store-target-access-in-a-method-result)
+and packaged Clang++ at `-O2` built both commands. Each read 131
+sources including 24 pcl files through EOF, 1,863,194 bytes for
+`cfe` and 1,863,176 for `cod`. Both returned 1 at preparation
+without a successor.
+
 ### Check session writes
 
 At [b0aa9049](https://github.com/e-wrks/cod/tree/b0aa904979e5a5b0a232756778867d2b065bb454)
