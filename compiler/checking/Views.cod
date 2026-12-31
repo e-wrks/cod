@@ -383,7 +383,7 @@ func component(read:const ViewRead in N, site:const ViewInstallation in N,
                     val readonly <- site.contract.record_readonly ||
                         case selection.field.declaration.readonly of { null -> false; _ -> true }
                     return make ViewLoan in N {
-                        read = read; installed = site; selected = selection; readonly <- readonly
+                        receipt = receipt; read = read; installed = site; selected = selection; readonly <- readonly
                         allocation <- site.contract.readonly[site.contract.roles[i]] == 0:UInt8
                     }
                 }
