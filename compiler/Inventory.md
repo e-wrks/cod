@@ -88,9 +88,9 @@ a second symbol with the same handle type withheld the write. Changing
 just the flush symbol retained the write without a completion.
 The [command checks](../workloads/launch/commands.py) also remove
 `throws IOException` from `send` and require the finding at the write.
-These are checks on the caller and the native declarations. Production
-execution and cleanup still require lowering. The seed-built commands
-stop at [program preparation](../design/Building.md#run-the-seed-built-readers).
+These checks cover the caller and native declarations. The later
+[generated usage branch](../design/Building.md#run-the-protected-usage-branch)
+executes the selected operations and cleanup on a separate program.
 
 ### Follow the supplied body
 

@@ -3502,3 +3502,29 @@ Neither command produced a successor. The [updated comparison](https://github.co
 builds the two readers at `-O2` for the repeated project reads. Programs
 they emit still link at `-O1`. See [the guarded program](../design/Building.md#keep-the-launch-count-at-execution)
 for the saved and immediate results.
+
+## Build the separate usage provider
+
+At [fefdab98](https://github.com/e-wrks/cod/tree/fefdab98b9e219085f3fe855fa13647954d157e9)
+the Haskell build inputs, configuration and pinned tools matched
+[5685b4ef](#carry-a-checked-status-into-preparation). The executable
+matched the recorded SHA-256. The changed [host link](units.py)
+compiles a [separate provider](../tools/README.md#link-a-production-program)
+for the generated image.
+
+Run the [reader build](../design/Building.md#run-the-seed-built-readers)
+in two fresh archives at `-O2`. Both generated trees, inventories,
+target objects and command executables matched byte for byte.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| cfe | `c99509cc440ed4dc8cb8f646eb281ceda8ed89466f622a8f879b30c2703fc8bb` |
+| cod | `81ee316412cc3b1bfcdb04b953f0c2b33de99ad8f2574171f5a368830618fa89` |
+| StandardErrorAbi.o | `c8e81e2c29348289c590ee7ce8cd397a59937e35f112fadbf60526c9a4d076c9` |
+
+Both pairs matched the [per-file comparison](#independent-reads-and-their-limit)
+on their own 107 files including 24 pcl. Reads consumed 1,382,109 bytes
+for `cfe` and 1,382,091 for `cod`. Both returned 1 without a successor.
+The [saved and immediate comparison](../design/Building.md#run-the-protected-usage-branch)
+exercised the shared `usage` and `report` implementations on a separate
+entry with a supported continuation.
