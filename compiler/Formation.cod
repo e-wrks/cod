@@ -327,7 +327,7 @@ export data ProductSlot {
     const ref owner_name:const ByteSpan, readonly:bool,
 }
 export data RecordLocal {
-    const ref declaration:const Statement, const ref product:const DefinitionKey, ptr next:const RecordLocal,
+    const ref expression:const Expression, const ref product:const DefinitionKey, ptr next:const RecordLocal,
 }
 export data EntryNames {
     ptr handle:const DefinitionKey,

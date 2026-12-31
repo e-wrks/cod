@@ -33,8 +33,9 @@ export func declared_product(entry:const ReachedText in N, key:const DefinitionK
     return null in N
 }
 
-func construct(entry:const ReachedText in N, source:const SourceBytes in N, env:Environment in N,
-    local:const RecordLocal in N, value:const Expression in N) -> bool ∀[owner N] {
+func construct(source:const SourceBytes in N, env:Environment in N,
+    item:const Statement in N, value:const Expression in N,
+    product:const RootProduct in N) -> bool ∀[owner N] {
     ptr owner_input:const CallInput in N = null
     case value.placement of {
         null -> {}
@@ -43,36 +44,31 @@ func construct(entry:const ReachedText in N, source:const SourceBytes in N, env:
             case owner_input of { null -> { return false }; _ -> {} }
         }
     }
-    case declared_product(entry, local.product) of {
+    case initializers(source, product, value) of {
         null -> { return false }
-        ref product:const RootProduct in N -> {
-            case initializers(source, product, value) of {
-                null -> { return false }
-                ref fields:const Initializers in N -> {
-                    env.records = make RecordBuild in N {
-                        declaration = local.declaration; fields = fields; activation = env.caller
-                        anchor = owner_input; previous = env.records
-                    }
-                    return true
-                }
+        ref fields:const Initializers in N -> {
+            env.records = make RecordBuild in N {
+                declaration = item; fields = fields; activation = env.caller
+                anchor = owner_input; previous = env.records
             }
+            return true
         }
     }
 }
 
-func local_record(entry:const ReachedText in N, source:const SourceBytes in N, env:Environment in N,
-    names:const EntryNames in N, item:const Statement in N, value:const Expression in N) -> bool ∀[owner N] {
+export func selected_product(entry:const ReachedText in N, names:const EntryNames in N, value:const Expression in N)
+    -> ptr const RootProduct in N ∀[const owner N] {
     ptr cursor:const RecordLocal in N = names.records
     while (true) {
         case cursor of {
-            null -> { return false }
+            null -> { return null in N }
             ref local:const RecordLocal in N -> {
-                if (local.declaration is item) return construct(entry, source, env, local, value)
+                if (local.expression is value) return declared_product(entry, local.product)
                 cursor = local.next
             }
         }
     }
-    return false
+    return null in N
 }
 
 func returned_slot(env:Environment in N, declaration:const Statement in N)
@@ -135,8 +131,13 @@ export func call_prefix(entry:const ReachedText in N, source:const SourceBytes i
                                 ref records:const RecordBuild in N -> { return receive(check, env, records, item, value) }
                             }
                         }
-                        if (item.kind != (FixedReference:StatementKind) ||
-                            !local_record(entry, source, env, names, item, value)) return null in N
+                        if (item.kind != (FixedReference:StatementKind)) return null in N
+                        case selected_product(entry, names, value) of {
+                            null -> { return null in N }
+                            ref product:const RootProduct in N -> {
+                                if (!construct(source, env, item, value, product)) return null in N
+                            }
+                        }
                     }
                 }
                 cursor = item.next

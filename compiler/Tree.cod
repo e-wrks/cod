@@ -3,10 +3,10 @@ default {}
 
 using "bytes" { ByteLength, ByteOffset, (+), byte_distance }
 using "cod/operators" { (==), (>) }
-using "./Syntax.cod" { Member, FieldMode }
+using "./Syntax.cod" { Member, FieldMode, Argument, Expression, ExpressionKind }
 using "./Formation.cod" { ProductField, RootProduct }
 using "./formation" { MethodType { ProductType }, RegionField }
-using "./checking" { Application, Initializers, RegionBuild, RegionStart, Acquisition, NullWrite, GraphFormat }
+using "./checking" { Application, Initializers, RegionBuild, RegionStart, Acquisition, FieldWrite, GraphFormat }
 
 export data ZeroStore { at:ByteOffset, ptr next:ZeroStore }
 export data TreeLayout {
@@ -91,11 +91,12 @@ export func storage(fields:const Initializers in N, size:ByteLength, start:ByteO
     case layout(fields.product, size, start) where [G -> G] of {
         null -> { return null in G }
         ref tree:TreeLayout in G -> {
-            ptr cursor:const NullWrite in N = fields.first
+            ptr cursor:const FieldWrite in N = fields.first
             while (true) {
                 case cursor of {
                     null -> { return tree }
-                    ref write:const NullWrite in N -> {
+                    ref write:const FieldWrite in N -> {
+                        if (write.input.value.kind != (NullLiteral:ExpressionKind)) return null in G
                         if (!initialize(tree, fields.product, write.field)) return null in G
                         cursor = write.next
                     }

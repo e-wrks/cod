@@ -85,6 +85,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     case fact(facts, expr) of {
         null -> { return null in G }
         ref value:const CheckedValue in N -> {
+            if (value.operation_kind == (ReadRecord:ValueAction)) return null in G
             if (value.operation_kind == (ReadField:ValueAction) || value.operation_kind == (PendingCall:ValueAction)) return null in G
             const ref result = make Term in G {
                 id <- fresh(graph); operation_kind <- value.operation_kind; magnitude <- value.magnitude

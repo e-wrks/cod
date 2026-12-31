@@ -1,0 +1,186 @@
+"""Check ordered initializers before binding the new record."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" ByteSpan
+using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, Member, FieldMode, Transfer }
+using "./../Formation.cod" { ProductField, RootProduct, EntryNames, links_to, same_key }
+using "./../formation" MethodType { ArrayReference, ByteArrayType, ProductType }
+using "./Calls.cod" { Application, CallInput, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
+using "./Locals.cod" { Environment, anchor, bound_value }
+using "./Entries.cod" Checking
+using "./Scalars.cod" { Context, checked_operand, record }
+using "./Records.cod" selected_product
+using "./Construction.cod" field_writes
+
+func bytes_field(field:const ProductField in N, path:const ArrayLoan in N, owner_input:const CallInput in N)
+    -> bool ∀[const owner N] {
+    if (field.declaration.mode != (Required:FieldMode)) return false
+    case field.declaration.readonly of { null -> { return false }; _ -> {} }
+    case path.source.destination of {
+        null -> { return false }
+        ref dest:const ResultOwner in N -> { if (dest.allocator is not owner_input) return false }
+    }
+    case selected_result(path.source) of {
+        null -> { return false }
+        ref output:const MethodType in N -> {
+            case output of {
+                ArrayReference { const ref array = head, const ref index = axis } -> {
+                    return case field.target of {
+                        ByteArrayType { const ref vector = head, const ref role = axis } ->
+                            same_key(vector, array) && same_scalar(index, role)
+                        _ -> false
+                    }
+                }
+                _ -> { return false }
+            }
+        }
+    }
+}
+
+func prior_link(field:const ProductField in N, value:const CheckedValue in N, owner_input:const CallInput in N)
+    -> bool ∀[const owner N] {
+    if (field.declaration.mode != (Nullable:FieldMode)) return false
+    case value.projection of {
+        null -> { return false }
+        ref source:const Projection in N -> {
+            if (source.owner_input is not owner_input || source.field.declaration.mode != (Nullable:FieldMode)) return false
+            if (source.readonly) {
+                case field.declaration.readonly of { null -> { return false }; _ -> {} }
+            }
+            return case field.target of {
+                ProductType { const ref key = product } -> links_to(source.field, key)
+                _ -> false
+            }
+        }
+    }
+}
+
+func placement(ctx:const Context in N, env:const Environment in N, expr:const Expression in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    case expr.placement of {
+        null -> { return null in N }
+        ref role:const ByteSpan in N -> { return anchor(ctx.source, env.caller, role) }
+    }
+}
+
+func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
+    owner_input:const CallInput in N, write:FieldWrite in N) -> bool ∀[owner N] {
+    const ref expr = write.input.value
+    if (expr.kind == (NullLiteral:ExpressionKind)) return true
+    if (expr.kind == (Construction:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind)) {
+        if (write.field.declaration.mode != (Required:FieldMode)) return false
+        case placement(ctx, env, expr) of {
+            null -> { return false }
+            ref selected:const CallInput in N -> { if (selected is not owner_input) return false }
+        }
+        case selected_product(ctx.entry, names, expr) of {
+            null -> { return false }
+            ref product:const RootProduct in N -> {
+                if (!links_to(write.field, product.key)) return false
+                write.nested = initialized(ctx, check, env, names, owner_input, product, expr)
+                return case write.nested of { null -> false; _ -> true }
+            }
+        }
+    }
+    case write.field.target of {
+        ByteArrayType -> {
+            case env.bytes of {
+                null -> { return false }
+                ref path:const ArrayLoan in N -> {
+                    if (!bound_value(env, path.declaration, expr) || !bytes_field(write.field, path, owner_input)) return false
+                    write.bytes = path
+                    return true
+                }
+            }
+        }
+        _ -> {}
+    }
+    write.value = checked_operand(ctx, check, env, expr)
+    case write.value of {
+        null -> { return false }
+        ref value:const CheckedValue in N -> {
+            if (write.field.declaration.mode == (Plain:FieldMode)) return same_scalar(value.target, write.field.target)
+            return prior_link(write.field, value, owner_input)
+        }
+    }
+}
+
+func initialized(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
+    owner_input:const CallInput in N, product:const RootProduct in N, expr:const Expression in N)
+    -> ptr const Initializers in N ∀[owner N] {
+    case field_writes(ctx.source, product, expr) of {
+        null -> { return null in N }
+        ref fields:Initializers in N -> {
+            ptr cursor:FieldWrite in N = fields.first
+            while (true) {
+                case cursor of {
+                    null -> { return fields }
+                    ref write:FieldWrite in N -> {
+                        if (!initialize(ctx, check, env, names, owner_input, write)) return null in N
+                        cursor = write.next
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+export func construct_local(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
+    item:const Statement in N, product:const RootProduct in N, expr:const Expression in N) -> bool ∀[owner N] {
+    case placement(ctx, env, expr) of {
+        null -> { return false }
+        ref owner_input:const CallInput in N -> {
+            case initialized(ctx, check, env, names, owner_input, product, expr) of {
+                null -> { return false }
+                ref fields:const Initializers in N -> {
+                    env.records = make RecordBuild in N {
+                        declaration = item; fields = fields; activation = env.caller
+                        anchor = owner_input; previous = env.records
+                    }
+                    return true
+                }
+            }
+        }
+    }
+}
+
+func destination(ctx:Context in N, check:Checking in N, env:Environment in N, item:const Statement in N)
+    -> ptr const Projection in N ∀[owner N] {
+    case item.transfer of {
+        null -> { return null in N }
+        ref transfer:const Transfer in N -> {
+            case checked_operand(ctx, check, env, transfer.destination) of {
+                null -> { return null in N }
+                ref value:const CheckedValue in N -> { return value.projection }
+            }
+        }
+    }
+}
+
+# Both operands remain attached to their own expressions. The selected
+# construction determines the source, independently of the old field.
+export func assign_record(ctx:Context in N, check:Checking in N, env:Environment in N, item:const Statement in N,
+    expr:const Expression in N) -> bool ∀[owner N] {
+    case destination(ctx, check, env, item) of {
+        null -> { return false }
+        ref dest:const Projection in N -> {
+            if (dest.readonly || dest.field.declaration.fixed || dest.field.declaration.mode != (Nullable:FieldMode)) return false
+            case env.records of {
+                null -> { return false }
+                ref source:const RecordBuild in N -> {
+                    if (!links_to(dest.field, source.fields.product.key)) return false
+                    case source.anchor of {
+                        null -> { return false }
+                        ref origin:const CallInput in N -> { if (origin is not dest.owner_input) return false }
+                    }
+                    if (!bound_value(env, source.declaration, expr)) return false
+                    const ref read = record(ctx, expr, ReadRecord:ValueAction, dest.field.target)
+                    read.record = source
+                    return true
+                }
+            }
+        }
+    }
+}

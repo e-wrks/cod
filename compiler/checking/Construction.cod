@@ -7,7 +7,7 @@ using "./../Spelling.cod" { named, matches }
 using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Routine, Parameter, Member, FieldMode }
 using "./../Formation.cod" { EntryNames, LocalUse, MethodBody, ProductField, RootProduct, RegionSource, same_key, DefinitionKey }
 using "./../formation" { RegionField, FormalInput, MethodType { UInt64Type, ProductType } }
-using "./Calls.cod" { Application, CallInput, CallInputs, InputForm, GraphFormat, RegionStart, RegionBuild, Initializers, NullWrite }
+using "./Calls.cod" { Application, CallInput, CallInputs, InputForm, GraphFormat, RegionStart, RegionBuild, Initializers, FieldWrite }
 
 func marked(source:const SourceBytes in N, arg:const Argument in N, spelling:const String in T)
     -> bool ∀[const owner N, const owner T] {
@@ -95,11 +95,11 @@ export func product_member(source:const SourceBytes in N, product:const RootProd
 }
 
 func initialized(build:const Initializers in N, field:const ProductField in N) -> bool ∀[const owner N] {
-    ptr cursor:const NullWrite in N = build.first
+    ptr cursor:const FieldWrite in N = build.first
     while (true) {
         case cursor of {
             null -> { return false }
-            ref write:const NullWrite in N -> {
+            ref write:const FieldWrite in N -> {
                 if (write.field.declaration.first == field.declaration.first) return true
                 cursor = write.next
             }
@@ -110,19 +110,28 @@ func initialized(build:const Initializers in N, field:const ProductField in N) -
 
 func initialize(source:const SourceBytes in N, build:Initializers in N,
     arg:const Argument in N) -> bool ∀[owner N] {
-    if (!marked(source, arg, "=") || arg.value.kind != (NullLiteral:ExpressionKind)) return false
     case arg.label of {
         null -> { return false }
         ref label:const ByteSpan in N -> {
             case product_member(source, build.product, label) of {
                 null -> { return false }
                 ref field:const ProductField in N -> {
-                    if (field.declaration.mode != (Nullable:FieldMode) || initialized(build, field)) return false
-                    case field.target of { ProductType -> {}; _ -> { return false } }
-                    const ref write = make NullWrite in N { field = field; input = arg; next = null }
+                    if (initialized(build, field)) return false
+                    if (field.declaration.mode == (Plain:FieldMode)) {
+                        if (!marked(source, arg, "<-")) return false
+                    } else {
+                        if (!marked(source, arg, "=")) return false
+                    }
+                    if (arg.value.kind == (NullLiteral:ExpressionKind)) {
+                        if (field.declaration.mode != (Nullable:FieldMode)) return false
+                        case field.target of { ProductType -> {}; _ -> { return false } }
+                    }
+                    const ref write = make FieldWrite in N {
+                        field = field; input = arg; next = null; value = null; nested = null; bytes = null
+                    }
                     case build.last of {
                         null -> { build.first = write }
-                        ref prior:NullWrite in N -> { prior.next = write }
+                        ref prior:FieldWrite in N -> { prior.next = write }
                     }
                     build.last = write
                     return true
@@ -165,13 +174,35 @@ func plain(value:const Expression in N) -> bool ∀[const owner N] {
     return true
 }
 
-export func initializers(source:const SourceBytes in N, product:const RootProduct in N, value:const Expression in N)
-    -> ptr const Initializers in N ∀[owner N] {
+export func field_writes(source:const SourceBytes in N, product:const RootProduct in N, value:const Expression in N)
+    -> ptr Initializers in N ∀[owner N] {
     if (!plain(value)) return null in N
     case value.options of { null -> {}; _ -> { return null in N } }
     const ref fields = make Initializers in N { product = product; first = null; last = null }
     if (!writes(source, fields, value)) return null in N
     return fields
+}
+
+# The initial tree and the plain records placed before load still
+# require a null link in every slot.
+export func initializers(source:const SourceBytes in N, product:const RootProduct in N, value:const Expression in N)
+    -> ptr const Initializers in N ∀[owner N] {
+    case field_writes(source, product, value) of {
+        null -> { return null in N }
+        ref fields:const Initializers in N -> {
+            ptr cursor:const FieldWrite in N = fields.first
+            while (true) {
+                case cursor of {
+                    null -> { return fields }
+                    ref write:const FieldWrite in N -> {
+                        if (write.input.value.kind != (NullLiteral:ExpressionKind)) return null in N
+                        cursor = write.next
+                    }
+                }
+            }
+        }
+    }
+    return null in N
 }
 
 func build_root(source:const SourceBytes in N, start:const RegionStart in N,
