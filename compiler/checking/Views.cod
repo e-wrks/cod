@@ -372,7 +372,7 @@ func active_view(ptr dynamic:const Active in N, read:const ViewRead in N)
     return null in N
 }
 
-func component(read:const ViewRead in N, site:const ViewInstallation in N,
+func component(provider:const Actions in N, record:const ViewReturn in N, read:const ViewRead in N, site:const ViewInstallation in N,
     receipt:const ViewReceipt in N, selection:const ViewSelection in N) -> ptr const ViewLoan in N ∀[owner N] {
     ptr cursor:const ViewInput in N = receipt.first
     for (i in 0:ParameterIndex .. site.contract.roles.size) {
@@ -383,7 +383,8 @@ func component(read:const ViewRead in N, site:const ViewInstallation in N,
                     val readonly <- site.contract.record_readonly ||
                         case selection.field.declaration.readonly of { null -> false; _ -> true }
                     return make ViewLoan in N {
-                        receipt = receipt; read = read; installed = site; selected = selection; readonly <- readonly
+                        provider = provider; record = record; read = read
+                        installed = site; selected = selection; readonly <- readonly
                         allocation <- site.contract.readonly[site.contract.roles[i]] == 0:UInt8
                     }
                 }
@@ -394,24 +395,31 @@ func component(read:const ViewRead in N, site:const ViewInstallation in N,
     return null in N
 }
 
-func select_loan(source:const SourceBytes in N, read:const ViewRead in N, site:const ViewInstallation in N,
+func select_loan(provider:const Actions in N, source:const SourceBytes in N, read:const ViewRead in N, site:const ViewInstallation in N,
     receipt:const ViewReceipt in N, label:const ByteSpan in N) -> ptr const ViewLoan in N ∀[owner N] {
-    ptr cursor:const ViewSelection in N = null
     case receipt.source.actions of {
         null -> { return null in N }
         ref producer:const Actions in N -> {
             case producer.components of {
                 null -> { return null in N }
-                ref result:const ViewReturn in N -> { cursor = result.first }
+                ref result:const ViewReturn in N -> {
+                    return select_field(provider, result, source, read, site, receipt, label)
+                }
             }
         }
     }
+}
+
+func select_field(provider:const Actions in N, result:const ViewReturn in N, source:const SourceBytes in N,
+    read:const ViewRead in N, site:const ViewInstallation in N, receipt:const ViewReceipt in N, label:const ByteSpan in N)
+    -> ptr const ViewLoan in N ∀[owner N] {
+    ptr cursor:const ViewSelection in N = result.first
     while (true) {
         case cursor of {
             null -> { return null in N }
             ref selection:const ViewSelection in N -> {
                 if (matches(selection.field.name, source, label.first, label.past)) {
-                    return component(read, site, receipt, selection)
+                    return component(provider, result, read, site, receipt, selection)
                 }
                 cursor = selection.next
             }
@@ -436,7 +444,7 @@ func selected_loan(source:const SourceBytes in N, env:const Environment in N, ba
                                 ref site:const ViewInstallation in N -> {
                                     case active.borrowed of {
                                         null -> { return null in N }
-                                        ref receipt:const ViewReceipt in N -> { return select_loan(source, read, site, receipt, label) }
+                                        ref receipt:const ViewReceipt in N -> { return select_loan(active, source, read, site, receipt, label) }
                                     }
                                 }
                             }

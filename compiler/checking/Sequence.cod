@@ -15,10 +15,10 @@ using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { construct_local, assign_record, bits_return }
-using "./Calls.cod" { Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, BodyInvocation, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
+using "./Calls.cod" { Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Locals.cod" { Environment, actual, environment, materialize, bound_value }
-using "./Scalars.cod" { Context, slot, value_context, delayed_write, scalar_statement, bind_call, computed, checked_operand, cell_literal }
+using "./Scalars.cod" { Context, slot, bind_component, value_context, delayed_write, scalar_statement, bind_call, computed, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
 using "./Links.cod" { return_link, receive_product, rebind, bind_target }
@@ -51,7 +51,20 @@ func effect_inputs(ctx:Context in N, check:Checking in N, env:Environment in N, 
                 }
             }
         }
-        return argument(check, inputs, facility, value, null in N)
+        if (!argument(check, inputs, facility, value, null in N)) return false
+        case inputs.last of {
+            null -> { return false }
+            ref arg:const CallInput in N -> {
+                # A relay forwards a formal even when its caller supplied
+                # that formal by reading a component.
+                case arg.forwarded of { null -> {}; _ -> { return true } }
+                case arg.component of {
+                    null -> {}
+                    ref loan:const ViewLoan in N -> { bind_component(ctx, arg, loan) }
+                }
+            }
+        }
+        return true
     }}, check, expression)
 }
 

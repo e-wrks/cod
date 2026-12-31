@@ -14,7 +14,8 @@ using "./Launch.cod" LaunchRead
 # names the launch owner. Literal text belongs to the static image.
 export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, RequiredLoanInput, ReturnedLoan, ArrayInput, ArrayStorage, MatchedArray, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, LocalValue, RecordLoan, ArraySize, Computed, ViewReference, RunePlace, SelectedFunction }
 export data ViewLoan {
-    const ref receipt:const ViewReceipt, const ref read:const ViewRead, const ref installed:const ViewInstallation,
+    const ref provider:const Actions, const ref record:const ViewReturn,
+    const ref read:const ViewRead, const ref installed:const ViewInstallation,
     const ref selected:const ViewSelection, readonly:bool, allocation:bool,
 }
 # Keep the visible slot identities at supply. Receiving another local

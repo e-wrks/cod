@@ -791,6 +791,14 @@ func array_field(ctx:Context in N, expr:const Expression in N, base:const Expres
     return null in N
 }
 
+# Direct arguments and longer projections bind the same component.
+# Each slot belongs to its use in the executing routine.
+export func bind_component(ctx:Context in N, origin:const CallInput in N, loan:const ViewLoan in N) -> void ∀[owner N] {
+    const ref site = origin.expression
+    bind_slot(ctx.facts, make ByteSpan { first <- site.first; past <- site.past },
+        loan.selected.field.target, origin, false, null in N, loan)
+}
+
 func borrowed_field(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
     base:const Expression in N, symbol:const Expression in N)
     -> ptr const CheckedValue in N ∀[owner N] {
@@ -812,10 +820,7 @@ func borrowed_field(ctx:Context in N, expr:const Expression in N, label:ByteSpan
             case origin.component of {
                 null -> { return null in N }
                 ref loan:const ViewLoan in N -> {
-                    # The slot belongs to this use in the executing routine.
-                    # A formal can borrow the same target without reading the installation.
-                    bind_slot(ctx.facts, make ByteSpan { first <- base.first; past <- base.past },
-                        loan.selected.field.target, origin, false, null in N, loan)
+                    bind_component(ctx, origin, loan)
                     return projected(ctx, expr, label, loan.selected.field.target, origin, loan.readonly, null in N, null in N)
                 }
             }

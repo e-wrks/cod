@@ -10,13 +10,13 @@ using "./ResultSlots.cod" { ComponentIndex, component_index, AlternativeIndex, P
 using "./Spelling.cod" { text_bytes, copy_bytes }
 using "./Syntax.cod" { Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
 using "./Revision.cod" { ReachedText, Revision }
-using "./Formation.cod" { ViewInstallation, SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
-using "./formation" { ArrayShape, octets, FreeMethod, MemberMethod, FormalInput, MethodType { BoolType, RequiredProduct, ViewResult, SumType, RunePredicate, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, StringType, ArrayType } }
+using "./Formation.cod" { SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
+using "./formation" { ArrayShape, octets, FreeMethod, MemberMethod, FormalInput, MethodType { HereType, BoolType, RequiredProduct, ViewResult, SumType, RunePredicate, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, StringType, ArrayType } }
 using "./ProductStorage.cod" { FieldLocation, locate, projected_position }
 using "./Project.cod" reached_file
 using "./checking/Definitions.cod" { selected_file, declared_product }
 using "./Entry.cod" grouped_write
-using "./checking/Calls.cod" { ViewLoan, ViewReceipt, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, selected_result, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, selected_result, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -81,29 +81,36 @@ func managed(target:const MethodType in N, edge:ByteLength) -> bool ∀[const ow
 # The target can also be an ordinary argument or occur in another field.
 func capture(graph:Functions in G, fn:Function in G, binder:ByteOffset,
     loan:const ViewLoan in N, provider:const Actions in N) -> bool ∀[owner G, const owner N] {
-    case provider.installed of {
-        null -> { return false }
-        ref site:const ViewInstallation in N -> { if (site is not loan.installed) return false }
+    if (loan.provider is not provider) return false
+    fn.captures = make LoanSlot in G {
+        id <- fresh(graph); binder <- binder
+        index <- component_index(loan.record.schema, loan.selected.field); next = fn.captures
     }
-    case provider.borrowed of {
-        null -> { return false }
-        ref receipt:const ViewReceipt in N -> { if (receipt is not loan.receipt) return false }
-    }
-    case loan.receipt.source.actions of {
-        null -> { return false }
-        ref producer:const Actions in N -> {
-            case producer.components of {
-                null -> { return false }
-                ref result:const ViewReturn in N -> {
-                    fn.captures = make LoanSlot in G {
-                        id <- fresh(graph); binder <- binder
-                        index <- component_index(result.schema, loan.selected.field); next = fn.captures
-                    }
-                    return true
+    return true
+}
+
+# Every component in this function must agree on the installed record.
+# A nested call may use that same record or need none at all.
+func available(facts:const Computation in N) -> ptr const Actions in N ∀[const owner N] {
+    ptr cursor:const ValueSlot in N = facts.slots
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref slot:const ValueSlot in N -> {
+                case slot.component of {
+                    null -> { cursor = slot.next }
+                    ref loan:const ViewLoan in N -> { return loan.provider }
                 }
             }
         }
     }
+    return null in N
+}
+
+func supplied(arg:const CallInput in N) -> bool ∀[const owner N] {
+    if (arg.form != (SuppliedBody:InputForm)) return false
+    case arg.group of { null -> { return false }; _ -> {} }
+    return case arg.supplier of { null -> false; _ -> true }
 }
 
 func slots(graph:Functions in G, fn:Function in G, facts:const Computation in N,
@@ -119,6 +126,15 @@ func slots(graph:Functions in G, fn:Function in G, facts:const Computation in N,
                 val closed <- false
                 val pair <- false
                 case item.target of {
+                    HereType -> {
+                        case item.input of {
+                            null -> { return false }
+                            ref actual:const CallInput in N -> {
+                                if (!supplied(actual)) return false
+                                closed <- true
+                            }
+                        }
+                    }
                     RunePredicate -> {
                         case item.input of {
                             null -> { return false }
@@ -294,10 +310,12 @@ func operands(result:Term in G, graph:Functions in G, entry:const ReachedText in
                 return result
             }
             ref arg:const CallInput in N -> {
-                # The selected declaration is already attached to each
-                # invocation. These name operands have no runtime effects.
-                if (arg.form == (SelectedFunction:InputForm)) {
-                    case arg.function of { null -> { return null in G }; _ -> {} }
+                # A selected function name or supplied group is already
+                # bound. Neither evaluates its body at the argument site.
+                if (arg.form == (SelectedFunction:InputForm) || arg.form == (SuppliedBody:InputForm)) {
+                    if (arg.form == (SelectedFunction:InputForm)) {
+                        case arg.function of { null -> { return null in G }; _ -> {} }
+                    } else { if (!supplied(arg)) return null in G }
                 } else {
                     case actual_term(graph, entry, source, facts, arg, edge) of {
                         null -> { return null in G }
@@ -386,8 +404,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                         const ref invoke = operation(graph, Invoke:ValueAction)
                         case value.target of {
                             ProductType -> { invoke.called = plain_result(graph, entry, call, edge) }
-                            UInt64Brand -> { invoke.called = routine_body(graph, entry, call, edge, ScalarResult:ResultForm, null in N) }
-                            _ -> { return null in G }
+                            _ -> { invoke.called = active_result(graph, entry, call, edge, available(facts)) }
                         }
                         case invoke.called of { null -> { return null in G }; _ -> {} }
                         return operands(invoke, graph, entry, source, facts, edge, call.inputs)
@@ -1354,7 +1371,14 @@ func loan_input(graph:Functions in G, facts:const Computation in N, arg:const Ca
             return fixed_read(graph, buffer.site.declaration)
         }
     }
+    # A forwarded component comes from the ordinary parameter. Only
+    # the direct use takes its slot from the current installation.
+    ptr origin:const CallInput in N = arg.forwarded
     case arg.forwarded of {
+        null -> { case arg.component of { null -> {}; _ -> { origin = arg } } }
+        _ -> {}
+    }
+    case origin of {
         null -> {}
         ref original:const CallInput in N -> {
             case formal(facts, original) of {
@@ -1428,7 +1452,7 @@ func statement_call(graph:Functions in G, entry:const ReachedText in N, source:c
                 if (call.expression is expr) {
                     const ref invoke = operation(graph, Invoke:ValueAction)
                     if (forwarding) { invoke.called = lexical_result(graph, entry, call, edge) }
-                    else { invoke.called = update(graph, entry, call, edge) }
+                    else { invoke.called = prepare_update(graph, entry, call, edge, available(actions.facts)) }
                     return operands(invoke, graph, entry, source, actions.facts, edge, call.inputs)
                 }
                 cursor = call.next
@@ -1460,12 +1484,17 @@ func lookup_call(graph:Functions in G, entry:const ReachedText in N, source:cons
 
 export func update(graph:Functions in G, entry:const ReachedText in N, call:const Application in N, edge:ByteLength)
     -> ptr const Function in G ∀[owner G, const owner N] {
+    return prepare_update(graph, entry, call, edge, null in N)
+}
+
+export func prepare_update(graph:Functions in G, entry:const ReachedText in N, call:const Application in N,
+    edge:ByteLength, ptr provider:const Actions in N) -> ptr const Function in G ∀[owner G, const owner N] {
     if (edge != 4:ByteLength && edge != 8:ByteLength) return null in G
     case selected_result(call) of {
         null -> { return null in G }
         ref result:const MethodType in N -> { case result of { VoidType -> {}; _ -> { return null in G } } }
     }
-    return routine_body(graph, entry, call, edge, VoidResult:ResultForm, null in N)
+    return routine_body(graph, entry, call, edge, VoidResult:ResultForm, provider)
 }
 
 # A checked return of the fresh array delivers its offset in the
@@ -1513,7 +1542,7 @@ export func lexical_result(graph:Functions in G, entry:const ReachedText in N,
 }
 
 export func active_result(graph:Functions in G, entry:const ReachedText in N,
-    call:const Application in N, edge:ByteLength, provider:const Actions in N)
+    call:const Application in N, edge:ByteLength, ptr provider:const Actions in N)
     -> ptr const Function in G ∀[owner G, const owner N] {
     if (edge != 4:ByteLength && edge != 8:ByteLength) return null in G
     case selected_result(call) of {

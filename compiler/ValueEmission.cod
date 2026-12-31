@@ -76,6 +76,13 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
                 if (plain) { tag(out, " = call %Plain @fn", fn.id) }
                 else { tag(out, " = call %Scalar @fn", fn.id) }
                 out.append("(")
+                case fn.captures of {
+                    null -> {}
+                    _ -> {
+                        out.append("ptr %installed")
+                        case expr.first of { null -> {}; _ -> { out.append(", ") } }
+                    }
+                }
                 if (fn.result == (LexicalResult:ResultForm)) {
                     out.append("ptr %destination")
                     case expr.first of { null -> {}; _ -> { out.append(", ") } }
