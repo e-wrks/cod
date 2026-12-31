@@ -2,14 +2,15 @@
 default {}
 
 using "std:exceptions" IOException
-using "std:text-storage" { utf8_slice, utf8_size }
-using "cod/operators" { (==), (>=), (+), (/), (%) }
+using "std:text-storage" utf8_size
+using "cod/operators" { (==), (+) }
 using "string/Builder.cod" StringBuilder
 using "pcl" SourceBytes
 using "bytes" { ByteOffset, ByteLength }
 using "./Spelling.cod" text_bytes
 using "./Launch.cod" ArgumentLoad
-using "./Preparation.cod" { LaunchPrefix, LengthGuard, ExitProgram, CountGuard, ExitStep, ErrorRecord, StatusMagnitude }
+using "./TreeEmission.cod" { decimal, numbered, acquire, parameters }
+using "./Preparation.cod" { LaunchPrefix, RegionCall, LengthGuard, LengthTest, ExitProgram, CountGuard, ExitStep, ErrorRecord, StatusMagnitude }
 
 using "./checking" { LaunchCount, LaunchPosition }
 
@@ -21,12 +22,6 @@ proc "C" publish_module(handle image:HostModule in H, output:const SourceBytes i
     -> void throws IOException ∀[const owner H, const owner O];
 proc "C" run_module(handle image:HostModule in H)
     -> UInt64 throws IOException ∀[const owner H];
-
-func decimal(out:StringBuilder in O, value:UInt64) -> void ∀[owner O] {
-    if (value >= 10:UInt64) { decimal(out, value / 10:UInt64) }
-    val digit <- value % 10:UInt64
-    out.append(utf8_slice("0123456789", digit, digit + 1:UInt64))
-}
 
 # A private extra byte gives even the empty constant a backing. The
 # synchronous loan covers just the record, including any final LF.
@@ -58,9 +53,7 @@ func delivery(out:StringBuilder in O) -> void ∀[owner O] {
     out.append("declare i32 @cod_stderr_write(ptr, ptr, i64)\n")
     out.append("declare i32 @cod_stderr_flush(ptr)\n")
     out.append("declare void @cod_dispose_StandardError(ptr)\n")
-    out.append("declare void @abort() noreturn\n")
-    out.append("declare void @llvm.trap() noreturn\n")
-    out.append("define internal i32 @report(ptr %data, i64 %size, i32 %normal, i32 %failed) {\n")
+    out.append("define internal %Result @report(ptr %data, i64 %size, i32 %normal, i32 %failed) {\n")
     out.append("acquire:\n  %slot = alloca ptr\n  %open = call i32 @cod_stderr_acquire(ptr %slot)\n")
     out.append("  %ready = icmp eq i32 %open, 0\n  br i1 %ready, label %send, label %done\n")
     out.append("send:\n  %handle = load ptr, ptr %slot\n")
@@ -71,21 +64,25 @@ func delivery(out:StringBuilder in O) -> void ∀[owner O] {
     out.append("  call void @cod_dispose_StandardError(ptr %handle)\n  br label %done\n")
     out.append("done:\n  %status = phi i32 [ %open, %acquire ], [ %sent, %release ]\n")
     out.append("  switch i32 %status, label %boundary [ i32 0, label %success i32 1, label %io i32 2, label %failure ]\n")
-    out.append("success:\n  ret i32 %normal\nio:\n  ret i32 %failed\n")
-    out.append("failure:\n  call void @abort()\n  unreachable\nboundary:\n  call void @llvm.trap()\n  unreachable\n}\n")
+    out.append("success:\n  %delivered = insertvalue %Result zeroinitializer, i32 %normal, 1\n  ret %Result %delivered\n")
+    out.append("io:\n  %caught = insertvalue %Result zeroinitializer, i32 %failed, 1\n  ret %Result %caught\n")
+    out.append("failure:\n  ret %Result { i32 2, i32 0 }\nboundary:\n  ret %Result { i32 3, i32 0 }\n}\n")
 }
 
-func terminate(out:StringBuilder in O, step:const ExitStep in G, name:const String in T, result:const String in R)
+# Return both the departure kind and the full Int32 status to the
+# caller. Only the entry can terminate the process after release.
+func answer(out:StringBuilder in O, step:const ExitStep in G, name:const String in T, result:const String in R)
     -> void ∀[owner O, const owner G, const owner T, const owner R] {
     case step.record of {
         null -> {
-            out.append("  call void @exit(i32 ")
+            out.append("  ret %Result { i32 0, i32 ")
             decimal(out, step.status:UInt64)
+            out.append(" }\n")
         }
         ref record:const ErrorRecord in G -> {
             out.append("  ")
             out.append(result)
-            out.append(" = call i32 @report(ptr ")
+            out.append(" = call %Result @report(ptr ")
             out.append(name)
             out.append(", i64 ")
             decimal(out, record.bytes.size:UInt64)
@@ -93,20 +90,15 @@ func terminate(out:StringBuilder in O, step:const ExitStep in G, name:const Stri
             decimal(out, step.status:UInt64)
             out.append(", i32 ")
             decimal(out, record.failed:UInt64)
-            out.append(")\n  call void @exit(i32 ")
+            out.append(")\n  ret %Result ")
             out.append(result)
+            out.append("\n")
         }
     }
-    out.append(")\n  unreachable\n")
 }
 
-func numbered(out:StringBuilder in O, prefix:const String in T, first:ByteOffset)
-    -> void ∀[owner O, const owner T] {
-    out.append(prefix)
-    decimal(out, first:UInt64)
-}
-
-func records(out:StringBuilder in O, prefix:const LaunchPrefix in G) -> bool ∀[owner O, const owner G] {
+func records(out:StringBuilder in O, prefix:const LaunchPrefix in G, stem:const String in T)
+    -> bool ∀[owner O, const owner G, const owner T] {
     ptr cursor:const LengthGuard in G = prefix.first
     val needed <- false
     while (true) {
@@ -114,7 +106,7 @@ func records(out:StringBuilder in O, prefix:const LaunchPrefix in G) -> bool ∀
             null -> { return needed }
             ref test:const LengthGuard in G -> {
                 const ref name = make StringBuilder()
-                numbered(name, "@message", test.site.first)
+                numbered(name, stem, test.test.site.first)
                 const ref label = make String(name)
                 if (constant(out, test.matched, label)) { needed <- true }
                 cursor = test.next
@@ -143,42 +135,93 @@ func launch(out:StringBuilder in O, prefix:const LaunchPrefix in G) -> void ∀[
             }
         }
     }
+}
+
+func compare_length(out:StringBuilder in O, test:const LengthTest in G, yes:ByteOffset, no:const String in T)
+    -> void ∀[owner O, const owner G, const owner T] {
+    val id <- test.site.first
+    numbered(out, "  %size", id)
+    numbered(out, " = call i64 @strlen(ptr %arg", test.input.site.first)
+    numbered(out, ")\n  %equal", id)
+    numbered(out, " = icmp eq i64 %size", id)
+    out.append(", ")
+    decimal(out, test.expected:UInt64)
+    numbered(out, "\n  br i1 %equal", id)
+    numbered(out, ", label %early", yes)
+    out.append(", label %")
+    numbered(out, no, yes)
+    out.append("\n")
+}
+
+func guards(out:StringBuilder in O, prefix:const LaunchPrefix in G, stem:const String in T)
+    -> void ∀[owner O, const owner G, const owner T] {
     ptr remaining:const LengthGuard in G = prefix.first
     while (true) {
         case remaining of {
             null -> { return }
-            ref test:const LengthGuard in G -> {
-                val id <- test.site.first
-                numbered(out, "  %size", id)
-                numbered(out, " = call i64 @strlen(ptr %arg", test.input.site.first)
-                numbered(out, ")\n  %equal", id)
-                numbered(out, " = icmp eq i64 %size", id)
-                out.append(", ")
-                decimal(out, test.expected:UInt64)
-                numbered(out, "\n  br i1 %equal", id)
-                numbered(out, ", label %early", id)
-                numbered(out, ", label %next", id)
-                numbered(out, "\nearly", id)
+            ref edge:const LengthGuard in G -> {
+                val id <- edge.test.site.first
+                case edge.second of {
+                    null -> { compare_length(out, edge.test, id, "next") }
+                    ref right:const LengthTest in G -> {
+                        compare_length(out, edge.test, id, "right")
+                        numbered(out, "right", id)
+                        out.append(":\n")
+                        compare_length(out, right, id, "next")
+                    }
+                }
+                numbered(out, "early", id)
                 out.append(":\n")
                 const ref name = make StringBuilder()
-                numbered(name, "@message", id)
+                numbered(name, stem, id)
                 const ref label = make String(name)
                 const ref result = make StringBuilder()
                 numbered(result, "%status", id)
                 const ref status = make String(result)
-                terminate(out, test.matched, label, status)
+                answer(out, edge.matched, label, status)
                 numbered(out, "next", id)
                 out.append(":\n")
-                remaining = test.next
+                remaining = edge.next
             }
         }
     }
 }
 
-# Process exit does not return through the entry's cleanup.
+func continuation(out:StringBuilder in O, region:const RegionCall in G, step:const ExitStep in G)
+    -> void ∀[owner O, const owner G] {
+    out.append("define internal %Result @inner(")
+    parameters(out, region.inner.loads, region.layout, true)
+    out.append(") {\n")
+    guards(out, region.inner, "@inner_message")
+    answer(out, step, "@matched", "%result")
+    out.append("}\n")
+}
+
+func selected(out:StringBuilder in O, step:const ExitStep in G) -> void ∀[owner O, const owner G] {
+    case step.prefix of {
+        null -> {}
+        ref prefix:const LaunchPrefix in G -> {
+            launch(out, prefix)
+            guards(out, prefix, "@message")
+            case prefix.region of {
+                null -> {}
+                ref region:const RegionCall in G -> {
+                    acquire(out, region.layout)
+                    out.append("  %result = call %Result @inner(")
+                    parameters(out, region.inner.loads, region.layout, false)
+                    out.append(")\n  call void @free(ptr %tree)\n  ret %Result %result\n")
+                    return
+                }
+            }
+        }
+    }
+    answer(out, step, "@matched", "%yes_status")
+}
+
 func emit(out:StringBuilder in O, program:const ExitProgram in G) -> void ∀[owner O, const owner G] {
     out.append("target triple = \"x86_64-conda-linux-gnu\"\n")
-    out.append("declare void @exit(i32) noreturn\n")
+    out.append("declare void @exit(i32) noreturn\ndeclare void @abort() noreturn\ndeclare void @llvm.trap() noreturn\n")
+    out.append("%Result = type { i32, i32 }\n")
     val needed <- constant(out, program.fallback, "@fallback")
     case program.guard of {
         null -> {}
@@ -187,30 +230,39 @@ func emit(out:StringBuilder in O, program:const ExitProgram in G) -> void ∀[ow
                 null -> {}
                 ref prefix:const LaunchPrefix in G -> {
                     out.append("declare i64 @strlen(ptr)\n")
-                    if (records(out, prefix)) { needed <- true }
+                    if (records(out, prefix, "@message")) { needed <- true }
+                    case prefix.region of {
+                        null -> {}
+                        ref region:const RegionCall in G -> {
+                            out.append("declare ptr @malloc(i64) nobuiltin\ndeclare void @free(ptr) nobuiltin\n")
+                            out.append("@empty = private constant [1 x i8] zeroinitializer\n")
+                            if (records(out, region.inner, "@inner_message")) { needed <- true }
+                            continuation(out, region, guard.matched)
+                        }
+                    }
                 }
             }
             if (constant(out, guard.matched, "@matched")) { needed <- true }
         }
     }
     if (needed) { delivery(out) }
-    out.append("define i32 @main(i32 %argc, ptr %argv) {\n")
+    out.append("define internal %Result @program(i32 %argc, ptr %argv) {\n")
     case program.guard of {
         null -> {}
         ref test:const CountGuard in G -> {
             out.append("  %count = zext i32 %argc to i64\n  %ok = icmp eq i64 %count, ")
             decimal(out, test.expected:UInt64)
             out.append("\n  br i1 %ok, label %yes, label %no\nyes:\n")
-            case test.matched.prefix of {
-                null -> {}
-                ref prefix:const LaunchPrefix in G -> { launch(out, prefix) }
-            }
-            terminate(out, test.matched, "@matched", "%yes_status")
+            selected(out, test.matched)
             out.append("no:\n")
         }
     }
-    terminate(out, program.fallback, "@fallback", "%no_status")
-    out.append("}\n")
+    answer(out, program.fallback, "@fallback", "%no_status")
+    out.append("}\ndefine i32 @main(i32 %argc, ptr %argv) {\n")
+    out.append("  %result = call %Result @program(i32 %argc, ptr %argv)\n  %kind = extractvalue %Result %result, 0\n")
+    out.append("  switch i32 %kind, label %boundary [ i32 0, label %normal i32 2, label %failure ]\n")
+    out.append("normal:\n  %status = extractvalue %Result %result, 1\n  call void @exit(i32 %status)\n  unreachable\n")
+    out.append("failure:\n  call void @abort()\n  unreachable\nboundary:\n  call void @llvm.trap()\n  unreachable\n}\n")
 }
 
 # save rejects empty destinations. Only run supplies the empty path.
