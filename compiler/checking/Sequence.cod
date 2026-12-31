@@ -5,7 +5,7 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Argument, CallbackLiteral, BlockForm, Block, CaseArm, Statement, StatementKind, Routine, Expression, ExpressionKind }
 using "./../Spelling.cod" same_word
-using "./../Formation.cod" { SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
+using "./../Formation.cod" { DelayedTransfer, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
 using "./../formation" { ArrayShape, octets, MethodType { RequiredProduct, ArrayReference, ArrayPointer, VoidType } }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
@@ -16,7 +16,7 @@ using "./Initialization.cod" { construct_local, assign_record }
 using "./Calls.cod" { Actions, Initializers, Substitution, RecordBuild, RequiredLoan, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, supplied_call, invocation, void_call, member_statement }
 using "./Locals.cod" { Environment, environment, materialize, bound_value }
-using "./Scalars.cod" { Context, value_context, scalar_statement, bind_call, checked_operand, cell_literal }
+using "./Scalars.cod" { Context, value_context, delayed_write, scalar_statement, bind_call, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
 using "./Links.cod" { return_link, receive_product, rebind, bind_target }
@@ -549,6 +549,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
         last_test = null; last_read = null; last_call = null
     }
     ptr cursor:const Statement in N = block.body
+    ptr delayed:const DelayedTransfer in N = null
     ptr result_fields:const Initializers in N = null
     ptr initialization:const Initializers in N = null
     ptr invoked:const CallInput in N = null
@@ -592,7 +593,17 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
                     more <- false
                 } else {
                     case item.value of {
-                        null -> { return null in N }
+                        null -> {
+                            case names.delayed of {
+                                null -> { return null in N }
+                                ref item_effect:const DelayedTransfer in N -> {
+                                    if (item is not item_effect.registration) return null in N
+                                    if (!delayed_write(ctx, check, env, item_effect.write)) return null in N
+                                    delayed = item_effect
+                                    more <- false
+                                }
+                            }
+                        }
                         ref expr:const Expression in N -> {
                             if (item.kind == (Return:StatementKind) &&
                                 (expr.kind == (Construction:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind))) {
@@ -661,7 +672,7 @@ func sequence(ctx:Context in N, caller:const Application in N, names:const Entry
         }
     }
     return make Actions in N {
-        result_fields = result_fields; initialization = initialization; invoked = invoked;
+        delayed = delayed; result_fields = result_fields; initialization = initialization; invoked = invoked;
         acquired = env.acquired; records = env.records;
         present = env.present; link = env.link; facts = ctx.facts; calls = nested.calls; members = nested.first_member
         matched = env.matched; handle = env.handle; buffer = env.buffer; workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; loan = env.loan; returned = returned; continuation = cursor

@@ -3,7 +3,7 @@ default {}
 
 using "bytes" { ByteOffset, ByteLength, (+) }
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, resolve_installation, SuppliedGroup, arm_binding, PresenceBinding, RecordLocal, pointer_slot, array_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members }
+using "./Formation.cod" { Bindings, EntryNames, DelayedTransfer, resolve_installation, SuppliedGroup, arm_binding, PresenceBinding, RecordLocal, pointer_slot, array_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members }
 using "./ByteCopy.cod" array_inputs
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
@@ -501,6 +501,45 @@ func nullable_match(names:EntryNames in N, scope:const Bindings in W, source:con
     }
 }
 
+# For defer { (place <- value):void }, resolve the two uses in
+# the scope of the registration. No call arguments are prepared here.
+func delayed_transfer(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    ptr locals:const Local in N, item:const Statement in N, effect:const Statement in N) -> bool ∀[owner N, const owner W] {
+    if (effect.kind != (ExpressionStatement:StatementKind)) return false
+    case effect.next of { null -> {}; _ -> { return false } }
+    ptr cursor:const Expression in N = effect.value
+    case cursor of {
+        null -> { return false }
+        ref discard:const Expression in N -> {
+            if (discard.kind != (Discard:ExpressionKind)) return false
+            cursor = discard.child
+        }
+    }
+    case cursor of {
+        null -> { return false }
+        ref group:const Expression in N -> {
+            if (group.kind != (Group:ExpressionKind)) return false
+            cursor = group.child
+        }
+    }
+    case cursor of {
+        null -> { return false }
+        ref expression:const Expression in N -> {
+            if (expression.kind != (Binary:ExpressionKind)) return false
+            case expression.operation of {
+                null -> { return false }
+                ref write:const Operation in N -> {
+                    if (!named(source, write.first, write.past, "<-")) return false
+                    if (!operand(names, scope, source, locals, write.left) ||
+                        !operand(names, scope, source, locals, write.right)) return false
+                    names.delayed = make DelayedTransfer in N { registration = item; write = write }
+                    return true
+                }
+            }
+        }
+    }
+}
+
 func statements(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr outer:const Local in N, body_scope:bool, ptr first:const Statement in N) -> bool ∀[owner N, const owner W] {
     ptr locals:const Local in N = outer
@@ -510,6 +549,21 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
         case cursor of {
             null -> { more <- false }
             ref item:const Statement in N -> {
+                if (body_scope && item.kind == (Deferred:StatementKind)) {
+                    case names.delayed of { null -> {}; _ -> { return stop(names, item.first, item.past) } }
+                    case item.group of {
+                        null -> { return stop(names, item.first, item.past) }
+                        ref block:const Block in N -> {
+                            case block.body of {
+                                null -> { return stop(names, item.first, item.past) }
+                                ref effect:const Statement in N -> {
+                                    if (!delayed_transfer(names, scope, source, locals, item, effect)) return stop(names, item.first, item.past)
+                                }
+                            }
+                        }
+                    }
+                    return statements(names, scope, source, locals, true, item.next)
+                }
                 if (body_scope && item.kind == (Try:StatementKind)) {
                     return protected_block(names, scope, source, locals, item) &&
                         statements(names, scope, source, locals, true, item.next)
