@@ -13,6 +13,29 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Return through the owned tree
+
+In the [current call](Command.cod), `tree.root` is fourth. The last
+argument is the forwarded output from `save` or the literal `""` from
+`run`. [Argument preparation](Launch.cod) requires the root loan to
+select the very acquisition held by the [checked return](checking/Regions.cod).
+The two entries share the [same tree layout](Tree.cod). The constructor
+sets the edge width. Declared order sets the field offsets and the
+written initializers determine the order of the stores.
+
+For the [bounded run](../design/Building.md#return-through-tree-release)
+the eight-byte prefix holds `CoD`, version 1, width in bits, edge size
+in bytes and two zero bytes. The four-link root begins at offset 8.
+The compiler passes the backing and offset separately. Growth during
+the call remains outside this implementation. See CoD v0.12.1
+[Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement)
+and [Region construction options](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#region-construction-options).
+
+A draft helper supplying a two-input Boolean callback to a function
+with a nullable placed result stopped at the inline body. The two
+argument walks share list construction directly. Revisit that callback
+combination if a caller needs it.
+
 ### Follow each early return
 
 [save](Command.cod) can return through `report` before acquiring the tree.
@@ -723,8 +746,8 @@ at bytes 5793, 5811 and 5824. The false edge reaches the region
 declaration at 5871. `run` starts with its declaration at 6129.
 
 The annotation constrains the selected result of `new_tree(64)`.
-Only normal receipt gives the local its actual owner. The last
-input of `compile` selects the required writable `root` in that owner.
+Only normal receipt gives the local its actual owner. At that pin the last
+input of `compile` selected the required writable `root` in that owner.
 Its formal requires `Document` and grants allocation through `owner N`.
 The [call](checking/Calls.cod) borrows the target. The caller keeps
 the region. On normal return the status must survive release before

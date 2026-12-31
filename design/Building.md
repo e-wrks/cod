@@ -255,8 +255,8 @@ At [96a9fb90](https://github.com/e-wrks/cod/tree/96a9fb90b74c91331d6bd7520243fcb
 the seed-built `cfe` saved a program with the original
 [five-argument entry](../compiler/cfe/__main__.cod). In a private input
 copy only, `return 37` replaced the acquisition and call to `compile`
-in [save](../compiler/Command.cod). The [launch comparison](../workloads/launch/commands.py)
-builds this input after checking the complete sources.
+in [save](../compiler/Command.cod). The [comparison at 6ed650ec](https://github.com/e-wrks/cod/blob/6ed650ec1300c9fd0aa42d3d4536119167e70424/workloads/launch/commands.py)
+built this input after checking the complete sources.
 
 | Arguments after the executable | Observed result |
 | --- | --- |
@@ -269,7 +269,7 @@ With an empty root, `界` selected the first report and `a` selected the
 second. A nonempty root and empty output fell through to 37.
 [Preparation](../compiler/Inventory.md#follow-each-early-return) requires a
 dominating count check for every launch read. Position zero, unproved
-indices and the live tree continuation still prevent publication.
+indices and the live tree continuation prevented publication at this pin.
 
 For the complete inputs the [reader build above](#run-the-seed-built-readers)
 used the [verified seed](../translator/README.md#build-both-production-readers)
@@ -280,6 +280,40 @@ read the 108 paths from its own seed inventory, including 24 pcl files,
 through EOF. Per-file byte counts matched the archive, totaling
 1,394,963 for `cfe` and 1,394,945 for `cod`. Both returned 1 at preparation
 without producing a successor.
+
+## Return through tree release
+
+At [13534a7d](https://github.com/e-wrks/cod/tree/13534a7d51868f45311c0ff60b1dd204661369d5)
+the [launch comparison](../workloads/launch/commands.py) saved both
+entries through the seed-built `cfe`. It kept `save`, `run`, the tree
+constructor and the short-circuit source-root guard in `compile`. In
+the input copy `return 37` replaced the remainder of `compile` from the
+`command_entry` test. The comparison ran with both 32- and 64-bit edges.
+
+An empty output in `save` produced the missing-path line before acquisition.
+Either empty root produced `error: missing source root` with LF and
+status 1, or 74 on closed stderr. Nonempty roots returned 37 silently.
+An extra test with reordered initializers measured the last input to
+`compile`. Only `run` supplied an empty string.
+
+[Tree emission](../compiler/TreeEmission.cod) marks the allocator and
+release **declarations** `nobuiltin`. In a separate packaged `-O1` probe,
+attributes on calls alone let LLVM remove allocation and its failure
+edge. A private link of the generated programs added
+`-Wl,--wrap=malloc,--wrap=free` and an observer. At release the initially
+poisoned 24 or 40 bytes contained the [header and four null edges](../compiler/Inventory.md#return-through-the-owned-tree).
+Normal return, successful reporting and caught I/O failure released once.
+The provider disposed its acquired handle first. Forcing its allocation
+to fail still released the tree before `SIGABRT`. Forcing tree allocation
+to fail produced no release. This closed path carries an unchecked
+failure separately from the Int32 result. General exception propagation
+and graph growth remain open.
+
+The [same seed and build commands](#run-the-output-guard) on the full
+sources gave 110 paths per command including 24 pcl. Tracing reads
+through EOF matched the per-file lengths, 1,411,542 bytes for `cfe`
+and 1,411,524 for `cod`. Both full inputs still returned 1 at preparation
+without a successor. The next demand is the selected entry predicate.
 
 ## What establishes readiness
 

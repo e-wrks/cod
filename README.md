@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Carry the [checked syntax tree acquisition](compiler/checking/Construction.cod) through the shared [compile call](compiler/Command.cod). Keep the tree live until the call returns and release it before exit.
+- **In progress** `prod-compiler` — Check and prepare the [entry predicate](compiler/Discovery.cod) in [compile](compiler/Command.cod), starting with its byte copy and the selected byte offset and length operations.
+- **Delivered** `prod-compiler` — [Both saved entries](design/Building.md#return-through-tree-release) ran the real acquisition and source-root guard with a temporary return after it. Each released the tree before delivery of the status or termination on native failure.
 - **Delivered** `prod-compiler` — A [saved entry](design/Building.md#run-the-output-guard) with a temporary return after the output check reported an empty path, returned 74 on failed delivery and otherwise reached the temporary return.
-- **Delivered** `prod-compiler` — [Generated usage](design/Building.md#run-the-protected-usage-branch) printed the exact form and returned 1, or 74 when delivery failed. The other branch returned 42 without touching stderr.
 
 ### Proof
 
@@ -25,11 +25,11 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [96a9fb90](design/Building.md#run-the-output-guard) each read 108 sources including 24 pcl files. The earlier [107-source read](translator/README.md#build-the-separate-usage-provider) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [13534a7d](design/Building.md#return-through-tree-release) each read 110 sources including 24 pcl files. The [108-source read](design/Building.md#run-the-output-guard) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Production reader built by the Lean seed](compiler/Inventory.md#reserved-words-and-body-openings) | Each entry opened the same 97 sources as its seed translation, including 24 pcl files. The [earlier comparison](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) included two more signature files. | Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
-| [Two commands](design/Building.md#one-compiler-two-entries) | [Both entries](workloads/launch/commands.py) compile [guarded exits](design/Building.md#keep-the-launch-count-at-execution), the [output check](design/Building.md#run-the-output-guard) and the checked [usage branch](design/Building.md#run-the-protected-usage-branch) through LLVM. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
+| [Two commands](design/Building.md#one-compiler-two-entries) | [Both entries](workloads/launch/commands.py) compile [guarded exits](design/Building.md#keep-the-launch-count-at-execution), the [root checks](design/Building.md#return-through-tree-release) and the checked [usage branch](design/Building.md#run-the-protected-usage-branch) through LLVM. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
 | [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Both entries reach the protected diagnostic write. | Build the successor with production alone and run it on an independent input. |
 
 ### CoD IR Core pilot
