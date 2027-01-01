@@ -141,8 +141,8 @@ the preview.
 In `visit((y) => {{ ... }}, 7, (z) => {{ ... }}) (x) => {{ ... }}`,
 the [argument list](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults)
 retains the two inline literals with the integer between them. Walk
-`CallSite.arguments` in order. Only a direct `Callback` value supplies
-an inline body here. Visit its own literal's statement list, then keep
+`CallSite.arguments` in order. A `Callback` value supplies an inline body
+here. Visit its own literal's statement list, then keep
 walking past ordinary arguments. The separate `CallSite.trailing` supplies
 the third body. A nonempty `Expression.literal` alone would also pick up
 initializations and block values.
@@ -157,8 +157,7 @@ Never insert a scope to make the installation legal.
 In `init target(() => {{ ... }}, 7) (x) => {{ ... }}` the
 [reader](../compiler/Parser.cod) stores both callbacks on the
 [initialization expression](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#recognizing-an-in-place-construction)
-itself. When `Statement.value` or a direct `Argument.value` is an
-`Initialization`, pass its arguments and trailing literal to the
+itself. For an `Initialization`, pass its arguments and trailing literal to the
 [same walk](../compiler/ConcreteContracts.cod) as a call suffix.
 This keeps the initialization out of the call list.
 Only the trailing head marks its opening parenthesis as `SuppliedHead`
@@ -171,7 +170,8 @@ In `outer(init target() (x) => {{ ... }}) (y) => {{ ... }}`, the head
 trailing body before continuing with the next outer argument. A direct
 `Callback` argument has its own body but supplies no trailing head.
 
-In argument position follow `Group.child` through each written pair of
+From either `Statement.value` or `Argument.value`, follow `Group.child`
+through each written pair of
 [parentheses](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#user-defined-infix-fixity).
 Keep the groups in the tree. In `wrap(((init t() (x) => {{ ... }})))`,
 the initialization still owns `(x)` and both inner groups stay inside the
@@ -180,11 +180,18 @@ example, in `wrap(((cb -> state)) -> arena)` the owner projection and
 the outer label have distinct roles. Stop at names, owner projections
 and ungrouped chains.
 
-With a postfix call the initialization itself can be inside an ungrouped
-chain. The suffix still has its own call site. This walk leaves the
-initialization's attachments within that chain alone. A parenthesized
-statement value such as `val result <- (init t() (x) => {{ ... }})` still
-misses the space before `(x)` and can leave the local marker omitted.
+In `val op <- ((init t() (x) => {{ ... }}))` and
+`return ((init t() (x) => {{ ... }}))` both groups enclose the
+initialization. Keep the space before `(x)` and format argument contracts
+inside its body. A callback literal in place of the initialization also
+retains its own body.
+
+Appending `()` or `+ b` to the grouped value puts an `Ungrouped` chain
+at the root. The suffix call still has its own site. This walk leaves
+the inner initialization alone, so it can still lose the space before
+`(x)` and leave a local marker unwritten. Grouping the chain belongs
+to the defining vocabulary.
+
 Calls outside the returned chains and final block values also remain
 outside this traversal. For example, the inner block in
 `visit() { {{ ... }} }` can supply an expression where the one before

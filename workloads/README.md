@@ -164,13 +164,20 @@ Compare a grouped inline callback, an ordinary name, an operator chain,
 an owner projection with a separately labeled argument and a following
 call. Preserve every written pair of parentheses.
 
+Bind and return the same doubly parenthesized initialization. On both
+reads check the statement kind, both group spans, the inline argument,
+the integer and the typed trailing head. There is no call suffix here.
+Compare both spellings of the local contract in statement values,
+including an inline callback and the two brace scopes. A missing
+parameter type must give a diagnostic and no output.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [8f997dee](https://github.com/e-wrks/cod/tree/8f997dee81e30f633e48b6bb9e34530e66593acc)
+At [e1792ce9](https://github.com/e-wrks/cod/tree/e1792ce95ac29f62d9b61c4ccc0aad3b7b428f09)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained
