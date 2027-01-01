@@ -46,10 +46,10 @@ export data CaseSite {
     opening:ByteOffset, closing:ByteOffset, const ref items:const CaseItems, ptr prior:const CaseSite,
 }
 
-# Keep the statement itself. Its value is the selected empty child,
-# and its containing list can still extend past through the semicolon.
+# A named field keeps the missing expression on its argument and has
+# no statement. A statement can still acquire its trailing semicolon.
 export data PayloadSite {
-    const ref statement:const Statement, ptr prior:const PayloadSite,
+    ptr statement:const Statement, ptr prior:const PayloadSite, const ref missing:const Expression,
 }
 
 data Pending {
@@ -881,6 +881,17 @@ proc initializer_source(first_write:bool, field:ByteSpan, marker:ByteSpan, bindi
     return chain.result
 }
 
+# Keep only the selected child, on the same draft as its container.
+func remember_payload(draft:Draft in N, ptr statement:const Statement in N,
+    value:const Expression in N) -> void ∀[owner N] {
+    if (value.kind == (MissingInitializer:ExpressionKind) ||
+        value.kind == (MissingSource:ExpressionKind)) {
+        draft.gaps = make PayloadSite in N {
+            statement = statement; prior = draft.gaps; missing = value
+        }
+    }
+}
+
 proc initializer(args:Arguments in N, draft:Draft in N, view r:Reader[I,P,L], first:bool)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     val field <- r.name()
@@ -896,6 +907,7 @@ proc initializer(args:Arguments in N, draft:Draft in N, view r:Reader[I,P,L], fi
         label = saved(field) where [N -> N]; marker = saved(marker) where [N -> N]; next = null
     }
     args.append(item)
+    remember_payload(draft, null in N, item.value)
 }
 
 proc init_inputs(args:Arguments in N, draft:Draft in N, view r:Reader[I,P,L])
@@ -3426,12 +3438,7 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     const ref expr = payload(kind, context, payload_edge(context, rhs), current, draft, source, run, issue, token)
     current.value = expr
     current.past <- expr.past
-    # Field inputs also call payload, but have no statement here.
-    # Only a committed draft can publish this link.
-    if (expr.kind == (MissingInitializer:ExpressionKind) ||
-        expr.kind == (MissingSource:ExpressionKind)) {
-        draft.gaps = make PayloadSite in N { statement = current; prior = draft.gaps }
-    }
+    remember_payload(draft, current, expr)
     return current
 }
 

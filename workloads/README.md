@@ -368,8 +368,37 @@ output for 144 inputs with a missing statement value in a callback,
 catch, case arm, value block or factory, with and without an earlier
 bounded gap. All three produced identical stable output for 84
 adjacent pairs across seven markers at module level, in a procedure
-and in a branch. The [field control](../design/Parsing.md#track-missing-statement-payloads-through-commitment)
-still depends on a report for refusal.
+and in a branch. At that pin the missing field still needed a report
+to withhold layout.
+
+**Named fields and positional inputs.** At [e277ba86](https://github.com/e-wrks/cod/tree/e277ba863a6cb5b07ca5af3e6f2c83624744514b)
+the [observer](ffe/Payloads.cod) checks the [selected field value](../design/Parsing.md#retain-the-selected-field-value).
+On revision 112 compare both markers, a gap before the close, a pair
+of fields and an exception field. Each retained expression must be
+the actual argument value. On revision 113 a comma makes the first
+input positional. The ungrouped operand carries no field site.
+
+On revision 114 read the following factory after an omitted selector.
+
+```cod
+using "foo"
+throw make exception E(make Box { x <- 7; y = ; });
+```
+
+The real constructor and the probe see the same second field. Only
+the selected draft supplies a link. Check its empty child at byte 58,
+the label `y`, the marker `=` and the absence of a statement. A later
+unclosed procedure with a field gap leaves the earlier published
+statement link alone.
+
+Repeat the two suppression builds above. All three commands withheld
+output on 192 field inputs and agreed on 16 positional controls.
+Vary file and pipe, LF and CRLF, both markers, separator or closing
+brace and a comment with false delimiters. The ordinary command kept
+the previous diagnostics byte for byte. In a separate private build,
+suppress only the `MissingOperand` registration. The comma example
+still allows a rewrite. A missing right operand in `val x <- 7 + ;`
+has the same limitation.
 
 On revision 91 the [block observer](ffe/Blocks.cod) follows `protected_statement(read)`
 after the session ends. Check the detached `initializer` expectation,
@@ -820,6 +849,14 @@ and totaled 2,441,473 bytes for `cfe` and 2,441,455 for `cod`.
 In 28 damaged reads both commands located two committed gaps, an
 initializer in a later rejected routine and its missing close. All 66
 postfix bracket checks and 12 indexed `argv` checks also passed.
+
+At e277ba86 the CLI and observer repeated the focused checks and
+184 of 194 with the same ten width refusals. The site in `Parser.cod`
+moved to line 4931. The [shared reader input](https://github.com/e-wrks/cod/tree/65d60cf8f98758f9642ae16e85cc37a3d6808dbf)
+grew by 250 bytes per command. Both reached the same pending result
+and repeated the 28, 66 and 12 comparisons. In eight additional
+command reads, two missing fields followed by a missing positional
+operand kept their order, roles and byte positions.
 
 At [9cd33cae](https://github.com/e-wrks/cod/tree/9cd33cae07557b0d10eca90c841d924dc9f21c21)
 both seed-built commands reached the pending preparation
