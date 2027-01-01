@@ -1172,6 +1172,10 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         # selected owner comes from the actual argument.
         if (!fixed(ctx, check, env, names, item, false)) return false
         if (names.text is item) return true
+        case env.bytes of {
+            null -> {}
+            ref bytes:const ArrayLoan in N -> { if (bytes.declaration is item) return true }
+        }
         case env.loan of {
             null -> { return false }
             ref loan:const RequiredLoan in N -> {

@@ -427,6 +427,16 @@ export func fixed_input(env:const Environment in N, value:const Expression in N,
             }
         }
     }
+    case env.text of {
+        null -> {}
+        ref text:const TextCopy in N -> {
+            if (bound_by(text.declaration, site)) {
+                const ref input = prepared_input(value, LocalText:InputForm)
+                input.text = text
+                return input
+            }
+        }
+    }
     case array_at(env, site) of {
         null -> {}
         ref bytes:const ArrayLoan in N -> {
@@ -512,16 +522,6 @@ func forward(env:Environment in N, actuals:CallInputs in N, value:const Expressi
             if (bound_by(buffer.site.declaration, site)) {
                 const ref input = supply(actuals, value, ArrayStorage:InputForm)
                 input.buffer = buffer
-                return true
-            }
-        }
-    }
-    case env.text of {
-        null -> {}
-        ref text:const TextCopy in N -> {
-            if (bound_by(text.declaration, site)) {
-                const ref input = supply(actuals, value, LocalText:InputForm)
-                input.text = text
                 return true
             }
         }

@@ -3482,8 +3482,24 @@ func store_fields(graph:Functions in G, entry:const ReachedText in N, source:con
     return null in G
 }
 
-# The checked loop copies the entire immutable text. Its local result
-# goes in the granted owner, not the launch argument's storage.
+func snapshot_read(graph:Functions in G, facts:const Computation in N, copy:const TextCopy in N)
+    -> ptr Term in G ∀[owner G, const owner N] {
+    case copy.activation.actions of {
+        null -> { return null in G }
+        ref scope:const Actions in N -> { if (scope.facts is not facts) return null in G }
+    }
+    case copy.declaration.binding of {
+        null -> { return null in G }
+        ref site:const ByteSpan in N -> {
+            const ref read = slot_read(graph, site.first)
+            read.counted <- true
+            return read
+        }
+    }
+}
+
+# Copy the counted bytes from the formal or the local snapshot.
+# The checked placement determines the owner of the new array.
 func placed_copy(graph:Functions in G, facts:const Computation in N, edge:ByteLength, copy:const Application in N)
     -> ptr Term in G ∀[owner G, const owner N] {
     case copy.byte_copy of { null -> { return null in G }; _ -> {} }
@@ -3502,7 +3518,15 @@ func placed_copy(graph:Functions in G, facts:const Computation in N, edge:ByteLe
         null -> { return null in G }
         ref arg:const CallInput in N -> {
             case arg.forwarded of {
-                null -> { return null in G }
+                null -> {
+                    case arg.text of {
+                        null -> { return null in G }
+                        ref text:const TextCopy in N -> {
+                            result.first = snapshot_read(graph, facts, text)
+                            case result.first of { null -> { return null in G }; _ -> { return result } }
+                        }
+                    }
+                }
                 ref original:const CallInput in N -> {
                     case formal(facts, original) of {
                         null -> { return null in G }
@@ -4670,18 +4694,7 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
                 null -> {}
                 ref copy:const TextCopy in N -> {
                     if (captured) return null in G
-                    case copy.activation.actions of {
-                        null -> { return null in G }
-                        ref scope:const Actions in N -> { if (scope.facts is not facts) return null in G }
-                    }
-                    case copy.declaration.binding of {
-                        null -> { return null in G }
-                        ref site:const ByteSpan in N -> {
-                            const ref read = slot_read(graph, site.first)
-                            read.counted <- true
-                            return read
-                        }
-                    }
+                    return snapshot_read(graph, facts, copy)
                 }
             }
         }

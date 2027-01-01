@@ -13,6 +13,53 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Copy the saved path into the file query
+
+[Discovery](Discovery.cod#L338-L363) passes the immutable path
+to [text_bytes](Spelling.cod#L73-L78). Its written `N -> W`
+binds the producer’s W to the request owner N. The incoming
+filename in the caller’s W and the route in D are still live.
+Using the filename’s controller would make the query’s link
+refer to unrelated bytes. See CoD v0.13.1 § [Owner-qualified
+construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#owner-qualified-construction)
+and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
+
+[Expression arguments](checking/Scalars.cod#L611-L626) and
+[procedure arguments](checking/Locals.cod#L505-L508) now share
+the [fixed text lookup](checking/Locals.cod#L408-L439).
+[Check the branch declaration](checking/Sequence.cod#L1169-L1186)
+against its own [array receipt](checking/Regions.cod#L664-L675).
+[Preparation](Values.cod#L3485-L3545) uses the same counted
+[snapshot read](Values.cod#L4684-L4701) as an ordinary argument
+and obtains the destination separately from the selected formal.
+The [copy](ValueEmission.cod#L572-L597) reads the current base
+after allocating the array. Creating the query can move it again.
+
+At [29c0b9e3](https://github.com/e-wrks/cod/tree/29c0b9e3e87b0efc47640c7ec839ede7d04b3c50)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `f1b1dffd` and cod `cbcba4e3`.
+Each read all 137 sources including 24 pcl through EOF (2,512,091
+and 2,512,073 bytes), stopped at preparation with status 1 and
+wrote no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
+
+The [shortened reader](#supply-the-filename-array-to-discovery)
+saved seven variants per entry and passed 567 executions each.
+The first stopped after the array. Six included the query, with
+renamed bindings, reordered inputs, appends after the snapshot
+or both allocations moved to D. Instrumentation observed the
+count and bytes at the array and through the query after growth,
+the initial demand, the original filename and the route span.
+Skipped branches made neither allocation. Forcing movement and
+refusing each allocation in turn passed 13,674 checks across
+packaged `-O0` and `-O2`, with no live allocations left.
+
+Selecting the readonly owner W or putting the array and query in
+different owners withheld output. Two private wildcard matches on
+`resolve_file` also withheld, even with a direct null return.
+A shortened typed arm separately saved with that direct return.
+Forwarding the result of [obtain](Discovery.cod#L226-L247) and
+invoking the file request remain separate checks.
+
 ### Take the path snapshot on success
 
 [Discovery](Discovery.cod#L358-L362) takes an immutable copy only
@@ -23,7 +70,7 @@ on the next append. See CoD v0.13.1 § [Building and rendering](https://github.c
 [Entry](Entry.cod#L368-L384) admits one such declaration.
 [Checking](checking/Sequence.cod#L471-L486) keeps the builder in
 the outer sequence and [matches its binding](checking/Locals.cod#L92-L107)
-when checking the copy. [A branch](checking/Sequence.cod#L1161-L1183)
+when checking the copy. [A branch](https://github.com/e-wrks/cod/blob/542b21dc838025d857d41305bd31019fc1a4d835/compiler/checking/Sequence.cod#L1161-L1183)
 can introduce that copy. A loop must leave the same snapshot
 declaration recorded for preparation as on entry. Otherwise a
 second iteration could append to the previous copy. This also
@@ -64,7 +111,7 @@ would leave the caller’s path empty. See CoD v0.13.1
 and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
 
 [Preparation](Values.cod#L710-L773) checks the local workspace against
-its creating activation. [The argument](Values.cod#L4436-L4445)
+its creating activation. [The argument](https://github.com/e-wrks/cod/blob/542b21dc838025d857d41305bd31019fc1a4d835/compiler/Values.cod#L4436-L4445)
 passes its controller. A text or span append in the callee uses
 the writable allocating formal of that invocation. The [call](ValueEmission.cod#L244-L263)
 and [signature](ValueEmission.cod#L1336-L1357) agree on one pointer.
@@ -211,7 +258,7 @@ lengths do not make these inputs interchangeable. See CoD v0.13.1
 and [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults).
 
 [Supply](checking/Entries.cod#L237-L257) retains the fixed declaration.
-[Argument checking](checking/Locals.cod#L383-L437) can select it in
+[Argument checking](https://github.com/e-wrks/cod/blob/542b21dc838025d857d41305bd31019fc1a4d835/compiler/checking/Locals.cod#L383-L437) can select it in
 the immediate callback without occupying the callback’s own array
 binding. [Preparation](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/Values.cod#L3978-L3995) checks the producing
 call and allocator in the supplying activation. The [saved pair](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/Values.cod#L4163-L4190)
