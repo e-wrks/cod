@@ -46,6 +46,48 @@ Follow the [review guidance](../design/HaskellSeed.md#decide-in-cod-before-gener
 when an operation needed for the build is missing. Raise a concrete
 obstacle early and continue work on the actual caller.
 
+## Read Boolean slots at cleanup
+
+At [d228d313](https://github.com/e-wrks/cod/commit/d228d31306db559895a3b93a41c4363e747e8427)
+the [resolver](src/CoD/Resolve.hs#L265-L301) follows the same slot reads
+for a Boolean argument as for a word in a delayed group. The
+[continuation](../bundled/pcl/Choice.cod#L58-L81) needs to remember
+whether an earlier hint was live at entry. Passing that saved Boolean
+to a helper at exit previously stopped translation. Capturing every
+argument by value at registration would lose later writes to a live flag.
+
+Under CoD v0.13.1 [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution),
+`defer { observe(run, live, saved) }` evaluates the call at exit. The
+[emitter](src/CoD/Cpp.hs#L379-L390) keeps the two
+[retained locals](src/CoD/Cpp.hs#L97-L108) in distinct
+[activation slots](runtime/delivery.hpp#L111-L142) through the drain.
+The ordinary call must still return void and have no checked failure.
+This change does not extend deferred exception handling or the separate
+form that prepares call arguments at registration.
+
+The [comparison](check-meaning.py#L394-L425) reverses the live flag
+after registration. An early return observed false and true, writing
+23. Fallthrough observed true and false, writing 17. Both clean builds
+returned 7 at packaged `-O0` and `-O2`. A separate private pcl caller
+passed the saved hint and consumption flags to a deferred helper.
+It returned 89 with both 32- and 64-bit run owners at both levels,
+including a departure before delivery and a changed cursor. The helper
+is a comparison here. Its production preparation remains separate.
+
+Two clean archives with separate Stack roots used the [pinned tools](#prepare-ghc).
+Both passed the four [translator checks](#acceptance-for-trusted-inputs).
+Their [command builds](#build-both-production-readers) matched in all
+139 generated files per command. Each reader reached EOF on 137 inputs
+including 24 pcl files. The byte counts were 2,358,288 for `cfe` and
+2,358,270 for `cod`. Both stopped at preparation with status 1 and
+no successor. SHA-256 results follow.
+
+| Product | Both builds |
+| --- | --- |
+| cod-seed-translator | `bde5ba90501301af8823d0e8b3df2fc366bda9cb6627528cd92e296862dffffc` |
+| cfe | `9751ab9f93e7ab087d0a992e8b07702235084ba2f83f10541933c810b3024aa2` |
+| cod | `de6bd47d38e32062959f3674472b9dd10ae224c35c911e6aaa452ddbfee5f866` |
+
 <a id="correct-the-shared-tables-before-extending-translation"></a>
 
 ## Share launch state on each thread
