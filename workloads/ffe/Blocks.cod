@@ -964,12 +964,40 @@ proc separate_procedures() -> void {
         }
         _ -> { assert false }
     }
-    case protected_sections(read) of { null -> {}; _ -> { assert false } }
+    ptr next:const ProtectedSection in here = section(protected_sections(read), copy,
+        11:ByteOffset, 27:ByteOffset, 12:ByteOffset, 21:ByteOffset, ValueBinding:StatementKind,
+        "initializer", 10:ByteOffset, 48:ByteOffset, false)
+    next = section(next, copy, 112:ByteOffset, 127:ByteOffset, 113:ByteOffset, 121:ByteOffset,
+        ReferenceAssignment:StatementKind, "assignment source",
+        91:ByteOffset, 128:ByteOffset, false)
+    case next of { null -> {}; _ -> { assert false } }
+    case protected_layout(read) of { null -> {}; _ -> { assert false } }
+}
+
+# The first two statements share a gap. At the next procedure the
+# opening brace starts a fresh boundary even for the same missing role.
+proc adjacent_procedures() -> void {
+    const ref bytes = text_bytes(
+        "proc f() {\r\nval x <- ;\r\ncount = ;\r\n}\r\nproc g() {\r\nval y <- ;\r\n}"
+    ) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(bytes, 100:RevisionId, errors)
+    const ref copy = replay_bytes(read) where [here -> R]
+    assert same(bytes, copy)
+    ptr next:const ProtectedSection in here = section(protected_sections(read), copy,
+        10:ByteOffset, 24:ByteOffset, 12:ByteOffset, 21:ByteOffset, ValueBinding:StatementKind,
+        "initializer", 9:ByteOffset, 36:ByteOffset, false)
+    next = section(next, copy, 24:ByteOffset, 35:ByteOffset, 24:ByteOffset, 32:ByteOffset,
+        ReferenceAssignment:StatementKind, "assignment source", 9:ByteOffset, 36:ByteOffset, false)
+    next = section(next, copy, 48:ByteOffset, 62:ByteOffset, 50:ByteOffset, 59:ByteOffset,
+        ValueBinding:StatementKind, "initializer", 47:ByteOffset, 63:ByteOffset, false)
+    case next of { null -> {}; _ -> { assert false } }
     case protected_layout(read) of { null -> {}; _ -> { assert false } }
 }
 
 export proc check_blocks() -> void {
     separate_procedures()
+    adjacent_procedures()
     adjacent(97, true)
     adjacent(98, true)
     adjacent(99, false)

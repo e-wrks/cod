@@ -819,7 +819,16 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
                 case selected.fragment.block of {
                     null -> { layout = split_layout(cursor, token, unit, selected) }
                     ref block:const Block in N -> {
-                        layout = interior_layout(cursor, token, unit, selected, block)
+                        # The writer resumes inside one group. In source
+                        # order its close must follow even the final copy.
+                        case draft.last of {
+                            null -> {}
+                            ref last:const ProtectedSection in N -> {
+                                if (last.fragment.site.past < block.past) {
+                                    layout = interior_layout(cursor, token, unit, selected, block)
+                                }
+                            }
+                        }
                     }
                 }
             }
