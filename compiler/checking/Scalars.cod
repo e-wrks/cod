@@ -197,10 +197,19 @@ func annotation(ctx:Context in N, expr:const Expression in N, child:const Expres
     }
 }
 
+func truth_literal(ctx:Context in N, expr:const Expression in N) -> ref const CheckedValue in N ∀[owner N] {
+    const ref flag = record(ctx, expr, Truth:ValueAction, make BoolType in N {})
+    if (named(ctx.source, expr.first, expr.past, "true")) { flag.magnitude <- 1 }
+    return flag
+}
+
 # A literal initializing a stored cell takes its type from the field
 # unless the source supplies an annotation. Preserve the latter's key.
 export func cell_literal(ctx:Context in N, expr:const Expression in N, target:const MethodType in N)
     -> ptr const CheckedValue in N ∀[owner N] {
+    if (expr.kind == (BooleanLiteral:ExpressionKind)) {
+        case target of { BoolType -> { return truth_literal(ctx, expr) }; _ -> { return null in N } }
+    }
     if (expr.kind == (Integer:ExpressionKind)) return number(ctx, expr, target)
     if (expr.kind != (Annotation:ExpressionKind)) return null in N
     case expr.child of {
@@ -1739,11 +1748,7 @@ func operand(ctx:Context in N, expr:const Expression in N) -> ptr const CheckedV
                 }
             }
         }
-        BooleanLiteral -> {
-            const ref flag = record(ctx, expr, Truth:ValueAction, make BoolType in N {})
-            if (named(ctx.source, expr.first, expr.past, "true")) { flag.magnitude <- 1 }
-            return flag
-        }
+        BooleanLiteral -> { return truth_literal(ctx, expr) }
         Text -> {
             if (!command_text(ctx.source, expr)) return null in N
             return record(ctx, expr, TextLiteral:ValueAction, make StringType in N {})
