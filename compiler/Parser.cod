@@ -2854,7 +2854,7 @@ proc read_handlers(stmt:Statement in N, context:StatementSite, draft:Draft in N,
     ptr finalizer:const FinallyClause in N = null
     ptr last:CatchClause in N = null
     if (spells(source, token, "catch")) {
-        last = catch_clause(null, context, draft, source, run, issue, token)
+        last = catch_clause(null in N, context, draft, source, run, issue, token)
         first = last
         while (spells(source, token, "catch")) {
             last = catch_clause(last, context, draft, source, run, issue, token)
