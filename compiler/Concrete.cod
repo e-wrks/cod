@@ -26,7 +26,7 @@ using "./grammar" with_progress
 using "./grammar/heads" quantifier
 using "./Syntax.cod" {
     Unit, Routine, Request, Statement, Block, Expression, ExpressionKind,
-    CallbackLiteral, Argument, CallClause,
+    CallbackLiteral, Argument, CallClause, InstallationSite, InstallationInputs,
     TypeDeclaration, Variant,
 }
 using "./Grouping.cod" { Chain, Arguments, visit_chains }
@@ -654,6 +654,23 @@ func statement_sites(draft:Protection in N, unit:const Unit in N, snapshot:const
                 return supported && add_section(draft, unit, snapshot, parent, item, value)
             }
             if (value.kind == (MissingOperand:ExpressionKind)) return false
+            # These expressions keep constructor_inputs on the value.
+            # A following postfix call owns a separate list.
+            if (value.kind == (Initialization:ExpressionKind) ||
+                value.kind == (PositionalException:ExpressionKind)) {
+                if (argument_gap(value.arguments)) return false
+            }
+        }
+    }
+    case item.installation of {
+        null -> {}
+        ref site:const InstallationSite in N -> {
+            case site.inputs of {
+                null -> {}
+                ref inputs:const InstallationInputs in N -> {
+                    if (argument_gap(inputs.first)) return false
+                }
+            }
         }
     }
     return group_sites(draft, unit, snapshot, item.group, supported) &&

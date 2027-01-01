@@ -456,6 +456,34 @@ callback and `where` controls kept their independent diagnostics.
 Compare `init target(-> )` with `init target()(-> )` separately.
 Only the latter exposes the empty label on a call suffix.
 
+**Direct constructor inputs.** At [032a7359](https://github.com/e-wrks/cod/tree/032a7359be29e8af519cefebe68aa6cbfc96ccc2)
+the [observer](ffe/CallArguments.cod) repeats the same list on
+[all four direct paths](../design/Parsing.md#inspect-direct-constructor-inputs).
+Use the opening parenthesis as the origin. The empty labels are 7 and
+30 bytes after it, the missing argument 11 bytes after it. Require
+both written arrows and exact replay. No postfix call supplies these
+sites. Repeat with the same two argument registrations suppressed.
+
+Across 768 file and pipe inputs the ordinary command preserved the
+previous diagnostics byte for byte. Both builds withheld output,
+including inside a procedure's `if` group after an earlier damaged
+binding. All 144 valid controls matched the previous command and
+formatted identically twice. Repeat `init target()(-> )` with a
+missing label in the second list. The call walk still catches it.
+
+Ten file and pipe controls exposed the remaining limit under
+suppression. Try `outer(init target(-> ))`, `val x <- (init target(-> ))`,
+`init target(-> )()`, `visit() { effect init @slot(-> ); }` and
+`outer(make exception E(-> ))`. Each lost the space before the inner
+close. The ordinary command still refused each input.
+
+**Seed coverage.** With the reference arm before `null` in
+`case stmt.installation of`, seed `bde5ba90` stopped at
+`unsupported nullable match`. The [seed matcher](../translator/src/CoD/Calls.hs)
+accepts the absent arm first. These two disjoint, unguarded arms
+can use that order in the observer. Revisit when a caller needs the
+other order. See CoD v0.13.1 [matching and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#matching-and-control).
+
 On revision 91 the [block observer](ffe/Blocks.cod) follows `protected_statement(read)`
 after the session ends. Check the detached `initializer` expectation,
 the semicolon, both neighbors in the retained block and the exact copy.

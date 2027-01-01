@@ -9,7 +9,10 @@ using "compiler/Concrete.cod" {
     read_revision, replay_bytes, protected_layout,
 }
 using "compiler/Spelling.cod" { text_bytes, same, named }
-using "compiler/Syntax.cod" { Argument, Expression, ExpressionKind }
+using "compiler/Syntax.cod" {
+    Unit, Statement, StatementKind, InstallationSite, InstallationInputs,
+    Argument, Expression, ExpressionKind,
+}
 
 func empty_label(input:const SourceBytes in N, item:const Argument in N,
     arrow:ByteOffset, at:ByteOffset) -> void ∀[const owner N] {
@@ -26,14 +29,14 @@ func empty_label(input:const SourceBytes in N, item:const Argument in N,
     }
 }
 
-func arguments(input:const SourceBytes in N, ptr first:const Argument in N)
-    -> void ∀[const owner N] {
+func arguments(input:const SourceBytes in N, ptr first:const Argument in N,
+    opening:ByteOffset) -> void ∀[const owner N] {
     ptr cursor:const Argument in N = first
     case cursor of {
         null -> { assert false }
         ref supplied:const Argument in N -> {
             assert supplied.value.kind == (Integer:ExpressionKind)
-            empty_label(input, supplied, 14:ByteOffset, 18:ByteOffset)
+            empty_label(input, supplied, opening + 3:ByteLength, opening + 7:ByteLength)
             cursor = supplied.next
         }
     }
@@ -41,7 +44,8 @@ func arguments(input:const SourceBytes in N, ptr first:const Argument in N)
         null -> { assert false }
         ref gap:const Argument in N -> {
             assert gap.value.kind == (MissingArgument:ExpressionKind)
-            assert gap.value.first == 22:ByteOffset && gap.value.past == 22:ByteOffset
+            assert gap.value.first == opening + 11:ByteLength
+            assert gap.value.past == gap.value.first
             case gap.label of { null -> {}; _ -> { assert false } }
             case gap.marker of { null -> {}; _ -> { assert false } }
             cursor = gap.next
@@ -51,7 +55,7 @@ func arguments(input:const SourceBytes in N, ptr first:const Argument in N)
         null -> { assert false }
         ref request:const Argument in N -> {
             assert request.value.kind == (DefaultRequest:ExpressionKind)
-            empty_label(input, request, 24:ByteOffset, 41:ByteOffset)
+            empty_label(input, request, opening + 13:ByteLength, opening + 30:ByteLength)
             case request.next of { null -> {}; _ -> { assert false } }
         }
     }
@@ -76,7 +80,7 @@ proc nested() -> void {
             ref call:const CallSite in here -> {
                 if (call.parentheses.first == 11:ByteOffset) {
                     assert !inner && call.parentheses.past == 42:ByteOffset
-                    arguments(copy, call.arguments)
+                    arguments(copy, call.arguments, 11:ByteOffset)
                     inner <- true
                 } else {
                     assert !outer && call.parentheses.first == 5:ByteOffset
@@ -89,7 +93,66 @@ proc nested() -> void {
     }
 }
 
+# The same written list can belong to a statement's value or installation.
+# Neither form supplies a postfix call site.
+func direct_inputs(input:const SourceBytes in N, stmt:const Statement in N, opening:ByteOffset)
+    -> void ∀[const owner N] {
+    case stmt.installation of {
+        null -> {
+            case stmt.value of {
+                null -> { assert false }
+                ref value:const Expression in N -> {
+                    if (stmt.kind == (ExpressionStatement:StatementKind)) {
+                        assert value.kind == (Initialization:ExpressionKind)
+                    } else { assert value.kind == (PositionalException:ExpressionKind) }
+                    arguments(input, value.arguments, opening)
+                }
+            }
+        }
+        ref site:const InstallationSite in N -> {
+            assert stmt.kind == (DirectInstallation:StatementKind)
+            case site.inputs of {
+                null -> { assert false }
+                ref list:const InstallationInputs in N -> {
+                    assert list.parentheses.first == opening
+                    assert list.parentheses.past == opening + 31:ByteLength
+                    arguments(input, list.first, opening)
+                }
+            }
+        }
+    }
+}
+
+proc direct(text:const String in T, opening:ByteOffset, kind:StatementKind)
+    -> void ∀[const owner T] {
+    const ref input = text_bytes(text) where [here -> W]
+    const ref read = read_revision(input, 121:RevisionId)
+    case protected_layout(read) of { null -> {}; _ -> { assert false } }
+    const ref copy = replay_bytes(read) where [here -> R]
+    assert same(input, copy)
+    case read of {
+        Damaged { const ref parsed = partial } -> {
+            case parsed.calls of { null -> {}; _ -> { assert false } }
+            case parsed.syntax.statements of {
+                null -> { assert false }
+                ref item:const Statement in here -> {
+                    assert item.kind == kind
+                    direct_inputs(copy, item, opening)
+                }
+            }
+        }
+        _ -> { assert false }
+    }
+}
+
 export proc check_call_arguments() -> void {
+    direct("init target(7 ->  ,   , -> # -> , 界\r\n  )", 11:ByteOffset,
+        ExpressionStatement:StatementKind)
+    direct("effect init @slot(7 ->  ,   , -> # -> , 界\r\n  );", 17:ByteOffset,
+        DirectInstallation:StatementKind)
+    direct("throw E(7 ->  ,   , -> # -> , 界\r\n  );", 7:ByteOffset, Throw:StatementKind)
+    direct("val f <- make exception E(7 ->  ,   , -> # -> , 界\r\n  )", 25:ByteOffset,
+        ValueBinding:StatementKind)
     nested()
     const ref valid = text_bytes("visit(-> result, )") where [here -> W]
     const ref complete = read_revision(valid, 119:RevisionId)
