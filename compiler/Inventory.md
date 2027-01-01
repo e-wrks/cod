@@ -13,6 +13,47 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Share completed function checks
+
+The 128-source [bounded reader](#follow-the-grant-of-a-local-record)
+with all of [primary](Parser.cod#L1230) reached 23,089,284 KiB resident
+at [014701b0](https://github.com/e-wrks/cod/tree/014701b031eb79fc5971da908479a48eeac88b83)
+when stopped. Four separate samples stopped at 24,000 fresh body
+checks each. They included the conditional branch alone and then
+added case, qualification or make separately. Each reached only
+190–196 distinct bodies. About 8,800 checks were of `read_rune`.
+
+At [9373931a](https://github.com/e-wrks/cod/tree/9373931a4e231103e75b7c18253bfc01ba0f614b),
+siblings [within one demand](checking/Bodies.cod#L384) can share
+[completed checks](checking/Bodies.cod#L1039). Keep the [selected
+arguments](../design/Checking.md#receive-each-argument-under-its-formal)
+and their grants on each call. For example, the two predicates of
+`rune_end` affect scanning even though they have no runtime slots.
+The [ordinary inputs](checking/Bodies.cod#L994) exclude them. See
+CoD v0.13.1 [callable selection and storage](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#callable-selection-and-storage).
+
+The conditional comparison completed with 6,561 fresh checks and
+byte-identical LLVM output on both revisions. Adding make reached
+25,405 checks before preparation stopped. Restoring all of primary
+reached 30,108 checks and stopped with status 203 and no output.
+The last run used 517,472 KiB without counters. These private runs
+kept the declaration and statement cuts. Intact collect stopped at
+184. Neither stop establishes execution of the full reader.
+
+At packaged `-O0` and `-O2`, 6,912 conditional and parenthesis checks
+covered movement and each failed reservation in matching narrow and
+wide layouts. In [the projection caller](../workloads/projects/README.md#separate-a-projected-owner-from-a-delivery-label)
+`use((cb -> ) -> arena)`, the inner name was empty at 11 with one
+finding. The outer arrow [13,15) and label [16,21) survived. A
+76-source seed client agreed. Another 256 checks reversed the calls
+with different rune limits and spellings and scanned `a9`, `@9a` and
+`++` in both orders.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `1160a139` and cod `bc549ea3` at packaged `-O2`. Both read
+137 sources including 24 pcl through EOF, 2,294,646 and 2,294,628 bytes
+respectively, then stopped at preparation with status 1.
+
 ### Follow the grant of a local record
 
 At [098223da](https://github.com/e-wrks/cod/tree/098223dae8dd70780ac27e948fd7a4d6d58807d5),
@@ -30,8 +71,8 @@ statement before the draft. The first witness for its result owner is
 that statement. Both a [received result](checking/Locals.cod#L182) and
 a [forwarding return](checking/Sequence.cod#L761) can follow a local
 record to the formal that granted its placement in this activation.
-Keep the record’s own offset when [passing it](Values.cod#L290).
-The [array return](Parser.cod#L1240) uses the same rule with the
+Keep the record’s own offset when [passing it](Values.cod#L292).
+The [array return](Parser.cod#L1239) uses the same rule with the
 arguments record. In `f([a[i], b][j]) ;` the array [2,11) holds
 `a[i]` and `b`. The postfix [11,14) holds only `j`.
 

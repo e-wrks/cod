@@ -14,11 +14,11 @@ using "./Append.cod" append_effect
 using "./Resources.cod" check_provider
 using "./RegionResults.cod" check_construction
 using "./../Formation.cod" { SuppliedGroup, MethodBody, EntryNames, ByteCopy, same_key, FreeUse, DefinitionKey }
-using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, RegionField, ViewRole, MethodType { ViewResult, RequiredProduct, NullableProduct, ArrayType, ProductType, VoidType, BoolType, RegionType, ArrayReference, StringType }, FormalInput }
+using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, RegionField, ViewRole, MethodType { SumType, UInt64Brand, UInt64Type, UInt8Type, RuneType, EnumType, ViewResult, RequiredProduct, NullableProduct, ArrayType, ProductType, VoidType, BoolType, RegionType, ArrayReference, StringType }, FormalInput }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
-using "./Calls.cod" { Application, Computation, ViewLoan, ViewAccess { InstalledView }, ValueSlot, ExitUse, ExitHandler, BodyInvocation, CallInput, CallInputs, Actions, CallPrefix, PredicateBody, selected_result, same_array, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
+using "./Calls.cod" { Application, Computation, ViewLoan, ViewAccess { InstalledView }, ValueSlot, ExitUse, ExitHandler, BodyInvocation, CallInput, CallInputs, InputForm, Actions, CallPrefix, PredicateBody, selected_result, same_array, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
 
 # A placed result alone says nothing about the bytes. Retain a copy
@@ -357,17 +357,36 @@ func ordinary_header(call:const Application in N) -> ptr const MethodHeader in N
     }
 }
 
+# One list per demand, shared by siblings. Only the checked body is
+# shared. Each application keeps its own arguments in written order.
+data Completed {
+    const ref header:const MethodHeader, const ref body:const MethodBody,
+    const ref inputs:const CallInputs, const ref checked:const Actions, ptr next:const Completed,
+}
+data CompletedChecks { ptr first:const Completed }
+
 # Only the checking walk needs writable access to the affected scopes.
 # A supplied group has a separate scope even though it has no ordinary
 # callee. Keep it between its invoker and the calls in its body.
 data Trail {
+    const ref checks:CompletedChecks, independent:bool,
     const ref scope:Actions, ptr call:const Application, ptr outer:Trail,
     ptr root:Trail, ptr waiting:Trail, ptr next:Trail,
 }
 
+func checks_for(ptr outer:Trail in N) -> ref CompletedChecks in N ∀[owner N] {
+    case outer of {
+        null -> { return make CompletedChecks in N { first = null } }
+        ref parent:Trail in N -> { return parent.checks }
+    }
+}
+
 func enter_scope(scope:Actions in N, ptr call:const Application in N, ptr outer:Trail in N)
     -> ref Trail in N ∀[owner N] {
-    return make Trail in N { scope = scope; call = call; outer = outer; root = null; waiting = null; next = null }
+    return make Trail in N {
+        checks = checks_for(outer); independent <- true
+        scope = scope; call = call; outer = outer; root = null; waiting = null; next = null
+    }
 }
 
 func same_product_result(result:const MethodType in N, key:const DefinitionKey in N,
@@ -563,10 +582,20 @@ func check_actions(entry:const ReachedText in N, ptr first:Application in N,
                     null -> {}
                     ref body:const MethodBody in N -> {
                         if (!repeated(parent, body, call, element_call(trail, call))) {
-                            const ref path = make Active in N { caller = call; installed = null; body = body; parent = parent }
-                            follow_actions(entry, call, path, trail)
+                            call.actions = completed(trail, body, call)
+                            case call.actions of {
+                                null -> {
+                                    const ref path = make Active in N { caller = call; installed = null; body = body; parent = parent }
+                                    follow_actions(entry, call, path, trail)
+                                }
+                                _ -> {}
+                            }
                         } else {
                             call.reentry = recursive_target(trail, call, body)
+                        }
+                        case call.actions of {
+                            null -> { case trail of { null -> {}; ref frame:Trail in N -> { frame.independent <- false } } }
+                            _ -> {}
                         }
                     }
                 }
@@ -798,7 +827,8 @@ func follow_actions(entry:const ReachedText in N, call:Application in N, path:co
                                 link_members(entry, nested, path, trail)
                                 if (nested.outcome != (Accepted:CallCheck) || !effects(checked) || !checked_installation(checked)) { call.actions = null in N; return }
                                 follow_groups(entry, path, checked, trail)
-                                if (!complete_path(trail)) { call.actions = null in N }
+                                if (!complete_path(trail)) { call.actions = null in N; return }
+                                retain_check(trail, path.body, call)
                             }
                         }
                     }
@@ -955,6 +985,110 @@ export func check_calls(entry:const ReachedText in N) -> ptr const EntryChecks i
             case checks.gap of { null -> { link_calls(entry, checks) }; _ -> {} }
             case checks.gap of { null -> { check_selected(entry, checks.calls) }; _ -> {} }
             return checks
+        }
+    }
+}
+
+# Selection has already fixed the free header. Share only functions
+# whose inputs use ordinary runtime slots, with no erased suppliers.
+func ordinary_slots(header:const MethodHeader in N) -> bool ∀[const owner N] {
+    if (header.procedure) return false
+    # A returned loan may be inspected against this very call's
+    # input, as for find in Discovery. Keep those results local.
+    case header.result of {
+        VoidType -> {}; BoolType -> {}; UInt64Brand -> {}; UInt64Type -> {}; RuneType -> {}
+        EnumType -> {}; SumType -> {}; ProductType -> {}
+        _ -> { return false }
+    }
+    case header.departure of { null -> {}; _ -> { return false } }
+    ptr cursor:const FormalInput in N = header.first
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref arg:const FormalInput in N -> {
+                if (arg.requires_allocation) return false
+                case arg.target of {
+                    ArrayType -> {}; ProductType -> {}; StringType -> {}
+                    UInt64Brand -> {}; UInt64Type -> {}; UInt8Type -> {}; RuneType -> {}; BoolType -> {}; EnumType -> {}
+                    _ -> { return false }
+                }
+                cursor = arg.next
+            }
+        }
+    }
+    return false
+}
+
+# In particular, keep an image literal separate from movable text,
+# and a copied pair separate from a loan to the same product.
+func same_forms(ptr first:const CallInput in N, ptr second:const CallInput in N) -> bool ∀[const owner N] {
+    case first of {
+        null -> { return case second of { null -> true; _ -> false } }
+        ref a:const CallInput in N -> {
+            case second of {
+                null -> { return false }
+                ref b:const CallInput in N -> {
+                    if (a.form != b.form || a.form == (WordPlace:InputForm)) return false
+                    return same_forms(a.next, b.next)
+                }
+            }
+        }
+    }
+}
+
+func completed(ptr trail:const Trail in N, body:const MethodBody in N, call:const Application in N)
+    -> ptr const Actions in N ∀[const owner N] {
+    case call.handler of { null -> {}; _ -> { return null in N } }
+    case trail of {
+        null -> { return null in N }
+        ref frame:const Trail in N -> {
+            ptr cursor:const Completed in N = frame.checks.first
+            while (true) {
+                case cursor of {
+                    null -> { return null in N }
+                    ref prior:const Completed in N -> {
+                        if (prior.body is body && ordinary_header(call) is prior.header &&
+                            same_forms(call.inputs.first, prior.inputs.first)) return prior.checked
+                        cursor = prior.next
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+# A pending child or an edge to an active ancestor prevents reuse of
+# every enclosing check. The child can still be valid on this path.
+func independent(frame:const Trail in N) -> bool ∀[const owner N] {
+    if (!frame.independent) return false
+    case frame.root of { null -> {}; _ -> { return false } }
+    const ref scope = frame.scope
+    case scope.facts.supply of { null -> {}; _ -> { return false } }
+    case scope.continuation of { null -> {}; _ -> { return false } }
+    case scope.members of { null -> {}; _ -> { return false } }
+    case scope.handler of { null -> {}; _ -> { return false } }
+    case scope.outward of { null -> {}; _ -> { return false } }
+    case scope.installed of { null -> {}; _ -> { return false } }
+    case scope.invocations of { null -> {}; _ -> { return false } }
+    case scope.facts.installation of { null -> {}; _ -> { return false } }
+    return true
+}
+
+func retain_check(frame:Trail in N, body:const MethodBody in N, call:const Application in N) -> void ∀[owner N] {
+    if (!independent(frame)) {
+        case frame.outer of { null -> {}; ref parent:Trail in N -> { parent.independent <- false } }
+        return
+    }
+    case call.handler of { null -> {}; _ -> { return } }
+    case ordinary_header(call) of {
+        null -> {}
+        ref header:const MethodHeader in N -> {
+            if (ordinary_slots(header)) {
+                frame.checks.first = make Completed in N {
+                    header = header; body = body; inputs = call.inputs; checked = frame.scope; next = frame.checks.first
+                }
+            }
         }
     }
 }
