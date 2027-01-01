@@ -13,6 +13,50 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the first named return item
+
+In `return {{ k } -> x, other -> y }` the [reader](Parser.cod#L2115)
+has already parsed the first block when it reaches the comma list.
+Its first invocation labels that block and clears `initial`. The second
+reads `other`. A space between the braces gives the same two values
+through ordinary list parsing. In `return {{ f(g -> n) }}.field`
+the field belongs to an immediate block and there is no named list.
+See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Payload transfer and place selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#payload-transfer-and-place-selection).
+
+The [block result](Parser.cod#L1819) can start a chain with a required
+loan as the initial nullable value. Check its key, access and owner.
+For the assignment to `initial`, follow the [selected body argument](checking/Sequence.cod#L316)
+back to its grant. The [match arm](checking/Sequence.cod#L741) keeps
+the selected value independently of the pointer. The [supplied rule](Values.cod#L252)
+borrows that live slot and receives its controller even if the granting
+parameter has an empty offset. A nullable input can anchor the layout
+of the list without proving a present record.
+
+A call that skips the adjacent braces never acquires the earlier
+lookahead or body. Use the [bound names](GroupCalls.cod#L151) of the
+rule and its nested rules to [pass](Values.cod#L3189) only the fixed
+loans they read. Before [sharing](GroupCalls.cod#L297), check the
+positions used by the inner rule, including later live slots and views.
+
+At [de93d280](https://github.com/e-wrks/cod/commit/de93d280ac6f11c43964778fb000a028e3797ce3)
+a private 128-source observer entered `read_statement(FunctionBody)`
+with the return guards, full payload and shorter statement, primary
+and entry paths. Clearing the slot before passing the matched value
+(`67ca6375`) preserved the result of the original order (`e4077973`).
+10,624 comparisons at packaged `-O0` and `-O2` covered matching narrow
+and wide owners, separate and shared source storage, movement at
+each growth and each reservation failing in turn. A separate 76-source
+seed client checked the original statements. Two extra fixed leaf
+results passed to a helper from the rule still stopped at 203 without
+output. Intact collect stopped at 184.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `c4bd6a32` and cod `affe152a` at `-O2`. Both read 137 sources
+including 24 pcl files to EOF, 2,315,132 and 2,315,114 bytes respectively.
+Both stopped at preparation with status 1.
+
+
 ### Keep the owner of an optional span
 
 In a typed symbol result `Box[T]`, both mode and qualifier are absent.
