@@ -364,6 +364,23 @@ func owner_parameter(facts:const Computation in N, input:const CallInput in N)
     }
 }
 
+# A placed function has one incoming result controller. Its declaration
+# name gives that controller a slot outside the parameters and locals.
+func destination_slot(graph:const Functions in G, facts:const Computation in N, input:const CallInput in N)
+    -> ptr const ByteSpan in G ∀[const owner G, const owner N] {
+    case facts.destination of {
+        null -> { return null in G }
+        ref grant:const ResultOwner in N -> { if (grant.allocator is not input) return null in G }
+    }
+    case graph.current of {
+        null -> { return null in G }
+        ref fn:const Function in G -> {
+            if (fn.result != (PlacedResult:ResultForm)) return null in G
+            return fn.site
+        }
+    }
+}
+
 func result_role(layout:const ByteSpan in G, ptr input:const CallInput in N)
     -> bool ∀[const owner G, const owner N] {
     case product_role(input) of {
@@ -437,10 +454,24 @@ func field_read(result:Term in G, graph:Functions in G, entry:const ReachedText 
                 null -> {
                     case owner_parameter(facts, input) of {
                         null -> {
-                            result.first = received_input(graph, facts, input)
-                            case result.first of {
-                                null -> { return false }
-                                ref read:Term in G -> { result.binder <- read.binder }
+                            case destination_slot(graph, facts, input) of {
+                                null -> {
+                                    result.first = received_input(graph, facts, input)
+                                    case result.first of {
+                                        null -> { return false }
+                                        ref read:Term in G -> { result.binder <- read.binder }
+                                    }
+                                }
+                                ref destination:const ByteSpan in G -> {
+                                    # The arm supplies the selected offset below.
+                                    case field.receiver of {
+                                        null -> { return false }
+                                        ref arm:const ProductMatch in N -> {
+                                            if (arm.subject.owner_input is not input) return false
+                                        }
+                                    }
+                                    result.binder <- destination.first
+                                }
                             }
                         }
                         ref owner_slot:const ValueSlot in N -> { result.binder <- owner_slot.binder.first }
@@ -1620,12 +1651,8 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                                 return case step.value of { null -> false; _ -> true }
                             }
                         }
-                        # Bind a result-only role at its checked placement site.
-                        step.value = product_value(graph, entry, source, facts, edge, edge, build.site, build.fields)
-                        case step.value of {
-                            null -> { return false }
-                            ref record:Term in G -> { record.forward_destination <- true return true }
-                        }
+                        step.value = product_value(graph, entry, source, facts, edge, edge, fn.site.first, build.fields)
+                        return case step.value of { null -> false; _ -> true }
                     }
                 }
                 case actions.buffer of {
@@ -2782,7 +2809,15 @@ func placed_record(graph:Functions in G, entry:const ReachedText in N, source:co
         null -> { return null in G }
         ref arg:const CallInput in N -> {
             case formal(facts, arg) of {
-                null -> { return null in G }
+                null -> {
+                    if (edge != storage_edge) return null in G
+                    case destination_slot(graph, facts, arg) of {
+                        null -> { return null in G }
+                        ref destination:const ByteSpan in G -> {
+                            return product_value(graph, entry, source, facts, edge, storage_edge, destination.first, fields)
+                        }
+                    }
+                }
                 ref slot:const ValueSlot in N -> {
                     case result_binder(graph) of {
                         null -> {}

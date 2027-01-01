@@ -1178,7 +1178,7 @@ func direct_result(ctx:Context in N, check:Checking in N, env:Environment in N, 
                         _ -> {
                             case product_fields(ctx, names, expr, key) of {
                                 null -> { return null in N }
-                                ref fields:const Initializers in N -> { return make ResultBuild in N { site <- role.first; fields = fields; anchor = null } }
+                                ref fields:const Initializers in N -> { return make ResultBuild in N { fields = fields; anchor = null } }
                             }
                         }
                     }
@@ -1198,7 +1198,7 @@ func direct_result(ctx:Context in N, check:Checking in N, env:Environment in N, 
                             if (!same_key(product.key, key)) return null in N
                             case initialized(ctx, check, env, names, owner_input, product, expr) of {
                                 null -> { return null in N }
-                                ref fields:const Initializers in N -> { return make ResultBuild in N { site <- role.first; fields = fields; anchor = input } }
+                                ref fields:const Initializers in N -> { return make ResultBuild in N { fields = fields; anchor = input } }
                             }
                         }
                     }
@@ -1566,6 +1566,7 @@ export func actions(entry:const ReachedText in N, source:const SourceBytes in N,
             case value_context(entry, caller.inputs, path, names, source, result) of {
                 null -> { return null in N }
                 ref ctx:Context in N -> {
+                    ctx.facts.destination = caller.destination
                     case path.body.routine.block of {
                         null -> { return null in N }
                         ref block:const Block in N -> { return sequence(ctx, path, caller, names, nested, block, null in N) }

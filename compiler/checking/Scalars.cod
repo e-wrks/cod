@@ -1885,7 +1885,7 @@ func statements(ctx:Context in N, block:const Block in N, outer:bool) -> bool âˆ
 export func value_context(entry:const ReachedText in N, inputs:const CallInputs in N, path:const Active in N,
     names:const EntryNames in N, source:const SourceBytes in N, result:const MethodType in N)
     -> ptr Context in N âˆ€[owner N] {
-    const ref facts = make Computation in N { supply = null; installation = null; decisions = null; values = null; slots = null }
+    const ref facts = make Computation in N { destination = null; supply = null; installation = null; decisions = null; values = null; slots = null }
     if (!parameters(facts, path.body.routine, inputs)) return null in N
     return make Context in N {
         sequence_check = null; current = null; first_site = null; last_site = null;
