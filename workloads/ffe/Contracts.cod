@@ -5,7 +5,7 @@ using "cod/operators" { (==), (<) }
 using "pcl" { SourceBytes, ByteSpan }
 using "compiler/Syntax.cod" {
     StatementKind, Expression, ExpressionKind, Alternatives, CallbackLiteral, Argument,
-    RegionOptions, ExceptionMake, FreshRegion,
+    RegionOptions, ExceptionMake, CauseClause, FreshRegion,
     Unit, Routine, Parameter, HereInput, ArgumentDemand, ActionContract,
     Statement, CaseItems, CaseArm, CaseGuard, Block, BlockForm, InstallationSite, LocalMethod,
 }
@@ -141,7 +141,7 @@ func installed(ptr item:const Statement in N, input:const SourceBytes in N,
 enum Example:UInt8 {
     Here, Arms, InnerScope, OuterScope, Results, Arrays,
     Round, Braced, Lone, Writes, Choice, Subject, Options, Factory, Direct,
-    ExceptionInputs, ExceptionFields,
+    ExceptionInputs, ExceptionFields, RethrowCause, FactoryCause,
 }
 
 func headless(ptr body:const CallbackLiteral in N, form:BlockForm)
@@ -506,6 +506,17 @@ func thrown(ptr first:const Statement in N, input:const SourceBytes in N,
     }
 }
 
+func explicit_cause(ptr cause:const CauseClause in N, input:const SourceBytes in N, inserted:bool)
+    -> void ∀[const owner N] {
+    case cause of {
+        null -> { assert false }
+        ref clause:const CauseClause in N -> {
+            assert named(input, clause.keyword.first, clause.keyword.past, "from")
+            grouped_scope(clause.value, input, inserted)
+        }
+    }
+}
+
 proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool, example:Example)
     -> ref const SourceBytes in N ∀[owner N] {
     const ref errors = make StringBuilder()
@@ -561,6 +572,29 @@ proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool, example
                     case statement_value(tree.syntax.statements, ValueBinding:StatementKind) of {
                         null -> { assert false }
                         ref value:const Expression in N -> { subject(value, input, inserted) }
+                    }
+                }
+                RethrowCause -> {
+                    case tree.syntax.statements of {
+                        null -> { assert false }
+                        ref stmt:const Statement in N -> {
+                            assert stmt.kind == (Rethrow:StatementKind)
+                            case stmt.value of { null -> {}; _ -> { assert false } }
+                            explicit_cause(stmt.cause, input, inserted)
+                        }
+                    }
+                }
+                FactoryCause -> {
+                    case statement_value(tree.syntax.statements, Throw:StatementKind) of {
+                        null -> { assert false }
+                        ref value:const Expression in N -> {
+                            case value.made of {
+                                null -> { assert false }
+                                ref site:const ExceptionMake in N -> {
+                                    explicit_cause(site.cause, input, inserted)
+                                }
+                            }
+                        }
                     }
                 }
                 ExceptionInputs -> {
@@ -699,4 +733,12 @@ export proc check_contracts() -> void {
     payload.append("[P -> B] in G) -> B {} }}; y = { effect @g([arg P, A -> P] action k:")
     payload.append("[P -> B] in G) -> B {} }; };")
     compare(payload, ExceptionFields:Example)
+    const ref wrap = make StringBuilder()
+    wrap.append("rethrow from ({{ effect @g([arg P, A -> P] action k:")
+    wrap.append("[P -> B] in G) -> B {}; e }});")
+    compare(wrap, RethrowCause:Example)
+    const ref made = make StringBuilder()
+    made.append("throw make exception E(7) from ({{ effect @g([arg P, A -> P] action k:")
+    made.append("[P -> B] in G) -> B {}; e }});")
+    compare(made, FactoryCause:Example)
 }
