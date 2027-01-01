@@ -127,7 +127,7 @@ func installed(ptr item:const Statement in N, input:const SourceBytes in N,
     }
 }
 
-enum Example:UInt8 { Here, Arms, InnerScope, OuterScope, Results, Arrays }
+enum Example:UInt8 { Here, Arms, InnerScope, OuterScope, Results, Arrays, Round, Braced }
 
 func headless(ptr body:const CallbackLiteral in N, form:BlockForm)
     -> ptr const Statement in N ∀[const owner N] {
@@ -172,17 +172,16 @@ func final_block(ptr first:const CallSite in N, inner:bool, input:const SourceBy
     }
 }
 
-# The first opening brace belongs to the result list. The next one
-# starts x's group. The second result y opens its own full scope.
-func results(ptr first:const Statement in N) -> ptr const Argument in N ∀[const owner N] {
+func operands(ptr first:const Statement in N, statement:StatementKind, kind:ExpressionKind)
+    -> ptr const Argument in N ∀[const owner N] {
     case first of {
         null -> { assert false }
         ref stmt:const Statement in N -> {
-            assert stmt.kind == (Return:StatementKind)
+            assert stmt.kind == statement
             case stmt.value of {
                 null -> { assert false }
                 ref value:const Expression in N -> {
-                    assert value.kind == (NamedReturn:ExpressionKind)
+                    assert value.kind == kind
                     return value.arguments
                 }
             }
@@ -198,6 +197,8 @@ func block_operand(item:const Argument in N, form:BlockForm, input:const SourceB
     installed(headless(item.value.literal, form), input, inserted, true)
 }
 
+# The first result is a group delivered to x. The second is a full
+# scope delivered to y, also used as a labeled constructor argument.
 func delivered(ptr current:const Argument in N, input:const SourceBytes in N,
     inserted:bool, first:bool) -> ptr const Argument in N ∀[const owner N] {
     case current of {
@@ -222,6 +223,38 @@ func delivered(ptr current:const Argument in N, input:const SourceBytes in N,
         }
     }
     return null in N
+}
+
+# A comma after field <- 7 makes that whole spelling the first
+# ungrouped operand. The next operand is a separate full scope.
+func make_inputs(ptr first:const Argument in N, input:const SourceBytes in N,
+    inserted:bool, braced:bool) -> void ∀[const owner N] {
+    case first of {
+        null -> { assert false }
+        ref item:const Argument in N -> {
+            case item.marker of { null -> {}; _ -> { assert false } }
+            case item.label of { null -> {}; _ -> { assert false } }
+            const ref value = item.value
+            if (braced) {
+                assert value.kind == (Ungrouped:ExpressionKind)
+                assert named(input, value.first, value.past, "field <- 7")
+                case item.next of {
+                    null -> { assert false }
+                    ref last:const Argument in N -> {
+                        block_operand(last, FullScope:BlockForm, input, inserted)
+                        case last.next of { null -> {}; _ -> { assert false } }
+                    }
+                }
+            } else {
+                assert value.kind == (Integer:ExpressionKind)
+                assert named(input, value.first, value.past, "7")
+                case delivered(item.next, input, inserted, false) of {
+                    null -> {}
+                    _ -> { assert false }
+                }
+            }
+        }
+    }
 }
 
 # Both the last call argument and the last outer element are arrays.
@@ -288,9 +321,20 @@ proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool, example
                         ref call:const CallSite in N -> { arrays(call, input, inserted) }
                     }
                 }
+                Round -> {
+                    ptr args:const Argument in N = operands(tree.syntax.statements,
+                        ValueBinding:StatementKind, Positional:ExpressionKind)
+                    make_inputs(args, input, inserted, false)
+                }
+                Braced -> {
+                    ptr args:const Argument in N = operands(tree.syntax.statements,
+                        ValueBinding:StatementKind, PositionalInit:ExpressionKind)
+                    make_inputs(args, input, inserted, true)
+                }
                 Results -> {
                     case tree.calls of { null -> {}; _ -> { assert false } }
-                    ptr args:const Argument in N = results(tree.syntax.statements)
+                    ptr args:const Argument in N = operands(tree.syntax.statements,
+                        Return:StatementKind, NamedReturn:ExpressionKind)
                     args = delivered(args, input, inserted, true)
                     args = delivered(args, input, inserted, false)
                     case args of { null -> {}; _ -> { assert false } }
@@ -343,4 +387,12 @@ export proc check_contracts() -> void {
     nested.append("visit([{{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} }}, ")
     nested.append("[{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} }]])")
     compare(nested, Arrays:Example)
+    const ref round = make StringBuilder()
+    round.append("val a <- make Box[T](7, {{ effect @g([arg P, A -> P] action k:[P -> B] ")
+    round.append("in G) -> B {} }} -> y)")
+    compare(round, Round:Example)
+    const ref braced = make StringBuilder()
+    braced.append("val a <- make Box { field <- 7, {{ effect @g([arg P, A -> P] action k:")
+    braced.append("[P -> B] in G) -> B {} }} }")
+    compare(braced, Braced:Example)
 }
