@@ -13,6 +13,44 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Follow the grant of a local record
+
+At [098223da](https://github.com/e-wrks/cod/tree/098223dae8dd70780ac27e948fd7a4d6d58807d5),
+`f(x) { {} ; y } ;` has a scoped statement [7,11) with a group [7,9)
+and no value. In `f(x) { {} } ;` the expression statement keeps the
+same group under its value’s literal. Its own group link stays empty.
+The [scoped branch](Parser.cod#L3353) copies a required body link into
+a nullable field. [Check the selected field](checking/Initialization.cod#L53)
+for a stored link with the same owner and product, preserving readonly
+access. See CoD v0.13.1 [adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces)
+and [reference assignment](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#reference-assignment-and-swap).
+
+In a transfer, [payload](Parser.cod#L3384) receives the current
+statement before the draft. The first witness for its result owner is
+that statement. Both a [received result](checking/Locals.cod#L182) and
+a [forwarding return](checking/Sequence.cod#L761) can follow a local
+record to the formal that granted its placement in this activation.
+Keep the record’s own offset when [passing it](Values.cod#L290).
+The [array return](Parser.cod#L1240) uses the same rule with the
+arguments record. In `f([a[i], b][j]) ;` the array [2,11) holds
+`a[i]` and `b`. The postfix [11,14) holds only `j`.
+
+A 76-source seed client confirmed both block cases and the array.
+The [bounded reader](#keep-the-destination-on-its-statement) restored
+the scoped branch and transfer payload, including a missing source.
+It still omits braced returns, other statement kinds and most primary
+arms. Five modules matched on rebuild. At packaged `-O0` and `-O2`,
+25,392 statement and 10,784 array comparisons passed with matching
+32 and 64 bit layouts, shared and separate source storage, moving
+growth and each reservation refused in turn. Both direct and bound
+array results left the enclosing `)` available after a missing `]`.
+Intact collect still withheld output.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `d558fd39` and cod `d132e753` at packaged `-O2`. Both read
+137 sources including 24 pcl through EOF, 2,288,792 and 2,288,774 bytes
+respectively, then stopped at preparation with status 1.
+
 ### Keep the destination on its statement
 
 At [d81cf095](https://github.com/e-wrks/cod/tree/d81cf095d5e159d03a303993046b53f80044d344),
