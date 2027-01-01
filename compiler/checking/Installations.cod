@@ -7,7 +7,7 @@ using "./../Syntax.cod" { ExpressionKind, InstallationSite, BlockForm, CallbackH
 using "./../Spelling.cod" { named, same_word }
 using "./../Formation.cod" { SuppliedGroup, ExitInstallation, LocalUse, EntryNames, ValueInstallation, ProductField, RootProduct }
 using "./../formation" { BodySignature, FormalInput, MethodType { BoolType, ProductType, ParameterLoan, VoidType } }
-using "./Calls.cod" { CapturedSlots, Application, BodyInvocation, Substitution, formal, prepared_input, callback_signature, accepts_match, accepts_loan, RequiredLoan, Computation, ValueSlot, FieldMatch, ValueAction, ExitHandler, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
+using "./Calls.cod" { accepts_received, CapturedSlots, Application, BodyInvocation, Substitution, formal, prepared_input, callback_signature, accepts_match, accepts_loan, RequiredLoan, Computation, ValueSlot, FieldMatch, ValueAction, ExitHandler, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
 using "./Locals.cod" { Environment, actual, local_call, visible_slot, fixed_at, loan_anchor, owner_role, matches_local_role }
 using "./Entries.cod" Checking
 using "./Scalars.cod" { Context, checked_operand, sole_argument, record }
@@ -169,10 +169,23 @@ func argument_role(ctx:const Context in N, formal:const FormalInput in N, ptr ow
     }
 }
 
-# The typed arm has already saved the offset. Use that slot even if
-# the enclosing pointer has since been cleared or rebound.
+# Both the match and a group receiving its loan have saved the
+# target in a slot. Only the owner witness follows the relay.
 func accepts_reference(ctx:const Context in N, slot:const ValueSlot in N, formal:const FormalInput in N)
     -> bool ∀[const owner N] {
+    if (slot is ctx.facts.parameter) {
+        case slot.input of {
+            null -> { return false }
+            ref input:const CallInput in N -> {
+                if (input.form != (PresentLoan:InputForm)) return false
+                if (!argument_role(ctx, formal, input.link_owner)) return false
+                return case formal.target of {
+                    ProductType { const ref key = product } -> accepts_received(input, key, formal)
+                    _ -> false
+                }
+            }
+        }
+    }
     case slot.matched_field of {
         null -> { return false }
         ref match:const FieldMatch in N -> {
@@ -212,14 +225,14 @@ func forwarded_input(relay:const Application in N, input:const CallInput in N)
 }
 
 func supplied_owner(facts:const Computation in N, body:const CallInput in N, anchor:const CallInput in N)
-    -> ptr const ByteSpan in N ∀[const owner N] {
+    -> ptr const CallInput in N ∀[const owner N] {
     case body.relay of {
         null -> {
             case anchor.forwarded of {
                 null -> { return null in N }
                 ref source:const CallInput in N -> {
                     case formal(facts, source) of { null -> { return null in N }; _ -> {} }
-                    return owner_role(source)
+                    return source
                 }
             }
         }
@@ -241,7 +254,7 @@ func supplied_owner(facts:const Computation in N, body:const CallInput in N, anc
 
 # Substitute only the owner spelling. The target and access come from
 # the selected callback even when the supplying formal is writable.
-func received_formal(input:const CallInput in N, role:const ByteSpan in N)
+func received_formal(input:const CallInput in N, owner_input:const CallInput in N)
     -> ptr const FormalInput in N ∀[owner N] {
     case callback_signature(input) of {
         null -> { return null in N }
@@ -249,6 +262,8 @@ func received_formal(input:const CallInput in N, role:const ByteSpan in N)
             case body.first of {
                 null -> { return null in N }
                 ref arg:const FormalInput in N -> {
+                    ptr role:const ByteSpan in N = owner_role(owner_input)
+                    case role of { null -> { return null in N }; _ -> {} }
                     return make FormalInput in N {
                         label = arg.label; target = arg.target; binder = role; next = null
                         readonly <- arg.readonly; requires_allocation <- arg.requires_allocation
@@ -269,7 +284,15 @@ func argument_owner(site:const BodyInvocation in N, value:const CheckedValue in 
                 null -> { return null in N }
                 ref slot:const ValueSlot in N -> {
                     case slot.matched_field of {
-                        null -> { return null in N }
+                        null -> {
+                            case slot.input of {
+                                null -> { return null in N }
+                                ref input:const CallInput in N -> {
+                                    if (input.form != (PresentLoan:InputForm)) return null in N
+                                    return input.link_owner
+                                }
+                            }
+                        }
                         ref match:const FieldMatch in N -> { return match.owner_input }
                     }
                 }
@@ -297,12 +320,15 @@ export func received_loan(facts:const Computation in N, caller:const Application
         ref anchor:const CallInput in N -> {
             case supplied_owner(facts, site.input, anchor) of {
                 null -> { return null in N }
-                ref role:const ByteSpan in N -> {
+                ref source:const CallInput in N -> {
                     val matched <- value.operation_kind == (ReadSlot:ValueAction)
                     val form <- if (matched) { PresentLoan:InputForm } else { RequiredLoanInput:InputForm }
                     const ref received = prepared_input(value.expression, form)
-                    if (matched) { received.slot = value.slot } else { received.loan = value.loan }
-                    received.formal = received_formal(site.input, role)
+                    if (matched) {
+                        received.slot = value.slot
+                        received.link_owner = source
+                    } else { received.loan = value.loan }
+                    received.formal = received_formal(site.input, source)
                     case received.formal of { null -> { return null in N }; _ -> {} }
                     return received
                 }
