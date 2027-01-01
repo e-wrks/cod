@@ -1,4 +1,4 @@
-"""Choose spacing between concrete occurrences. Keep every written separator."""
+"""Choose spacing between concrete occurrences. Case layout handles direct separators."""
 default {}
 
 using "cod/operators" (==)

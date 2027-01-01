@@ -1,0 +1,19 @@
+"""Lay out the direct items of one parsed case list."""
+default {}
+
+using "cod/operators" (==)
+using "compiler/Concrete.cod" { Occurrence, Gap, CasePart }
+
+export func omit(part:CasePart, prefixed:bool) -> bool {
+    return part == (Separator:CasePart) || (!prefixed && part == (Prefix:CasePart))
+}
+
+export func case_gap(left:const Occurrence in N, right:const Occurrence in N, gap:Gap)
+    -> Gap ∀[const owner N] {
+    val part <- right.direct
+    if (part == (PrefixedHead:CasePart) && left.direct == (Prefix:CasePart)) return Space:Gap
+    if (part == (Prefix:CasePart) || part == (Head:CasePart) ||
+        part == (PrefixedHead:CasePart) || part == (ListEnd:CasePart) ||
+        part == (Misplaced:CasePart)) return Line:Gap
+    return gap
+}

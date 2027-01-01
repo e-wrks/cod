@@ -7,7 +7,7 @@ using "string/Builder.cod" StringBuilder
 using "pcl" { SourceBytes, ByteSpan }
 using "compiler/Concrete.cod" {
     RevisionId, ConcreteTree, CallSite, parse_concrete, reconstruct,
-    ConcreteRead { Complete, Damaged }, PartialTree, read_concrete,
+    ConcreteRead { Complete, MisplacedItems, Damaged }, PartialTree, read_concrete,
 }
 using "compiler/Spelling.cod" { named, text_bytes, same }
 using "compiler/Syntax.cod" {
@@ -15,7 +15,7 @@ using "compiler/Syntax.cod" {
     MethodPattern, TypeAnnotation, TypeUse, Expression, Block, BlockForm,
     CallbackLiteral, CallbackHead, CallbackParameter,
 }
-using "ffe/Format.cod" { FormatResult { Replacement, TooWide }, format }
+using "ffe/Format.cod" { FormatResult { Replacement, Preview, TooWide }, format }
 
 enum Example:UInt8 { Two, One, Scope, Nested, Constructor }
 
@@ -165,6 +165,7 @@ proc replacement(bytes:const SourceBytes in N, example:Example, rev:RevisionId)
         ref tree:const ConcreteTree in N -> {
             inspect(tree, bytes, example)
             case format(tree) of {
+                Preview {} -> { assert false }
                 TooWide {} -> { assert false }
                 Replacement { val revision <-, const ref result = output } -> {
                     assert revision == rev
@@ -208,6 +209,7 @@ export proc check_methods() -> void {
     const ref result = read_concrete(input, 3:RevisionId, errors)
     case result of {
         Complete {} -> { assert false }
+        MisplacedItems {} -> { assert false }
         Damaged { const ref part = partial } -> {
             assert part.revision == 3:RevisionId
             case part.syntax.first of {

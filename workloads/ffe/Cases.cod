@@ -1,0 +1,153 @@
+"""Check committed case sites and control before and after a placement preview."""
+default {}
+
+using "cod/operators" { (==), (+) }
+using "pcl" {
+    SourceBytes, SourceLines, ParseSession, Diagnostic, DiagnosticBundle, ParseRun, fresh_run,
+}
+using "compiler/SourcePosition.cod" source_lines
+using "compiler/grammar" with_progress
+using "compiler/Grouping.cod" Chain
+using "compiler/Parser.cod" { CaseSite, collect_sites, new_unit }
+using "compiler/Syntax.cod" {
+    Unit, Request, Statement, StatementKind, CaseItems, CaseArm, Block, BlockForm,
+}
+using "compiler/Concrete.cod" {
+    RevisionId, ConcreteTree, ConcreteRead { Complete, MisplacedItems, Damaged },
+    read_concrete, reconstruct,
+}
+using "compiler/Spelling.cod" { named, text_bytes, same }
+using "string/Builder.cod" StringBuilder
+using "ffe/Format.cod" { FormatResult { Replacement, Preview, TooWide }, format }
+
+func arm_shape(arm:const CaseArm in N, source:const SourceBytes in N,
+    name:const String in T, form:BlockForm) -> void ∀[const owner N, const owner T] {
+    assert named(source, arm.head.first, arm.head.past, name)
+    case arm.body of {
+        null -> { assert false }
+        ref block:const Block in N -> { assert block.form == form }
+    }
+}
+
+func inspect(items:const CaseItems in N, source:const SourceBytes in N, misplaced:bool)
+    -> void ∀[const owner N] {
+    case items.misplaced of {
+        null -> { assert !misplaced }
+        ref action:const Statement in N -> {
+            assert misplaced
+            assert named(source, action.first, action.past, "audit( 7 );")
+            case action.next of { null -> {}; _ -> { assert false } }
+        }
+    }
+    case items.first of {
+        null -> { assert false }
+        ref first:const CaseArm in N -> {
+            case first.prefix of { null -> { assert false }; _ -> {} }
+            arm_shape(first, source, "true", Group:BlockForm)
+            case first.next of {
+                null -> { assert false }
+                ref last:const CaseArm in N -> {
+                    arm_shape(last, source, "false", FullScope:BlockForm)
+                    case last.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+        }
+    }
+}
+
+func checked(parsed:const ConcreteTree in N, input:const SourceBytes in N, id:RevisionId,
+    misplaced:bool) -> ref const SourceBytes in N ∀[owner N] {
+    const ref out = make StringBuilder()
+    reconstruct(parsed, out)
+    const ref exact = make String(out)
+    const ref restored = text_bytes(exact) where [here -> W]
+    assert same(input, restored)
+    case parsed.syntax.statements of {
+        null -> { assert false }
+        ref statement:const Statement in N -> {
+            assert statement.kind == (Match:StatementKind)
+            case statement.arms of {
+                null -> { assert false }
+                ref items:const CaseItems in N -> { inspect(items, input, misplaced) }
+            }
+        }
+    }
+    case format(parsed) of {
+        TooWide {} -> { assert false }
+        Replacement { val revision <-, const ref result = output } -> {
+            assert !misplaced && revision == id
+            return result
+        }
+        Preview { val revision <-, const ref result = output } -> {
+            assert misplaced && revision == id
+            return result
+        }
+    }
+    return input
+}
+
+proc revision(input:const SourceBytes in N, id:RevisionId, misplaced:bool)
+    -> ref const SourceBytes in N ∀[owner N] {
+    const ref errors = make StringBuilder()
+    case read_concrete(input, id, errors) of {
+        Complete { const ref parsed = tree } -> {
+            assert !misplaced
+            return checked(parsed, input, id, false)
+        }
+        Damaged {} -> { assert false }
+        MisplacedItems { const ref parsed = tree } -> {
+            assert misplaced
+            return checked(parsed, input, id, true)
+        }
+    }
+    return input
+}
+
+proc compare(text:const String in T, misplaced:bool) -> void ∀[const owner T] {
+    const ref input = text_bytes(text) where [here -> W]
+    const ref once = revision(input, 8:RevisionId, misplaced)
+    const ref twice = revision(once, 9:RevisionId, misplaced)
+    assert same(once, twice)
+}
+
+data Visits { count:UInt64 }
+
+proc observe(source:const SourceBytes in N, lines:const SourceLines in N, visits:Visits in N,
+    run:ParseSession in P, issue:Diagnostic in P) -> ref const Unit in N ∀[owner N, owner P] {
+    return with_progress() where [Unit -> T, N -> O] {{
+        const ref unit = new_unit() where [N -> N]
+        ptr chains:Chain in N = collect_sites((site) => {
+            visits.count <- visits.count + 1:UInt64
+            case site.items.first of {
+                null -> { assert false }
+                ref arm:const CaseArm in N -> {
+                    assert named(source, arm.head.first, arm.head.past, "true")
+                }
+            }
+        }, (request) => {}, (entry) => {}, unit, source, lines, run, issue)
+        return unit
+    }}
+}
+
+proc committed(text:const String in T, damaged:bool) -> void ∀[const owner T] {
+    const ref input = text_bytes(text) where [here -> W]
+    const ref lines = source_lines(input) where [here -> B]
+    own region run:ParseRun <- fresh_run(64)
+    const ref visits = make Visits { count <- 0:UInt64 }
+    observe(input, lines, visits, run.session, run.issue):void;
+    const ref session = run.session
+    const ref issue = run.issue
+    const ref reports = session.finish_diagnostics(issue)
+    if (damaged) { assert reports.size != 0 } else { assert reports.size == 0 }
+    assert visits.count == 1:UInt64
+}
+
+export proc check_cases() -> void {
+    compare("case x of { ; true -> { work() } false -> {{ work() }} }", false)
+    compare("case x of { audit( 7 ); ; true -> { work() } false -> {{ work() }} }", true)
+    # An omitted selector probes the factory before reading it as a statement.
+    committed("using \"foo\"\nthrow make exception Error(case x of { true -> 1 });", false)
+    # The second list closed, but its enclosing routine did not commit.
+    committed("case x of { true -> 1 }; func bad() -> bool { return case x of { false -> 2 }",
+        true)
+}

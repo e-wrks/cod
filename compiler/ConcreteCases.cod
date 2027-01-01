@@ -1,0 +1,139 @@
+"""Join committed direct case items to their written occurrences."""
+default {}
+
+using "bytes" { ByteOffset, ByteLength, (-) }
+using "cod/operators" { (==), (<) }
+using "pcl" { SourceBytes, ByteSpan }
+using "./Syntax.cod" { CaseItems, CaseArm, Statement, Expression, ExpressionKind }
+
+export enum CasePart:UInt8 {
+    Ordinary, PlainList, PrefixedList, ListEnd, Head, Prefix, PrefixedHead,
+    Separator, ConstructEnd, Misplaced,
+}
+
+export array Parts[ByteOffset]:CasePart
+export array Boundaries[ByteOffset]:UInt8
+export array KeptEnds[ByteOffset]:ByteOffset
+
+export data CaseIndex {
+    const ref parts:const Parts, const ref boundaries:const Boundaries,
+    const ref kept:const KeptEnds, placement_only:bool,
+}
+
+func start(arm:const CaseArm in N) -> ByteOffset ∀[const owner N] {
+    case arm.parentheses of {
+        null -> {}
+        ref pair:const ByteSpan in N -> { return pair.first }
+    }
+    case arm.raw of {
+        null -> { return arm.head.first }
+        ref raw:const ByteSpan in N -> { return raw.first }
+    }
+}
+
+func fallback(arm:const CaseArm in N) -> bool ∀[const owner N] {
+    case arm.value of {
+        null -> { return false }
+        ref value:const Expression in N -> {
+            return value.kind == (ThrowingFallback:ExpressionKind)
+        }
+    }
+}
+
+# A bare value and a following short negative pattern need a visible
+# boundary. An intervening misplaced item or a braced body ends that pair.
+func negative_boundary(boundaries:Boundaries in N, arm:const CaseArm in N,
+    source:const SourceBytes in N, limit:ByteOffset) -> void ∀[owner N] {
+    case arm.value of {
+        null -> {}
+        ref value:const Expression in N -> {
+            case arm.next of {
+                null -> {}
+                ref next:const CaseArm in N -> {
+                    val at <- start(next)
+                    if (at < limit && source[at] == 45 && value.first < value.past) {
+                        boundaries[value.past - 1:ByteLength] <- 1
+                    }
+                }
+            }
+        }
+    }
+}
+
+export func mark(parts:Parts in N, boundaries:Boundaries in N,
+    items:const CaseItems in N, opening:ByteOffset, closing:ByteOffset,
+    source:const SourceBytes in N)
+    -> void ∀[owner N] {
+    parts[opening] <- PlainList:CasePart
+    parts[closing] <- ListEnd:CasePart
+    case items.first of {
+        null -> {}
+        ref first:const CaseArm in N -> {
+            case first.prefix of { null -> {}; _ -> { parts[opening] <- PrefixedList:CasePart } }
+        }
+    }
+    val prefixed <- parts[opening] == (PrefixedList:CasePart)
+    ptr cursor:const CaseArm in N = items.first
+    ptr misplaced:const Statement in N = items.misplaced
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref arm:const CaseArm in N -> {
+                val at <- start(arm)
+                val limit <- closing
+                ptr prior:const Statement in N = null
+                val more <- true
+                while (more) {
+                    case misplaced of {
+                        null -> { more <- false }
+                        ref item:const Statement in N -> {
+                            if (item.first < at) { prior = item; misplaced = item.next }
+                            else { limit <- item.first; more <- false }
+                        }
+                    }
+                }
+                # A newly supplied prefix would otherwise become the preceding
+                # statement's terminator, moving the boundary on each reparse.
+                case prior of {
+                    null -> {}
+                    ref item:const Statement in N -> {
+                        if (prefixed && item.first < item.past &&
+                            source[item.past - 1:ByteLength] != 59) {
+                            boundaries[item.first] <- 1
+                        }
+                    }
+                }
+                parts[at] <- Head:CasePart
+                # A single written separator may have two roles. A fallback
+                # always keeps its own terminator even when the next arm shares it.
+                case arm.prefix of {
+                    null -> {}
+                    ref prefix:const ByteSpan in N -> {
+                        if (parts[prefix.first] != (ConstructEnd:CasePart)) {
+                            parts[prefix.first] <- Prefix:CasePart
+                            parts[at] <- PrefixedHead:CasePart
+                        }
+                    }
+                }
+                # Removing the boundary in lo ..; audit() would supply a
+                # range stop and make the misplaced call disappear.
+                val followed <- case arm.next of {
+                    null -> (limit < closing)
+                    ref next:const CaseArm in N -> (limit < start(next))
+                }
+                val special <- fallback(arm) || followed
+                case arm.terminator of {
+                    null -> {}
+                    ref end:const ByteSpan in N -> {
+                        parts[end.first] <- if (special) { ConstructEnd:CasePart }
+                            else { Separator:CasePart }
+                    }
+                }
+                if (!special && !prefixed) {
+                    negative_boundary(boundaries, arm, source, limit)
+                }
+                cursor = arm.next
+            }
+        }
+    }
+}

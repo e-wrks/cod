@@ -63,6 +63,72 @@ def sums(command, path):
               + (" " if size < 100 else "\n") + name + "\n" + start + "{}\n")
 
 
+def cases(command, path):
+    def check(body, expected):
+        source = "case x of { " + body + " }"
+        path.write_text(source)
+        round_trip(command, path, source, ("case x of {\n" + expected + "\n}\n").encode())
+
+    check("0 -> 10; -1 -> 20; _ -> code", "    0 -> 10;\n    -1 -> 20\n    _ -> code")
+    check("; 0 -> 10; ; -1 -> 20 _ -> code", "    ; 0 -> 10\n    ; -1 -> 20\n    ; _ -> code")
+    check("1 -> 42; # 界\n -1 -> 3; _ -> throw;", "    1 -> 42; # 界\n    -1 -> 3\n    _ -> throw;")
+    check("; _ -> throw; true -> 1", "    ; _ -> throw;\n    ; true -> 1")
+    check("true -> { work() }; -1 -> a; (2) -> ok", "    true -> { work() }\n    -1 -> a\n    (2) -> ok")
+    check("0 -> case y of { ; true -> 1 false -> 2 }; -1 -> 3",
+          "    0 -> case y of {\n        ; true -> 1\n        ; false -> 2\n    };\n    -1 -> 3")
+    check("; 1 -> case y of { 0 -> 3; -1 -> 4 }; _ -> 1",
+          "    ; 1 -> case y of {\n        0 -> 3;\n        -1 -> 4\n    }\n    ; _ -> 1")
+    check("1 -> lo .. audit(); true -> 1", "    1 -> lo .. audit()\n    true -> 1")
+    name = "X" * 91
+    check("0 -> " + name + "; -1 -> 2", "    0 ->\n    " + name + ";\n    -1 -> 2")
+    for width in (94, 95, 100):
+        name = "X" * width
+        path.write_text("case x of { ; true -> 1 " + name + " -> 2 }")
+        round_trip(command, path, name)
+
+    finding = b"A direct case item must be an arm."
+
+    def preview(body, expected, count=1):
+        source = "case x of { " + body + " }"
+        text = ("case x of {\n" + expected + "\n}\n").encode()
+        for revision in (source.encode(), text):
+            path.write_bytes(revision)
+            result = invoke(command, path)
+            assert result.returncode == 1 and result.stdout == text, (source, result)
+            assert result.stderr.count(finding) == result.stderr.count(b": error") == count, result
+            if body.startswith("audit"):
+                position = b"1:13:" if revision != text else b"2:5:"
+                assert result.stderr.startswith(position), result
+
+    preview("audit(); true -> 1", "    audit();\n    true -> 1")
+    preview("audit(); ; true -> 1", "    audit();\n    ; true -> 1")
+    kept = "audit(  7  ) # 界\r\n  ;"
+    preview(kept + " ; true -> 1 false -> 0", "    " + kept + "\n    ; true -> 1\n    ; false -> 0")
+    preview("1 -> lo ..; audit(); true -> 1; log(  );",
+            "    1 -> lo ..;\n    audit();\n    true -> 1;\n    log(  );", 2)
+    for gap in (" # hi\n ", "; # hi\n ; "):
+        preview("; 1 -> {} audit()" + gap + "true -> 1", "    ; 1 -> {}\n    audit(); # hi\n    ; true -> 1")
+    preview("; 1 -> {} audit(); ; # hi\n true -> 1", "    ; 1 -> {}\n    audit();\n    ; # hi\n    true -> 1")
+
+    misplaced = "case x of { audit( 7 ); true -> 1 }"
+    for suffix, error in [("\nval x <- ;", b"2:10: error"), ("\nmore(", b"unexpected end of input"),
+                          ("\n#" + "界" * 100, b"2:1: cannot fit")]:
+        path.write_text(misplaced + suffix)
+        result = invoke(command, path)
+        assert result.returncode == 1 and not result.stdout, result
+        assert finding in result.stderr and error in result.stderr, result
+    path.write_text("case x of { audit(" + " " * 96 + "); true -> 1 }")
+    result = invoke(command, path)
+    assert result.returncode == 1 and not result.stdout, result
+    assert finding in result.stderr and b"1:13: cannot fit" in result.stderr, result
+    path.write_text(misplaced)
+    with open("/dev/full", "wb") as full:
+        failed = subprocess.run([command, path], stdout=full, stderr=subprocess.PIPE, env={})
+        assert failed.returncode == 74 and finding in failed.stderr, failed
+        failed = subprocess.run([command, path], stdout=subprocess.PIPE, stderr=full, env={})
+        assert failed.returncode == 74 and not failed.stdout, failed
+
+
 def focused(command, probe, work):
     path = work / "input.cod"
     original = "pair(  7   ,   # 界\r\r\n\t 7 ) \t# end\r".encode()
@@ -100,6 +166,7 @@ def focused(command, probe, work):
         path.write_text(source)
         round_trip(command, path, source, expected.encode())
     sums(command, path)
+    cases(command, path)
     header = "func rate(n:UInt64) -> UInt64 of { "
     for body in [
         "(0:UInt64) => read_fee(); (x:UInt64) => { x + 1:UInt64 }",
