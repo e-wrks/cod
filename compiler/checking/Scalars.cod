@@ -8,17 +8,18 @@ using "./../Spelling.cod" { named, matches }
 using "./../Entry.cod" { grouped_write, binding_for }
 using "./Runes.cod" { scalar_literal, decode_inputs, append_inputs }
 using "./../Syntax.cod" { Expression, ExpressionKind, CaseItems, CaseArm, Alternatives, Operation, Argument, Statement, StatementKind, PlaceAliasSite, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
-using "./../Formation.cod" { links_to, CaseCandidate, selected_pattern, inferred_members, same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
+using "./../Formation.cod" { EffectRead, links_to, CaseCandidate, selected_pattern, inferred_members, same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
 using "./../formation" { BodySignature, DefinitionKey, ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { WordReference, NullableProduct, RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
+using "./Effects.cod" { effect_read, installing_scope, needs_value }
 using "./Views.cod" { view_input, formal_component }
 using "./Locals.cod" { Environment, bound_value, matches_local_role, reference_origin, visible_slot, field_owner, local_input, root_input, fixed_input, relay }
 using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { result_source, ScalarArm, fact, BodyInvocation, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { InstalledValue, Actions, result_source, ScalarArm, fact, BodyInvocation, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     ptr sequence_check:Checking, ptr current:const Statement, ptr first_site:BodyInvocation, ptr last_site:BodyInvocation,
@@ -1403,11 +1404,40 @@ export func bind_component(ctx:Context in N, origin:const CallInput in N, loan:c
         loan.selected.field.target, origin, false, null in N, loan, null in N)
 }
 
-func installed_component(ctx:Context in N, expr:const Expression in N, symbol:const Expression in N)
+func installed_field(ctx:Context in N, env:const Environment in N, expr:const Expression in N,
+    read:const EffectRead in N, label:ByteSpan) -> ptr const CheckedValue in N ∀[owner N] {
+    case installing_scope(env.dynamic, read) of {
+        null -> { return null in N }
+        ref active:const Actions in N -> {
+            case active.initialization of {
+                null -> { return null in N }
+                ref value:const InstalledValue in N -> {
+                    case product_member(ctx.source, value.fields.product, label) of {
+                        null -> { return null in N }
+                        ref field:const ProductField in N -> {
+                            if (field.declaration.mode != (Plain:FieldMode)) return null in N
+                            case field.target of { BoolType -> {}; _ -> { return null in N } }
+                            if (!needs_value(ctx.facts, active)) return null in N
+                            const ref access = record(ctx, expr, InstalledField:ValueAction, field.target)
+                            access.part = field
+                            return access
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func installed_component(ctx:Context in N, expr:const Expression in N, symbol:const Expression in N, label:ByteSpan)
     -> ptr const CheckedValue in N ∀[owner N] {
     case scope(ctx) of {
         null -> { return null in N }
         ref env:const Environment in N -> {
+            case effect_read(env.names.values, symbol) of {
+                null -> {}
+                ref read:const EffectRead in N -> { return installed_field(ctx, env, expr, read, label) }
+            }
             case view_input(env, ctx.source, expr, symbol) of {
                 null -> { return null in N }
                 ref origin:const CallInput in N -> { return component_read(ctx, origin) }
@@ -1568,7 +1598,7 @@ func fixed_member(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
 
 func project(ctx:Context in N, expr:const Expression in N, base:const Expression in N, label:ByteSpan)
     -> ptr const CheckedValue in N ∀[owner N] {
-    if (base.kind == (SymbolRead:ExpressionKind)) return installed_component(ctx, expr, base)
+    if (base.kind == (SymbolRead:ExpressionKind)) return installed_component(ctx, expr, base, label)
     if (base.kind == (Call:ExpressionKind)) {
         case operand(ctx, base) of {
             null -> { return null in N }
@@ -1926,6 +1956,7 @@ func writable_part(ctx:const Context in N, left:const CheckedValue in N) -> bool
         null -> { return false }
         ref field:const ProductField in N -> { if (field.declaration.fixed) return false }
     }
+    if (left.operation_kind == (InstalledField:ValueAction)) return true
     case left.expression.child of {
         null -> { return false }
         ref base:const Expression in N -> {
@@ -1955,7 +1986,7 @@ func destination(ctx:Context in N, dest:const Expression in N) -> ptr const Chec
     case operand(ctx, dest) of {
         null -> { return null in N }
         ref left:const CheckedValue in N -> {
-            if (left.operation_kind == (ReadPart:ValueAction)) {
+            if (left.operation_kind == (ReadPart:ValueAction) || left.operation_kind == (InstalledField:ValueAction)) {
                 if (!writable_part(ctx, left)) return null in N
                 return left
             }
@@ -2194,7 +2225,7 @@ func statements(ctx:Context in N, block:const Block in N, outer:bool) -> bool �
 export func value_context(entry:const ReachedText in N, inputs:const CallInputs in N, path:const Active in N,
     names:const EntryNames in N, source:const SourceBytes in N, result:const MethodType in N)
     -> ptr Context in N ∀[owner N] {
-    const ref facts = make Computation in N { acquired = null; borrowed = null; destination = null; supply = null; parameter = null; installation = null; decisions = null; values = null; slots = null }
+    const ref facts = make Computation in N { acquired = null; borrowed = null; destination = null; supply = null; parameter = null; installation = null; value_provider = null; decisions = null; values = null; slots = null }
     if (!parameters(facts, path.body.routine, inputs)) return null in N
     return make Context in N {
         sequence_check = null; current = null; first_site = null; last_site = null;
