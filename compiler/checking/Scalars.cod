@@ -1111,8 +1111,7 @@ func conditional(ctx:Context in N, expr:const Expression in N, test:const Expres
                             if (same_scalar(yes.target, no.target)) return record(ctx, expr, Choice:ValueAction, yes.target)
                             # A product result is a copy. Two loans with the
                             # same target type do not establish such a value.
-                            if (yes.operation_kind != (PendingCall:ValueAction) ||
-                                no.operation_kind != (PendingCall:ValueAction)) return null in N
+                            if (!copy_source(yes) || !copy_source(no)) return null in N
                             case yes.target of {
                                 ProductType { const ref a = product } -> {
                                     case no.target of {

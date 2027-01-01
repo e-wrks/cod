@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the selected spelling through nested choices
+
+In `M::( + ) (x)` the [qualified name](grammar/qualifications/Qualifications.cod#L21)
+keeps the key [5,6). The [callee](Parser.cod#L1302) ends at 8 and
+the next opener starts at 9. For `M::( []<- ) (a,b)` those positions
+are [5,9), 11 and 12. [Record](Parser.cod#L1138) each use in order.
+These are syntax observations. Method selection follows CoD v0.13.1
+[Type-qualified methods](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#type-qualified-methods).
+
+The [conditional](checking/Scalars.cod#L1114) can take its answer from
+another choice or a saved pair as well as a call. Require a copy source
+on each arm, the same product key and the supported two-word layout.
+[Preparation](Values.cod#L759) checks both immediate results.
+[Emission](ValueEmission.cod#L319) takes the whole pair from the selected
+normal predecessor. Two loans to the same product would not establish
+a copy. See [Bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#bits-payloads).
+
+At [1ed24abe](https://github.com/e-wrks/cod/commit/1ed24abe98d462c29d929ab2422a656898755a8b)
+the private 128-source [direct arm comparison](#read-a-direct-case-arm)
+restored qualification in `primary`. Reversing the outer choice kept
+the answers. After consuming the same ordinary name, returning the
+saved qualifier or separator changed the key accordingly. Separately
+restoring [owner names](grammar/targets/Targets.cod#L142) in `named_type`
+with the function branch omitted kept the end of `in` before a comment
+when the owner was missing. The empty name and finding were at the
+delimiter. A written `Doc` ended the type at that name.
+
+Five modules matched on rebuild. 21,472 comparisons at packaged
+`-O0` and `-O2` covered both matching widths, shared and separate
+source storage, moving growth and each failed reservation.
+Restoring all of `primary` or `named_type` separately still stopped at
+203 without output. Intact collect stopped at 184.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `617443af` and cod `01d25f11` at `-O2`. Each read
+137 sources including 24 pcl files through EOF, 2,307,864 and 2,307,846
+bytes respectively. Both stopped at preparation with status 1.
+
+
 ### Read a direct case arm
 
 In `case x of { T { val x } -> ; B -> b }` the [direct arm](Parser.cod#L2531)
