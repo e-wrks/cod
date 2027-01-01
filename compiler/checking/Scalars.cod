@@ -1074,7 +1074,7 @@ func select_answer(ctx:Context in N, names:const EntryNames in N, expr:const Exp
                 }
                 _ -> {}
             }
-            case binding_for(names, arm) of {
+            case binding_for(names.presence, arm) of {
                 null -> {
                     if (value.operation_kind != (ReadField:ValueAction)) return null in N
                     case value.projection of {

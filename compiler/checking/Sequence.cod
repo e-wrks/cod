@@ -19,6 +19,7 @@ using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { placement as record_owner, initialized, plain_value, read_loan, bind_reference, rebind_reference, construct_local, field_destination, assign_record, admits_loan, assign_local, builds_value, local_bits, bits_return }
 using "./Calls.cod" { FieldMatch, copied_product, Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, annotation_at, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
+using "./Substitution.cod" local_sites
 using "./Locals.cod" { Environment, borrow_owner, clause_owner, matches_local_role, actual, bound_slot, fixed_at, loan_anchor, argument_anchor, field_owner, record_at, anchor, environment, materialize, bound_value }
 using "./Scalars.cod" { nullable_field, remember_site, record, Context, slot, product_result, receiver_input, bind_component, value_context, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
@@ -677,7 +678,7 @@ func arm_body(ctx:Context in N, check:Checking in N, env:Environment in N, names
                             Branch -> {}
                             ValueTransfer -> {}
                             Assertion -> {}
-                            Behavior -> {}
+                            Behavior -> { return step(ctx, check, env, names, item, expr, false) }
                             _ -> { return false }
                         }
                         # The final link match can itself finish this arm.
@@ -726,11 +727,11 @@ func match_bytes(ctx:Context in N, check:Checking in N, env:Environment in N,
 
 # An activation can have several matches, even on the same product.
 # Use the arm selected by this statement, independent of spelling.
-func binding_at(names:const EntryNames in N, item:const Statement in N)
+func binding_at(ptr first:const PresenceBinding in N, item:const Statement in N)
     -> ptr const PresenceBinding in N ∀[const owner N] {
     case first_arm(item) of {
         null -> { return null in N }
-        ref absent:const CaseArm in N -> { return binding_for(names, absent) }
+        ref absent:const CaseArm in N -> { return binding_for(first, absent) }
     }
 }
 
@@ -795,7 +796,7 @@ func match_product(ctx:Context in N, check:Checking in N, env:Environment in N,
     if (!same_key(subject.slot.target, binding.target) || (subject.slot.readonly && !binding.readonly)) return false
     if (!same_word(ctx.source, subject.slot.owner_name.first, subject.slot.owner_name.past,
         binding.owner_name.first, binding.owner_name.past)) return false
-    if (!arm(ctx, check, env, names, binding.absent.body, false)) return false
+    if (!arm(ctx, check, env, names, binding.absent.body, terminal)) return false
     case declared_product(ctx.entry, binding.target) of {
         null -> { return false }
         ref product:const RootProduct in N -> {
@@ -1025,9 +1026,9 @@ func return_record(ctx:Context in N, env:Environment in N, expr:const Expression
     }
 }
 
-func product_slot(names:const EntryNames in N, item:const Statement in N)
+func product_slot(env:const Environment in N, item:const Statement in N)
     -> ptr const ProductSlot in N ∀[const owner N] {
-    ptr cursor:const ProductSlot in N = names.link
+    ptr cursor:const ProductSlot in N = env.products
     while (true) {
         case cursor of {
             null -> { return null in N }
@@ -1066,7 +1067,7 @@ func returns_from_match(ctx:const Context in N, names:const EntryNames in N, ite
     case item.next of { null -> {}; _ -> { return false } }
     if (expr.kind != (Field:ExpressionKind)) {
         if (expr.kind != (Call:ExpressionKind)) return false
-        case binding_at(names, item) of { null -> { return false }; _ -> {} }
+        case binding_at(names.presence, item) of { null -> { return false }; _ -> {} }
     }
     return case ctx.result of { BoolType -> true; NullableProduct -> true; _ -> false }
 }
@@ -1126,7 +1127,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         OwnedHandle -> { return own_resource(ctx, check, env, names, item, expr) }
         Match -> {
             val terminal <- outer && returns_from_match(ctx, names, item, expr)
-            case binding_at(names, item) of {
+            case binding_at(env.bindings, item) of {
                 null -> {
                     if (expr.kind == (Call:ExpressionKind)) return match_call(ctx, check, env, item)
                     return test_link(ctx, check, env, names, item, expr, terminal)
@@ -1144,7 +1145,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                             # the next statement. Only a final value match
                             # needs a result on both paths.
                             val final <- outer && case item.next of { null -> true; _ -> false }
-                            val needs_result <- case ctx.result of { VoidType -> false; RequiredProduct -> false; _ -> true }
+                            val needs_result <- case ctx.result of { VoidType -> false; _ -> true }
                             return match_product(ctx, check, env, names, link, expr, binding, final && needs_result)
                         }
                     }
@@ -1203,7 +1204,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             return fixed(ctx, check, env, names, item, outer)
         }
         PointerBinding -> {
-            case product_slot(names, item) of {
+            case product_slot(env, item) of {
                 null -> {}
                 ref slot:const ProductSlot in N -> {
                     # Build the RHS with just the earlier slots in scope.
@@ -1471,6 +1472,7 @@ func incomplete_match(names:const EntryNames in N, item:const Statement in N) ->
 func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Application in N, names:const EntryNames in N,
     nested:EntryChecks in N, block:const Block in N, ptr invocation:const BodyInvocation in N) -> ptr Actions in N ∀[owner N] {
     const ref env = environment(caller, ctx.path.body.routine, names)
+    if (!local_sites(env)) return null in N
     # A leading forwarding call can already read its scalar formals.
     env.slots = ctx.facts.slots
     env.dynamic = dynamic
@@ -1706,8 +1708,17 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                             }
                         }
                     }
-                    # Only the absent arm of the product match continues.
                     if ((matches && !open_match) || item.kind == (Return:StatementKind)) { returned = item }
+                    # Only this final match checked both exits. An earlier
+                    # presence binding cannot finish a later statement.
+                    if (matches && case item.next of { null -> true; _ -> false }) {
+                        case env.present of {
+                            null -> {}
+                            ref matched:const ProductMatch in N -> {
+                                if (matched.binding.absent is first_arm(item)) { returned = item }
+                            }
+                        }
+                    }
                     if (item.kind == (Behavior:StatementKind)) {
                         case ctx.result of { BottomType -> { returned = item }; _ -> {} }
                     }

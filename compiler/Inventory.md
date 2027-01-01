@@ -13,6 +13,48 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Specialize the local choice pointer
+
+[choose](../bundled/pcl/Parsing.cod#L106-L114) saves a producer's
+target in a pointer and returns it through a presence binding. Writing
+the first concrete type into the shared declaration would give another
+call the wrong result. Retain the [declared parameters](Formation.cod#L1073-L1114)
+of the actual family entry and the two written uses, including each
+binder's access. [Instantiate these sites](checking/Substitution.cod#L98)
+in the selected call. The pointer enters scope at its declaration,
+and the [present name](Entry.cod#L560) only in its own arm. Check the
+[terminal match](checking/Sequence.cod#L1149) for an exit on both
+paths. The callee borrows O even when the supplier can allocate there.
+See CoD v0.13.1 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement)
+and [Establishing a callable result](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#establishing-a-callable-result).
+
+At [a5afea8a](https://github.com/e-wrks/cod/commit/a5afea8afb3b74b852321d5ac9f3d7dcbacb7ad7)
+a private 128-source observer (`a51aab8e`) followed the shortened
+default declaration into [member_list](grammar/Selections.cod#L84-L106).
+It found the writable SelectedMembers key on the pointer and binding,
+the placement owner on the pointer and both terminal exits (84).
+Renaming T and O and reversing the clause, or naming T after a visible
+product, gave the same result. Two calls on one declaration selected
+SelectedMember then SelectedMembers and retained distinct checks (86).
+Changing either local access or leaving either final arm without an
+exit withheld the check (120). An unrelated owner on the binding
+withheld the matching site (117).
+
+This checks the enclosing body. Tracing its children separately found
+the first missing body at [choice rollback](../bundled/pcl/Choice.cod#L297)
+when restoring history. With combine shortened to invoke either
+supplier directly, its invocation had no checked scope for the
+assignment. Preparation (`fe3e2936`) stopped at 203 without output in
+both clause orders. Neither alternative has run through this path.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+built cfe `12791c63` and cod `ddd08344` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF (2,368,844
+and 2,368,826 bytes), returned 1 pending preparation and produced no
+successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths.
+
+
 ### Bind both member alternatives
 
 [member_list](grammar/Selections.cod#L84-L106) borrows the result of

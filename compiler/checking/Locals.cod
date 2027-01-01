@@ -5,12 +5,14 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Spelling.cod" { named, matches, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, TypeUse, Routine, Parameter, Statement }
-using "./../Formation.cod" { EntryNames, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
+using "./../Formation.cod" { EntryNames, ProductSlot, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { BoolType, EnumType, RegionType, RequiredProduct } }
 using "./Definitions.cod" Active
 using "./Calls.cod" { Substitution, formal, input_projection, Projection, CheckedValue, CapturedSlots, Computation, ExitUse, ResultOwner, ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
 
 export data Environment {
+    # A call may add local interpretations ahead of the shared concrete sites.
+    ptr products:const ProductSlot, ptr bindings:PresenceBinding,
     ptr outgoing:const ExitUse,
     ptr invocation:const BodyInvocation, ptr borrowed:const ViewReceipt,
     ptr pending:const Statement, ptr dynamic:const Active,
@@ -23,6 +25,7 @@ export data Environment {
 export func environment(caller:const Application in N, routine:const Routine in N, names:const EntryNames in N)
     -> ref Environment in N ∀[owner N] {
     return make Environment in N {
+        products = names.link; bindings = names.presence;
         outgoing = null;
         invocation = null; borrowed = null;
         pending = null; dynamic = null; matched = null; handle = null; buffer = null;

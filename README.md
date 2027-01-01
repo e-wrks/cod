@@ -10,10 +10,10 @@ None.
 
 - **In progress** `ffe` — [Format argument contracts](design/Parsing.md#format-an-argument-contract) in trailing callbacks on [projected calls](design/Parsing.md#format-one-revision). Next check local methods inside inline callback arguments.
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Resolve the [local pointer and matching arm](bundled/pcl/Parsing.cod#L106-L114) in each call before running either member alternative.
+- **In progress** `prod-compiler` — Restore [choice history](bundled/pcl/Choice.cod#L272-L302) and check the [selected assignments](bundled/pcl/Parsing.cod#L106-L114) through their supplied bodies.
 - **Planned** `prod-compiler` — [Highlight damaged revisions](design/Parsing.md#highlight-a-damaged-revision). First retain written occurrences through damage, then refine them with [source-module facts](design/CompilerState.md#display-the-source-modules-answer).
+- **Delivered** `prod-compiler` — [Specialize the local choice pointer](compiler/Inventory.md#specialize-the-local-choice-pointer). Two calls share one declaration and keep distinct result types.
 - **Delivered** `prod-compiler` — [Bind both member alternatives](compiler/Inventory.md#bind-both-member-alternatives). The caller checks the writable result and its actual owner in either clause order.
-- **Delivered** `prod-compiler` — [Deliver an earlier hint on outward return](compiler/Inventory.md#deliver-an-earlier-hint-on-outward-return). The continuation saves the entry mode and checks delivery when cleanup runs.
 
 ### Proof
 
@@ -27,7 +27,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [5e5171ed](compiler/Inventory.md#bind-both-member-alternatives) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [a5afea8a](compiler/Inventory.md#specialize-the-local-choice-pointer) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Format For Ever](design/Parsing.md#format-one-revision) | [At bdd5746d](workloads/README.md#format-a-file) trailing callback formatting preserved both brace orders and the typed callback head. 181 of 191 sources formatted twice identically. | Complete canonical layout. Ten sources contain overlong spellings. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |

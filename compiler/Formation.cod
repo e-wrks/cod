@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, copy_bytes, copy_span, matches, same, named, indexed_family, same_word }
-using "./formation" { Package, DefinitionKey, ArrayShape, octets, copy_array, RegionField, copy_type, copy_identity, copy_field, MethodType { RuneType, SumType, UInt32Type, UInt8Type, UInt64Type, UInt64Brand, EnumType, Int32Type, BoolType, VoidType, BottomType, HandleType, ArrayType, StringType, CStringType, RegionType, ViewHead, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, merge_methods, record_method, ReceiverMethods, copy_members, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./formation" { Package, DefinitionKey, ArrayShape, octets, copy_array, RegionField, copy_type, copy_identity, copy_field, FreeMethod, MethodHeader, MethodType { ParameterLoan, RuneType, SumType, UInt32Type, UInt8Type, UInt64Type, UInt64Brand, EnumType, Int32Type, BoolType, VoidType, BottomType, HandleType, ArrayType, StringType, CStringType, RegionType, ViewHead, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, merge_methods, record_method, ReceiverMethods, copy_members, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { Operation, output_head, InstallationInputs, MethodGroup, Statement, CaseArm, Block, CatchClause, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -371,7 +371,17 @@ export data CaseCandidate {
     ptr next:const CaseCandidate,
 }
 
+# Resolve the two parameter names once. The concrete key belongs to
+# an application and must never be written into these shared sites.
+export data ParameterUse =
+    PointerSite { const ref declaration:const Statement }
+  | PresentSite { const ref absent:const CaseArm, const ref arm:const CaseArm, const ref name:const ByteSpan }
+export data ParameterSite {
+    const ref use:const ParameterUse, const ref role:const ByteSpan, readonly:bool, ptr prior:const ParameterSite,
+}
+
 export data EntryNames {
+    ptr parameter_result:const MethodType, ptr parameter_sites:const ParameterSite,
     ptr receivers:const InferredMethods,
     ptr candidates:const CaseCandidate,
     ptr handler_site:const ExitInstallation,
@@ -393,7 +403,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { receivers = null; candidates = null; handler_site = null; installed = null; views = null; exits = null; delayed = null; installation = null; groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { parameter_result = null; parameter_sites = null; receivers = null; candidates = null; handler_site = null; installed = null; views = null; exits = null; delayed = null; installation = null; groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -1058,6 +1068,24 @@ export func builtin_string(scope:const Bindings in W, source:const SourceBytes i
     return builtin_name(scope, source, site, "String")
 }
 
+# The type binder shadows a concrete product of the same name even
+# when the written owner is outside the supported pair.
+export func parameter_owner(names:const EntryNames in N, source:const SourceBytes in N, word:ByteSpan)
+    -> ptr const ByteSpan in N ∀[const owner N] {
+    case names.parameter_result of {
+        null -> {}
+        ref result:const MethodType in N -> {
+            case result of {
+                ParameterLoan { const ref ty = type_label, const ref label = role } -> {
+                    if (matches(ty, source, word.first, word.past)) return label
+                }
+                _ -> {}
+            }
+        }
+    }
+    return null in N
+}
+
 export func pointer_slot(names:EntryNames in N, scope:const Bindings in W,
     source:const SourceBytes in N, item:const Statement in N, ty:const TypeUse in N) -> bool ∀[owner N, const owner W] {
     case names.pointer of { null -> {}; _ -> { return false } }
@@ -1069,6 +1097,17 @@ export func pointer_slot(names:EntryNames in N, scope:const Bindings in W,
     case ty.owner_name of {
         null -> { return false }
         ref role:const ByteSpan in N -> {
+            case parameter_owner(names, source, ty.type_name) of {
+                null -> {}
+                ref binder:const ByteSpan in N -> {
+                    if (!same_word(source, binder.first, binder.past, role.first, role.past)) return false
+                    names.parameter_sites = make ParameterSite in N {
+                        use = make PointerSite in N { declaration = item }
+                        role = role; readonly <- readonly; prior = names.parameter_sites
+                    }
+                    return true
+                }
+            }
             case product_key(scope, source, ty.type_name) of {
                 null -> {}
                 ref key:const DefinitionKey in N -> {
@@ -8167,11 +8206,21 @@ func free_method(scope:Bindings in W, aliases:Synonyms in W, file:const SourceBy
             case head.declaring of { null -> {}; _ -> { return } }
             const ref methods = method_list(head)
             const ref body = keep_body(bodies, routine)
-            val supported <- record_method((site) => {{
+            const ref recorded = record_method((site) => {{
                 return method_type(scope, aliases, source, site)
             }}, methods, package, file, body.ordinal, routine, source)
             case routine.native of { null -> {}; _ -> { return } }
-            if (supported) { body.names = empty_names() where [N -> N] }
+            case recorded.header of {
+                null -> {}
+                ref header:const MethodHeader in W -> {
+                    const ref names = empty_names() where [N -> N]
+                    case header.result of {
+                        ParameterLoan -> { names.parameter_result = copy_type(header.result) where [N -> W] }
+                        _ -> {}
+                    }
+                    body.names = names
+                }
+            }
         }
     }
 }

@@ -3,7 +3,7 @@ default {}
 
 using "bytes" { ByteOffset, ByteLength, (+) }
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, enum_candidates, case_candidates, resolve_installation, resolve_exit, resolve_view, resolve_read, SuppliedGroup, arm_binding, PresenceBinding, RecordLocal, pointer_slot, array_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members, retain_receivers }
+using "./Formation.cod" { Bindings, EntryNames, enum_candidates, case_candidates, resolve_installation, resolve_exit, resolve_view, resolve_read, SuppliedGroup, arm_binding, PresenceBinding, RecordLocal, parameter_owner, ParameterSite, ParameterUse { PresentSite }, pointer_slot, array_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members, retain_receivers }
 using "./ByteCopy.cod" array_inputs
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
@@ -415,7 +415,7 @@ func protected_block(names:EntryNames in N, scope:const Bindings in W, source:co
 }
 
 func presence(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
-    absent:const CaseArm in N, arm:const CaseArm in N, name:ByteSpan, ty:const TypeUse in N) -> bool ∀[owner N, const owner W] {
+    absent:const CaseArm in N, arm:const CaseArm in N, name:const ByteSpan in N, ty:const TypeUse in N) -> bool ∀[owner N, const owner W] {
     if (ty.operator_name || ty.symbolic_owner) return false
     val readonly <- case ty.readonly of { null -> false; _ -> true }
     case ty.function of { null -> {}; _ -> { return false } }
@@ -424,6 +424,18 @@ func presence(names:EntryNames in N, scope:const Bindings in W, source:const Sou
     case ty.owner_name of {
         null -> { return false }
         ref role:const ByteSpan in N -> {
+            case parameter_owner(names, source, ty.type_name) of {
+                null -> {}
+                ref binder:const ByteSpan in N -> {
+                    case arm.body of { null -> { return false }; _ -> {} }
+                    if (!same_word(source, binder.first, binder.past, role.first, role.past)) return false
+                    names.parameter_sites = make ParameterSite in N {
+                        use = make PresentSite in N { absent = absent; arm = arm; name = name }
+                        role = role; readonly <- readonly; prior = names.parameter_sites
+                    }
+                    return true
+                }
+            }
             case arm_binding(scope, source, ty.type_name, absent, arm, name, role, readonly) of {
                 null -> { return false }
                 ref binding:PresenceBinding in N -> {
@@ -441,9 +453,9 @@ func presence(names:EntryNames in N, scope:const Bindings in W, source:const Sou
 
 # After the null-first match has been resolved, its second arm
 # may bind the target or just test presence.
-export func binding_for(names:const EntryNames in N, absent:const CaseArm in N)
+export func binding_for(ptr first:const PresenceBinding in N, absent:const CaseArm in N)
     -> ptr const PresenceBinding in N ∀[const owner N] {
-    ptr cursor:const PresenceBinding in N = names.presence
+    ptr cursor:const PresenceBinding in N = first
     while (true) {
         case cursor of {
             null -> { return null in N }
@@ -525,19 +537,7 @@ func case_value(names:EntryNames in N, scope:const Bindings in W, source:const S
                             }
                         }
                     }
-                    if (!typed_arm(names, scope, source, absent, absent.next)) return false
-                }
-            }
-        }
-    }
-    case names.last_presence of {
-        null -> { return false }
-        ref binding:const PresenceBinding in N -> {
-            case binding.arm.value of {
-                null -> { return false }
-                ref answer:const Expression in N -> {
-                    const ref local = make Local in N { receiver <- false; name <- binding.name; previous = locals }
-                    return operand(names, scope, source, local, answer)
+                    return typed_arm(names, scope, source, locals, absent, absent.next, false)
                 }
             }
         }
@@ -552,13 +552,13 @@ func nullable_arms(names:EntryNames in N, scope:const Bindings in W, source:cons
         null -> { return false }
         ref block:const Block in N -> {
             if (!statements(names, scope, source, locals, true, block.body)) return false
-            return typed_arm(names, scope, source, absent, absent.next)
+            return typed_arm(names, scope, source, locals, absent, absent.next, true)
         }
     }
 }
 
 func typed_arm(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
-    absent:const CaseArm in N, ptr next:const CaseArm in N) -> bool ∀[owner N, const owner W] {
+    ptr locals:const Local in N, absent:const CaseArm in N, ptr next:const CaseArm in N, statement:bool) -> bool ∀[owner N, const owner W] {
     case next of {
         null -> { return false }
         ref arm:const CaseArm in N -> {
@@ -573,8 +573,21 @@ func typed_arm(names:EntryNames in N, scope:const Bindings in W, source:const So
                     case arm.annotation of {
                         null -> { return false }
                         ref annotation:const TypeAnnotation in N -> {
-                            return presence(names, scope, source, absent, arm, name, annotation.target)
+                            if (!presence(names, scope, source, absent, arm, name, annotation.target)) return false
                         }
+                    }
+                    # This binder is visible only in its own arm. The concrete
+                    # product may still depend on the selected application.
+                    const ref inside = make Local in N { receiver <- false; name <- name; previous = locals }
+                    if (statement) {
+                        case arm.body of {
+                            null -> { return stop(names, arm.head.first, arm.head.past) }
+                            ref block:const Block in N -> { return statements(names, scope, source, inside, true, block.body) }
+                        }
+                    }
+                    case arm.value of {
+                        null -> { return false }
+                        ref answer:const Expression in N -> { return operand(names, scope, source, inside, answer) }
                     }
                 }
             }
@@ -659,18 +672,7 @@ func match_names(names:EntryNames in N, scope:const Bindings in W, source:const 
             }
         }
     }
-    case names.last_presence of {
-        null -> { return stop(names, item.first, item.past) }
-        ref binding:const PresenceBinding in N -> {
-            case binding.arm.body of {
-                null -> { return stop(names, binding.arm.head.first, binding.arm.head.past) }
-                ref body:const Block in N -> {
-                    const ref local = make Local in N { receiver <- false; name <- binding.name; previous = locals }
-                    return statements(names, scope, source, local, true, body.body)
-                }
-            }
-        }
-    }
+    return true
 }
 
 # (place <- value):void and (slot = null):void share their shape
