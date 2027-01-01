@@ -1568,7 +1568,11 @@ export func select_member(call:MemberCall in N, methods:const ReceiverMethods in
                         case header.result of { RequiredProduct -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
                     }
                     if (use == (DiscardMember:MemberUse)) {
-                        case header.result of { BoolType -> { return Accepted:CallCheck }; _ -> {} }
+                        case header.result of {
+                            BoolType -> { return Accepted:CallCheck }
+                            ProductType -> { return Accepted:CallCheck }
+                            _ -> {}
+                        }
                     }
                     case header.result of { VoidType -> { return Accepted:CallCheck }; _ -> { return OutsideSubset:CallCheck } }
                 }
