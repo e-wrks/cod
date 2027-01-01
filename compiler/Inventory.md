@@ -13,6 +13,51 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the first reference comma
+
+In the [reference header](Parser.cod#L3181-L3184) the comma after
+`ref a:Node` selects a group. While [constructing its first slot](Parser.cod#L3028-L3030),
+[Reader.take](grammar/reader/Reader.cod#L112) consumes that comma.
+Reading the token again would give the following name or brace.
+
+At [b406c92a](https://github.com/e-wrks/cod/commit/b406c92ac726f496667d52b34a801f5c86209758)
+the [inline initializer](checking/Initialization.cod#L80) uses the
+[ordinary copy check](checking/Scalars.cod#L1811) on the selected
+operand. Require the field's product key and two-word layout. A
+managed link to the same product cannot supply those bits. The
+[field value](Values.cod#L2710) is evaluated at its written position,
+after the slot reservation. The [store](ValueEmission.cod#L462)
+uses the current backing after successful delivery. An explicit
+nested make still uses its own field writes. See CoD v0.13.1
+[Payload transfer and place selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#payload-transfer-and-place-selection).
+
+A private 128-source observer shortened `read_statement` to the
+reference path, required a first comma and omitted `ref last` through
+`r.commas`. The header and body followed the first slot. Five modules
+passed 7,168 comparisons at packaged `-O0` and `-O2` across matching
+32- and 64-bit links, separate and shared input storage, moving
+growth and each failed reservation.
+
+- With `ref a:Node, {}` and missing types such as `ref a:, {{}}`,
+  the original writes (`a030f69e`), an earlier saved value
+  (`9a69af98`) and comma written first (`4305edf1`) distinguished the
+  cursor at allocation failure from the saved comma on success.
+- Requiring a colon at the comma (`ddfea16b`) rejected after the
+  target write. A private assertion after advancing to the brace
+  (`c3856412`) left the token advanced. Neither wrote the comma or
+  the following link.
+
+Restoring the tail binding alone or the complete list stopped at
+203 without IR. Intact collection stopped at 184. The [verified
+seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `e1d9fb3a` and cod `a3ec8be1` at packaged `-O2`. Each
+read 137 sources including 24 pcl files through EOF (2,322,726 and
+2,322,708 bytes respectively) and stopped at pending preparation
+with status 1. Both shortened [saved commands](../workloads/launch/commands.py#L532-L582)
+returned 37 on local input at both widths. That comparison stops
+before reading a module. Neither full command produced a successor.
+
+
 ### Store the generator in the loop statement
 
 The [exception loop](../workloads/projects/prepare.sh#L858-L865)
