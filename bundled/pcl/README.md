@@ -172,6 +172,20 @@ brand rules. Reading or mapping alone makes no progress.
 At EOF map to the original byte size, including trailing trivia, without
 an element read. The empty input maps zero to zero.
 
+The [approved bodyless declaration](../../design/Parsing.md#require-a-view-result-on-a-bodyless-read)
+for indexed read is
+
+```cod
+export const func IndexedInput[E,I].([])(i:I) -> view E ∀[E,I];
+```
+
+This unreleased requirement adds no operation or mode parameter.
+The selected implementation fixes the result as an independent value
+where valid or a required readonly reference with its actual owner.
+Different implementations can deliver the same `E` differently.
+The choice cannot vary from call to call within one implementation.
+See [the selection rule](https://github.com/e-wrks/cod-lang/blob/main/design/ParserCombinatorLibSupport.md#receive-the-selected-element).
+
 In generic code receive a readable element with
 `view element := input[i]`. Evaluate once and preserve the
 [independently selected result](../../design/HaskellSeed.md#receive-the-selected-element-once).
