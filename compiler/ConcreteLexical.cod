@@ -12,6 +12,9 @@ export enum PieceRole:UInt8 { Whitespace, Comment, Token, Unclassified }
 # TokenKind describes tokens. Elsewhere End means no token, except
 # that a comment can itself be Malformed. The first bad byte can be
 # strictly inside the spelling. It never replaces the spelling's start.
+# This is the written leaf to share with grammar and layout. Lexical
+# next includes trivia. It cannot also mean the next grammatical sibling.
+# A parser-created missing child has no bytes and gets no Piece.
 export data Piece {
     role:PieceRole, site:ByteSpan, kind:TokenKind,
     ptr bad_byte:const ByteSpan, ptr next:const Piece,
