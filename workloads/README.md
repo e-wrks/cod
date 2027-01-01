@@ -103,10 +103,12 @@ The [initializer observer](ffe/Initializer.cod) at
 [4da4d22b](https://github.com/e-wrks/cod/tree/4da4d22b2f057738a755e5381bd7d68e74429adc)
 checks the [two neighboring routines](../design/Parsing.md#format-safe-parts-of-a-damaged-revision),
 the binding through its semicolon, its empty initializer and the separate
-comment and gaps. Compare the written integer and missing assignment
-source as controls. With LF, CRLF and a comment extended by 120 letters,
+comment and gaps. It also distinguishes a written integer and a missing
+assignment source. With LF, CRLF and a comment extended by 120 letters,
 the CLI still locates the missing initializer at `2:18` and the missing
-assignment source at `2:9`. Both withhold output.
+assignment source at `2:9`. The [current comparison](ffe/check.py)
+also checks `count <- ;` at `2:10` for a transfer source and `ref count = ;`
+at `2:13` for an initializer. All four CLI cases withhold output.
 
 After the parse session ends, compare the [protected fragment](../compiler/ConcreteProtection.cod)
 with the original bytes from the first routine's end to the next
@@ -124,6 +126,13 @@ Reparse the output as revision 63. The missing initializer moves from
 54 to 53 with LF and from 55 to 54 with CRLF. The original finding
 keeps its offset. Require byte-identical second formatting even with
 the long comment.
+
+For `count = ;`, check the destination, the written `=` and the empty
+`MissingSource` with its `assignment source` label on both reads. With
+LF the semicolon moves from byte 45 to 44. With CRLF it moves from
+46 to 45. Also put `# 界 <-` and a line break between the marker and
+semicolon. A written integer, a value transfer and a reference
+declaration with `=` must each leave the protected view absent.
 
 Compare each side independently with ordinary formatting. Include sums
 on both sides, a prefixed case, a trailing callback and extra clean
@@ -365,7 +374,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [9fc89962](https://github.com/e-wrks/cod/tree/9fc89962f83ebe4c703e53a5d86de0e3a6d8dae8)
+At [73ddf133](https://github.com/e-wrks/cod/tree/73ddf13305ac474fd7d79cbd0b664ec57ffb8132)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained

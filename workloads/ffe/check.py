@@ -544,6 +544,8 @@ def initializer_boundary(command, path):
         for statement, column, role in [
             ("val count   <-   ;", 18, "initializer"),
             ("count = ;", 9, "assignment source"),
+            ("count <- ;", 10, "transfer source"),
+            ("ref count = ;", 13, "initializer"),
         ]:
             middle = statement + " # still working" + extra
             path.write_bytes(ending.join((before, middle, after, "")).encode())
