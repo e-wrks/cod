@@ -8,7 +8,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/Concrete.cod" {
     RevisionId, ConcreteRead { Damaged }, PartialTree, read_concrete, replay_bytes,
     ProtectedStatement, ProtectedLayout, ProtectedSection, protected_layout, Occurrence,
-    lexical, TokenKind, PieceRole,
+    lexical, Piece, TokenKind, PieceRole,
 }
 using "compiler/Syntax.cod" { Statement, StatementKind, Expression, ExpressionKind }
 using "compiler/Spelling.cod" { text_bytes, same, named, matches }
@@ -57,7 +57,7 @@ func sections(read:const ConcreteRead in N, bytes:const SourceBytes in N,
     }
     case before.editable of {
         null -> { assert false }
-        ref item:const Occurrence in N -> { assert item.site.first == before.fragment.site.past }
+        ref item:const Occurrence in N -> { assert item.piece.site.first == before.fragment.site.past }
     }
     case before.next of {
         null -> { assert false }

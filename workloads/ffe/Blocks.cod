@@ -295,9 +295,9 @@ func section(ptr head:const ProtectedSection in N, bytes:const SourceBytes in N,
             case current.editable of {
                 null -> { assert !resumes }
                 ref item:const Occurrence in N -> {
-                    assert resumes && item.site.first == past
-                    assert item.site.past == kept.following.site.past
-                    if (item.site.past == end) { assert item.form == (Close:Form) }
+                    assert resumes && item.piece.site.first == past
+                    assert item.piece is kept.following
+                    if (item.piece.site.past == end) { assert item.form == (Close:Form) }
                     else { assert item.form != (Close:Form) }
                 }
             }
@@ -525,16 +525,16 @@ func check_copy(section:const ProtectedSection in N, span:const SourceBytes in W
     case section.editable of {
         null -> { assert false }
         ref child:const Occurrence in N -> {
-            assert child.site.first == kept.site.past && child.site.past == kept.following.site.past
+            assert child.piece is kept.following && child.piece.site.first == kept.site.past
             case kept.statement.next of {
                 null -> {
                     assert child.form == (Close:Form)
-                    assert child.site.past == child.site.first + 1:ByteLength
+                    assert child.piece.site.past == child.piece.site.first + 1:ByteLength
                     assert kept.statement.past == semi + 1:ByteLength
                     case kept.block of {
                         null -> { assert false }
                         ref group:const Block in N -> {
-                            assert group.past == child.site.past
+                            assert group.past == child.piece.site.past
                             last_item(group, kept.statement.first)
                         }
                     }
@@ -794,8 +794,8 @@ proc middle_width() -> void {
         ref parts:const ProtectedLayout in here -> {
             case format_protected(parts) of {
                 ProtectedWidth { const ref item = problem } -> {
-                    assert item.site.first == before.size
-                    assert item.site.past == before.size + 101:ByteLength
+                    assert item.piece.site.first == before.size
+                    assert item.piece.site.past == before.size + 101:ByteLength
                 }
                 ProtectedOutput {} -> { assert false }
             }
