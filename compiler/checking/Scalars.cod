@@ -961,6 +961,14 @@ func indexed(ctx:Context in N, expr:const Expression in N, child:const Expressio
         ref array:const CheckedValue in N -> {
             case array.target of {
                 ArrayType { const ref vector = shape } -> {
+                    # Bounds checking assumes a present array. A nullable
+                    # field needs its own checked departure before indexing.
+                    case array.projection of {
+                        null -> {}
+                        ref link:const Projection in N -> {
+                            if (link.field.declaration.mode != (Required:FieldMode)) return null in N
+                        }
+                    }
                     if (writing) {
                         if (!writable_array(array)) return null in N
                     } else {

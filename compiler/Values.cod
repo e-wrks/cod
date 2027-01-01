@@ -2206,7 +2206,17 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
             }
         }
     }
-    return case step.value of { null -> false; _ -> true }
+    case step.value of {
+        null -> { return false }
+        ref input:Term in G -> {
+            # An empty array is present. Test the stored link before
+            # any access to the count at the selected offset.
+            if (item.kind == (Match:StatementKind) && input.counted) {
+                return step.kind == (Branch:StatementKind) && managed_offset(input)
+            }
+            return true
+        }
+    }
 }
 
 # A producer can return a placed call under a supplier formal that
