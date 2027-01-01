@@ -696,8 +696,10 @@ changes the span of its first piece.
 and [backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#backtracking-at-choice).
 Building the sequence does not move a parse session. Keep the first
 [look inside the item](GrammarRules.md#enter-the-grammar-once) so a comment alone still consumes
-input. A cached piece cannot replace the session's byte offset, marks,
-failure position or recovery cursor.
+input. Today a cached piece cannot replace the session's byte cursor.
+In the [indexed reader](#index-the-input-in-its-own-domain) the cursor
+is an input index. Preserve marks, failure sites and recovery positions
+through that change.
 
 * In `using "M" { x, # 界` followed by CRLF and ` y, # }` followed
   by LF and ` }`, the wildcard alternative fails at byte 12.
@@ -773,8 +775,8 @@ for existing clients. In particular, `token("..")` in the current
 `..=`, leaving `=` at offset 2. A wildcard in `using "M" { ..= }`
 must fail without consuming any part of the [single dot token](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#dot-tokens).
 The current `require_wildcard` gets this right by comparing the full
-lexeme. Preserve both results. A token index cannot stand in for a
-`ByteOffset` in a span, checkpoint or diagnostic.
+lexeme. Preserve both results. Restore a checkpoint in its own input domain.
+Keep spans and diagnostic locations in original byte coordinates.
 
 **Failure and recovery.** Preserve [choice](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#backtracking-at-choice),
 cuts, visible grammar state, publication, hints and diagnostic history.
@@ -799,12 +801,95 @@ must leave the caller's cursor, current leaf and history untouched.
 caller at the separator, retry and recovery boundaries. Check the
 actual leaf after each transition, including failed and nested reads,
 and retain byte replay independently of parse success. Remove manual
-synchronization and direct scans as their callers switch. The API,
-position representation and indexing are open. Keep `Piece` in the
-compiler and keep existing byte clients usable throughout. Coordinate
+synchronization and direct scans as their callers switch. Use the
+[indexed input contract](#index-the-input-in-its-own-domain).
+Keep existing byte clients usable throughout. Coordinate
 changes to pcl and the production readers with the independent
 self-hosting work. No token stream migration is required to build
 the successor.
+
+### Index the input in its own domain
+
+**Decision.** Give [pcl](../bundled/pcl/README.md#read-a-token-stream)
+a readonly [nominal capability](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#named-library-capabilities)
+`IndexedInput[E,I]`. A generic reader needs the conformance in the
+selected type view. Same-spelled free helpers cannot supply it. See
+the [library design](https://github.com/e-wrks/cod-lang/blob/main/design/ParserCombinatorLibSupport.md#indexed-inputs)
+and the [compiler plan](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#index-the-written-pieces).
+The [working specification](https://github.com/e-wrks/cod-lang/blob/main/spec/libraries/Parser.md#indexed-inputs)
+and [three operations](https://github.com/e-wrks/cod-lang/blob/main/design/ParserCombinatorLibSupport.md#the-indexed-input-contract)
+are unreleased. CoD v0.13.1 keeps its existing byte API.
+
+| Input | Element `E` | Index `I` | `input.byte_offset(i)` before EOF |
+| --- | --- | --- | --- |
+| [SourceBytes](../bundled/pcl/SourceStorage.cod), an alias of `Bytes` | `UInt8` | `ByteOffset` | `i` |
+| One revision's immutable written leaves | `Piece` | `PieceIndex` | `input[i].site.first` |
+
+Reuse indexed read and `input.size` of type `I`. Add only the readonly
+member `input.byte_offset(i)` returning `ByteOffset`. Each provider
+promises a dense zero-based integer axis. Read an element only in
+`[0,size)`. A session's
+one cursor can be anywhere in `[0,size]`. At `size`, map directly
+to the original `source.size`, zero on empty input. Never read
+`input[size]`. Keep the compiler's `Piece` and `PieceIndex` out of pcl.
+
+Keep `I` an ordinary type parameter. Add no bound, constraint or
+knowhow requirement to it. A generic reader that only maps a supplied
+position needs no arithmetic. Where a loop forms zero, compares indices
+or advances one step, check those operations at specialization under
+ordinary operator selection and [numeric brand rules](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#numeric-brands).
+The next position must have type `I`. The nominal input conformance
+alone cannot make an arbitrary type support addition.
+
+Read and map without advancing. Consume one element by advancing one
+in the index's own domain while below the bound. For bytes use the
+[released arithmetic](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Bytes.md#moving-between-endpoints),
+for example `i + 1:ByteLength`. A single piece can span several bytes.
+The grammar chooses whether to consume trivia. Consumed trivia counts
+as progress. A lookahead that restores the index makes even the
+leading trivia available again. A missing child takes no input step.
+
+**A concrete retry.** In the [lexical comparison](../workloads/ffe/Lexical.cod),
+`pair( 7, # 界` is followed by CRLF, ` 7 ) # end` and one CR. A private
+CoD observer at [#1384](https://github.com/e-wrks/cod/pull/1384) walked
+the current linked pieces after overwriting the supplied buffer.
+The following numbers are ordinals of those leaves and the final
+boundary. They give the expected results for the future indexed reader.
+
+| Position | Written element | Original byte span |
+| --- | --- | --- |
+| 3 | First `7` | [6,7) |
+| 4 | Comma | [7,8) |
+| 5 | Space | [8,9) |
+| 6 | `# 界` | [9,14) |
+| 7 | CRLF and space | [14,17) |
+| 8 | Second `7` | [17,18) |
+| 12 | `# end` | [21,26) |
+| 13 | CR | [26,27) |
+| 14 | EOF, no element | [27,27) |
+
+After the comma, retrying at position 5 must expose the space again.
+A reader that silently skips trivia on access loses this distinction.
+Treating 8 as a byte offset points at the space instead of the second
+digit. After the final CR, mapping position 14 gives 27 without a
+sentinel. The empty input has only position 0. A trivia-only revision
+reaches EOF by consuming its actual leaves.
+
+**Ownership and rollout.** Publish the immutable sequence in the
+revision owner. Element access, grammatical roles and layout must
+reach the same leaf by identity. Keep that owner live across retries,
+independent probes and later readers. Growing a builder cannot invalidate
+published links or substitute equal copies. Array or vector storage
+remains open. A malformed spelling stays one leaf even when the finding
+points inside it. Keep the exact byte separately from the [retry and
+recovery indices](#read-tokens-with-one-session-cursor).
+
+The current reader still refreshes token scratch. First compare the
+same generic read through both nominal views, including the exclusive
+end and a retry across a comment. Check whole-leaf selection and
+committed recovery before removing synchronization. Coordinate shared
+changes separately. The byte clients and independent self-hosting
+continue without waiting for this migration.
 
 ### Retain the written bytes first
 
