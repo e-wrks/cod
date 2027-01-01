@@ -1394,7 +1394,13 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                     null -> false
                                     ref supplied:const CallbackLiteral in N -> supplied.body.form == (FullScope:BlockForm)
                                 }
-                                if (group && item.kind == (ExpressionStatement:StatementKind)) {
+                                # A trailing group on a member remains an ordinary
+                                # method call with a discarded result.
+                                val method <- case expr.child of {
+                                    null -> false
+                                    ref callee:const Expression in N -> callee.kind == (Field:ExpressionKind)
+                                }
+                                if (group && !method && item.kind == (ExpressionStatement:StatementKind)) {
                                     if (!positional_call(ctx, check, env, expr)) return null in N
                                     case void_call(check) of { null -> { return null in N }; _ -> {} }
                                     # Let the ordinary return check handle the following
@@ -1448,6 +1454,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                 null -> {}
                                 ref next:const Statement in N -> {
                                     more <- case next.kind of {
+                                        ValueBinding -> true
                                         FixedReference -> true
                                         ExpressionStatement -> true
                                         Branch -> true
