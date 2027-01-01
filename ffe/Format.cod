@@ -28,8 +28,8 @@ export data ProtectedResult
     }
     | ProtectedWidth { const ref problem:const Occurrence }
 
-data Interior { const ref section:const ProtectedSection, const ref chunks:Chunks }
-data Layout { ptr prior:const Occurrence, column:Columns, ptr pending:const Interior }
+data Interior { ref section:const ProtectedSection, const ref chunks:Chunks }
+data Layout { ptr prior:const Occurrence, column:Columns, ptr pending:Interior }
 
 func plus(left:Columns, right:Columns) -> Columns {
     return (left:UInt64 + right:UInt64):Columns
@@ -178,55 +178,73 @@ func flush(chunks:Chunks in N, text:const StringBuilder in R)
     keep(chunks, bytes)
 }
 
-# Adjacent copies share a boundary. Only the final column matters,
-# even when an earlier comment exceeds the margin.
-func keep_run(chunks:Chunks in N, first:const ProtectedSection in N)
-    -> ref const ProtectedSection in N ∀[owner N] {
-    ref section = first
+# Keep the prefix and suffix builders in their original frames. Each
+# intervening list gets a fresh builder and the enclosing group margin.
+func write_runs(pending:Interior in N, indent:Columns, prefixed:bool)
+    -> ptr const Occurrence in N ∀[owner N] {
     while (true) {
-        keep(chunks, section.fragment.bytes)
+        const ref section = pending.section
+        keep(pending.chunks, section.fragment.bytes)
         case section.next of {
-            null -> { return section }
-            ref next:const ProtectedSection in N -> { section = next }
-        }
-    }
-    return section
-}
-
-# The protected bytes include both gaps. Resume with no prior token
-# in this same recursive call, keeping the group's indentation for breaks.
-func resume_item(item:const Occurrence in N, layout:Layout in N, before:StringBuilder in R)
-    -> ref const Occurrence in N ∀[owner N, owner R] {
-    case layout.pending of {
-        null -> { return item }
-        ref pending:const Interior in N -> {
-            if (item.before.first != pending.section.fragment.site.first) return item
-            flush(pending.chunks, before)
-            const ref section = keep_run(pending.chunks, pending.section)
-            case section.editable of {
-                null -> { assert false }
-                ref resume:const Occurrence in N -> {
-                    layout.column <- section.column
-                    layout.prior = null
-                    layout.pending = null
-                    return resume
+            null -> { return null in N }
+            ref next:const ProtectedSection in N -> {
+                case section.editable of {
+                    null -> {}
+                    ref start:const Occurrence in N -> {
+                        const ref middle = make StringBuilder()
+                        const ref local = make Layout in N {
+                            prior = null; column <- section.column; pending = null
+                        }
+                        case write_items(start, local, indent, prefixed, middle, middle, next) of {
+                            null -> { flush(pending.chunks, middle) }
+                            ref problem:const Occurrence in N -> { return problem }
+                        }
+                    }
                 }
+                pending.section = next
             }
         }
     }
-    return item
+    return null in N
 }
 
 func write_items(ptr head:const Occurrence in N, layout:Layout in N, indent:Columns,
-    prefixed:bool, before:StringBuilder in R, out:StringBuilder in S)
-    -> ptr const Occurrence in N ∀[owner N, owner R, owner S] {
+    prefixed:bool, before:StringBuilder in R, out:StringBuilder in S,
+    ptr stop:const ProtectedSection in N) -> ptr const Occurrence in N ∀[owner N, owner R, owner S] {
     val style <- Inline:SumLayout
     ptr cursor:const Occurrence in N = head
     while (true) {
         case cursor of {
             null -> { return null in N }
             ref current:const Occurrence in N -> {
-                const ref item = resume_item(current, layout, before)
+                # Stop only among direct siblings. A child list must
+                # still emit its own closing delimiter.
+                case stop of {
+                    null -> {}
+                    ref limit:const ProtectedSection in N -> {
+                        if (current.before.first == limit.fragment.site.first) return null in N
+                    }
+                }
+                ref item = current
+                case layout.pending of {
+                    null -> {}
+                    ref pending:Interior in N -> {
+                        if (item.before.first == pending.section.fragment.site.first) {
+                            flush(pending.chunks, before)
+                            case write_runs(pending, indent, prefixed) of {
+                                null -> {}
+                                ref problem:const Occurrence in N -> { return problem }
+                            }
+                            case pending.section.editable of {
+                                null -> { assert false }
+                                ref resume:const Occurrence in N -> { item = resume }
+                            }
+                            layout.column <- pending.section.column
+                            layout.prior = null
+                            layout.pending = null
+                        }
+                    }
+                }
                 cursor = following(item)
                 if (!omit(item.direct, prefixed)) {
                     val spaces <- indent
@@ -242,7 +260,8 @@ func write_items(ptr head:const Occurrence in N, layout:Layout in N, indent:Colu
                     if (item.form == (Open:Form) && item.direct != (Misplaced:CasePart)) {
                         val inner <- plus(spaces, 4:Columns)
                         val inside <- item.direct == (PrefixedList:CasePart)
-                        case write_items(item.children, layout, inner, inside, before, out) of {
+                        case write_items(item.children, layout, inner, inside, before, out,
+                            null in N) of {
                             null -> {}
                             ref problem:const Occurrence in N -> { return problem }
                         }
@@ -257,7 +276,7 @@ func write_items(ptr head:const Occurrence in N, layout:Layout in N, indent:Colu
 export func format(tree:const ConcreteTree in R) -> ref const FormatResult in R ∀[owner R] {
     const ref out = make StringBuilder()
     const ref layout = make Layout in R { prior = null; column <- 0:Columns; pending = null }
-    case write_items(tree.first, layout, 0:Columns, false, out, out) of {
+    case write_items(tree.first, layout, 0:Columns, false, out, out, null in R) of {
         null -> {}
         ref item:const Occurrence in R -> { return make TooWide in R { problem = item } }
     }
@@ -314,11 +333,11 @@ func join(chunks:const Chunks in R) -> ref const Bytes in R ∀[owner R] {
 }
 
 func editable(chunks:Chunks in R, items:const Occurrence in R, column:Columns, final:bool,
-    ptr pending:const Interior in R) -> ptr const Occurrence in R ∀[owner R] {
+    ptr pending:Interior in R) -> ptr const Occurrence in R ∀[owner R] {
     const ref out = make StringBuilder()
     const ref before = make StringBuilder()
     const ref layout = make Layout in R { prior = null; column <- column; pending = pending }
-    case write_items(items, layout, 0:Columns, false, before, out) of {
+    case write_items(items, layout, 0:Columns, false, before, out, null in R) of {
         null -> {}
         ref problem:const Occurrence in R -> { return problem }
     }
@@ -332,7 +351,7 @@ export func format_protected(parts:const ProtectedLayout in R)
     -> ref const ProtectedResult in R ∀[owner R] {
     const ref chunks = make Chunks in R { size <- 0:ByteOffset; first = null; last = null }
     ptr cursor:const ProtectedSection in R = parts.first
-    ptr pending:const Interior in R = null
+    ptr pending:Interior in R = null
     val final_prefix <- false
     case parts.first.fragment.block of {
         null -> {}

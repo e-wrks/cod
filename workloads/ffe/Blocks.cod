@@ -360,9 +360,9 @@ func several(read:const ConcreteRead in N, block:const Block in N, written:const
         10:ByteOffset, transfer, first, assignment, ReferenceAssignment:StatementKind,
         "assignment source", block.first, block.past, false)
     next = section(next, bytes, transfer, good, transfer, semi,
-        ValueTransfer:StatementKind, "transfer source", block.first, block.past, false)
+        ValueTransfer:StatementKind, "transfer source", block.first, block.past, true)
     next = section(next, bytes, good + 19:ByteLength, close, last, last + 9:ByteLength,
-        ValueBinding:StatementKind, "initializer", block.first, block.past, false)
+        ValueBinding:StatementKind, "initializer", block.first, block.past, true)
     case next of { null -> {}; _ -> { assert false } }
 }
 
@@ -387,7 +387,10 @@ proc sample(text:const String in T, example:Example, comments:bool, offset:ByteO
     assert same(bytes, copy)
     const ref written = lexical(read)
     assert written.revision == 90:RevisionId
-    case protected_layout(read) of { null -> {}; _ -> { assert false } }
+    case protected_layout(read) of {
+        null -> { assert example != (Several:Example) }
+        _ -> { assert example == (Several:Example) }
+    }
     case read of {
         Damaged { const ref parsed = partial } -> {
             assert parsed.revision == written.revision
@@ -687,21 +690,122 @@ proc closing(head:const String in T, open:ByteOffset, sole:bool, spaces:UInt64)
     compare_layout(source, result, original, span, open, edge, next_edge)
 }
 
-proc group_findings(ending:const String in T, semi:ByteOffset) -> void ∀[const owner T] {
+# The clean list can shrink. Locate the following initializer by
+# the end of that list and check the other half of the second pair.
+func separated_output(read:const ConcreteRead in N, bytes:const SourceBytes in N,
+    id:RevisionId, edge:ByteOffset, pair:bool) -> ref const SourceBytes in N ∀[owner N] {
+    val end <- bytes.size
+    if (id == 97:RevisionId) { end <- end - 1:ByteLength }
+    case protected_layout(read) of {
+        null -> { assert false }
+        ref parts:const ProtectedLayout in N -> {
+            assert parts.revision == id
+            case format_protected(parts) of {
+                ProtectedWidth {} -> { assert false }
+                ProtectedOutput { val revision <-, const ref output = output,
+                    const ref head = first } -> {
+                    assert revision == id
+                    val gap <- if (named(bytes, 10:ByteOffset, 11:ByteOffset, "\r")) {
+                        4:ByteLength
+                    } else { 3:ByteLength }
+                    val first <- 10:ByteOffset + gap
+                    val second <- first + 13:ByteLength + gap
+                    val middle <- second + 23:ByteLength + gap
+                    ptr next:const ProtectedSection in N = section(head, bytes, 10:ByteOffset,
+                        second, first, first + 8:ByteLength, ReferenceAssignment:StatementKind,
+                        "assignment source", 9:ByteOffset, end, false)
+                    next = section(next, bytes, second, middle, second, second + 22:ByteLength,
+                        ValueTransfer:StatementKind, "transfer source", 9:ByteOffset, end, true)
+                    val start <- edge + gap
+                    val past <- end - 1:ByteLength
+                    if (pair) { past <- start + 10:ByteLength + gap }
+                    next = section(next, bytes, edge, past, start, start + 9:ByteLength,
+                        ValueBinding:StatementKind, "initializer", 9:ByteOffset, end, !pair)
+                    if (pair) {
+                        next = section(next, bytes, past, end - 1:ByteLength, past,
+                            past + 9:ByteLength, ValueTransfer:StatementKind, "transfer source",
+                            9:ByteOffset, end, true)
+                    }
+                    case next of { null -> {}; _ -> { assert false } }
+                    return output
+                }
+            }
+        }
+    }
+    return bytes
+}
+
+proc group_findings(ending:const String in T, semi:ByteOffset, pair:bool) -> void ∀[const owner T] {
     const ref source = make StringBuilder()
+    const ref result = make StringBuilder()
     source.append("proc f() {")
     source.append(ending)
     source.append("  count = ; # }")
     source.append(ending)
     source.append("  items[名].value <-:+ ;")
     source.append(ending)
-    source.append("  val    good  <-  7;")
-    source.append(ending)
-    source.append("  val x <- ;")
-    source.append(ending)
-    source.append("}")
+    source.append("  ")
+    result.append(source)
+    if (pair) {
+        source.append("visit(  ) { work(  7 ); }")
+        result.append("visit() { work(7); }")
+    } else {
+        source.append("val    good  <-  7;")
+        result.append("val good <- 7;")
+    }
+    const ref left = make String(source)
+    const ref right = make String(result)
+    const ref before = text_bytes(left) where [here -> W]
+    const ref after = text_bytes(right) where [here -> W]
+    const ref tail = make StringBuilder()
+    tail.append(ending)
+    tail.append("  val x <- ;")
+    if (pair) {
+        tail.append(ending)
+        tail.append("  total <- ;")
+    }
+    tail.append(ending)
+    tail.append("}")
+    source.append(tail)
+    result.append(tail)
+    result.append("\n")
     const ref text = make String(source)
-    sample(text, Several:Example, true, semi)
+    if (!pair) { sample(text, Several:Example, true, semi) }
+    const ref expected = make String(result)
+    const ref bytes = text_bytes(text) where [here -> W]
+    const ref wanted = text_bytes(expected) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(bytes, 96:RevisionId, errors)
+    const ref once = separated_output(read, bytes, 96:RevisionId, before.size, pair)
+    assert same(once, wanted)
+    const ref next = read_concrete(once, 97:RevisionId, errors)
+    const ref twice = separated_output(next, once, 97:RevisionId, after.size, pair)
+    assert same(once, twice)
+}
+
+proc middle_width() -> void {
+    const ref source = make StringBuilder()
+    source.append("proc f() {\n  count = ;\n  visit() { ")
+    const ref prefix = make String(source)
+    const ref before = text_bytes(prefix) where [here -> W]
+    for (i in 0:UInt64 .. 101:UInt64) { source.append("x") }
+    source.append("() }\n  val x <- ;\n}")
+    const ref text = make String(source)
+    const ref bytes = text_bytes(text) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(bytes, 98:RevisionId, errors)
+    case protected_layout(read) of {
+        null -> { assert false }
+        ref parts:const ProtectedLayout in here -> {
+            case format_protected(parts) of {
+                ProtectedWidth { const ref item = problem } -> {
+                    assert item.site.first == before.size
+                    assert item.site.past == before.size + 101:ByteLength
+                }
+                ProtectedOutput {} -> { assert false }
+            }
+        }
+    }
 }
 
 func run_sites(first:const ProtectedSection in N, bytes:const SourceBytes in N,
@@ -797,8 +901,11 @@ export proc check_blocks() -> void {
     adjacent(98, true)
     adjacent(99, false)
     adjacent(100, false)
-    group_findings("\n", 21:ByteOffset)
-    group_findings("\r\n", 22:ByteOffset)
+    group_findings("\n", 21:ByteOffset, false)
+    group_findings("\r\n", 22:ByteOffset, false)
+    group_findings("\n", 21:ByteOffset, true)
+    group_findings("\r\n", 22:ByteOffset, true)
+    middle_width()
     closing("proc   f( )  {", 13:ByteOffset, false, 0)
     closing("proc   f( )  {", 13:ByteOffset, false, 99)
     closing("proc   f( )  {", 13:ByteOffset, false, 100)
