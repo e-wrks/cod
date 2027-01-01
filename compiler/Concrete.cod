@@ -125,7 +125,7 @@ export data ConcreteTree {
 
 # Only a ProtectedLayout supplies editable occurrence lists.
 # For module statements prefix and editable are disjoint root lists.
-# For one interior run prefix retains the entire tree. Only the last
+# For interior runs prefix retains the entire tree. Each run's last
 # section resumes at a direct sibling or the closing brace of that group.
 export data ProtectedSection {
     const ref fragment:const ProtectedStatement, column:Columns,
@@ -622,8 +622,8 @@ func split_layout(cursor:Cursor in N, token:Lexeme in L, unit:const Unit in N,
     }
 }
 
-# Walk direct siblings only. The first copy starts at its leading
-# gap. Each later copy begins at the preceding verified resume token.
+# Walk direct siblings only. Each run starts at its leading gap.
+# An adjacent copy begins at the preceding verified resume token.
 func after_fragment(kept:const ProtectedStatement in N, ptr start:const Occurrence in N,
     shared:bool) -> ptr const Occurrence in N ∀[const owner N] {
     ptr cursor:const Occurrence in N = start
@@ -672,10 +672,10 @@ func closes_group(start:const Occurrence in N, block:const Block in N)
     return item.site.past == block.past && matches(item, "}")
 }
 
-# Publish a single resume only after the entire run and the group's
-# closing delimiter match. A clean intervening sibling ends eligibility.
-func resume_run(block:const Block in N, first:ProtectedSection in N,
-    ptr children:const Occurrence in N) -> bool ∀[owner N] {
+# Sections survive a failed layout. Validate all joins and the group's
+# own close before publishing any editable link on the retained list.
+func valid_runs(block:const Block in N, first:const ProtectedSection in N,
+    ptr children:const Occurrence in N) -> bool ∀[const owner N] {
     ref section = first
     ptr cursor:const Occurrence in N = children
     val shared <- false
@@ -684,22 +684,44 @@ func resume_run(block:const Block in N, first:ProtectedSection in N,
             null -> { return false }
             ref resume:const Occurrence in N -> {
                 case section.next of {
-                    null -> {
-                        if (!closes_group(resume, block)) return false
-                        section.editable = resume
-                        return true
-                    }
-                    ref next:ProtectedSection in N -> {
-                        if (section.fragment.site.past != next.fragment.site.first) return false
+                    null -> { return closes_group(resume, block) }
+                    ref next:const ProtectedSection in N -> {
+                        shared <- section.fragment.site.past == next.fragment.site.first
                         section = next
                         cursor = resume
-                        shared <- true
                     }
                 }
             }
         }
     }
     return false
+}
+
+# The verified following sites occur in direct sibling order. Skip
+# shared boundaries, where no editable token belongs between the copies.
+func link_runs(first:ProtectedSection in N, ptr children:const Occurrence in N)
+    -> void ∀[owner N] {
+    ref section = first
+    ptr cursor:const Occurrence in N = children
+    while (true) {
+        case cursor of {
+            null -> { assert false; return }
+            ref item:const Occurrence in N -> {
+                if (item.site.first == section.fragment.site.past) {
+                    case section.next of {
+                        null -> { section.editable = item; return }
+                        ref next:ProtectedSection in N -> {
+                            if (item.site.first != next.fragment.site.first) {
+                                section.editable = item
+                            }
+                            section = next
+                        }
+                    }
+                }
+                cursor = item.next
+            }
+        }
+    }
 }
 
 func routine_resume(first:const Occurrence in N, block:const Block in N,
@@ -710,7 +732,9 @@ func routine_resume(first:const Occurrence in N, block:const Block in N,
             null -> { return false }
             ref item:const Occurrence in N -> {
                 if (item.site.first == block.first && item.form == (Open:Form)) {
-                    return resume_run(block, section, item.children)
+                    if (!valid_runs(block, section, item.children)) return false
+                    link_runs(section, item.children)
+                    return true
                 }
                 cursor = item.next
             }
