@@ -98,6 +98,8 @@ data Preserved { past:ByteOffset, const ref extent:const Extent }
 
 # Each opening delimiter owns a list ending with its matching close.
 # Comments occupy their own sites. A quoted token is always one leaf.
+# This delimiter view is transitional. Source order visits each spelling
+# once, even when two arm roles refer to the very same semicolon.
 # Only analysis of the source module may fill this occurrence's future display.
 # Base's price(s, s) still shows the method returning 11 when Adapter checks
 # its imported direct at 29. Never feed display data back into selection.
@@ -541,6 +543,8 @@ func call_contracts(here incomplete(ref item:const Argument in N) -> void,
     }
 }
 
+# This index supplies the lists until the traversal reaches the suffix
+# through its grammatical owner. Keep the original argument identities.
 # Each postfix list owns its arguments even before we know whether
 # the brackets index a value or construct a typed array.
 func bracket_contracts(here incomplete(ref item:const Argument in N) -> void,
@@ -703,6 +707,8 @@ func free_procedure(routine:const Routine in N) -> bool ∀[const owner N] {
     return true
 }
 
+# Transitional coverage check. Move protection to the selected parent's
+# ordinary child traversal. Do not duplicate new grammar paths here.
 # The unit retains two ordered lists. Merge their written sites so that
 # a shared gap has exactly one owner even if no message was registered.
 func collect_sections(draft:Protection in N, unit:const Unit in N, snapshot:const Snapshot in N)
