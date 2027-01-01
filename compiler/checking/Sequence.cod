@@ -21,7 +21,7 @@ using "./Calls.cod" { FieldMatch, copied_product, Projection, InputForm, supply,
 using "./Entries.cod" { Checking, EntryChecks, annotation_at, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Substitution.cod" { local_sites, group_result }
 using "./Locals.cod" { Environment, borrow_owner, destination_input, clause_owner, matches_local_role, actual, bound_slot, visible_slot, fixed_at, loan_anchor, argument_anchor, field_owner, record_at, anchor, environment, materialize, bound_value }
-using "./Scalars.cod" { nullable_field, alias_increment, remember_site, record, Context, slot, product_result, receiver_input, bind_component, value_context, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
+using "./Scalars.cod" { sole_argument, nullable_field, alias_increment, remember_site, record, Context, slot, product_result, receiver_input, bind_component, value_context, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
 using "./Links.cod" { return_absence, returned_link, return_link, receive_product, rebind, shares_owner, local_owner, bind_subject, bind_target, selected_link, expose_link, read_slot }
@@ -1903,7 +1903,50 @@ export func actions(entry:const ReachedText in N, source:const SourceBytes in N,
     }
 }
 
-# The group owns its locals and return. Reads of the captured formals
+# Single braces direct returns and cleanup to the supplier. For
+# a void relay, ordinary calls on names or fields can fall through
+# without introducing a new destination. Check effects separately.
+func relay_call(call:const Expression in N) -> bool ∀[const owner N] {
+    if (call.kind != (Call:ExpressionKind)) return false
+    case call.clause of { null -> {}; _ -> { return false } }
+    case call.literal of { null -> {}; _ -> { return false } }
+    case call.child of {
+        null -> { return false }
+        ref name:const Expression in N -> { if (name.kind != (Name:ExpressionKind)) return false }
+    }
+    case sole_argument(call) of {
+        null -> { return false }
+        ref value:const Expression in N -> {
+            if (value.kind == (Name:ExpressionKind)) return true
+            if (value.kind != (Field:ExpressionKind)) return false
+            return case value.child of {
+                null -> false
+                ref base:const Expression in N -> base.kind == (Name:ExpressionKind)
+            }
+        }
+    }
+}
+
+func relay_calls(block:const Block in N) -> bool ∀[const owner N] {
+    if (block.form != (Group:BlockForm)) return false
+    ptr cursor:const Statement in N = block.body
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref item:const Statement in N -> {
+                if (item.kind != (ExpressionStatement:StatementKind)) return false
+                case item.value of {
+                    null -> { return false }
+                    ref expr:const Expression in N -> { if (!relay_call(expr)) return false }
+                }
+                cursor = item.next
+            }
+        }
+    }
+    return false
+}
+
+# A full group owns its locals and return. Reads of the captured formals
 # and acquired roots still go through the particular supplier.
 export func group_actions(entry:const ReachedText in N, source:const SourceBytes in N, lexical:const Active in N,
     dynamic:const Active in N, caller:const Application in N, group:const SuppliedGroup in N, site:const BodyInvocation in N, nested:EntryChecks in N)
@@ -1911,7 +1954,10 @@ export func group_actions(entry:const ReachedText in N, source:const SourceBytes
     case group.expression.literal of {
         null -> { return null in N }
         ref literal:const CallbackLiteral in N -> {
-            if (literal.body.form != (FullScope:BlockForm)) return null in N
+            if (literal.body.form != (FullScope:BlockForm)) {
+                case site.result of { VoidType -> {}; _ -> { return null in N } }
+                if (!relay_calls(literal.body)) return null in N
+            }
             ptr context:Context in N = null
             case group_result(source, caller, site) of {
                 null -> { return null in N }

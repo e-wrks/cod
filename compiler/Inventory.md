@@ -13,6 +13,46 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Propagate failure from a request callback
+
+The [request callback](Parser.cod#L5107-L5110) calls two
+procedures and falls through. A single brace pair keeps the
+supplier’s control destinations. Turning an explicit return into
+a local success would change the caller. See CoD v0.13.1
+[Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+At [20838cc4](https://github.com/e-wrks/cod/commit/20838cc43adeec3e86312e5f6bc40f59dc610592)
+[checking](checking/Sequence.cod#L1906-L1960) admits a void
+single-brace body containing only named calls with one positional
+name or field on a name. It still checks each call. Once the
+[callee effects](checking/Bodies.cod#L800-L839) are known,
+[preparation](Values.cod#L2187-L2195) withholds this form if it
+needs an outward transfer. Otherwise the existing
+[call result](ValueEmission.cod#L267-L277) propagates failure.
+
+The private 129-source observer `2e19eaf7` kept the
+[one-declaration comparison](#deliver-the-matched-request-to-the-callback)
+and false factory answer. A helper toggled the publication flag
+through the request in single and double braces. Two calls restored
+it. A Boolean helper read the field directly. A failing helper
+left the request linked and both counts advanced, with no normal
+answer. Those five variants passed 66,000 checks at packaged
+`-O0` and `-O2` across both widths, moving storage and each refusal.
+An explicit return and a call transferring to rejection withheld
+output (203). The rejection helper in a full scope emitted.
+Each written call in isolation still withheld output, leaving the
+next request relay and diagnostic progress separate.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `b6473b49` and cod `92d7dd0c`.
+Both read 137 sources including 24 pcl files through EOF
+(2,452,803 and 2,452,785 bytes) and returned 1 at preparation
+without a successor. Both shortened protected saves passed at
+both widths. After #1375, [2207420a](https://github.com/e-wrks/cod/commit/2207420a50b9f7b51f2e1dcfd8cabd13b4e03609)
+changed only Grouping in those inputs (+427 bytes). All 139
+generated files per command matched. The reads and saves above
+belong to the earlier revision.
+
 ### Deliver the matched request to the callback
 
 [read_request](grammar/Selections.cod#L358-L381) links a request
