@@ -319,15 +319,6 @@ func position_of(supply:const CallInput in N, ptr input:const CallInput in N,
     case supply.captured of {
         null -> { return 0:ComponentIndex }
         ref saved:const CapturedSlots in N -> {
-            case saved.bytes of {
-                null -> {}
-                ref bytes:const ArrayLoan in N -> {
-                    if (retained(supply, bytes.declaration)) {
-                        position <- position + 1:ComponentIndex
-                        if (!by_input && bytes is array) return position
-                    }
-                }
-            }
             ptr records:const RecordBuild in N = saved.records
             val more_records <- true
             while (more_records) {
@@ -337,6 +328,17 @@ func position_of(supply:const CallInput in N, ptr input:const CallInput in N,
                         position <- position + 1:ComponentIndex
                         if (!by_input && item is record && item.declaration.kind == (FixedReference:StatementKind)) return position
                         records = item.previous
+                    }
+                }
+            }
+            # Shared groups agree on the entire record prefix. Only
+            # the immediate group can retain the array after it.
+            case saved.bytes of {
+                null -> {}
+                ref bytes:const ArrayLoan in N -> {
+                    if (retained(supply, bytes.declaration)) {
+                        position <- position + 1:ComponentIndex
+                        if (!by_input && bytes is array) return position
                     }
                 }
             }

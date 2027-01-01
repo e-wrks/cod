@@ -4163,16 +4163,6 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
     case supply.captured of {
         null -> { return null in G }
         ref saved:const CapturedSlots in N -> {
-            case saved.bytes of {
-                null -> {}
-                ref bytes:const ArrayLoan in N -> {
-                    val position <- array_position(supply, bytes)
-                    if (position != 0:ComponentIndex) {
-                        if (!supplied_array(supply, facts, bytes) ||
-                            !save_fixed(graph, result, bytes.declaration, position)) return null in G
-                    }
-                }
-            }
             ptr records:const RecordBuild in N = saved.records
             more <- true
             while (more) {
@@ -4182,6 +4172,16 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
                         val position <- supply_position(supply, null in N, null in N, record, null in N)
                         if (!save_fixed(graph, result, record.declaration, position)) return null in G
                         records = record.previous
+                    }
+                }
+            }
+            case saved.bytes of {
+                null -> {}
+                ref bytes:const ArrayLoan in N -> {
+                    val position <- array_position(supply, bytes)
+                    if (position != 0:ComponentIndex) {
+                        if (!supplied_array(supply, facts, bytes) ||
+                            !save_fixed(graph, result, bytes.declaration, position)) return null in G
                     }
                 }
             }
