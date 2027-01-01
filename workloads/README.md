@@ -72,19 +72,31 @@ boundary, a literal containing `#`, a required comma, two diagnostics and
 a positive short write. Delivery failure returns 74 and can leave a prefix.
 A syntax or width failure returns 1 without sending source bytes.
 
-At [04d23457](https://github.com/e-wrks/cod/tree/04d23457ee34f360a85db41621bb546794505b62)
+The [method observer](ffe/Methods.cod) checks the
+[method boundaries](../design/Parsing.md#preserve-the-method-boundary)
+before and after replacement. One input ends a bare call with a semicolon
+and starts a second method. Another encloses the call and its typed
+callback in one method. Both also run with the boundary at column 100.
+Check a nested supplier, both callback brace forms and the constructor
+slot. A damaged method and callback retain both missing types after the
+read. A missing or late separator, an incomplete call and a malformed
+comment all prevent CLI replacement.
+
+At [c0c3e813](https://github.com/e-wrks/cod/tree/c0c3e813cdf5756232b3e5ef013d5ae939f6cea1)
 the focused checks passed with the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
 (`567c1add`). Of 114 compiler, 69 bundled and three formatter sources,
 176 reparsed and formatted identically on the second pass. Ten contained
-an indivisible spelling over 100 columns. The command reports their sites
-during the corpus run. This checks syntax and stability across those files.
-The independent argument checks cover the focused call.
+an indivisible spelling over 100 columns. The run reports their sites.
+Only the focused examples independently check the resulting syntax.
 
-The production grammar still rejects the guide's result-bearing method
-list at `of` and the separate typed callback in `read_fee() (x:UInt64) => { x }`.
-The next comparison needs both [method boundaries](https://github.com/e-wrks/cod-lang/blob/v0.13.1/design/SymbolicDynamicScope.md#method-arm-boundaries)
-and the rejected missing separator. Canonical case-arm separators,
-quantifier insertion and complete sum layout also remain open.
+With the [compiler changes](https://github.com/e-wrks/cod/commit/7acb4fdd5aa77552880879316b1c74203c778a18)
+both seed-built commands reached the existing preparation diagnostic
+on their respective entries. In the focused [billing checks](launch/commands.py),
+adding a result-bearing group before or after the ordinary sibling
+made the aliased use report the unsupported header at the group.
+The inline typed callback stopped at its colon and the trailing one at
+the call. Selection of grouped methods, checking annotations, canonical
+case separators, quantifier insertion and complete sum layout remain open.
 
 ## Retained CoD examples
 
