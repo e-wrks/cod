@@ -601,7 +601,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [5e84d648](https://github.com/e-wrks/cod/tree/5e84d648c276e79df2cb1b33b27ebedad4ebba11)
+At [1593ef4b](https://github.com/e-wrks/cod/tree/1593ef4b2cfff1cb14a59ebb75dba640b8bf1295)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained
