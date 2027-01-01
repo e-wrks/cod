@@ -13,6 +13,52 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Bind the saved diagnostic in recovery
+
+[with_recovery](../bundled/pcl/Choice.cod#L441-L448) saves the
+failure before calling the recovery body. When synchronization
+succeeds, [recover_one](../bundled/pcl/Parsing.cod#L184-L190)
+registers that snapshot with the session. Registering the live
+diagnostic instead could report a different token.
+
+[The received input](checking/Installations.cod#L197-L254)
+keeps the fixed loan checked at the invocation. Its anchor leads
+through the forwarded diagnostic to the supplying routine's own
+formal. Only the owner binder changes with that context. The selected
+callback determines the target, readonly access and allocation
+requirement under CoD v0.13.1 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+[Checking the literal](checking/Sequence.cod#L1914-L1944) binds a
+nonwritable parameter. [Argument lookup](checking/Sequence.cod#L40-L72)
+can then forward the received loan to the member.
+
+At [e80a436f](https://github.com/e-wrks/cod/commit/e80a436f5212c4fe25bf90ebcbfe35cbf7652b2c)
+the 128-source observer `0030d0ea` checked the recovery group in
+a shortened declaration reader. It found the actual run input as
+receiver and the snapshot as the argument of the checked
+`register_diagnostic` call. The nested `item` still lacked a
+checked scope (121). Removing that item left the same registration
+(113), including with independently renamed owner roles, a renamed
+parameter or a later snapshot. The full request branch of this
+reader withheld emission (203). [Group entry](Values.cod#L2000-L2011)
+must carry both controller and offset before it can execute this
+reference parameter, even if the body ignores it.
+
+A separate scalar callback took a ByteOffset from a diagnostic
+field and tested it against zero in a bounded default reader.
+It passed 6,576 native comparisons, alongside 34,416 [list and
+export](#capture-the-inner-list) controls at packaged `-O0` and
+`-O2`, both widths, shared and separate input, moving storage
+and each refused reserve. A private Boolean helper with only a
+scalar alongside the callback stayed pending on parent and pin.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `1fed45de` and cod `005d8aeb`.
+Both read 137 sources including 24 pcl files to EOF at 2,412,437
+and 2,412,419 bytes respectively, then stopped at pending preparation
+(status 1, no successor). Both protected saves passed at both widths
+with analysis shortened before the module read.
+
+
 ### Read the saved path in both alternatives
 
 The [wildcard and explicit list](grammar/Selections.cod#L201-L222)
