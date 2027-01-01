@@ -3680,7 +3680,23 @@ func construction(graph:Functions in G, entry:const ReachedText in N, source:con
     case actions.path of {
         null -> {}
         ref bytes:const ArrayLoan in N -> {
-            if (bytes.declaration is item) return placed_copy(graph, actions.facts, storage_edge, bytes.source)
+            if (bytes.declaration is item) {
+                const ref call = bytes.source
+                case call.byte_copy of {
+                    null -> {}
+                    _ -> { return placed_copy(graph, actions.facts, storage_edge, call) }
+                }
+                # The source can share the destination's owner. Pass the
+                # selected operands and save the producer's returned offset.
+                if (edge != storage_edge) return null in G
+                case call.destination of {
+                    null -> { return null in G }
+                    ref dest:const ResultOwner in N -> {
+                        case formal(actions.facts, dest.allocator) of { null -> { return null in G }; _ -> {} }
+                        return anchored_call(graph, entry, source, actions.facts, call, dest.allocator, edge)
+                    }
+                }
+            }
         }
     }
     # Only this expression's checked allocation survives here. The

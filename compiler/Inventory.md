@@ -13,6 +13,49 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the line table through analysis
+
+[Analysis](Project.cod#L74-L91) lends the source to
+[source_lines](SourcePosition.cod#L44-L53) and grants the document
+as destination. Even when both refer to the same owner, the source
+offset and the table offset differ. Counting bytes or copying them
+would miss the start of the empty line after a final LF. See CoD
+v0.13.1 [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
+
+At [6f7db632](https://github.com/e-wrks/cod/commit/6f7db63226871663da3ec583d9766c30bf1a30a2)
+the [checked array receipt](checking/Regions.cod#L664-L674)
+can use [the ordinary call](Values.cod#L3680-L3700) when the
+destination is a formal of this activation and the widths agree.
+[Operand preparation](Values.cod#L3557-L3614) passes the allocator's
+controller and retains the returned offset. A placement alone does
+not supply a formal. The intrinsic string copy still uses its own
+counted bytes. [Checking](checking/Sequence.cod#L1793-L1812) now
+reaches a return immediately after the fixed module result. A
+following assertion or the actual revision case stays pending.
+
+A private 137-source observer `f7badb2b` asked for the ordinary
+scalar body at the checked nine-argument call. It emitted the
+prepared functions for a native caller. Fourteen modules passed
+68,160 comparisons with packaged `-O0` and `-O2`. The caller varied
+source offsets and alignment, moved every growing backing, refused
+each allocation in turn and checked the final run release. The
+source size still selected the answer with the first two formals
+exchanged. For `界\r\nX\n` the table held 0, 5 and 7. One shortened
+`read_module` at 64 bits registered one issue for three lines. Testing its
+returned bundle for zero issues gave false there and true on an
+empty file. Failure returned no value. Separate comparisons at
+both widths checked zero and one registration. Projecting the
+run roots at a different width from the document withheld output.
+A direct count on the saved array in the caller also remains open.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `cb2365f9` and cod `52e32f0a`.
+Each read 137 sources including 24 pcl through EOF (2,477,109 and
+2,477,091 bytes), then returned 1 at preparation without a successor.
+Both [protected saves](../design/Building.md#run-the-protected-project-read)
+passed at both widths. They still use the [literal answer](FileResponse.cod#L240-L289).
+Invoking the ordinary function from that file read remains open.
+
 ### Retain findings during the parse session
 
 [Project analysis](Project.cod#L74-L103) keeps the client text,

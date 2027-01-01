@@ -1790,8 +1790,8 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                             }
                         }
                     }
-                    # Preserve the checked prefix through receipt. The following
-                    # statements still need to consume the returned product.
+                    # After the line table, check one fixed receipt and
+                    # its terminal return. Leave other consumers pending.
                     case env.acquired of {
                         null -> {}
                         _ -> {
@@ -1801,8 +1801,9 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                     case item.next of {
                                         null -> {}
                                         ref next:const Statement in N -> {
-                                            more <- next.kind == (Return:StatementKind) || next.kind == (FixedReference:StatementKind)
-                                            case env.loan of { null -> {}; _ -> { more <- false } }
+                                            more <- next.kind == (Return:StatementKind) ||
+                                                (next.kind == (FixedReference:StatementKind) &&
+                                                    case env.loan of { null -> true; _ -> false })
                                         }
                                     }
                                 }
