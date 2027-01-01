@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Pass a committed request to discovery
+
+The [selection reader](grammar/Selections.cod#L358-L381) links
+each request before notifying the [declaration reader](Parser.cod#L5120-L5130).
+When the [next callback](Revision.cod#L190-L207) passes that request
+on, the original match belongs to a different invocation. See CoD
+v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults).
+
+[Checking](checking/Locals.cod#L429-L448) follows the received
+parameter. Its [formal](checking/Calls.cod#L935-L958) determines
+the product and permissions. The [owner check](checking/Calls.cod#L645-L673)
+can follow that same input to the supplying unit. [Preparation](Values.cod#L3868-L3921)
+loads the controller and offset of the current parameter. Only
+a direct match reads the original arm slot.
+
+At [1554ad98](https://github.com/e-wrks/cod/tree/1554ad98dd59abbeee6dd684d98a84b17ceda039)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `943eaf20` and cod `dbd65724`.
+Both read 137 sources including 24 pcl through EOF (2,500,891
+and 2,500,873 bytes), then stopped at preparation with status 1
+and no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
+
+The private 32-bit saves kept the declaration loop, used
+`read_request` with a false factory answer and shortened the
+module statement. The discovery comparisons used a full callback
+scope and a shortened callee returning null. Seven saves per
+entry passed 504 checks each, including an empty callback control.
+Four instrumented modules passed 11,456 checks at packaged
+`-O0` and `-O2` with relocation and allocation refusal. On
+`using "a" x; import "a" y` the two arguments were distinct,
+each the current tail, with path starts 7 and 21. The unfinished
+second request produced no second visit. Reordering the arguments
+kept the identities. An extra unit in N worked, one in D was withheld.
+
+The original single-brace callback, the captured array from
+`text_bytes(path)`, actual dependency discovery and the intact
+grammar remain outside this execution result.
+
 ### Visit misplaced statements after parsing
 
 [read_declarations](Parser.cod#L5116-L5144) leaves the installed
@@ -69,7 +108,7 @@ See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/
 and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
 
 [Field selection](checking/Scalars.cod#L1632-L1660) and
-[loan checks](checking/Calls.cod#L834-L850) are shared with ordinary
+[loan checks](checking/Calls.cod#L841-L857) are shared with ordinary
 reads and arguments. The [callback](checking/Installations.cod#L405-L457)
 requires a visible binding in this arm, the selected product,
 the declared access and the actual owner. If the owner input
@@ -168,7 +207,7 @@ guarantee. See CoD v0.13.1 [Immutable text](https://github.com/e-wrks/cod-lang/b
 and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
 
 The [indexed argument](checking/Entries.cod#L295-L300)
-retains its read through each [relay](checking/Locals.cod#L689-L735).
+retains its read through each [relay](checking/Locals.cod#L697-L743).
 [Preparation](GroupCalls.cod#L84-L98) follows the same read
 back to the expression that established it. The existing
 [supplied input](https://github.com/e-wrks/cod/blob/c180bc941f5a5b9fb38357ef4586306ddb125b4d/compiler/Values.cod#L4049-L4086) carries the parameter’s
@@ -587,8 +626,8 @@ At [b329ce8b](https://github.com/e-wrks/cod/commit/b329ce8b9ba8c24d335be5c3a42c9
 [the nested argument](checking/Scalars.cod#L454-L467) keeps the
 selected application and the [actual matching its result role](https://github.com/e-wrks/cod/blob/b329ce8b9ba8c24d335be5c3a42c932ef19b4f5d/compiler/checking/Calls.cod#L1168-L1191).
 [Checking the return](checking/Locals.cod#L254-L272) follows that
-actual back to the enclosing activation. A [relay](checking/Locals.cod#L652-L698)
-still uses the intervening formal. [Preparation](Values.cod#L4207-L4219)
+actual back to the enclosing activation. A [relay](https://github.com/e-wrks/cod/blob/b329ce8b9ba8c24d335be5c3a42c932ef19b4f5d/compiler/checking/Locals.cod#L652-L698)
+still uses the intervening formal. [Preparation](https://github.com/e-wrks/cod/blob/b329ce8b9ba8c24d335be5c3a42c932ef19b4f5d/compiler/Values.cod#L4207-L4219)
 keeps each nested call and its own operands.
 
 Private 129-source observer `de507300` used the shortened reader,
