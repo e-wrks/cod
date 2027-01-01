@@ -89,6 +89,10 @@ The [method observer](ffe/Methods.cod) checks the
 before and after replacement. One input ends a bare call with a semicolon
 and starts a second method. Another encloses the call and its typed
 callback in one method. Both also run with the boundary at column 100.
+In the two-method example, put a local method in the second arm.
+Wrapping its action parameter must leave the bare call, its semicolon
+and the typed head in their original roles after reparse. Compare both
+marker spellings in group and full-scope bodies and in a constructor.
 Check a nested supplier, both callback brace forms and the constructor
 slot. A damaged method and callback retain both missing types after the
 read. A missing or late separator, an incomplete call and a malformed
@@ -124,7 +128,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [c0c47b99](https://github.com/e-wrks/cod/tree/c0c47b99b829d04048ae6faf85d2f7cdb5711c87)
+At [cbda22e2](https://github.com/e-wrks/cod/tree/cbda22e20f1bf93d218e6a89b4174f7f4fd399b0)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained
