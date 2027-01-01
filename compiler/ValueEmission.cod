@@ -8,7 +8,8 @@ using "bytes" { ByteOffset, ByteLength }
 using "./ProductStorage.cod" FieldLocation
 using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
-using "./TreeEmission.cod" { decimal, numbered, header }
+using "./Tree.cod" TreeLayout
+using "./TreeEmission.cod" { decimal, numbered, header, initialize }
 using "./ResultSlots.cod" ComponentIndex
 using "./Values.cod" { StorageUse, immediate, Handler, LoanSlot, LoanSource, ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Passing, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
 using "./Predicate.cod" Predicate
@@ -1071,6 +1072,21 @@ func deliver_loans(out:StringBuilder in O, first:const LoanSlot in G) -> void �
     }
 }
 
+# A failed allocation leaves the controller empty. Earlier scratch
+# remains live until the common drain on either exit.
+func open_region(out:StringBuilder in O, tree:const TreeLayout in G) -> void ∀[owner O, const owner G] {
+    out.append("  %region = call ptr @malloc(i64 ")
+    decimal(out, tree.extent:UInt64)
+    out.append(")\n  %no_region = icmp eq ptr %region, null\n")
+    out.append("  br i1 %no_region, label %failure, label %initialize_region\ninitialize_region:\n")
+    header(out, tree.edge, tree.alignment, "%region")
+    initialize(out, tree, "%region")
+    out.append("  store ptr %region, ptr %owned\n")
+    out.append("  %region_size = getelementptr %Owner, ptr %owned, i32 0, i32 1\n  store i64 ")
+    decimal(out, tree.extent:UInt64)
+    out.append(", ptr %region_size\n")
+}
+
 func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool ∀[owner O, const owner G] {
     ptr cursor:const Step in G = first
     while (true) {
@@ -1086,6 +1102,12 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                         case step.answer of {
                             null -> {
                                 case step.kind of {
+                                    OwnedRegion -> {
+                                        case step.layout of {
+                                            null -> { assert false }
+                                            ref tree:const TreeLayout in G -> { open_region(out, tree) }
+                                        }
+                                    }
                                     Deferred -> { out.append("  store i1 true, ptr %registered\n") }
                                     Installation -> {
                                         numbered(out, "  %installed = getelementptr i8, ptr %view", step.binder)
@@ -1375,6 +1397,11 @@ func drain(out:StringBuilder in O, finished:bool, fn:const Function in G) -> voi
             out.append("  br label %leave\nleave:\n")
         }
     }
+    if (fn.owns_region) {
+        out.append("  %backing = load ptr, ptr %owned\n  %absent = icmp eq ptr %backing, null\n")
+        out.append("  br i1 %absent, label %retired, label %retire\nretire:\n")
+        out.append("  call void @free(ptr %backing)\n  br label %retired\nretired:\n")
+    }
     if (fn.storage == (BuilderAndText:StorageUse)) {
         out.append("  %copy = load ptr, ptr %snapshot\n  call void @free(ptr %copy)\n")
     }
@@ -1436,11 +1463,12 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
                         }
                     }
                 }
-                val hold <- fn.storage != (NoStorage:StorageUse) || fn.result == (GroupResult:ResultForm) || cleanup
+                val hold <- fn.owns_region || fn.storage != (NoStorage:StorageUse) || fn.result == (GroupResult:ResultForm) || cleanup
                 if (hold) { out.append(if (plain) { "  %answer = alloca %Plain\n" } else { "  %answer = alloca %Scalar\n" }) }
                 if (hold && (fn.result == (GroupResult:ResultForm) || fn.result == (VoidResult:ResultForm))) {
                     out.append("  store %Scalar { i1 true, i64 0 }, ptr %answer\n")
                 }
+                if (fn.owns_region) { out.append("  %owned = alloca %Owner\n  store %Owner zeroinitializer, ptr %owned\n") }
                 if (fn.storage != (NoStorage:StorageUse)) { out.append("  %scratch = alloca %Owner\n  store %Owner zeroinitializer, ptr %scratch\n") }
                 if (fn.storage == (BuilderAndText:StorageUse)) {
                     out.append("  %snapshot = alloca %Owner\n  store %Owner zeroinitializer, ptr %snapshot\n")

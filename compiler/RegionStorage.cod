@@ -7,11 +7,10 @@ using "bytes" { ByteOffset, ByteLength, (+), byte_distance }
 using "cod/operators" { (==), (>) }
 using "./Syntax.cod" { Expression, ExpressionKind, Argument }
 using "./formation" RegionField
-using "./checking/Calls.cod" { Acquisition, Application, RegionStart, RegionBuild, Initializers, FieldWrite,
+using "./checking/Calls.cod" { fact, Acquisition, Application, RegionStart, RegionBuild, Initializers, FieldWrite,
     GraphFormat, ValueAction, CheckedValue, Computation }
 using "./ProductStorage.cod" { aligned, dimensions, position, FieldLocation }
 using "./Tree.cod" { TreeLayout, store }
-using "./Values.cod" fact
 
 func scalar(tree:TreeLayout in G, at:ByteOffset, width:ByteLength, facts:const Computation in N,
     value:const CheckedValue in N) -> bool ∀[owner G, const owner N] {
