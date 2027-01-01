@@ -99,6 +99,121 @@ Retire temporary replacements as each original compiler body runs.
 Report which calls still have bounded implementations. Keep comparisons
 that expose a real difference on valid inputs.
 
+### Map the end of an indexed input
+
+A caller locating EOF needs the byte end even when there is no
+readable element. Try this operation first against the
+[planned pcl capability](Parsing.md#index-the-input-in-its-own-domain).
+The [indexed input contract](https://github.com/e-wrks/cod-lang/blob/52f4d9de9ca9d4d2b59fe259d02c10ea63571cc5/spec/libraries/Parser.md#indexed-inputs)
+is unreleased. Keep the v0.13.1 [nominal type view](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#named-library-capabilities)
+and [call clauses](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#declaration-and-call-clauses).
+
+```cod
+export func byte_end(input:const T in O) -> ByteOffset
+    ∀[E, I, T <: IndexedInput[E, I], const owner O] {
+    return input.byte_offset(input.size)
+}
+```
+
+The library imports `Bytes` for extension and exports the resulting
+view with `data Bytes <: IndexedInput[UInt8, ByteOffset];`. Its
+`byte_offset` returns the supplied position, including EOF.
+[SourceBytes](../bundled/pcl/SourceStorage.cod) keeps the same identity.
+The client selects that view, `IndexedInput` and `byte_end` together.
+
+For the second view take one revision containing just the two ASCII
+digits `77`. The [lexer](../compiler/ConcreteLexical.cod) supplies one
+piece spanning both bytes. A test provider can therefore borrow that
+single leaf. This keeps storage growth out of the comparison.
+
+```cod
+type PieceIndex =: UInt64
+data One { const ref leaf:const Piece }
+data One <: IndexedInput[Piece, PieceIndex];
+const func One.@size() -> PieceIndex { return 1:PieceIndex }
+func (const One in O).([])(i:PieceIndex) -> ref const Piece in O ∀[const owner O] {
+    assert i == 0:PieceIndex
+    return self.leaf
+}
+func (const One in O).byte_offset(i:PieceIndex) -> ByteOffset ∀[const owner O] {
+    if (i == self.size) return self.leaf.site.past
+    return self.leaf.site.first
+}
+```
+
+With `bytes` the supplied source and `pieces` the provider over the
+retained leaf, compare the two specializations.
+
+```cod
+assert bytes.size == 2:ByteOffset
+val stop <- byte_end(bytes) where [UInt8 -> E, ByteOffset -> I]
+assert stop == 2:ByteOffset
+assert pieces.size == 1:PieceIndex
+val finish <- byte_end(pieces) where [Piece -> E, PieceIndex -> I]
+assert finish == 2:ByteOffset
+```
+
+Returning the element count as a byte offset gives the wrong answer
+on the second call. Reading at that index is out of bounds in both.
+The generic body needs neither arithmetic nor ordering on `I`.
+A consuming loop must separately resolve its zero, comparison and
+one-step advance using the actual brands and operators.
+
+**Current evidence.** On [#1385](https://github.com/e-wrks/cod/pull/1385)
+the production syntax reader accepted the private library and client
+and their second formatting matched. Seed `bde5ba90` ran the direct
+`bytes.byte_offset(bytes.size)` and `pieces.byte_offset(pieces.size)`
+control without either conformance. It checked both counts and
+returned 2 for each end. A separate byte control mapped the empty
+input's end to zero. These runs establish only concrete calls.
+The private draft of the abstract read used an element-mode binder.
+That draft predates the ordinary `E` decision. The EOF caller uses
+only size and byte mapping. It establishes no abstract read signature.
+
+The seed stops at the opening bracket in `export type IndexedInput[E, I];`
+on the byte-only path and in `data One <: IndexedInput[Piece, PieceIndex];`
+on the combined path. A separate declaration of the byte conformance
+stops at its bracket too. The [declaration reader](../translator/src/CoD/Declaration.hs)
+takes bare names at these sites.
+
+**Scope of a fix.** Skipping the brackets would lose the actual
+element and index types. Preserve the application through the selected
+[world](../translator/src/CoD/World.hs) and specialize the [call](../translator/src/CoD/Calls.hs)
+with the same receiver, owner and result as the direct member call.
+The current generic producer path supports one type binder. This
+caller needs the relation between three. Duplicating the operation
+for each input would leave that relation untested.
+
+### Receive the selected element once
+
+Use the [result mode of the selected producer](Parsing.md#index-the-input-in-its-own-domain).
+For the two digits above, the first byte read gives independent
+`UInt8` bits equal to 55. The only piece read lends the original
+leaf spanning [0,2) as `ref const Piece in O`, with O the actual
+receiver owner. Check identity with the retained leaf. Preserve
+its lifetime and access. The generic consumer writes
+`view element := input[i]` once. The receiving declaration cannot choose
+the producer contract. A `view A` binder would still need independent
+evidence for A. The spelling of a single bodyless declaration that
+admits both results remains open. Keep `E` ordinary and add no result
+parameter or new syntax here. See the CoD v0.13.1 [view result rules](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#results-admitted-by-the-view-kind).
+
+**Separate translation limits.** In private concrete calls on the
+same pin, both `view element := bytes[0:ByteOffset]` and
+`view element := pieces[0:PieceIndex]` passed the production syntax
+read. The seed's [statement reader](../translator/src/CoD/Body.hs)
+stopped at the opening bracket. It expects a named call after `:=`.
+A named producer returning `ByteOffset` got past that point but
+`receiveView` required a lexical record. Widening syntax alone
+would still leave that restriction.
+
+Without fresh reception, `pieces[0:PieceIndex]` reaches the seed's
+array-only loan path and stops with `expected an array`. Direct field access retained the
+original target. Require the chosen indexed member to return that
+same readonly target in its actual owner. A copied record or a host
+subscript chosen without CoD selection cannot establish this. Revisit
+at the first generic reader without gating independent self-hosting.
+
 ## Prepare the value or the loan
 
 [CoD v0.12.1](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#argument-binding-and-defaults)
