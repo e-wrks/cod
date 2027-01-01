@@ -339,6 +339,25 @@ checks the syntax. Resolving the contract, preparing an independent
 payload and restoring an earlier installation belong to
 [the supplying scope](ControlFlow.md#prove-supply-at-the-use).
 
+## Read a producer result
+
+For [choice](Parsing.md#keep-the-producers-result-through-choice)
+read a synchronous formal's result immediately after its own arrow.
+Keep the exact `view` token separately from the following name, the
+optional checked clause and the enclosing routine result. A missing
+element in `here first() -> view , here second() -> E` retains the
+marker and an empty name at the comma. The parameter list still owns
+that comma. Preserve the existing `ref T in O` sites, and keep the
+[cap exit](../compiler/grammar/Caps.cod) confined to its bottom result.
+
+The [action signature](#an-action-signature) owns its own arrow and
+closing bracket. In `[-> view E]` the mode belongs to this invocation,
+including when nested. The signature's `in G` still places the
+receiver. Keep a missing name at `]` distinct from an omitted marker.
+Publish only with the selected declaration. Until checking can preserve
+the result, withhold a header before resolving the bare name as an
+ordinary value. In particular `view bool` could lend a scalar.
+
 ## An action signature
 
 Read [BoundAction, both operators and join](../bundled/monad/__modu__.cod)

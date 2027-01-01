@@ -132,6 +132,26 @@ A cut inside that choice can prevent retry. A checked departure
 propagates. Only normal success delivers a target to the caller.
 Keep tentative writes local to their arm until success.
 
+## Choose an element
+
+The unreleased [choice example](https://github.com/e-wrks/cod-lang/blob/main/spec/libraries/Parser.md#choosing-an-element)
+allows `here first() -> view E` and `here second() -> view E`.
+The selected producer supplies an independent value or a required
+readonly loan. Check the [complete result and owner bounds](../../design/Parsing.md#keep-the-producers-result-through-choice)
+before forwarding. Keep the caller's result untouched on failed or
+cancelled attempts. A real span can arrive with a failed parse.
+Preserve retry, cut, checked departures and cleanup. The existing
+`choose` above still serves the writable reference callers.
+
+An action can require the same result in its invocation signature.
+In `action read:[-> view E] with Parsing in G`, G places the action.
+The delivered target keeps its own actual owner. Keep
+[Bound and Branch](Rules.cod) under the existing
+[Monad and Alternative requirements](../monad/Operations.cod),
+including the directional argument check on bind. The stored action
+and synchronous formal have separate readers. The current library
+does not implement these new delivery paths.
+
 ## Read a token stream
 
 [Native token input](../../design/Parsing.md#read-tokens-with-one-session-cursor)
