@@ -253,8 +253,9 @@ func remainder(entry:const ReachedText in N, call:const Application in N, status
     return null in N
 }
 
-# The bounded load leaves the command's messages untouched. A normal
-# false snapshots that builder, while the handler reports its own literal.
+# A normal false snapshots the very workspace passed to the load.
+# Prepare its empty fallback and the report statuses here. The handler
+# has its own literal, independent of that workspace.
 func read_step(entry:const ReachedText in N, caller:const Application in N, item:const Statement in N,
     branch:const ProtectedTest in N, region:const RegionCall in G, body:LaunchPrefix in G)
     -> ptr const ProtectedRead in G ∀[const owner N, owner G] {

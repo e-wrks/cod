@@ -8,7 +8,7 @@ using "./Syntax.cod" { StatementKind, Statement, CaseArm }
 using "./Revision.cod" ReachedText
 using "./Formation.cod" { PresenceBinding, BuilderLocal, CatchBinding }
 using "./checking" { Application, CallInput, CallInputs, InputForm, Workspace, CallPrefix, RecordBuild,
-    Actions, ArrayMatch, ArrayLoan, TextCopy, ProtectedTest, Condition { Negated, PredicateCall } }
+    Actions, ArrayMatch, ArrayLoan, TextCopy, TextReturn, ProtectedTest, Condition { Negated, PredicateCall } }
 using "./FileResponse.cod" { Response, response }
 using "./Values.cod" Functions
 using "./Filename.cod" { Filename, filename }
@@ -22,14 +22,14 @@ export data ProjectInput {
 }
 
 func responses(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
-    loads:const ArgumentLoad in G, load:const Application in N, first:const RecordBuild in N,
+    loads:const ArgumentLoad in G, prefix:const CallPrefix in N, first:const RecordBuild in N, messages:const Workspace in N,
     steps:const Actions in N, binding:const PresenceBinding in N,
     name:const Filename in G, sources:const TreeLayout in G, reached:const TreeLayout in G,
     document:const ArgumentLoad in G) -> ptr const ProjectInput in G ∀[const owner N, owner G] {
-    case response(graph, entry, caller, loads, load, first, steps, binding.arm, sources.edge, reached.edge, steps.matched) of {
+    case response(graph, entry, caller, loads, prefix.call, first, prefix.records, messages, steps, binding.arm, sources.edge, reached.edge, steps.matched) of {
         null -> { return null in G }
         ref yes:const Response in G -> {
-            case response(graph, entry, caller, loads, load, first, steps, binding.absent, sources.edge, reached.edge, null in N) of {
+            case response(graph, entry, caller, loads, prefix.call, first, prefix.records, messages, steps, binding.absent, sources.edge, reached.edge, null in N) of {
                 null -> { return null in G }
                 ref no:const Response in G -> {
                     return make ProjectInput in G {
@@ -121,7 +121,7 @@ func joined(graph:Functions in G, entry:const ReachedText in N, caller:const App
 # The array and the second build must use the same existing document,
 # even when a null receipt keeps either one from being inspected.
 func arrange(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
-    loads:const ArgumentLoad in G, layout:const TreeLayout in G, prefix:const CallPrefix in N,
+    loads:const ArgumentLoad in G, layout:const TreeLayout in G, prefix:const CallPrefix in N, messages:const Workspace in N,
     first:const RecordBuild in N, doc:const CallInput in N, steps:const Actions in N)
     -> ptr const ProjectInput in G ∀[owner G, const owner N] {
     case steps.matched of {
@@ -146,7 +146,7 @@ func arrange(graph:Functions in G, entry:const ReachedText in N, caller:const Ap
                                     case storage(prefix.records.fields, layout.edge, offset:ByteOffset) where [G -> G] of {
                                         null -> { return null in G }
                                         ref reached:const TreeLayout in G -> {
-                                            return responses(graph, entry, caller, loads, prefix.call, first, steps, selection.binding, name, sources, reached, document)
+                                            return responses(graph, entry, caller, loads, prefix, first, messages, steps, selection.binding, name, sources, reached, document)
                                         }
                                     }
                                 }
@@ -160,7 +160,7 @@ func arrange(graph:Functions in G, entry:const ReachedText in N, caller:const Ap
 }
 
 func project(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
-    loads:const ArgumentLoad in G, layout:const TreeLayout in G, call:const Application in N,
+    loads:const ArgumentLoad in G, layout:const TreeLayout in G, call:const Application in N, messages:const Workspace in N,
     prefix:const CallPrefix in N) -> ptr const ProjectInput in G ∀[owner G, const owner N] {
     case prefix.returned of { null -> { return null in G }; _ -> {} }
     case prefix.records.previous of {
@@ -174,7 +174,7 @@ func project(graph:Functions in G, entry:const ReachedText in N, caller:const Ap
                 ref doc:const CallInput in N -> {
                     case prefix.call.actions of {
                         null -> { return null in G }
-                        ref steps:const Actions in N -> { return arrange(graph, entry, caller, loads, layout, prefix, first, doc, steps) }
+                        ref steps:const Actions in N -> { return arrange(graph, entry, caller, loads, layout, prefix, messages, first, doc, steps) }
                     }
                 }
             }
@@ -195,7 +195,7 @@ export func project_input(graph:Functions in G, entry:const ReachedText in N, ca
                     }
                     case call.prefix of {
                         null -> { return null in G }
-                        ref prefix:const CallPrefix in N -> { return project(graph, entry, caller, loads, layout, call, prefix) }
+                        ref prefix:const CallPrefix in N -> { return project(graph, entry, caller, loads, layout, call, branch.taken.text.source, prefix) }
                     }
                 }
                 _ -> { return null in G }
