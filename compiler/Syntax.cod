@@ -330,6 +330,9 @@ export data HereInput {
     ptr reference:const HereReference,
     # The callback’s own checked clause precedes the outer list delimiter.
     ptr failure:const ThrowsClause,
+    # A view requirement retains its marker even when result is empty.
+    # An explicit reference instead carries its own mode and owner above.
+    ptr view_mode:const ByteSpan,
 }
 
 export enum BinderKind:UInt8 { TypeParameter, Pack, BitsParameter, ModeParameter, CallableParameter, NarrowMode, ViewParameter, CapParameter, Owner, ConstOwner, KnowhowDemand, MissingBinder }
