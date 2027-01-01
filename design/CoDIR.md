@@ -396,13 +396,13 @@ and [From module worlds to execution](https://github.com/e-wrks/cod-lang/blob/v0
 
 ## Carry the checked program to both commands
 
-The [Core pilot](CorePilot.md#what-belongs-in-core) starts with a prepared
+The [retired Core pilot](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/CorePilot.md#what-belongs-in-core) started with a prepared
 booter graph here. Follow a call through the same emission operations the
 production compiler needs. The compiler still has to establish these facts
 from its sources.
 
 [Replay](../workloads/projects/writers/Replay.cod), [ReplayBits](../workloads/projects/writers/ReplayBits.cod)
-and [checkSupply](../Seed/Supply.lean) exercise the seed's closed subset.
+and [checkSupply](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Supply.lean) exercise the seed's closed subset.
 Its local links and single-method trials cannot establish production
 fusion or an actor runtime. Keep these checks at the next boundaries.
 

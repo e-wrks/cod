@@ -23,7 +23,8 @@ A provider can call back into CoD. If the backing moves, resolve the original lo
 
 Keep the input owner live through every byte loan. If a revision must outlive the loan, retain the required bytes under a suitable owner. Propagate [file I/O failures](#file-pipe-or-table-export) and release each acquired resource on the way out.
 
-The [Lean seed](LeanSeed.md) can read its own inputs using [Lean host I/O](../Main.lean). This decision applies to the production compiler written in CoD. The historical booter stays outside the build.
+The [seed translator](../translator/src/CoD/Sources.hs) reads trusted
+inputs with Haskell host I/O. Production uses the bundled file API.
 
 ## File, pipe or table export
 

@@ -1,6 +1,6 @@
 # Read requests and quotas through bind and choice
 
-[Build and run](../README.md#run-the-first-caller) · [Rules](../../bundled/pcl/Rules.cod) · [Operations](../../bundled/monad/Operations.cod)
+[Example expectations](../README.md#retained-cod-examples) · [Rules](../../bundled/pcl/Rules.cod) · [Operations](../../bundled/monad/Operations.cod)
 
 ## Call a function on the checked token
 
@@ -58,7 +58,7 @@ a result.
 On the first line, `rules.head():void` consumes `using "a"` and discards
 the whole result. The caller reads the newline at byte 9. On the second
 line, `rules.head()` rejects `using ""` at byte 17 and skips the next
-assertion. See [calling an action as a statement](../../design/LeanSeed.md#call-an-action-as-a-statement)
+assertion. See [calling an action as a statement](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#call-an-action-as-a-statement)
 and CoD v0.9.0 [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.9.0/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
 These checks run silently before the printed quota results.
 
@@ -100,13 +100,13 @@ in `=`. A legacy field spells `on?`. The example selects the two
 [knowhow implementations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#selecting-knowhow-implementations)
 from Rules and the operators through the [monad entry](../../bundled/monad/__modu__.cod).
 Outside any parse session the ceiling action first takes a
-[byte argument](../../design/LeanSeed.md#prepare-a-selected-value-input)
+[byte argument](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#prepare-a-selected-value-input)
 below its limit and returns 17. Then `initial >>= cap_value` binds under
 `Ordinary` and caps the requested 64 at 42. That result supplies the
 modern grammar's maximum. The prepared `Quota` fixes that maximum and
 the permission to read the field. Each is an inline scalar. Either
 position of `const` protects the stored value after initialization.
-See [scalar field access](../../design/LeanSeed.md#preserve-scalar-field-access).
+See [scalar field access](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#preserve-scalar-field-access).
 
 ```cod
 action modern in here = on $ commit <|> off >>= amount

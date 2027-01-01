@@ -1,9 +1,9 @@
 # Read the checkpoint declarations
 
-[Run the workloads](../README.md#run-the-first-caller) · [Production parser](../../design/Parsing.md) · [CoD v0.8.5 doclets](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#module-and-definition-doclets) · [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists)
+[Example expectations](../README.md#retained-cod-examples) · [Production parser](../../design/Parsing.md) · [CoD v0.8.5 doclets](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#module-and-definition-doclets) · [Comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists)
 
 The [client](__main__.cod) supplies the complete [pcl checkpoint definitions](../../bundled/pcl/State.cod).
-The [clean build](../positions/check.sh) compares the supplied bytes with
+The [clean build](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) compares the supplied bytes with
 that file before running the native program. The program reads three
 independent revisions and prints their byte counts, `478 467 478`.
 
@@ -35,7 +35,7 @@ The middle position has none. The client also distinguishes the arrow
 and output in `func(UInt8) -> bool` from the unit in `func(m)`.
 
 In a disposable `Scaled` run at [f670317b](https://github.com/e-wrks/cod/tree/f670317b49cc11a355e77c4976b4b3919cbcc15d)
-I moved the syntax owner's backing after the [callback](../../design/LeanSeed.md#keep-a-pointer-local-to-one-callback)
+I moved the syntax owner's backing after the [callback](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#keep-a-pointer-local-to-one-callback)
 had read each type and before it reserved the field. The three selected
 offsets were 496, 0, 856 with a 32-bit tree and 688, 0, 1216 with a
 64-bit tree. These numbers describe this run only. The outline matched
@@ -50,7 +50,7 @@ For the construction rules see CoD v0.11.0
 
 ## Supply the byte offset definition
 
-Run the [POSIX command](../README.md#run-the-first-caller) from the
+Run the [Example expectations](../README.md#retained-cod-examples) from the
 repository root. The executable needs the installed operator catalog,
 `bundled/bytes/Storage.cod` and `bundled/bytes/__modu__.cod`.
 [Dependencies.cod](Dependencies.cod) reads them in that order through
@@ -173,7 +173,7 @@ A, the initializer, B and the terminal rejection on the unmatched close.
 The cursor stays at byte 49. Only the first three are registrations.
 The document, source and line index belong to `tree`. The diagnostic
 visitor checks the last expectation in the separate `run` region.
-Both use [the owning declaration](../../design/LeanSeed.md#lend-a-local-from-its-declaring-full-scope)
+Both use [the owning declaration](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#lend-a-local-from-its-declaring-full-scope)
 to name the actual owner.
 
 [Check.origin](Check.cod) reads a broken child whose own tree and run
@@ -188,7 +188,7 @@ token and names `Broken.cod`.
 
 `entry_outcome` receives the bundle from
 `run.session.finish_diagnostics(run.issue)`. Only the readonly result
-goes to `entry_reports`. The [seed](../../Seed/Select.lean) uses the declared
+goes to `entry_reports`. The [earlier seed](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Select.lean) uses the declared
 target of the required field to select the method with its arguments.
 It reads the receiver once before evaluating those arguments. Even if a
 later argument changes the binding, the call uses the saved target.

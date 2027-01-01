@@ -49,8 +49,8 @@ Track each gap from its caller to a verified revision in the
    translate the parser, pcl and the caller that exercises it. Check the
    observable operation, including failure and cleanup. Extend the seed
    when authoring the implementation requires it. Run the [frontend
-   checks](../workloads/README.md#verify-a-committed-frontend-change) and
-   [clean builds](Bootstrap.md#lean-seed-acceptance-evidence) on the
+   checks](../workloads/README.md#check-the-production-path) and
+   [clean builds](HaskellSeed.md#evidence-for-each-stage) on the
    integrated changes. Count grammar evidence and seed execution separately.
 
 ### Recovery before self-hosting
@@ -317,7 +317,7 @@ At [764ab34](https://github.com/e-wrks/cod/blob/764ab340fa307d603507e65302fb734d
 **Current compiler baseline.** [CoD v0.8.8](https://github.com/e-wrks/cod-lang/releases/tag/v0.8.8)
 retains the v0.8.7
 [dot tokens](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/Source.md#dot-tokens).
-Keep the [seed reader](../Seed/Read.lean), [production lexer](../compiler/Lexer.cod)
+Keep the [seed reader](../translator/src/CoD/Body.hs), [production lexer](../compiler/Lexer.cod)
 and [pcl character predicates](../bundled/pcl/Characters.cod) aligned.
 Dropping dot from the operator alphabet alone would split the wildcard.
 Recognize the longest of `.`, `..`, `..=` and `...` outside numerals.
@@ -422,7 +422,7 @@ to these three questions.
 
 Development supplies the before and after evidence with the PRs. Design
 reviews the actual caller and dependency changes at each stage. Reuse
-[independent builds and native clients](../workloads/positions/check.sh)
+[current build and workload checks](../workloads/README.md#check-the-production-path)
 and the [reader inventory](../compiler/Inventory.md).
 Record unresolved coupling, usability and cost issues alongside syntax coverage.
 
@@ -462,7 +462,7 @@ and synchronous return restores the earlier installation.
 and `parse_unit`. Keep collection, formation, grouping and the decision
 to publish inside it. Both operations return one finished bundle in
 the run's P. Visit that bundle before P retires. The temporary default
-check for `parse_unit` uses the [callback's own here](LeanSeed.md#lend-a-local-from-its-declaring-full-scope).
+check for `parse_unit` uses the [callback's own here](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#lend-a-local-from-its-declaring-full-scope).
 [Parser](../compiler/Parser.cod) starts a separate scope for
 `read_outline`. A [direct collection caller](../workloads/declarations/README.md#discover-requests-before-dependency-lookup)
 supplies its own scope. None of these clients needs access to the symbol.

@@ -1,6 +1,6 @@
 # Visit a completed diagnostic bundle
 
-[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
+[Example expectations](../README.md#retained-cod-examples) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
 
 [Review.cod](Review.cod) finishes a successful empty session, then registers
 five findings and finishes a failed parse. It restores a saved history and
@@ -14,7 +14,7 @@ edits the working issue **before** visiting the failed parse's bundle.
 | Exclusive ends | 276658 | At byte 4 the terminal span ends at 7. Two identical newer registrations end at 6. The oldest ends at 5. |
 | Restored span | 45 | Finishing again after restoration gives just the original span from 4 to 5. |
 
-The [repeatable check](../positions/check.sh) moves only the terminal start
+The [repeatable check](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) moves only the terminal start
 from 4 to 3. The second digit of the starts changes, giving 134447. The
 endpoints still occur in the same order.
 
@@ -29,7 +29,7 @@ first assertion. Giving the visit argument an independent owner in
 `original` fails at `is` before C generation.
 
 The [production reader](../projects/README.md#recognize-a-saved-diagnosis)
-groups the two comparisons. The [seed](../../design/LeanSeed.md#identify-a-registered-diagnosis)
+groups the two comparisons. The [seed](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#identify-a-registered-diagnosis)
 executes them under the common owner P.
 
 ## How the observer reads the result

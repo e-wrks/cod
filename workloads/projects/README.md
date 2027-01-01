@@ -14,25 +14,20 @@ The [v0.12.1 reader](../../compiler/Inventory.md#reserved-words-and-body-opening
 checks 41 reserved words and byte-adjacent double openings. For older
 revision comparisons use the [fixtures at the measured baseline](https://github.com/e-wrks/cod/blob/9e7368136bca567dfa04097fd8f48c3afca79028/workloads/projects/README.md).
 
-Run the [observer](Read.cod) from the repository root on a POSIX host.
+The [observer](Read.cod) is a [retained example](../README.md#retained-cod-examples).
+To prepare the edited sources independently on a POSIX host, run the
+[setup script](prepare.sh) from the repository root in a fresh directory.
 
 ```sh
-lake build
-(
-    set -eu
-    d=$(mktemp -d)
-    trap 'rm -rf "$d"' EXIT
-    .lake/build/bin/cod-lean . workloads/projects/__main__.cod > "$d/project.c"
-    cc -std=c11 -O1 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
-        -include "$d/project.c" bundled/os/file/InputPosix.c -o "$d/project"
-    ln -s "$PWD/bundled" "$PWD/workloads" "$PWD/compiler" "$d"
-    workloads/projects/prepare.sh "$d"
-    cd "$d"
-    ./project
-)
+d=$(mktemp -d)
+workloads/projects/prepare.sh "$d"
 ```
 
-The program prints `10` for the edited project and exits successfully.
+Keep the generated files together while inspecting the edits. The
+[current command checks](../README.md#check-the-production-path)
+build their own temporary projects.
+
+The observer expects `10` for the edited project and exits successfully.
 The [project interface](../../compiler/__modu__.cod) supplies the reader
 and its result types. In [Read.changed](Read.cod), give each edit a fresh
 `SyntaxTree` from `new_tree`. Pass its root `Document` to `read_project`.
@@ -235,7 +230,7 @@ The first element uses `r.expect("T")` as a statement. This consumes
 the token and discards its span. On the final arrow the caller binds
 `val past <- r.expect("->").past` and checks the end at byte 17 and
 the one finding covering [2,3). In each case the method requires the
-whole token before taking it. The [seed](../../Seed/Select.lean)
+whole token before taking it. The [earlier seed](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Select.lean)
 projects the saved product after the call. Calling again to read the
 field would find the end of input instead of the arrow. See CoD v0.8.8 [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
 The [pcl overloads](../../bundled/pcl/README.md#read-a-separated-list)
@@ -249,7 +244,7 @@ on the right of `spans.current =`. The old edge remains in place until
 construction succeeds. The observer reads [2,2) after the list, then
 `spans.current = r.retain()` selects the span of `->` in the same owner.
 Both targets are readonly. The observer checks [0,1) and [15,17)
-after that change. The [seed](../../Seed/Select.lean) checks permission
+after that change. The [earlier seed](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Select.lean) checks permission
 to change the binding separately from target access and nullability.
 A fixed pointer accepts initialization with null but forbids a later
 rebind. A rebindable reference still requires a non-null target.
@@ -298,10 +293,10 @@ need authority from the actual parse owner. The revision I remains
 readonly and L permits token updates without allocation. See CoD v0.8.8
 [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#owner-qualified-construction).
 
-[Seed formation](../../Seed/Form.lean) checks each declared role before
+[Seed formation](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Form.lean) checks each declared role before
 the caller can supply the same actual owner twice. It also records
 where to find that owner's storage. A reference in a view needs both
-the formal and component positions. The [selector](../../Seed/Select.lean)
+the formal and component positions. The [selector](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Select.lean)
 uses the same component path for an allocation as for a loan. It can
 also select `self.run.register_diagnostic` from the fixed target's type.
 
@@ -1860,8 +1855,8 @@ A lookalike declaration there also fails the String parent check.
 This exercises the production two-root reader. Stable package identity,
 checking the required `.iter()` member and direct array iteration remain
 separate. The native [projects entry](__main__.cod) now reads the
-full catalog through Policy, including [the unary abstract head](../../design/LeanSeed.md#select-an-unapplied-abstract-type)
-and [the empty family](../../design/LeanSeed.md#select-an-empty-procedure-family).
+full catalog through Policy, including [the unary abstract head](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#select-an-unapplied-abstract-type)
+and [the empty family](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#select-an-empty-procedure-family).
 The [dictionary exercise](../../design/Packages.md#what-the-dictionary-exercise-established)
 uses in-memory package facts separately from this two-root caller.
 
@@ -1969,7 +1964,7 @@ Both selections of `Draft` arrive as `Nodes`, one through `Chain`.
 The entry links two nodes with codes 13 and 42. The marked method
 `next_code` follows the first link to 42 and returns zero at the end.
 This checks the stored target and method through the shared spelling.
-The [native check](../positions/check.sh) expects
+The [native check](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) expects
 42. Marking `read` keeps its helper `raw` private to the defining file.
 [Private.cod](graph/Private.cod) loads the interface first, then fails
 at its own direct request for the private name.
@@ -2290,40 +2285,40 @@ rejection, and a failed constructor argument after an earlier edit.
 On success the supplied body receives the open progress snapshot in
 `saved` and sees the actual module closed by the time it resumes.
 Rejection runs the same cleanup without reaching the next assertion.
-It also installs an [independent copy](../../design/LeanSeed.md#transfer-a-snapshot-into-a-new-binding)
+It also installs an [independent copy](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#transfer-a-snapshot-into-a-new-binding)
 of an earlier item under the cap `Setup`.
-The item helper and cleanup also edit a [private free checkpoint](../../design/LeanSeed.md#reach-free-and-qualified-bits-through-the-same-operation).
+The item helper and cleanup also edit a [private free checkpoint](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#reach-free-and-qualified-bits-through-the-same-operation).
 After either exit the caller sees both edits. Leaving that caller
 restores the enclosing checkpoint.
-[Level.cod](writers/Level.cod) checks a [scalar transfer](../../design/LeanSeed.md#read-a-scalar-at-its-evaluation).
+[Level.cod](writers/Level.cod) checks a [scalar transfer](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#read-a-scalar-at-its-evaluation).
 The caller observes 10 after rejection whether or not the nested scope
 publishes 20. The separate product first receives 99 from the changed
 byte source. A single call to `mark` sets its flag and supplies 17
-for the [field write](../../design/LeanSeed.md#transfer-into-a-selected-destination).
+for the [field write](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#transfer-into-a-selected-destination).
 Both edits survive either departure.
-A nested installation also takes the byte as a [constructor argument](../../design/LeanSeed.md#prepare-a-selected-value-input).
+A nested installation also takes the byte as a [constructor argument](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#prepare-a-selected-value-input).
 The procedure call there records 17 only on the inner note. On leaving
 that scope the outer note still has its initial 99 and clear flag.
-See the [seed execution boundary](../../design/LeanSeed.md#install-progress-for-one-read)
+See the [seed execution boundary](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#install-progress-for-one-read)
 and CoD v0.8.9 [Initializing a bits symbol](https://github.com/e-wrks/cod-lang/blob/v0.8.9/spec/Calls.md#initializing-a-bits-symbol).
 
-[Completions.cod](writers/Completions.cod) checks [a call in a void return](../../design/LeanSeed.md#complete-a-return-through-a-call).
+[Completions.cod](writers/Completions.cod) checks [a call in a void return](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#complete-a-return-through-a-call).
 Both the outward return and rejection advance through the callee,
 relay and caller cleanups to step 4. After rejection, a direct full
 scope discards the result of `note()` and checks step 5. After a reset
 and the outward return, the full callback discards the same Boolean
 in a return. Resuming the relay advances from 5 to 6.
 
-[Flags.cod](writers/Flags.cod) runs the [scalar field loan](../../design/LeanSeed.md#lend-a-scalar-field-before-a-later-argument-grows-its-owner)
+[Flags.cod](writers/Flags.cod) runs the [scalar field loan](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#lend-a-scalar-field-before-a-later-argument-grows-its-owner)
 with two region widths. A later argument grows the owner before the
 nested callbacks set the flag and write 35 to the original word.
 
-[Prior.cod](writers/Prior.cod) keeps [two aliases of installed fields](../../design/LeanSeed.md#keep-a-loan-on-its-selected-installation).
+[Prior.cod](writers/Prior.cod) keeps [two aliases of installed fields](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#keep-a-loan-on-its-selected-installation).
 A forwarded callback edits the hidden pair. The deferred write through
 an alias reaches the earlier installation while the direct write follows
 the current binding, including on rejection.
 
-[Scoped.cod](writers/Scoped.cod) lends a [full scope's local](../../design/LeanSeed.md#lend-a-local-from-its-declaring-full-scope)
+[Scoped.cod](writers/Scoped.cod) lends a [full scope's local](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#lend-a-local-from-its-declaring-full-scope)
 to an allocating helper. One word is declared under an `if` in a full
 callback. Two grouping callbacks pass on a second word. The calls
 to `take` allocate through null pointers carrying two distinct earlier
@@ -2337,7 +2332,7 @@ pointer to `take`. The inner callback needs the regional controller for
 that allocation as well as the captured root for the increment to 21.
 
 [CheckReference.cod](writers/CheckReference.cod) installs a
-[scalar reference](../../design/LeanSeed.md#rebind-a-scalar-reference-in-a-cap)
+[scalar reference](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#rebind-a-scalar-reference-in-a-cap)
 in `Cells`. The helper allocates through the incoming owner even
 when `empty` returns null. It writes 21 to the inner word through the temporary
 binding. After restoration a direct transfer writes 11 to the outer word.
@@ -2346,21 +2341,21 @@ Two `perform` calls increment it to 13 and 14 while the second word
 remains 20. Then `behave` increments the second to 21.
 [FreeReference.cod](writers/FreeReference.cod) keeps both words in the
 outer scope. The snapshot of `(@cell)` stays at 10 after both writes.
-The [independent check](../positions/check.sh) changes only the first
+The [independent check](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) changes only the first
 installation from `first` to `(first)`. Those bits cannot supply the
 original place.
 These are execution checks in the projects client.
 
 ## Keep the invocation mode on a symbol call
 
-[Replay.cod](writers/Replay.cod) exercises the [lexical call](../../design/LeanSeed.md#call-a-procedure-symbol-lexically)
+[Replay.cod](writers/Replay.cod) exercises the [lexical call](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#call-a-procedure-symbol-lexically)
 in the executable projects client. The [entry](./__main__.cod) also
-selects `proc @initial_level` for [startup](../../design/LeanSeed.md#install-eligible-entry-families).
+selects `proc @initial_level` for [startup](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#install-eligible-entry-families).
 Its method supplies its own level, so both dynamic modes give 7 before
 the caller installs anything. The body of `@read` calls `current()`.
 The bare calls observe 10, 20 and 10 as the inner binding of `@level`
 comes and goes. The first needs no handler. Install `@read` at 10 and
-[replay it](../../design/LeanSeed.md#replay-an-installed-procedure)
+[replay it](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#replay-an-installed-procedure)
 twice under 20. Both `perform` calls observe 10, the intervening
 `behave` observes 20, and `current()` still gives 20. The following
 client checks all three spellings in retained syntax.
@@ -2421,7 +2416,7 @@ the ordinary `current()` read and the method of `@read` from
 in `next_level()` matches the result of `@read()` against
 `(10:UInt64) | at_start()` before updating the same slot. [Read.cod](Read.cod) visits both after the
 parse session ends. The executable client still calls the original
-`replay()`. The Lean seed's native case readers do not yet implement
+`replay()`. The earlier Lean seed's native case readers did not implement
 integer patterns.
 
 Under CoD v0.11.0 [Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#case-heads-and-control)
@@ -2697,7 +2692,7 @@ identity.
 through Rating. It publishes `@points` with `var`. This needs the copy
 of the function returning `UInt64` even though its input list is empty.
 If copying drops that alternative, no direct selection from Score can
-supply it here. See the [formed requirement](../../design/LeanSeed.md#represent-a-formed-requirement).
+supply it here. See the [formed requirement](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#represent-a-formed-requirement).
 
 [ScoreMethod.cod](writers/ScoreMethod.cod) imports `@score` as
 `@points`. The grant on that spelling cannot turn a variable into
@@ -3009,8 +3004,8 @@ and the direct `symbol from` selection have one defining key. The standalone
 `export proc @reuse` publishes that binding. The ordinary call `symbol()`
 retains its own name. The native [projects entry](__main__.cod) also
 selects the empty family from the original file. The seed checks the
-[open declaration](../../design/LeanSeed.md#select-an-empty-procedure-family)
-and runs that [ordinary initializer](../../design/LeanSeed.md#run-calls-in-a-dependency-prefix)
+[open declaration](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#select-an-empty-procedure-family)
+and runs that [ordinary initializer](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#run-calls-in-a-dependency-prefix)
 before the entry body. No policy handler is installed.
 
 [PolicyConflict.cod](writers/PolicyConflict.cod)
@@ -3801,7 +3796,7 @@ In TokenReader, `fail_at` uses `not::@reject` directly and `reject`
 uses `Grammar::@reject` twice. Both names identify the parent's symbol.
 The seed can now translate the repaired reader with both aliases in place.
 The [native scope caller](writers/Restoration.cod) installs the exit on
-an alias and invokes it through the child. See the [two cap tables](../../design/LeanSeed.md#reach-one-installation-through-several-cap-names).
+an alias and invokes it through the child. See the [two cap tables](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#reach-one-installation-through-several-cap-names).
 
 Only TokenReader changes between damage and repair. Replacing the
 three references with `@active` cannot make this private name visible
@@ -3888,8 +3883,8 @@ trees must call `cursor()` there in Selections. The checks also cover
 the `comma_list` signature in Parser, the grouped body and changed symbol in `fail_at`, and the span
 saved before `advance` in `take`. Moving a reported error still changes its
 expected site.
-This is a syntax and formation check. The native reader is still built
-with the Lean seed.
+This is a syntax and formation check. The archived comparison used
+the Lean seed to build the native reader.
 
 ## Read the run and retained revision constructors
 
@@ -4778,7 +4773,7 @@ an explicit conversion through UUID. The seed supports one unguarded
 statement arm with named `val` fields on a flat word product.
 The caller edits the original high or low word after conversion in
 each direction. The saved UUID and TypeId keep their original words.
-It then [updates the existing key](../../design/LeanSeed.md#replace-a-product-through-a-live-reference)
+It then [updates the existing key](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#replace-a-product-through-a-live-reference)
 with `key <- typed`. After `val copy <- typed`, writing `typed.high` into
 `typed.low` gives 11 there. The copy retains 13 and the original UUID
 retains 5. Replacing `typed` from the edited UUID gives that local a
@@ -7092,7 +7087,7 @@ The retained return groups `flag or (true && not(true))`. Each binary
 node carries the written operator's byte range. The grouping table
 gives `or` and `||` rank 1000, and `and` and `&&` rank 1100. Prefix
 `not` keeps its spelling at the same rank as `!`. The Lean seed
-executes this caller. Production grouping leaves evaluation to later
+executed this caller in the archived comparison. Production grouping leaves evaluation to later
 stages. See CoD v0.8.6 [Symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#symbolic-tokens-and-operations)
 and [Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Source.md#standard-operator-vocabulary).
 
@@ -7332,7 +7327,7 @@ catalog publishes neither name. The ordinary files in `os/path` and
 
 This read checks selection. Supplying the [host values](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#host-modules),
 checking use of each global and executing the initializer are separate.
-The [seed caller](../../design/LeanSeed.md#terminate-only-after-preparing-the-status)
+The [seed caller](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#terminate-only-after-preparing-the-status)
 also runs this dependency with and without an empty operand.
 The compiler process receives its own host arguments. With an explicit
 source selector, the launched program sees that written spelling at
@@ -7397,8 +7392,7 @@ absent revision and exact earlier message, with no published finding
 or conflict list. It leaves open how a
 future reader should deliver pending findings on interruption.
 
-The planned `cod` and `cfe` commands share this need. The current
-[Lean entry](../../Main.lean) runs the seed. These examples inspect
+The `cod` and `cfe` commands share this need. These examples inspect
 messages in memory. [Command diagnostic delivery](../../design/Diagnostics.md#delivery)
 also requires handling failed writes and final flushes before launch
 or publication.
@@ -7513,7 +7507,7 @@ and the [025a5d6 repeat](../../compiler/Inventory.md#integrated-reader-after-lis
 each read all 41 example entries, including the nested predicate entry,
 all 62 other modules at `examples/*/*.cod` and all 50 compiler files
 cleanly as separate entries, 153 sources in each survey.
-The [frontend run](../verify.py) translates and runs the reader clients.
+The [archived frontend run](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/verify.py) translated and ran the reader clients.
 Its roots client enumerates workload entries, direct workload modules
 matching `workloads/*/*.cod` and all compiler sources in the candidate,
 including [Progress.cod](../../compiler/grammar/Progress.cod). It reads

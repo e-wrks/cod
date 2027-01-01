@@ -1003,9 +1003,9 @@ next comma, the missing bottom and the later initializer. That run checked
 only the reader on those source texts.
 
 At that revision the lexical-record experiment reached the
-nonallocating owner restriction in [Form](../Seed/Form.lean). The ordinary `here` reader in
-[Read](../Seed/Read.lean) required `void` and the capture path in
-[Select](../Seed/Select.lean) could reject an outer lexical record.
+nonallocating owner restriction in [Form](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Form.lean). The ordinary `here` reader in
+[Read](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Read.lean) required `void` and the capture path in
+[Select](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Select.lean) could reject an outer lexical record.
 Exercise each operation independently, then run the combined grammar.
 Extend the seed and production readers for the settled features these
 callers need. Keep any unsupported syntax explicit until that stage

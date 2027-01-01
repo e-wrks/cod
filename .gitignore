@@ -1,2 +1,5 @@
+/.build/
+
+# Keep outputs from older checkouts out of commits.
 /.lake/
 /lake-manifest.json

@@ -1,6 +1,6 @@
 # Which Rune ends the spelling?
 
-[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 bounded input](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#bounded-input)
+[Example expectations](../README.md#retained-cod-examples) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 bounded input](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#bounded-input)
 
 [Spelling.cod](Spelling.cod) asks [rune_end](../../bundled/pcl/RuneInput.cod)
 for a spelling that begins with 界 and can continue with rockets. The two
@@ -12,7 +12,7 @@ the second accepts U+1F680.
 bytes. The tail accepts four bytes twice and rejects the final 界. The
 exclusive end is 1 + 3 + 4 + 4, so the program prints `12`.
 
-[The checks](../positions/check.sh) make the indicated predicate fail on
+[The checks](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) make the indicated predicate fail on
 every call in a disposable copy. The end offset alone would miss an extra
 call that returned false.
 

@@ -1,6 +1,6 @@
 # Locate a diagnostic span in a source revision
 
-[Build and run](../README.md#run-the-first-caller) · [CoD source](../../compiler/SourcePosition.cod) · [Caller](__main__.cod)
+[Example expectations](../README.md#retained-cod-examples) · [CoD source](../../compiler/SourcePosition.cod) · [Caller](__main__.cod)
 
 A diagnostic selects a half-open span `[first, past)` in the bytes it received.
 The caller needs both endpoint positions, including a possible end of file.
@@ -16,8 +16,7 @@ In the second input CRLF ends one line. Offset 7 is exactly the next line start.
 The two scalars `界🚀` occupy seven bytes. These observations follow from
 [CoD v0.8.6 source locations](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/BuiltinModules.md#source-locations).
 
-Run [`workloads/positions/check.sh`](../positions/check.sh) from the repository root.
-Both clean builds run this example. A scratch edit replaces the first revision's
+The [archived comparison](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) ran this example twice. A scratch edit replaces the first revision's
 LF with a space, keeping the byte count and both spans fixed. Its past position
 becomes **(1, 14)**. The second revision retains both original positions.
 Reusing the old line starts based on byte count alone would miss the change.
@@ -51,8 +50,8 @@ to this implementation.
    A failed call skips that delivery. Both pairs stay typed until the
    entry converts them to `UInt64` for printing after the second call.
 
-[Selection](../../Seed/Select.lean) checks the actual owner relationship,
-layout and requested write access for these calls. The [C runtime helpers](../../Seed/Runtime.lean)
+[Selection](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Select.lean) checks the actual owner relationship,
+layout and requested write access for these calls. The [C runtime helpers](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Runtime.lean)
 keep a lexical owner and positive 32-bit offset across backing movement.
 `SourceBytes` uses `ByteOffset` for both indices and the exclusive end.
 `SourceLines` uses UInt64 line indices and stores `ByteOffset` starts. The seed checks an

@@ -1,6 +1,6 @@
 # Name and operator boundaries
 
-[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.7 Unicode names and operator characters](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/Source.md#unicode-names-and-operator-characters)
+[Example expectations](../README.md#retained-cod-examples) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.7 Unicode names and operator characters](https://github.com/e-wrks/cod-lang/blob/v0.8.7/spec/Source.md#unicode-names-and-operator-characters)
 
 [Names.cod](Names.cod) asks [rune_end](../../bundled/pcl/RuneInput.cod) for
 a name, an operator and a second name in the same revision. Each scan starts
@@ -13,7 +13,7 @@ its offset unchanged. The three results are exclusive byte offsets.
 | `_9·𐐀x` | _9 | · | 𐐀x | 2 4 9 |
 | `é·∀` | e followed by U+0301 | · | Empty | 3 5 5 |
 
-The [checks](../positions/check.sh) use all three inputs. A digit continues
+The [archived checks](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) used all three inputs. A digit continues
 a name. The four-byte Deseret letter can start one. The combining mark
 continues the preceding letter without normalization. The grammar token ∀
 belongs to neither run.

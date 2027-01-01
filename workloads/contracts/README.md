@@ -6,8 +6,7 @@ contract with different successors. The six alternatives correspond to
 the [formation caller](../../compiler/Formation.cod). The payload records
 here keep only fields needed by the observer.
 
-Run `workloads/verify.sh HEAD milestone` from the repository root. The
-[driver](../positions/check.sh) expects `3` twice. It also rejects giving
+The [archived driver](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) expects `3` twice. It also rejects giving
 the receiver an edge into the provider, writing through an arm, choosing
 a wrong target, using the empty exit as bits, omitting an alternative and
 falling through the fallback of a guarded return.
@@ -31,7 +30,7 @@ fixed reference to a readonly record or named array. The seed places the
 tag in byte zero and its offset at byte 4 or 8 in the actual owner.
 An empty arm reads only the tag. A binding uses `const ref local = label`.
 
-The [mixed stored alternative](../../design/LeanSeed.md#stored-conditions)
+The [mixed stored alternative](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#stored-conditions)
 comparison uses `Names` in both owner widths. A spelling contains text
 and a branded byte length. A join holds two references to the same sum
 type. Writing the right child first, then receiving the left one first,

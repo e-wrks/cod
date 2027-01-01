@@ -2,23 +2,8 @@
 
 [CoD v0.8.5 native handles and loans](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/NativeInterop.md) · [Checked departures](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Calls.md#incoming-bindings-and-checked-departures) · [Compiler source files](../../design/Native.md#reading-compiler-source-files)
 
-Run the [byte observer](Read.cod) from the repository root on a POSIX host.
-
-```sh
-lake build
-(
-    set -eu
-    d=$(mktemp -d)
-    trap 'rm -rf "$d"' EXIT
-    .lake/build/bin/cod-lean . workloads/files/__main__.cod > "$d/read.c"
-    cc -std=c11 -O1 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
-        -include "$d/read.c" bundled/os/file/InputPosix.c -o "$d/read"
-    cd "$d"
-    printf 'a\000界🚀\r\n' > 图.bin
-    : > empty
-    ./read
-)
-```
+This [client](__main__.cod) is a [retained example](../README.md#retained-cod-examples).
+See the [current checks](../README.md#check-the-production-path).
 
 The expected output is `0 0 1 2 2 2`, one number per line.
 
@@ -42,7 +27,7 @@ is null. The original file still has its own bytes until the caller
 loads the absent path on that object too. See CoD v0.11.0
 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Storage.md#binding-access-and-placement).
 
-The [seed](../../Seed/Form.lean) admits this checked method with a required
+The [earlier seed](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Form.lean) admits this checked method with a required
 reference result. It uses the selected exception type and the same handler
 and owner checks as a checked free call. A `throws` clause grants no
 allocation permission. See CoD v0.8.8 [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#incoming-bindings-and-checked-departures).

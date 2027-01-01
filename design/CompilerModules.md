@@ -244,7 +244,7 @@ Require both the owner use and binder name to be present before
 `single_owner` can establish the role. Keep a gap, a mismatch and a
 matching complete pair distinct. A shared predicate on syntax used
 by both stages belongs below both, with no dependency on `Bindings`.
-Keep [the completed contract](LeanSeed.md#represent-a-formed-requirement),
+Keep [the completed contract](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#represent-a-formed-requirement),
 its constructors and exhaustive copy together until their dependencies
 on destination storage are explicit. Preserve the separate membership
 link on same-world inclusion. Rebuild the selected payload and its

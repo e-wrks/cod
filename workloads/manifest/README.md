@@ -1,17 +1,9 @@
 # Replay the four recovery manifests
 
-[Build](../README.md#run-the-first-caller) · [pcl coverage](../../bundled/pcl/README.md) · [CoD v0.8.5 parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api) · [Roadmap cases](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/ProductionCompilerRoadmap.md#preserving-diagnostic-hints-after-failed-recovery)
+[Example expectations](../README.md#retained-cod-examples) · [pcl coverage](../../bundled/pcl/README.md) · [CoD v0.8.5 parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api) · [Roadmap cases](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/ProductionCompilerRoadmap.md#preserving-diagnostic-hints-after-failed-recovery)
 
-Run from the repository root with the pinned Lean toolchain and a C11 compiler.
-
-```sh
-git rev-parse HEAD
-lake build
-d=$(mktemp -d)
-.lake/build/bin/cod-lean . workloads/manifest/__main__.cod > "$d/replay.c"
-cc -std=c11 -O1 -Wall -Wextra -Werror "$d/replay.c" -o "$d/replay"
-"$d/replay"
-```
+This [client](__main__.cod) is a [retained example](../README.md#retained-cod-examples).
+See the [current checks](../README.md#check-the-production-path).
 
 The program checks each rendered byte and prints the four message lengths
 in table order. Offsets are zero-based. The route excludes the final LF.

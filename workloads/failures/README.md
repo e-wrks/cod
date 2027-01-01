@@ -1,6 +1,6 @@
 # Choose a diagnostic for two alternatives
 
-[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#backtracking-at-choice)
+[Example expectations](../README.md#retained-cod-examples) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#backtracking-at-choice)
 
 [Choose.cod](Choose.cod) uses the UTF-8 revision `a界🚀!` under one
 source owner and the diagnostic under a separate [run owner](../runs/README.md).
@@ -13,7 +13,7 @@ It prints `4 5 7 9` once with 32-bit links and again with 64-bit links.
 | Retained custom message bytes | 7 | A custom finding wins at the same byte. Merging 界 and 🚀 keeps both messages, counting the repeated 🚀 once. |
 | Selected offset | 9 | A later failure at EOF wins even over the earlier custom finding. An earlier custom finding cannot replace it. |
 
-The [repeatable edit](../positions/check.sh) changes the second message
+The [repeatable edit](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) changes the second message
 to 界. The two messages now have the same spelling, so the third result
 becomes 3 in both runs. The input stays the same.
 

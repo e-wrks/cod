@@ -1,6 +1,9 @@
-# What the Lean seed builds for pcl
+# Historical pcl coverage
 
-[Client observations](README.md) · [Run every example](../../workloads/README.md#run-the-first-caller) · [CoD v0.8.8 parser contract](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#parser-library-api)
+[Client observations](README.md) · [Current checks](../../workloads/README.md#check-the-production-path) · [CoD v0.8.8 parser contract](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#parser-library-api)
+
+The [original observations](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/bundled/pcl/Inventory.md#reproduce-the-checks)
+used the retired Lean seed. Counts below describe that comparison.
 
 [Unicode data](README.md#unicode-data) supplies the predicates.
 The [operator client](../../workloads/context/Grammar.cod) checks both
@@ -58,7 +61,7 @@ keeps `@active` private. `RuneRead` has the constructors `AtEnd`,
 ## From source to native calls
 
 The 25 sources contain 248 callable bodies, including private helpers.
-The [client suite](../../workloads/positions/check.sh) exercises the seed
+The [client suite](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) exercises the seed
 on these sources. Distinguish authored bodies from emitted calls.
 The two Rules constructors and the two operation bodies
 are translated at the uses into allocation, field initialization and
@@ -144,8 +147,8 @@ implementation per cap in that family. It rejects conflicting definitions.
 It has no syntax for mandatory reductions on these heads. Multiple
 parents, conditional evidence and fallback selection remain open.
 
-The [body check](../../Seed/Supply.lean) uses the cap that admitted the
-implementation. The [composition](../../Seed/Select.lean) keeps the
+The [body check](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Supply.lean) uses the cap that admitted the
+implementation. The [composition](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Select.lean) keeps the
 actual cap of its two operands. Its private fields store their original
 receiver edges and invocation tags. The template's fresh result types
 prevent handing a field to an independently fixed scalar action parameter.
@@ -153,46 +156,3 @@ Each [native result variant](../../workloads/rules/README.md#translation-boundar
 forwards the current bindings. Invoking the
 composed action still requires the whole child cap, even when a branch
 will never run. See CoD v0.8.6 [Inheriting knowhow implementations through caps](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#inheriting-knowhow-implementations-through-caps).
-
-## Reproduce the checks
-
-Run from the repository root with [Lean 4.37.1](../../lean-toolchain)
-and a C11 compiler.
-
-```sh
-git rev-parse HEAD
-workloads/positions/check.sh
-lake build
-(
-    set -eu
-    d=$(mktemp -d)
-    trap 'rm -rf "$d"' EXIT
-    for example in rules manifest expressions; do
-        .lake/build/bin/cod-lean . "workloads/$example/__main__.cod" > "$d/$example.c"
-        cc -std=c11 -O1 -Wall -Wextra -Werror "$d/$example.c" -o "$d/$example"
-        "$d/$example"
-        readelf -d "$d/$example" | grep NEEDED
-    done
-)
-```
-
-The script builds the seed twice in fresh directories, compares generated
-C and checks each listed top-level client twice, plus the nested
-[argument-order caller](../../workloads/predicates/order/__main__.cod),
-source edits and failures. On Linux the three
-programs above required only libc. The quota reader printed `5 4 4 2 0`.
-The [example instructions](../../workloads/README.md#run-the-first-caller) list the
-other expected outputs.
-
-Before the shared token failure helper, a disposable build associated each selected link
-with its source declaration. Its C matched the normal build before adding
-a trace at each selected C function entry. The unchanged examples reached
-228 distinct bodies. The missing-leaf edit also reached `missing_result`.
-The [context client](../../workloads/context/README.md) now also reaches
-`reject_with_hints` directly after a missing optional suffix.
-The [choice client](../../workloads/choice/README.md) reaches
-`choice_hints` at entry and after recovery at the failed frame field.
-The [byte client](../../workloads/bytes/README.md) reaches
-`include_continuation` on immediate keyword, name and end-of-input misses.
-These observations establish that the calls ran. They do not exhaust
-possible inputs, type arguments, failures or branches.

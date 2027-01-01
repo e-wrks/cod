@@ -2,25 +2,8 @@
 
 [File acquisition](../../compiler/Files.cod) · [Bundled file contract](../files/README.md) · [Revision lifetimes](../../design/Parsing.md#locate-a-span-in-the-read-revision) · [CoD v0.8.8 byte positions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
 
-Run [the observer](Read.cod) on a POSIX host from the repository root.
-
-```sh
-lake build
-(
-    set -eu
-    d=$(mktemp -d)
-    trap 'rm -rf "$d"' EXIT
-    .lake/build/bin/cod-lean . workloads/sources/__main__.cod > "$d/read.c"
-    cc -std=c11 -O1 -Wall -Wextra -Werror -D_POSIX_C_SOURCE=200809L \
-        -include "$d/read.c" bundled/os/file/InputPosix.c -o "$d/read"
-    ln -s "$PWD/bundled" "$PWD/compiler" "$d"
-    cd "$d"
-    mkdir 编辑
-    printf 'a界!\r\n界🚀!' > 编辑/marks
-    sed 's/visible:GrammarMark/visible:/' bundled/pcl/State.cod > 编辑/State.cod
-    ./read
-)
-```
+This [client](__main__.cod) is a [retained example](../README.md#retained-cod-examples).
+See the [current checks](../README.md#check-the-production-path).
 
 The program prints `478` and the byte count of [Syntax.cod](../../compiler/Syntax.cod) on separate lines.
 
@@ -43,9 +26,9 @@ The program prints `478` and the byte count of [Syntax.cod](../../compiler/Synta
   and their members in [written order](Expected.cod), including binding
   and target qualifiers. [The caller](Read.cod#L57-L86) keeps source
   and line index outside the full scope that owns the parse run. It
-  drains the findings inside that block. After [block cleanup](../../design/LeanSeed.md#release-the-run-in-its-declaring-full-scope)
+  drains the findings inside that block. After [block cleanup](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#release-the-run-in-its-declaring-full-scope)
   it checks that the outline still refers to the
-  [original two arrays](../../design/LeanSeed.md#compare-the-arrays-kept-by-an-outline),
+  [original two arrays](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#compare-the-arrays-kept-by-an-outline),
   reads the second line start and uses the source to spell the declarations.
   The outline carries no publication or parser state.
 * For an absent file the compiler gets null. For a directory it gets a

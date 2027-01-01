@@ -72,7 +72,7 @@ unsupported demand before emitting usable output.
 
 ## End the distinction at world formation
 
-Only world formation may distinguish local and imported declarations. The production compiler uses [one region per world](CompilerState.md#one-region-per-module-world). The Haskell translator must confine references **starting at formation**. The [earlier Lean seed](LeanSeed.md#interleave-work-on-isolated-module-worlds) used a separate local reference type.
+Only world formation may distinguish local and imported declarations. The production compiler uses [one region per world](CompilerState.md#one-region-per-module-world). The Haskell translator must confine references **starting at formation**. The [earlier Lean seed](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#interleave-work-on-isolated-module-worlds) used a separate local reference type.
 
 Carry the [defining identity](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#declaration-identities) through an authorized publication. Rebuild the type, family, member and signature references in the receiver, including nested fields whose types have no local spelling. Preserve required layout facts without introducing names, extension rights or private methods. Merge ordered parent lists under the [receiving rules](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#a-type-in-the-receiving-module-world). A set can discard the difference between Handling first and Peak first.
 

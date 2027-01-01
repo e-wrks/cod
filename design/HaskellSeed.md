@@ -7,10 +7,10 @@ tool under `translator/`. Use `cod-seed-translator` for the executable
 and `seed-translator` on the [project board](../README.md#current-work).
 
 Start from [cfe](../compiler/cfe/__main__.cod) and [cod](../compiler/cod/__main__.cod).
-They share [Command.cod](../compiler/Command.cod). The immediate target is
-the compiler and its selected dependencies, including bundled pcl. The
-[earlier reader result](../compiler/Inventory.md#reserved-words-and-body-openings)
-belongs to the Lean route. The Haskell build still has to demonstrate it.
+They share [Command.cod](../compiler/Command.cod). Both
+[read the compiler sources](../README.md#production-compiler) including
+bundled pcl. The open [successor build](Bootstrap.md#what-each-build-establishes)
+must complete preparation and produce a runnable compiler.
 
 [Build the translator and inspect both source lists](../translator/README.md#build-and-read-the-compiler-inputs).
 At `933e305f` the two commands select 100 common sources and one entry

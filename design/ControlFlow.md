@@ -73,7 +73,7 @@ In [Relay.cod](../workloads/output/Relay.cod), `forwarded` supplies
 `emit("b")` with no writer installed. Only `during` supplies `@sout`.
 Switching to the supplier's bindings would lose the only writer.
 Calling the body again after `during` finishes would require a new
-supply. The [seed's entry pointer](LeanSeed.md#share-dynamic-context)
+supply. The [seed's entry pointer](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#share-dynamic-context)
 stays unchanged throughout both forwarding and invocation. Production
 scheduling and the physical location of the live table remain open.
 
