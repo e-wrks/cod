@@ -147,8 +147,38 @@ Keep byte literals and whole-token matching distinct. On `..=`,
 for the wildcard must leave the entire leaf untouched. Preserve the
 [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision)
 of existing callers, including the distinct saved positions in
-[committed recovery](#recover-a-committed-item). No new API or
-storage scheme is specified here.
+[committed recovery](#recover-a-committed-item).
+
+### Indexed input contract
+
+**Planned.** pcl owns the readonly nominal `IndexedInput[E,I]`.
+The selected input view must publish the conformance. Current
+[byte clients](SourceStorage.cod) still use the released API.
+
+| Readonly operation | Result | Valid positions |
+| --- | --- | --- |
+| `input.size` | Exclusive end of type `I` | Independent of the cursor |
+| `input[i]` | The element of type `E` at `i` | `[0,size)` |
+| `input.byte_offset(i)` | Original `ByteOffset` | `[0,size]` |
+
+Reuse size and indexed read. Only the byte mapping needs a new member.
+No separate start, next, end or item member is needed. Every provider
+promises dense zero-based integer positions. Leave `I` an ordinary type
+parameter without a constraint, nominal bound or knowhow requirement.
+Check zero, comparison and a one-element advance yielding `I` wherever
+the specialized caller uses them, with the selected operators and
+brand rules. Reading or mapping alone makes no progress.
+At EOF map to the original byte size, including trailing trivia, without
+an element read. The empty input maps zero to zero.
+
+Use `UInt8` and `ByteOffset` for `SourceBytes` with identity mapping.
+The [production client](../../design/Parsing.md#index-the-input-in-its-own-domain)
+supplies its own index and immutable leaves, including comments,
+whitespace and malformed spellings. Each readable position maps to
+that same leaf's starting byte. The grammar controls trivia consumption.
+Restore the saved index on retry. Preserve an interior diagnostic byte
+independently of the recovery position. See the
+[owner and index example](https://github.com/e-wrks/cod-lang/blob/main/docs/IdiomaticCoD.md#keep-the-input-index-with-its-revision).
 
 ## Read another rule on the same input
 
