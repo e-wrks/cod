@@ -13,6 +13,42 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Consume the opener once
+
+At [9a86a0e8](https://github.com/e-wrks/cod/tree/9a86a0e8948e8b0163b9d104d80163f534883925),
+[constructor_inputs](Parser.cod#L2975) checks the opener and saves
+its first byte. [value_list](Parser.cod#L307) then evaluates
+`r.take():void`. The [selected result](checking/Calls.cod#L1570)
+keeps its ByteSpan contract. [Preparation](Values.cod#L3318) uses
+the ordinary pair result, so the advance has to succeed before the
+list begins. Only the caller ignores the delivered span. The
+[free call](checking/Scalars.cod#L781) supplies the trailing element
+as the first formal and keeps the outside test last. See CoD v0.13.1
+[normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context)
+and [argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults).
+
+The [bounded exception caller](#update-a-copy-of-the-exception-name)
+now uses the actual value_list and boundary test. It still omits
+cause, fresh and field forms. The comparison advances one token per
+element and omits deferred gap reporting. In `(; )` and `(x,; )`
+that element consumes the semicolon with ConstructorArgument as host.
+Changing only the host to ModuleItem leaves the semicolon current
+and records a missing close at its first byte. In `(x;` the decision
+after the element distinguishes rejection from that same insertion.
+A forced failure after advancing over the opener kept the advance
+and bypassed list execution and the final records.
+
+The 128-source observer gave 24,864 comparisons across packaged
+`-O0` and `-O2`, both matching widths, shared and separate source
+storage, moving growth and each failed reservation. The deferred
+reports in incomplete_argument and constructor_inputs, full
+make_exception and intact collect still withheld output.
+
+With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `43d56254` and cod `c62b6264` read all 137
+sources including 24 pcl through EOF, 2,269,050 and 2,269,032 bytes.
+Both stopped at preparation with status 1.
+
 ### Update a copy of the exception name
 
 At [0702642f](https://github.com/e-wrks/cod/tree/0702642f32be88b888ae12dec107064f8a0777ee),
