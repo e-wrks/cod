@@ -7,7 +7,7 @@ using "pcl" ByteSpan
 using "./Syntax.cod" {
     Unit, Routine, MethodGroup, Parameter, ArgumentDemand, HereInput, Knowhow, KnowhowOperation,
     Statement, Block, InstallationSite, LocalMethod, HandlerList, CatchClause, FinallyClause,
-    MethodArms, MethodArm, ArmBody { BracedMethod, BareMethod },
+    RegionOptions, MethodArms, MethodArm, ArmBody { BracedMethod, BareMethod },
     Argument, Expression, ExpressionKind, Alternatives, CallbackLiteral, CallbackHead,
 }
 
@@ -72,6 +72,12 @@ func child_contracts(parts:ContractParts in N, value:const Expression in N) -> v
 
 export func value_contracts(parts:ContractParts in N, value:const Expression in N)
     -> void ∀[owner N] {
+    # The reader separates region options from the following root inputs.
+    # A constructor with the same spelling can have ordinary arguments.
+    case value.options of {
+        null -> {}
+        ref options:const RegionOptions in N -> { argument_contracts(parts, options.entries) }
+    }
     case value.kind of {
         Group -> { child_contracts(parts, value) }
         # ConcreteCases visits arm bodies from the committed sites.
