@@ -6,6 +6,7 @@ using "./Lexical.cod" check_lexical
 using "./Brackets.cod" check_brackets
 using "./Payloads.cod" check_payloads
 using "./Operands.cod" check_operands
+using "./CallArguments.cod" check_call_arguments
 using "./Initializer.cod" { check_initializer, check_boundaries, check_sides }
 using "./Multiple.cod" check_multiple
 using "./Blocks.cod" check_blocks
@@ -123,6 +124,7 @@ check_lexical()
 check_brackets()
 check_payloads()
 check_operands()
+check_call_arguments()
 check_initializer()
 check_multiple()
 check_blocks()
