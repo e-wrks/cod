@@ -13,6 +13,46 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Capture the allocator for a local construction
+
+In [read_module](Revision.cod#L130-L141), the progress callback
+asks for a unit in N, resolutions in D and bodies in N. The owner
+argument of `new_unit() where [N -> N]` supplies no value expression
+that would cause the body to load the document controller. Previously
+the supplier saved the component but LLVM rejected its undefined use.
+Fixing the unit alone exposed the same omission at `make Resolutions`.
+See CoD v0.13.1 [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#owner-qualified-construction).
+
+[Construction](Values.cod#L3616-L3665) uses the selected call’s
+allocator or the [actual record creation](Values.cod#L3738-L3753).
+The unfinished function receives the [same component](Values.cod#L172-L209)
+as an explicit value use of that formal. Identity comes from the
+checked supplier and argument. No second pass over the names visible
+at group exit is needed. That list can omit a branch-local declaration.
+Allocation stays at the original step, and the owning routine retains
+cleanup. A forwarded result destination keeps its separate position.
+
+At [2f246beb](https://github.com/e-wrks/cod/tree/2f246beb0cb4a303e9525258a1af6bd5ba83aba1)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `8a8a0942` and cod `b48b29fa`.
+Each read 137 files including 24 pcl through EOF (2,489,974 and
+2,489,956 bytes), then stopped at preparation with status 1 and no
+successor. Both [protected saves](../design/Building.md#run-the-protected-project-read)
+passed. A private 32-bit comparison kept the world and progress group
+through `Bodies`, then returned `run.finish_diagnostics(issue)`.
+With the earlier outer bounds and `analyze` testing an empty bundle,
+17 variants per saved entry passed 680 checks each.
+
+Fifteen emitted modules passed 11,200 additional checks at packaged
+`-O0` and `-O2`. The observer checked controller identity and zero
+links through growth, refused each allocation and checked release.
+The normal components 1 and 6 exchanged positions with the formals.
+Omitting the request callback put the document at 0. Other variants
+changed the grants, allocated two units in different owners, named
+the document separately or reserved resolutions only for seven bytes.
+An assertion directly after the fixed bodies binding remains pending.
+The actual `parse_source` still needs the world root in that group.
+
 ### Use the analysis result in the saved command
 
 The [present file arm](Project.cod#L112-L123) notifies the source
@@ -66,7 +106,7 @@ v0.13.1 [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.
 
 At [6f7db632](https://github.com/e-wrks/cod/commit/6f7db63226871663da3ec583d9766c30bf1a30a2)
 the [checked array receipt](checking/Regions.cod#L664-L674)
-can use [the ordinary call](Values.cod#L3680-L3700) when the
+can use [the ordinary call](https://github.com/e-wrks/cod/blob/6f7db63226871663da3ec583d9766c30bf1a30a2/compiler/Values.cod#L3680-L3700) when the
 destination is a formal of this activation and the widths agree.
 [Operand preparation](Values.cod#L3557-L3614) passes the allocator's
 controller and retains the returned offset. A placement alone does
