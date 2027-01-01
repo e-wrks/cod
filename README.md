@@ -8,7 +8,7 @@ None.
 
 ### Dev
 
-- **In progress** `ffe` — [Format argument contracts](design/Parsing.md#format-an-argument-contract) on local methods in [braced method arms](design/Parsing.md#preserve-the-method-boundary). Next cover installations inside `catch` and `finally`.
+- **In progress** `ffe` — [Format argument contracts](design/Parsing.md#format-an-argument-contract) on local methods in `catch` and `finally`. Next check local methods in trailing callbacks on [projected calls](design/Parsing.md#format-one-revision).
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
 - **In progress** `prod-compiler` — Restore [choice history](bundled/pcl/Choice.cod#L272-L302) and check the [selected assignments](bundled/pcl/Parsing.cod#L106-L114) through their supplied bodies.
 - **Planned** `prod-compiler` — [Highlight damaged revisions](design/Parsing.md#highlight-a-damaged-revision). First retain written occurrences through damage, then refine them with [source-module facts](design/CompilerState.md#display-the-source-modules-answer).
@@ -29,7 +29,7 @@ None.
 | --- | --- | --- |
 | [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [a5afea8a](compiler/Inventory.md#specialize-the-local-choice-pointer) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
-| [Format For Ever](design/Parsing.md#format-one-revision) | [At cbda22e2](workloads/README.md#format-a-file) wrapping a local action parameter preserved the preceding bare call and the two method arms. 181 of 191 sources formatted twice identically. | Complete canonical layout. Ten sources contain overlong spellings. |
+| [Format For Ever](design/Parsing.md#format-one-revision) | [At 1f3eb76e](workloads/README.md#format-a-file) handler formatting kept `defer catch` distinct from `defer {} catch`. 181 of 191 sources formatted twice identically. | Complete canonical layout. Ten sources contain overlong spellings. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
 | [Two commands](design/Building.md#one-compiler-two-entries) | [Both entries](workloads/launch/commands.py) compile [guarded exits](design/Building.md#keep-the-launch-count-at-execution), the [root and entry checks](design/Building.md#run-the-entry-name-check) and the checked [usage branch](design/Building.md#run-the-protected-usage-branch) through LLVM. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |
 | [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes) | Production can build both entries through the [entry name check](design/Building.md#run-the-entry-name-check) with a bounded continuation. | Build the successor with production alone and run it on an independent input. |

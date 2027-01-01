@@ -194,6 +194,7 @@ def contracts(command, path):
     demand = "[arg P, A -> P] action k"
     tail = ":[P -> B] in G"
     canonical = "∃" + demand + tail
+    marked = "effect @g(" + canonical + ") -> B {}"
     for marker in ("", "∃", "∃\n"):
         written = marker + demand + tail
         for outer in [
@@ -208,6 +209,16 @@ def contracts(command, path):
             "proc f() -> void {{ if (ok) {{ effect @g({}) -> B {{}} }} }}",
         ]:
             check(outer.format(written), outer.format(canonical))
+
+        # The empty block registers different work from a bodyless deferred
+        # handler. Keep it exactly where written while visiting later catches.
+        local = "effect @g(" + written + ") -> B {}"
+        for start in ("try {}", "defer", "defer {}"):
+            for handler in (" catch (e:const E) {{ LOCAL }}", " catch (e:E) {} catch (f) { LOCAL }",
+                            " catch (e) {} finally { LOCAL }"):
+                check(start + handler.replace("LOCAL", local), start + handler.replace("LOCAL", marked))
+        for start in ("try {}", "defer {}"):
+            check(start + " finally { " + local + " }", start + " finally { " + marked + " }")
 
         before = "func rate(n:UInt64) -> UInt64 of { (0:UInt64) => read_fee(); (x:UInt64) => { effect @g("
         after = ") -> B {}; 1 } }"
@@ -230,11 +241,13 @@ def contracts(command, path):
     check("proc f([arg P,A->P]\naction\nk" + tail + ") -> B forall [view A,view B] {}"
           "\nval y <- f(k) where [UInt64 -> A]",
           "proc f(" + canonical + ") -> B ∀[view A, view B] {}\nval y <- f(k) where [UInt64 -> A]")
-    for source in ["val arg <- items[arg]", 'val s <- "[arg P, A -> P]" # ∃',
+    for source in ["defer log(k,)", "val arg <- items[arg]", 'val s <- "[arg P, A -> P]" # ∃',
                    "proc f(action k:[P -> B] in G) -> B { return k(x) }",
                    "export cap X { export proc @f(x:T) -> B }"]:
         check(source, source)
-    for source, reason in [("proc f(∃∃" + demand + tail + ") -> void {}", b'expected "["'),
+    for source, reason in [("try { " + marked + " }", b"catch or finally after try"),
+                           ("defer catch (e) { " + marked + " } finally {", b"unexpected end of input"),
+                           ("proc f(∃∃" + demand + tail + ") -> void {}", b'expected "["'),
                            ("proc f([arg P, A -> P] x:T) -> void {}", b'action input')]:
         path.write_text(source)
         result = invoke(command, path)

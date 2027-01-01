@@ -122,13 +122,20 @@ binds P for `A -> P`. Check both block forms after formatting. In a
 placement preview, preserve an entire `audit(...);` containing a case while
 inserting the marker in a sibling arm. A later syntax error must withhold the output.
 
+Compare local methods in the first and [second catch](projects/README.md#follow-a-second-handler-and-finally)
+and in a finalizer with and without catches. Keep `defer {} catch` distinct
+from [a bodyless deferred handler](projects/README.md#visit-deferred-failures-without-a-delayed-block).
+Compare the exact bytes twice, including both brace forms and a deferred
+call with a trailing comma. Missing handlers on `try` or a truncated
+finalizer must withhold the replacement.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [cbda22e2](https://github.com/e-wrks/cod/tree/cbda22e20f1bf93d218e6a89b4174f7f4fd399b0)
+At [1f3eb76e](https://github.com/e-wrks/cod/tree/1f3eb76eae39776880d3d84a857e506fd899862a)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained
