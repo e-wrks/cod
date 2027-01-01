@@ -7,13 +7,13 @@ using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, matches }
 using "./../Entry.cod" { grouped_write, binding_for }
 using "./Runes.cod" { scalar_literal, decode_inputs, append_inputs }
-using "./../Syntax.cod" { Expression, ExpressionKind, CaseItems, CaseArm, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
+using "./../Syntax.cod" { Expression, ExpressionKind, CaseItems, CaseArm, Alternatives, Operation, Argument, Statement, StatementKind, PlaceAliasSite, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
 using "./../Formation.cod" { links_to, CaseCandidate, selected_pattern, inferred_members, same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
 using "./../formation" { BodySignature, DefinitionKey, ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { WordReference, NullableProduct, RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" { view_input, formal_component }
-using "./Locals.cod" { Environment, matches_local_role, reference_origin, visible_slot, field_owner, local_input, fixed_input, relay }
+using "./Locals.cod" { Environment, bound_value, matches_local_role, reference_origin, visible_slot, field_owner, local_input, fixed_input, relay }
 using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
@@ -1858,35 +1858,41 @@ func iteration(ctx:Context in N, item:const Statement in N, op:const Operation i
     return true
 }
 
-# The line counters use a writable UInt64 local and a contextual numeral.
+# Line counters and parser cuts both add a contextual numeral to UInt64.
 # Withhold any selected method until its result can be transferred too.
-func increment(ctx:Context in N, write:const Transfer in N, rhs:const Expression in N) -> bool ∀[owner N] {
-    if (write.destination.kind != (Name:ExpressionKind) || rhs.kind != (Integer:ExpressionKind)) return false
-    case local(ctx, write.destination) of {
+func add_literal(ctx:Context in N, write:const Transfer in N, left:const CheckedValue in N,
+    rhs:const Expression in N) -> bool ∀[owner N] {
+    if (rhs.kind != (Integer:ExpressionKind)) return false
+    case left.target of { UInt64Type -> {}; _ -> { return false } }
+    case family(ctx, write.marker.first + 3:ByteLength, write.marker.past) of {
         null -> { return false }
-        ref slot:const ValueSlot in N -> {
-            if (!slot.writable) return false
-            case slot.target of { UInt64Type -> {}; _ -> { return false } }
-            const ref left = record(ctx, write.destination, AddToSlot:ValueAction, slot.target)
-            left.slot = slot
-            case family(ctx, write.marker.first + 3:ByteLength, write.marker.past) of {
+        ref use:const FreeUse in N -> {
+            if (use.role != (OperatorFamily:FreeRole) || use.facility != (StandardAddition:Facility)) return false
+            case number(ctx, rhs, left.target) of {
                 null -> { return false }
-                ref use:const FreeUse in N -> {
-                    if (use.role != (OperatorFamily:FreeRole) || use.facility != (StandardAddition:Facility)) return false
-                    case number(ctx, rhs, slot.target) of {
-                        null -> { return false }
-                        ref right:const CheckedValue in N -> {
-                            case use.methods of {
-                                null -> { return true }
-                                ref methods:const FreeMethods in N -> {
-                                    const ref call = application(write.destination, use)
-                                    return select_binary(call, methods, left, right) == (NoApplicableMethod:CallCheck)
-                                }
-                            }
+                ref right:const CheckedValue in N -> {
+                    case use.methods of {
+                        null -> { return true }
+                        ref methods:const FreeMethods in N -> {
+                            const ref call = application(write.destination, use)
+                            return select_binary(call, methods, left, right) == (NoApplicableMethod:CallCheck)
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+func increment(ctx:Context in N, write:const Transfer in N, rhs:const Expression in N) -> bool ∀[owner N] {
+    if (write.destination.kind != (Name:ExpressionKind)) return false
+    case local(ctx, write.destination) of {
+        null -> { return false }
+        ref slot:const ValueSlot in N -> {
+            if (!slot.writable) return false
+            const ref left = record(ctx, write.destination, AddToSlot:ValueAction, slot.target)
+            left.slot = slot
+            return add_literal(ctx, write, left, rhs)
         }
     }
 }
@@ -1949,6 +1955,47 @@ func destination(ctx:Context in N, dest:const Expression in N) -> ptr const Chec
                 ref place:const ValueSlot in N -> { if (!place.writable) return null in N }
             }
             return left
+        }
+    }
+}
+
+# The only use is the immediately following update. No operand can
+# rebind the receiver between selecting this field and writing it.
+export func alias_increment(ctx:Context in N, check:Checking in N, env:Environment in N,
+    item:const Statement in N, place:const Expression in N, update:const Statement in N) -> bool ∀[owner N] {
+    case update.next of { null -> {}; _ -> { return false } }
+    if (update.kind != (ValueTransfer:StatementKind)) return false
+    case item.alias of {
+        null -> { return false }
+        ref site:const PlaceAliasSite in N -> {
+            case site.fixed of { null -> {}; _ -> { return false } }
+            case site.mode of { null -> {}; _ -> { return false } }
+            case site.colon of { null -> {}; _ -> { return false } }
+            case site.slot of { null -> {}; _ -> { return false } }
+        }
+    }
+    ctx.local = env.current
+    ctx.free = check.current
+    case destination(ctx, place) of {
+        null -> { return false }
+        ref field:const CheckedValue in N -> {
+            if (field.operation_kind != (ReadField:ValueAction)) return false
+            env.current = ctx.local
+            case update.transfer of {
+                null -> { return false }
+                ref write:const Transfer in N -> {
+                    if (!bound_value(env, item, write.destination) ||
+                        !named(ctx.source, write.marker.first, write.marker.past, "<-:+")) return false
+                    case update.value of {
+                        null -> { return false }
+                        ref rhs:const Expression in N -> {
+                            if (!add_literal(ctx, write, field, rhs)) return false
+                            check.current = ctx.free
+                            return true
+                        }
+                    }
+                }
+            }
         }
     }
 }
