@@ -9,7 +9,7 @@ using "pcl" { ByteSpan, SourceBytes, Diagnostic, UnexpectedKind, Expectation }
 using "compiler/Concrete.cod" {
     RevisionId, ConcreteRead { Complete, MisplacedItems, Damaged }, ConcreteTree, PartialTree,
     read_concrete, replay_bytes, lexical, Lexical, Piece, PieceRole, TokenKind,
-    ProtectedStatement, protected_statement, ProtectedLayout, protected_layout, Occurrence,
+    ProtectedStatement, protected_statement, ProtectedLayout, protected_layout, ProtectedSection, Occurrence,
 }
 using "compiler/Syntax.cod" {
     Unit, Routine, Block, Statement, StatementKind, TypeUse, Transfer, RawMode, RegionBorrow,
@@ -267,14 +267,15 @@ func render(read:const ConcreteRead in N, id:RevisionId, semi:ByteOffset)
     case protected_layout(read) of {
         null -> { assert false }
         ref parts:const ProtectedLayout in N -> {
-            assert parts.revision == id && parts.fragment.missing.first == semi
+            assert parts.revision == id && parts.first.fragment.missing.first == semi
             case format_protected(parts) of {
                 ProtectedWidth {} -> { assert false }
                 ProtectedOutput { val revision <-, const ref bytes = output,
-                    const ref report = finding } -> {
+                    const ref section = first } -> {
+                    const ref report = section.fragment.finding
                     assert revision == id && report.offset == semi
                     assert report.unexpected_past == semi + 1:ByteLength
-                    assert expectation(report, parts.fragment.statement.kind)
+                    assert expectation(report, parts.first.fragment.statement.kind)
                     return bytes
                 }
             }
@@ -536,6 +537,28 @@ proc missing_type(text:const String in T, at:ByteOffset) -> void ∀[const owner
     assert named(copy, at, at + 3:ByteLength, "= ;")
 }
 
+proc adjacent_pair(text:const String in T) -> void ∀[const owner T] {
+    const ref input = text_bytes(text) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(input, 73:RevisionId, errors)
+    const ref copy = replay_bytes(read) where [here -> R]
+    assert same(input, copy)
+    case protected_layout(read) of {
+        null -> { assert false }
+        ref parts:const ProtectedLayout in here -> {
+            case parts.first.editable of { null -> {}; _ -> { assert false } }
+            case parts.first.next of {
+                null -> { assert false }
+                ref second:const ProtectedSection in here -> {
+                    assert parts.first.fragment.site.past == second.fragment.site.first
+                    assert second.fragment.site.first == second.fragment.statement.first
+                    case second.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+        }
+    }
+}
+
 export proc check_boundaries() -> void {
     boundary("proc a() {}\nregion count:const Module in pkg # =\r\n ;\nproc b() {}", false)
     boundary("proc a() {}\nregion count:T <- ;\nproc b() {}", false)
@@ -559,15 +582,18 @@ export proc check_boundaries() -> void {
     boundary("proc a() {}\nconst val count <-:+ ;\nproc b() {}", false)
     boundary("proc a() {}\nconst ref count <- ;\nproc b() {}", false)
     boundary("proc a() {}\nconst ref count:T;\nproc b() {}", false)
-    boundary("proc a() {}\nref count:T = ; # keep\nother = ;\nproc b() {}", false)
+    adjacent_pair("proc a() {}\nref count:T = ; # keep\nother = ;\nproc b() {}")
     boundary("proc a() {}\ncount <-:++ ; # keep\nproc b() {}", false)
-    boundary("proc a() {}\ncount <-:+ ; # keep\nother = ;\nproc b() {}", false)
+    adjacent_pair("proc a() {}\ncount <-:+ ; # keep\nother = ;\nproc b() {}")
     boundary("proc a() {}\ncount = ; # keep\nproc b() { val y <- ; }", false)
     boundary("proc a() {}\ncount = ; # keep\n# separate\nproc b() {}", false)
     boundary("proc a() {}\nval y <- 1;\nval x <- ; # keep\nproc b() {}", true)
     boundary("proc a() {}\nval x <- ; # keep\nval z <- 2;\nproc b() {}", true)
-    boundary("proc a() {}\nval x <- ; # keep\nval z <- ;\nproc b() {}", false)
+    adjacent_pair("proc a() {}\nval x <- ; # keep\nval z <- ;\nproc b() {}")
     boundary("proc a() {}\nval x <- ; # keep\nproc b() { val y <- ; }", false)
+    boundary("proc a() {}\nval x <- ;\n# separate\ncount = ;\nproc b() {}", false)
+    boundary("proc a() {}\nval x <- ;\ncount = ;\nproc b() { val y <- ; }", false)
+    boundary("proc a() {}\nval x <- ;\ncount <-:++ ;\nval z <- ;\nproc b() {}", false)
     boundary("proc a() {}\nval x <- ; # keep\nproc b() {", false)
     boundary("proc a() {} val x <- ; # keep\nproc b() {}", false)
     boundary("proc a() {}\nval x <- ; proc b() {}", false)

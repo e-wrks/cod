@@ -3,13 +3,12 @@ default {}
 
 using "cod/operators" { (==), (<), (+), (-) }
 using "compiler/Concrete.cod" {
-    ConcreteTree, ProtectedLayout, ProtectedStatement, Occurrence, RevisionId,
+    ConcreteTree, ProtectedLayout, ProtectedSection, ProtectedStatement, Occurrence, RevisionId,
     append_item, layout_extent, following, matches,
     Columns, Extent, Gap, Form, SumPart, CasePart, ContractPart,
 }
 using "string/Builder.cod" StringBuilder
 using "bytes" { Bytes, ByteOffset, ByteLength, (+) }
-using "pcl" Diagnostic
 using "compiler/Spelling.cod" text_bytes
 using "./Spacing.cod" between
 using "./Contracts.cod" contract_width
@@ -21,11 +20,11 @@ export data FormatResult
     | Preview { revision:RevisionId, const ref output:const Bytes }
     | TooWide { const ref problem:const Occurrence }
 
-# The finding still identifies the input revision. Only a new read can
-# determine the position of the missing role in the formatted document.
+# Each detached finding still identifies the input revision. A new
+# read locates its missing role in the formatted document.
 export data ProtectedResult
     = ProtectedOutput {
-        revision:RevisionId, const ref output:const Bytes, const ref finding:const Diagnostic,
+        revision:RevisionId, const ref output:const Bytes, const ref first:const ProtectedSection,
     }
     | ProtectedWidth { const ref problem:const Occurrence }
 
@@ -225,36 +224,85 @@ func append_bytes(target:Bytes in R, start:ByteOffset, source:const Bytes in S)
     return at
 }
 
+# Keep protected bytes out of the text builder. Retain each editable
+# result until the final size is known, then copy each chunk once.
+data Chunk { const ref bytes:const Bytes, ptr next:Chunk }
+data Chunks { size:ByteOffset, ptr first:Chunk, ptr last:Chunk }
+
+func keep(chunks:Chunks in R, bytes:const Bytes in R) -> void ∀[owner R] {
+    const ref chunk = make Chunk in R { bytes = bytes; next = null }
+    case chunks.last of {
+        null -> { chunks.first = chunk }
+        ref last:Chunk in R -> { last.next = chunk }
+    }
+    chunks.last = chunk
+    chunks.size <- chunks.size + bytes.byte_length
+}
+
+func join(chunks:const Chunks in R) -> ref const Bytes in R ∀[owner R] {
+    const ref bytes = make Bytes(chunks.size, 0) in R
+    ptr cursor:const Chunk in R = chunks.first
+    val at <- 0:ByteOffset
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref chunk:const Chunk in R -> {
+                at <- append_bytes(bytes, at, chunk.bytes)
+                cursor = chunk.next
+            }
+        }
+    }
+    assert at == chunks.size
+    return bytes
+}
+
+func editable(chunks:Chunks in R, items:const Occurrence in R, column:Columns, final:bool)
+    -> ptr const Occurrence in R ∀[owner R] {
+    const ref out = make StringBuilder()
+    const ref layout = make Layout in R { prior = null; column <- column }
+    case write_items(items, layout, 0:Columns, false, out) of {
+        null -> {}
+        ref problem:const Occurrence in R -> { return problem }
+    }
+    if (final) { out.append("\n") }
+    const ref text = make String(out)
+    const ref bytes = text_bytes(text) where [R -> W]
+    keep(chunks, bytes)
+    return null in R
+}
+
 export func format_protected(parts:const ProtectedLayout in R)
     -> ref const ProtectedResult in R ∀[owner R] {
-    const ref left = make StringBuilder()
-    const ref right = make StringBuilder()
-    const ref layout = make Layout in R { prior = null; column <- 0:Columns }
-    case write_items(parts.prefix, layout, 0:Columns, false, left) of {
+    const ref chunks = make Chunks in R { size <- 0:ByteOffset; first = null; last = null }
+    case editable(chunks, parts.prefix, 0:Columns, false) of {
         null -> {}
         ref item:const Occurrence in R -> { return make ProtectedWidth in R { problem = item } }
     }
-    # Both separating gaps are already in the fragment. Only the end
-    # of the whole document gets a final newline from the formatter.
-    layout.prior = null
-    layout.column <- parts.column
-    case write_items(parts.suffix, layout, 0:Columns, false, right) of {
-        null -> {}
-        ref item:const Occurrence in R -> { return make ProtectedWidth in R { problem = item } }
+    ptr cursor:const ProtectedSection in R = parts.first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref section:const ProtectedSection in R -> {
+                keep(chunks, section.fragment.bytes)
+                cursor = section.next
+                case section.editable of {
+                    null -> {}
+                    ref items:const Occurrence in R -> {
+                        val final <- case cursor of { null -> true; _ -> false }
+                        case editable(chunks, items, section.column, final) of {
+                            null -> {}
+                            ref problem:const Occurrence in R -> {
+                                return make ProtectedWidth in R { problem = problem }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
-    right.append("\n")
-    const ref before = make String(left)
-    const ref after = make String(right)
-    const ref prefix = text_bytes(before) where [here -> W]
-    const ref suffix = text_bytes(after) where [here -> W]
-    const ref kept = parts.fragment.bytes
-    val size <- prefix.size + kept.byte_length + suffix.byte_length
-    const ref bytes = make Bytes(size, 0) in R
-    val at <- append_bytes(bytes, 0:ByteOffset, prefix)
-    at <- append_bytes(bytes, at, kept)
-    at <- append_bytes(bytes, at, suffix)
-    assert at == size
     return make ProtectedOutput in R {
-        revision <- parts.revision; output = bytes; finding = parts.fragment.finding
+        revision <- parts.revision; output = join(chunks); first = parts.first
     }
 }

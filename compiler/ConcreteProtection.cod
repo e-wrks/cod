@@ -12,8 +12,8 @@ using "./Syntax.cod" {
     Unit, Routine, Statement, StatementKind, TypeUse, Transfer, RegionBorrow, Expression, ExpressionKind,
 }
 
-# The fragment owns both separating gaps. A consumer must stop before
-# site.first and resume at following without emitting either gap again.
+# The preceding fragment already owns a shared gap, including any
+# same-line comment. Otherwise this fragment owns both separating gaps.
 export data ProtectedStatement {
     site:ByteSpan, const ref bytes:const SourceBytes,
     const ref statement:const Statement, const ref missing:const Expression,
@@ -51,9 +51,9 @@ func after_line(ptr start:const Piece in N, source:const SourceBytes in N)
 
 # Match both boundaries exactly. An intervening clean statement can
 # be a neighbor itself. Never stretch to the nearest routine across it.
-func bounded(unit:const Unit in N, first:ByteOffset, past:ByteOffset)
+func bounded(unit:const Unit in N, first:ByteOffset, past:ByteOffset, shared:bool)
     -> bool ∀[const owner N] {
-    val left <- false
+    val left <- shared
     val right <- false
     ptr routines:const Routine in N = unit.first
     val more <- true
@@ -154,13 +154,40 @@ func declaration_marker(item:const Statement in N, ptr head:const Piece in N,
     }
 }
 
+# Both the committed statement list and the lexical piece after
+# the verified line break must lead to this exact statement.
+func adjacent(left:const ProtectedStatement in N, item:const Statement in N)
+    -> bool ∀[const owner N] {
+    if (left.following.site.first != item.first) return false
+    case left.statement.next of {
+        null -> { return false }
+        ref next:const Statement in N -> {
+            return next.first == item.first && next.past == item.past
+        }
+    }
+}
+
 func surround(unit:const Unit in N, item:const Statement in N, missing:const Expression in N,
-    ptr start:const Piece in N, source:const SourceBytes in N, issue:const Diagnostic in P)
+    ptr start:const Piece in N, ptr prior:const ProtectedStatement in N,
+    source:const SourceBytes in N, issue:const Diagnostic in P)
     -> ptr const ProtectedStatement in N ∀[owner N, const owner P] {
     val first <- item.first
+    val shared <- false
     ptr head:const Piece in N = null
     ptr previous:const Piece in N = null
     ptr cursor:const Piece in N = start
+    case prior of {
+        null -> {}
+        ref left:const ProtectedStatement in N -> {
+            if (item.first < left.site.past) return null in N
+            cursor = left.following
+            if (item.first == left.site.past) {
+                if (!adjacent(left, item)) return null in N
+                head = left.following
+                shared <- true
+            }
+        }
+    }
     while (true) {
         case cursor of {
             null -> { return null in N }
@@ -170,7 +197,7 @@ func surround(unit:const Unit in N, item:const Statement in N, missing:const Exp
                     head = part.next
                 }
                 if (part.site.first == missing.first) {
-                    if (first == item.first || part.role != (Token:PieceRole) ||
+                    if ((!shared && first == item.first) || part.role != (Token:PieceRole) ||
                         part.kind != (Delimiter:TokenKind) || part.site.past != item.past ||
                         !named(source, part.site.first, part.site.past, ";")) return null in N
                     if (missing.kind == (MissingInitializer:ExpressionKind) &&
@@ -180,7 +207,7 @@ func surround(unit:const Unit in N, item:const Statement in N, missing:const Exp
                         ref next:const Piece in N -> {
                             if (next.role != (Token:PieceRole) ||
                                 next.kind == (TripleQuoted:TokenKind) ||
-                                !bounded(unit, first, next.site.first)) return null in N
+                                !bounded(unit, first, next.site.first, shared)) return null in N
                             return make ProtectedStatement in N {
                                 site <- make ByteSpan { first <- first; past <- next.site.first }
                                 bytes = copy_span(source, first, next.site.first) where [N -> S]
@@ -228,10 +255,15 @@ func statement_gap(item:const Statement in N, gap:const Expression in N,
 }
 
 export func protect_statement(unit:const Unit in N, ptr start:const Piece in N,
-    source:const SourceBytes in N, issue:const Diagnostic in P)
+    ptr prior:const ProtectedStatement in N, source:const SourceBytes in N,
+    issue:const Diagnostic in P)
     -> ptr const ProtectedStatement in N ∀[owner N, const owner P] {
     if (issue.unexpected != (UnexpectedBytes:UnexpectedKind)) return null in N
     ptr cursor:const Statement in N = unit.statements
+    case prior of {
+        null -> {}
+        ref left:const ProtectedStatement in N -> { cursor = left.statement.next }
+    }
     while (true) {
         case cursor of {
             null -> { return null in N }
@@ -242,7 +274,7 @@ export func protect_statement(unit:const Unit in N, ptr start:const Piece in N,
                         ref gap:const Expression in N -> {
                             if (gap.first != gap.past || gap.first != issue.offset ||
                                 !statement_gap(item, gap, source, issue)) return null in N
-                            return surround(unit, item, gap, start, source, issue)
+                            return surround(unit, item, gap, start, prior, source, issue)
                         }
                     }
                 }
