@@ -170,6 +170,35 @@ after the read. The [CLI comparisons](ffe/check.py) check each location,
 unexpected token, full message and order. These revision 90
 examples have no retained fragment.
 
+For several findings in one procedure, read this revision with LF and
+CRLF, ending at the closing brace.
+
+```cod
+proc f() {
+  count = ; # }
+  items[名].value <-:+ ;
+  val    good  <-  7;
+  val x <- ;
+}
+```
+
+| Expected label | Empty child | LF byte offset | CRLF byte offset |
+| --- | --- | --- | --- |
+| assignment source | `MissingSource` | 21 | 22 |
+| transfer source | `MissingSource` | 51 | 53 |
+| initializer | `MissingInitializer` | 86 | 90 |
+
+Check each semicolon and the whitespace from the end of `# }` to
+`items`. The clean binding keeps its own integer and terminator.
+The CLI also reads a variant with `proc later() { count <-:++ ; }`
+on line seven. Expect an additional `operand` at byte column 28,
+status 1 and empty stdout. The [observer](ffe/Blocks.cod) inspects
+the committed syntax after the session retires. The structured
+expectations belong to the live session. A separate check at
+`reports.visit` on this input confirmed each label and unexpected
+semicolon before retirement, including the later one at offset 117
+or 123 respectively.
+
 On revision 91 the same observer follows `protected_statement(read)`
 after the session ends. Check the detached `initializer` expectation,
 the semicolon, both neighbors in the retained block and the exact copy.
@@ -569,7 +598,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [5a458336](https://github.com/e-wrks/cod/tree/5a4583361b73a2a20e80f918051c3bac6190d8bc)
+At [c157a97f](https://github.com/e-wrks/cod/tree/c157a97f2f05d57c07df5aa3cadf9c96240445a8)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained
