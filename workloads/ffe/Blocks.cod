@@ -937,6 +937,25 @@ func procedure(ptr cursor:const Routine in N, written:const Lexical in N,
     }
 }
 
+func protected_bytes(read:const ConcreteRead in N, id:RevisionId)
+    -> ref const SourceBytes in N ∀[owner N] {
+    case protected_layout(read) of {
+        null -> { assert false }
+        ref parts:const ProtectedLayout in N -> {
+            assert parts.revision == id
+            case format_protected(parts) of {
+                ProtectedWidth {} -> { assert false }
+                ProtectedOutput { val revision <-, const ref output = output } -> {
+                    assert revision == id
+                    return output
+                }
+            }
+        }
+    }
+    const ref fallback = replay_bytes(read) where [N -> R]
+    return fallback
+}
+
 proc separate_procedures() -> void {
     const ref source = make StringBuilder()
     source.append("proc  a( ){\nval x <- ; # }\nval    good  <-  7;\n}\n")
@@ -966,12 +985,24 @@ proc separate_procedures() -> void {
     }
     ptr next:const ProtectedSection in here = section(protected_sections(read), copy,
         11:ByteOffset, 27:ByteOffset, 12:ByteOffset, 21:ByteOffset, ValueBinding:StatementKind,
-        "initializer", 10:ByteOffset, 48:ByteOffset, false)
+        "initializer", 10:ByteOffset, 48:ByteOffset, true)
     next = section(next, copy, 112:ByteOffset, 127:ByteOffset, 113:ByteOffset, 121:ByteOffset,
         ReferenceAssignment:StatementKind, "assignment source",
-        91:ByteOffset, 128:ByteOffset, false)
+        91:ByteOffset, 128:ByteOffset, true)
     case next of { null -> {}; _ -> { assert false } }
-    case protected_layout(read) of { null -> {}; _ -> { assert false } }
+    const ref once = protected_bytes(read, 99:RevisionId)
+    const ref revised = read_concrete(once, 101:RevisionId, errors)
+    next = section(protected_sections(revised), once, 10:ByteOffset, 26:ByteOffset,
+        11:ByteOffset, 20:ByteOffset, ValueBinding:StatementKind, "initializer",
+        9:ByteOffset, 42:ByteOffset, true)
+    next = section(next, once, 100:ByteOffset, 115:ByteOffset, 101:ByteOffset, 109:ByteOffset,
+        ReferenceAssignment:StatementKind, "assignment source",
+        80:ByteOffset, 116:ByteOffset, true)
+    case next of { null -> {}; _ -> { assert false } }
+    const ref twice = protected_bytes(revised, 101:RevisionId)
+    assert same(once, twice)
+    const ref again = protected_bytes(read, 99:RevisionId)
+    assert same(again, once)
 }
 
 # The first two statements share a gap. At the next procedure the
@@ -988,11 +1019,14 @@ proc adjacent_procedures() -> void {
         10:ByteOffset, 24:ByteOffset, 12:ByteOffset, 21:ByteOffset, ValueBinding:StatementKind,
         "initializer", 9:ByteOffset, 36:ByteOffset, false)
     next = section(next, copy, 24:ByteOffset, 35:ByteOffset, 24:ByteOffset, 32:ByteOffset,
-        ReferenceAssignment:StatementKind, "assignment source", 9:ByteOffset, 36:ByteOffset, false)
+        ReferenceAssignment:StatementKind, "assignment source", 9:ByteOffset, 36:ByteOffset, true)
     next = section(next, copy, 48:ByteOffset, 62:ByteOffset, 50:ByteOffset, 59:ByteOffset,
-        ValueBinding:StatementKind, "initializer", 47:ByteOffset, 63:ByteOffset, false)
+        ValueBinding:StatementKind, "initializer", 47:ByteOffset, 63:ByteOffset, true)
     case next of { null -> {}; _ -> { assert false } }
-    case protected_layout(read) of { null -> {}; _ -> { assert false } }
+    const ref once = protected_bytes(read, 100:RevisionId)
+    const ref revised = read_concrete(once, 102:RevisionId, errors)
+    const ref twice = protected_bytes(revised, 102:RevisionId)
+    assert same(once, twice)
 }
 
 export proc check_blocks() -> void {

@@ -3,7 +3,7 @@ default {}
 
 using "bytes" ByteOffset
 using "cod/operators" { (==), (<) }
-using "pcl" { ByteSpan, SourceBytes, Diagnostic, Expectation, UnexpectedKind }
+using "pcl" { ByteSpan, SourceBytes, Diagnostic, UnexpectedKind }
 using "./Lexer.cod" TokenKind
 using "./grammar/heads/bindings" value_binding
 using "./Spelling.cod" { named, copy_span, value_transfer }
@@ -321,12 +321,9 @@ func surround(unit:const Unit in N, ptr block:const Block in N,
 # Classify the whole retained marker with the same operation as the
 # parser. A comment beside the marker can contain another spelling.
 func statement_gap(item:const Statement in N, gap:const Expression in N,
-    source:const SourceBytes in N, issue:const Diagnostic in P)
-    -> bool ∀[const owner N, const owner P] {
-    if (gap.kind == (MissingInitializer:ExpressionKind)) {
-        # The declaration kind and marker are checked together at the gap.
-        return issue.expects_only(Label:Expectation, "initializer")
-    }
+    source:const SourceBytes in N) -> bool ∀[const owner N] {
+    # declaration_marker verifies the binding kind and the actual spelling.
+    if (gap.kind == (MissingInitializer:ExpressionKind)) return true
     if (gap.kind != (MissingSource:ExpressionKind)) return false
     case item.transfer of {
         null -> { return false }
@@ -334,68 +331,60 @@ func statement_gap(item:const Statement in N, gap:const Expression in N,
             val first <- write.marker.first
             val past <- write.marker.past
             if (item.kind == (ReferenceAssignment:StatementKind)) {
-                return named(source, first, past, "=") &&
-                    issue.expects_only(Label:Expectation, "assignment source")
+                return named(source, first, past, "=")
             }
             return item.kind == (ValueTransfer:StatementKind) &&
-                value_transfer(source, first, past) &&
-                issue.expects_only(Label:Expectation, "transfer source")
+                value_transfer(source, first, past)
         }
     }
 }
 
-# Stay on the direct statement list until a finding passes the group's
-# close. Only a later committed procedure can then supply a new list.
-# Module statements stay on their own list throughout.
+# Descend through committed statement groups. A missing value in
+# an expression, a case arm or a callback is outside these lists.
+func containing(ptr group:const Block in N, at:ByteOffset) -> bool ∀[const owner N] {
+    case group of {
+        null -> { return false }
+        ref body:const Block in N -> { return body.first < at && at < body.past }
+    }
+    return false
+}
+
+# The adapter still uses a report to locate a candidate. Derive the
+# role and both copy boundaries from the committed syntax and pieces.
 export func protect_statement(unit:const Unit in N, ptr start:const Piece in N,
     ptr prior:const ProtectedStatement in N, source:const SourceBytes in N,
     issue:const Diagnostic in P) -> ptr const ProtectedStatement in N ∀[owner N, const owner P] {
     if (issue.unexpected != (UnexpectedBytes:UnexpectedKind)) return null in N
-    ptr block:const Block in N = null
+    ptr block:const Block in N = routine_body(unit, issue.offset)
     ptr cursor:const Statement in N = unit.statements
-    case prior of {
-        null -> {
-            block = routine_body(unit, issue.offset)
-            case block of {
-                null -> {}
-                ref body:const Block in N -> { cursor = body.body }
-            }
-        }
-        ref left:const ProtectedStatement in N -> {
-            block = left.block
-            cursor = left.statement.next
-            case left.block of {
-                null -> {}
-                ref previous:const Block in N -> {
-                    if (previous.past < issue.offset) {
-                        block = routine_body(unit, issue.offset)
-                        case block of {
-                            null -> { return null in N }
-                            ref later:const Block in N -> {
-                                if (later.first < previous.past) return null in N
-                                cursor = later.body
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    case block of {
+        null -> {}
+        ref body:const Block in N -> { cursor = body.body }
     }
     while (true) {
         case cursor of {
             null -> { return null in N }
             ref item:const Statement in N -> {
+                ptr nested:const Block in N = null
+                if (containing(item.group, issue.offset)) { nested = item.group }
+                if (containing(item.alternative, issue.offset)) { nested = item.alternative }
+                case nested of {
+                    null -> { cursor = item.next }
+                    ref child:const Block in N -> {
+                        block = child
+                        cursor = child.body
+                    }
+                }
                 if (item.past == issue.unexpected_past) {
                     case item.value of {
                         null -> { return null in N }
                         ref gap:const Expression in N -> {
                             if (gap.first != gap.past || gap.first != issue.offset ||
-                                !statement_gap(item, gap, source, issue)) return null in N
+                                !statement_gap(item, gap, source)) return null in N
                             return surround(unit, block, item, gap, start, prior, source, issue)
                         }
                     }
                 }
-                cursor = item.next
             }
         }
     }
