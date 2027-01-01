@@ -136,19 +136,19 @@ export func initialize_value(ctx:Context in N, check:Checking in N, env:Environm
 
 # Select by the bound formal at this occurrence. The same supplied group
 # may be invoked at several sites, each with a fresh full scope.
-func invoked_result(caller:const Application in N, input:const CallInput in N, returning:bool)
+func invoked_result(caller:const Application in N, input:const CallInput in N, receives:bool)
     -> ptr const MethodType in N ∀[const owner N] {
     case niladic_result(input) of {
         null -> { return null in N }
         ref result:const MethodType in N -> {
             case result of {
                 ParameterLoan -> {
-                    if (!returning) return null in N
+                    if (!receives) return null in N
                     case caller.substitution of { null -> { return null in N }; _ -> {} }
                     return selected_result(caller)
                 }
                 VoidType -> {
-                    if (returning) return null in N
+                    if (receives) return null in N
                     return result
                 }
                 _ -> { return null in N }
@@ -161,6 +161,12 @@ export func invocation_site(env:Environment in N, item:const Statement in N) -> 
     val returning <- item.kind == (Return:StatementKind)
     if (!returning && item.kind != (ExpressionStatement:StatementKind)) return null in N
     if (returning) { case item.next of { null -> {}; _ -> { return null in N } } }
+    return bound_invocation(env, item, returning)
+}
+
+# For an assignment the destination has already consumed its local use.
+export func bound_invocation(env:Environment in N, item:const Statement in N, receives:bool)
+    -> ptr BodyInvocation in N ∀[owner N] {
     case env.current of {
         null -> { return null in N }
         ref local:const LocalUse in N -> {
@@ -171,7 +177,7 @@ export func invocation_site(env:Environment in N, item:const Statement in N) -> 
                     case actual(env, local.binder) of {
                         null -> { return null in N }
                         ref input:const CallInput in N -> {
-                            case invoked_result(env.caller, input, returning) of {
+                            case invoked_result(env.caller, input, receives) of {
                                 null -> { return null in N }
                                 ref result:const MethodType in N -> {
                                     env.current = local.next
