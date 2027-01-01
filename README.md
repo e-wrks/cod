@@ -10,7 +10,7 @@ None.
 
 - **In progress** `ffe` — [Format argument contracts](design/Parsing.md#format-an-argument-contract) in explicit exception capacities. Next check positional and braced exception payloads.
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check [request recovery](compiler/grammar/Selections.cod#L350-L372). A successful producer owes a target, while successful synchronization returns no request.
+- **In progress** `prod-compiler` — Check [request recovery](compiler/grammar/Selections.cod#L352-L375). A successful producer owes a target, while successful synchronization returns no request.
 - **Planned** `prod-compiler` — [Highlight damaged revisions](design/Parsing.md#highlight-a-damaged-revision). First retain written occurrences through damage, then refine them with [source-module facts](design/CompilerState.md#display-the-source-modules-answer).
 - **Delivered** `prod-compiler` — [Capture the inner list](compiler/Inventory.md#capture-the-inner-list). The comma reader appends to the list built in the selected producer and retains the reader and alias setting.
 - **Delivered** `prod-compiler` — [Deliver the selected loan](compiler/Inventory.md#deliver-the-selected-loan). A retry can replace a failed producer’s target. A departure before delivery leaves the shared slot alone.

@@ -43,11 +43,11 @@ A written alias stops at `as`. Changing just the private caller’s
 alias setting retains the marker and new name. Repeat both orders
 of the reader and flag. The four modules (`55b4f1fa`, `2564cc91`,
 `e9e29ad5`, `238d1718`) passed 26,976 executions. Restoring the
-[export_name](grammar/Selections.cod#L377-L392) branch as well
+[export_name](grammar/Selections.cod#L377-L391) branch as well
 (`b60e77fc`) passed 7,440 more. Check UTF-8 extents, first, last,
 next, cursor, diagnostic and publication through movement and
 refusal at each reserve, both owner widths and shared or separate
-source at packaged `-O0` and `-O2`. Adding [read_request](grammar/Selections.cod#L350-L372)
+source at packaged `-O0` and `-O2`. Adding [read_request](grammar/Selections.cod#L352-L375)
 still withheld output at 203.
 
 The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
