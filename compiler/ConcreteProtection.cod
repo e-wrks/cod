@@ -109,6 +109,9 @@ func declaration_marker(item:const Statement in N, ptr previous:const Piece in N
                     if (marker.role != (Token:PieceRole) || marker.kind != (Symbolic:TokenKind) ||
                         first < past) return false
                     if (value_binding(item.kind)) return named(source, first, marker.site.past, "<-")
+                    if (item.kind == (ViewBinding:StatementKind)) {
+                        return named(source, first, marker.site.past, ":=")
+                    }
                     # The slot qualifier belongs to the statement. A
                     # read-only target can occur with either slot kind.
                     return (pointer || item.kind == (ReferenceBinding:StatementKind) ||

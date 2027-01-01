@@ -538,6 +538,14 @@ def bracket_closes(command, path):
 
 
 def initializer_boundary(command, path):
+    for source, expected in [
+        ("producer( );", b"producer();\n"),
+        ("it = producer( );", b"it = producer();\n"),
+        ("view it := producer( );", b"view it := producer();\n"),
+        ("view it:RuneIter[O] := producer( );", b"view it:RuneIter[O] := producer();\n"),
+    ]:
+        path.write_bytes(source.encode())
+        round_trip(command, path, source, expected)
     for ending, extra in [("\n", ""), ("\r\n", ""), ("\r\n", "x" * 120)]:
         before = "proc  first( ) -> UInt64 {return  1}"
         after = "proc  later(  ) -> UInt64 { return  7 }"
@@ -557,6 +565,9 @@ def initializer_boundary(command, path):
             ("ptr count:T = ;", 15, "initializer"),
             ("const ptr count:T = ;", 21, "initializer"),
             ("raw ptr count:T = ;", 19, "initializer"),
+            ("view it := ;", 12, "initializer"),
+            ("view it:RuneIter[O] := ;", 24, "initializer"),
+            ("it = ;", 6, "assignment source"),
         ]:
             middle = statement + " # still working" + extra
             path.write_bytes(ending.join((before, middle, after, "")).encode())
@@ -570,6 +581,14 @@ def initializer_boundary(command, path):
         assert result.returncode == 1 and not result.stdout, result
         assert result.stderr.startswith(b"2:17: error") and b'expected "<-"' in result.stderr, result
         assert b'unexpected "<-:+"' in result.stderr, result
+
+        for marker in ("=", ":=+"):
+            line = f"view it:RuneIter[O] {marker} ;"
+            path.write_bytes(ending.join((before, line, after, "")).encode())
+            result = invoke(command, path)
+            assert result.returncode == 1 and not result.stdout, result
+            assert result.stderr.startswith(b"2:21: error") and b'expected ":="' in result.stderr
+            assert f'unexpected "{marker}"'.encode() in result.stderr, result
 
         for head in ("ptr count:", "const ptr count:"):
             for middle, findings in [

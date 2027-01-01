@@ -67,6 +67,19 @@ func neighbors(unit:const Unit in N, later:ByteOffset, bytes:const SourceBytes i
     }
 }
 
+func iterator_type(target:const TypeUse in N, bytes:const SourceBytes in N,
+    start:ByteOffset) -> void ∀[const owner N] {
+    assert target.type_name.first == start
+    assert named(bytes, start, target.type_name.past, "RuneIter")
+    case target.brackets of {
+        null -> { assert false }
+        ref brackets:const ByteSpan in N -> {
+            assert brackets.first == target.type_name.past && brackets.past == target.past
+            assert named(bytes, brackets.first, brackets.past, "[O]")
+        }
+    }
+}
+
 # The slot qualifier is already checked by the statement kind.
 # Check the target qualifier and the actual marker independently.
 func declaration_site(read:const ConcreteRead in N, item:const Statement in N,
@@ -77,21 +90,25 @@ func declaration_site(read:const ConcreteRead in N, item:const Statement in N,
         case item.target of {
             null -> { assert false }
             ref target:const TypeUse in N -> {
-                if (named(bytes, start, start + 1:ByteLength, "T")) {
-                    case target.readonly of { null -> {}; _ -> { assert false } }
+                if (item.kind == (ViewBinding:StatementKind)) {
+                    iterator_type(target, bytes, start)
                 } else {
-                    case target.readonly of {
-                        null -> { assert false }
-                        ref qualifier:const ByteSpan in N -> {
-                            assert qualifier.first == start
-                            assert named(bytes, qualifier.first, qualifier.past, "const")
-                            start <- qualifier.past + 1:ByteLength
+                    if (named(bytes, start, start + 1:ByteLength, "T")) {
+                        case target.readonly of { null -> {}; _ -> { assert false } }
+                    } else {
+                        case target.readonly of {
+                            null -> { assert false }
+                            ref qualifier:const ByteSpan in N -> {
+                                assert qualifier.first == start
+                                assert named(bytes, qualifier.first, qualifier.past, "const")
+                                start <- qualifier.past + 1:ByteLength
+                            }
                         }
                     }
+                    assert target.type_name.first == start
+                    assert named(bytes, start, target.type_name.past, "T")
+                    assert target.past == target.type_name.past
                 }
-                assert target.type_name.first == start
-                assert named(bytes, start, target.type_name.past, "T")
-                assert target.past == target.type_name.past
                 start <- target.past + 1:ByteLength
             }
         }
@@ -140,7 +157,9 @@ func middle(unit:const Unit in N, read:const ConcreteRead in N, bytes:const Sour
                 case item.binding of {
                     null -> { assert false }
                     ref name:const ByteSpan in N -> {
-                        assert named(bytes, name.first, name.past, "count")
+                        if (kind == (ViewBinding:StatementKind)) {
+                            assert named(bytes, name.first, name.past, "it")
+                        } else { assert named(bytes, name.first, name.past, "count") }
                         val width <- utf8_size(marker):ByteLength
                         val start <- declaration_site(read, item, name, bytes, width)
                         assert named(bytes, start, start + width, marker)
@@ -178,7 +197,8 @@ func expectation(report:const Diagnostic in N, kind:StatementKind) -> bool ∀[c
     }
     assert kind == (ValueBinding:StatementKind) || kind == (ReferenceBinding:StatementKind) ||
         kind == (FixedValue:StatementKind) || kind == (FixedReference:StatementKind) ||
-        kind == (PointerBinding:StatementKind) || kind == (FixedPointer:StatementKind)
+        kind == (PointerBinding:StatementKind) || kind == (FixedPointer:StatementKind) ||
+        kind == (ViewBinding:StatementKind)
     return report.expects_only(Label:Expectation, "initializer")
 }
 
@@ -379,6 +399,10 @@ export proc check_initializer() -> void {
     compare("const val count:T <- # 界 = <-:+\r\n  ;", bits, initializer, "<-", "\r\n", true)
     compare("const val count <- 7;", bits, Integer:ExpressionKind, "<-", "\n", false)
     check_slot()
+    val record <- ViewBinding:StatementKind
+    compare("view it := ;", record, initializer, ":=", "\n", false)
+    compare("view it:RuneIter[O] := ;", record, initializer, ":=", "\r\n", false)
+    compare("view it:RuneIter[O] := # 界 = :=+\r\n ;", record, initializer, ":=", "\r\n", true)
     val pointer <- PointerBinding:StatementKind
     val fixed_ptr <- FixedPointer:StatementKind
     compare("ptr count:T = ;", pointer, initializer, "=", "\n", false)
@@ -464,6 +488,10 @@ proc missing_type(text:const String in T, at:ByteOffset) -> void ∀[const owner
 }
 
 export proc check_boundaries() -> void {
+    boundary("proc a() {}\nview it:RuneIter[O] = ;\nproc b() {}", false)
+    boundary("proc a() {}\nview it:RuneIter[O] :=+ ;\nproc b() {}", false)
+    boundary("proc a() {}\nview it:RuneIter[O] # :=\r\n ;\nproc b() {}", false)
+    boundary("proc a() {}\nview it: # RuneIter[O]\r\n := ;\nproc b() {}", false)
     missing_type("proc a() {}\nptr count: # T\r\n = ;\nproc b() {}", 29:ByteOffset)
     missing_type("proc a() {}\nconst ptr count: # T\r\n = ;\nproc b() {}", 35:ByteOffset)
     boundary("proc a() {}\nptr count:T # =\r\n ;\nproc b() {}", false)
