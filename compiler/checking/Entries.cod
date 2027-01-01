@@ -12,7 +12,7 @@ using "./../Entry.cod" EntryNames
 using "./../Revision.cod" Revision
 using "./Substitution.cod" specialize
 using "./Views.cod" view_input
-using "./Locals.cod" { Environment, anchor, local_input, self_argument }
+using "./Locals.cod" { Environment, anchor, destination_input, local_input, self_argument }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
 using "./Calls.cod" { RequiredLoan, Initializers, RecordBuild, ViewSelection, ViewLoan, Application, ViewReceipt, InstalledHandle, HandleBorrow, covered, application, member_application, OwnerArgument, ResultOwner, permits_owner, selected_result, CapturedSlots, CallInputs, MemberCall, Workspace, MemberUse, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, append_input, supply }
 
@@ -585,11 +585,11 @@ func bind_result_owner(check:Checking in N, call:Application in N) -> bool ∀[o
         null -> {}
         ref target:const MethodType in N -> {
             case target of {
-                ParameterLoan { const ref ty_name = type_label, const ref owner_name = owner_label, const ref site = role } -> {
+                ParameterLoan { const ref ty_name = type_label, const ref owner_name = owner_label, const ref site = role, val readonly <-, } -> {
                     case check.env of {
                         null -> { return false }
                         ref env:const Environment in N -> {
-                            return specialize(call, check.source, env.caller, env.names, ty_name, owner_name, site)
+                            return specialize(call, check.source, env.caller, env.names, ty_name, owner_name, site, readonly)
                         }
                     }
                 }
@@ -616,13 +616,9 @@ func bind_result_owner(check:Checking in N, call:Application in N) -> bool ∀[o
 
 export func allocator(source:const SourceBytes in N, caller:const Application in N, written:ByteSpan)
     -> ptr const CallInput in N ∀[const owner N] {
-    case caller.destination of {
+    case destination_input(source, caller, written) of {
         null -> {}
-        ref prior:const ResultOwner in N -> {
-            if (same_word(source, written.first, written.past, prior.binder.first, prior.binder.past)) {
-                return prior.allocator
-            }
-        }
+        ref input:const CallInput in N -> { return input }
     }
     return anchor(source, caller, written)
 }
@@ -637,6 +633,7 @@ func placement(check:Checking in N, call:Application in N, binder:const ByteSpan
     case written of {
         null -> { return false }
         ref item:const Argument in N -> {
+            case item.next of { null -> {}; _ -> { return false } }
             case item.label of {
                 null -> { return false }
                 ref name:const ByteSpan in N -> {

@@ -8,7 +8,7 @@ using "./../Syntax.cod" { Expression, ExpressionKind, TypeUse, Routine, Paramete
 using "./../Formation.cod" { EntryNames, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { BoolType, EnumType, RegionType, RequiredProduct } }
 using "./Definitions.cod" Active
-using "./Calls.cod" { formal, input_projection, Projection, CheckedValue, CapturedSlots, Computation, ExitUse, ResultOwner, ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
+using "./Calls.cod" { Substitution, formal, input_projection, Projection, CheckedValue, CapturedSlots, Computation, ExitUse, ResultOwner, ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
 
 export data Environment {
     ptr outgoing:const ExitUse,
@@ -219,10 +219,23 @@ export func argument_anchor(facts:const Computation in N, input:const CallInput 
     }
 }
 
-export func loan_anchor(loan:const RequiredLoan in N) -> ptr const CallInput in N ∀[const owner N] {
-    case loan.source.destination of {
+# Either clause selects an owner directly in the supplying activation.
+# Only a placement also authorizes allocation by the callee.
+export func clause_owner(call:const Application in N) -> ptr const CallInput in N ∀[const owner N] {
+    case call.substitution of {
         null -> {}
+        ref selected:const Substitution in N -> { return selected.owner_input }
+    }
+    case call.destination of {
+        null -> { return null in N }
         ref dest:const ResultOwner in N -> { return dest.allocator }
+    }
+}
+
+export func loan_anchor(loan:const RequiredLoan in N) -> ptr const CallInput in N ∀[const owner N] {
+    case clause_owner(loan.source) of {
+        null -> {}
+        ref owner_input:const CallInput in N -> { return owner_input }
     }
     case loan.owner_input of {
         null -> { return null in N }
@@ -473,6 +486,21 @@ export func matches_local_role(facts:const Computation in N, source:const Source
     }
     case formal(facts, input) of { null -> { return false }; _ -> {} }
     return matches_owner(source, input, role)
+}
+
+# The caller can receive its only witness for this role through
+# its placed result. Borrowing the role does not grant allocation.
+export func destination_input(source:const SourceBytes in N, caller:const Application in N, written:ByteSpan)
+    -> ptr const CallInput in N ∀[const owner N] {
+    case caller.destination of {
+        null -> {}
+        ref prior:const ResultOwner in N -> {
+            if (same_word(source, written.first, written.past, prior.binder.first, prior.binder.past)) {
+                return prior.allocator
+            }
+        }
+    }
+    return null in N
 }
 
 # Borrow the actual role. A grant held by the supplier stays with it.

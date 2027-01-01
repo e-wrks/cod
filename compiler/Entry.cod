@@ -223,27 +223,21 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
             }
         }
     }
+    case value.clause of {
+        null -> {}
+        ref clause:const CallClause in N -> {
+            if (!type_arguments(names, scope, source, clause)) return stop(names, clause.first, clause.past)
+        }
+    }
     case value.literal of {
         null -> {}
         ref supplied:const CallbackLiteral in N -> {
             if (value.kind == (Call:ExpressionKind) && supplied.body.form == (FullScope:BlockForm)) {
                 case supplied.head of { null -> {}; _ -> { return stop(names, value.first, value.past) } }
-                case value.clause of {
-                    null -> {}
-                    ref clause:const CallClause in N -> {
-                        if (!type_arguments(names, scope, source, clause)) return stop(names, clause.first, clause.past)
-                    }
-                }
                 const ref body = supplied_names(names, value)
                 statements(body, scope, source, locals, true, supplied.body.body):void
                 return true
             }
-        }
-    }
-    case value.clause of {
-        null -> {}
-        ref clause:const CallClause in N -> {
-            if (!owner_clause(clause)) return stop(names, clause.first, clause.past)
         }
     }
     case value.literal of {
@@ -260,6 +254,7 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
 # The selected header decides which label takes a type and which an owner.
 func type_arguments(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     clause:const CallClause in N) -> bool ∀[owner N, const owner W] {
+    case clause.items of { null -> { return false }; _ -> {} }
     ptr cursor:const Argument in N = clause.items
     while (true) {
         case cursor of {
@@ -281,21 +276,6 @@ func type_arguments(names:EntryNames in N, scope:const Bindings in W, source:con
         }
     }
     return false
-}
-
-# Resolve the label against the selected declaration, and its value
-# against the caller's owner roles. Neither is an ordinary free use.
-func owner_clause(clause:const CallClause in N) -> bool ∀[const owner N] {
-    case clause.items of {
-        null -> { return false }
-        ref item:const Argument in N -> {
-            case item.next of { null -> {}; _ -> { return false } }
-            case item.mode of { null -> {}; _ -> { return false } }
-            case item.marker of { null -> { return false }; _ -> {} }
-            case item.label of { null -> { return false }; _ -> {} }
-            return item.value.kind == (Name:ExpressionKind)
-        }
-    }
 }
 
 # Resolve both inputs before the new array binding enters scope.
