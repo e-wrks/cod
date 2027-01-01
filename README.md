@@ -8,9 +8,10 @@ None.
 
 ### Dev
 
-- **In progress** `ffe` — [Format argument contracts](design/Parsing.md#format-an-argument-contract) on local methods in [case arms](design/Parsing.md#keep-case-boundaries). Next cover installations inside grouped result-bearing methods. [Editor display](design/CompilerState.md#display-the-source-modules-answer) remains planned.
+- **In progress** `ffe` — [Format argument contracts](design/Parsing.md#format-an-argument-contract) on local methods in [case arms](design/Parsing.md#keep-case-boundaries). Next cover installations inside grouped result-bearing methods.
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
 - **In progress** `prod-compiler` — Resolve the [local pointer and matching arm](bundled/pcl/Parsing.cod#L106-L114) in each call before running either member alternative.
+- **Planned** `prod-compiler` — [Highlight damaged revisions](design/Parsing.md#highlight-a-damaged-revision). First retain written occurrences through damage, then refine them with [source-module facts](design/CompilerState.md#display-the-source-modules-answer).
 - **Delivered** `prod-compiler` — [Bind both member alternatives](compiler/Inventory.md#bind-both-member-alternatives). The caller checks the writable result and its actual owner in either clause order.
 - **Delivered** `prod-compiler` — [Deliver an earlier hint on outward return](compiler/Inventory.md#deliver-an-earlier-hint-on-outward-return). The continuation saves the entry mode and checks delivery when cleanup runs.
 
