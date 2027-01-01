@@ -151,13 +151,20 @@ Check spacing before a trailing head after `)`, a `where` clause or a
 comment. Keep `init target()(x)` and `unit(k,)()` adjacent even when the
 second call itself supplies a callback.
 
+Pass that initialization to `outer`. On both reads, its inline head,
+integer and typed trailing head stay within the outer argument span.
+The outer callback starts after the closing parenthesis. Compare both
+markers independently, a label, surrounding ordinary arguments,
+a nested initialization, and a following call. A missing type in either
+callback must withhold the replacement.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [a50b6a59](https://github.com/e-wrks/cod/tree/a50b6a59b86ef778ce9f3eb1b2b4eb5a1af69c8f)
+At [b301f546](https://github.com/e-wrks/cod/tree/b301f546227ead56a095b3a1d75ed2b741b5e544)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained

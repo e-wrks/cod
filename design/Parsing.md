@@ -157,18 +157,25 @@ Never insert a scope to make the installation legal.
 In `init target(() => {{ ... }}, 7) (x) => {{ ... }}` the
 [reader](../compiler/Parser.cod) stores both callbacks on the
 [initialization expression](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#recognizing-an-in-place-construction)
-itself. When `Statement.value` is an `Initialization`, pass its arguments
-and trailing literal to the [same walk](../compiler/ConcreteContracts.cod)
-as a call suffix. This keeps the initialization out of the call list.
+itself. When `Statement.value` or a direct `Argument.value` is an
+`Initialization`, pass its arguments and trailing literal to the
+[same walk](../compiler/ConcreteContracts.cod) as a call suffix.
+This keeps the initialization out of the call list.
 Only the trailing head marks its opening parenthesis as `SuppliedHead`
 in the shared index. It needs a space after `)` or a `where` clause on
 the same line. A following call in `init target()(x)` stays adjacent.
 
+In `outer(init target() (x) => {{ ... }}) (y) => {{ ... }}`, the head
+`(x)` belongs to the initialization inside the argument list. The head
+`(y)` belongs to the outer call. Finish the inner argument list and its
+trailing body before continuing with the next outer argument. A direct
+`Callback` argument has its own body but supplies no trailing head.
+
 With a postfix call the initialization itself can be inside an ungrouped
 chain. The suffix still has its own call site. This walk leaves the
-initialization's attachments within that chain alone. An initialization
-inside an argument, a callback inside an extra pair of parentheses,
-calls outside the returned chains and a final block value can
+initialization's attachments within that chain alone. An extra pair of
+parentheses around a callback or initialization, calls outside the
+returned chains and a final block value can
 leave a local method's marker omitted. For example, the inner block in
 `visit() { {{ ... }} }` can supply an expression where the one before
 `; work()` above supplies a statement.
