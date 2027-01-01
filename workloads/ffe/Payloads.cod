@@ -7,10 +7,12 @@ using "pcl" { SourceBytes, ByteSpan }
 using "compiler/Spelling.cod" { text_bytes, named, same }
 using "compiler/Concrete.cod" {
     RevisionId, ConcreteRead { Damaged }, PartialTree, read_revision, replay_bytes,
-    PayloadSite, payload_gaps,
+    CallSite, PayloadSite, payload_gaps,
     ProtectedStatement, ProtectedLayout, ProtectedSection, protected_sections, protected_layout,
 }
-using "compiler/Syntax.cod" { Unit, Statement, Expression, ExpressionKind, Argument }
+using "compiler/Syntax.cod" {
+    Unit, Statement, Expression, ExpressionKind, Argument, CallbackLiteral, Block,
+}
 
 func check_site(site:const PayloadSite in N, source:const SourceBytes in N,
     at:ByteOffset, kind:ExpressionKind) -> void ∀[const owner N] {
@@ -216,6 +218,28 @@ proc factory() -> void {
     }
 }
 
+func callback_owner(read:const ConcreteRead in N, kept:const ProtectedStatement in N)
+    -> void ∀[const owner N] {
+    case read of {
+        Damaged { const ref parsed = partial } -> {
+            case parsed.calls of {
+                null -> { assert false }
+                ref call:const CallSite in N -> {
+                    case call.trailing of {
+                        null -> { assert false }
+                        ref literal:const CallbackLiteral in N -> {
+                            assert kept.block is literal.body
+                            assert literal.body.body is kept.statement
+                            assert literal.body.last is kept.statement
+                        }
+                    }
+                }
+            }
+        }
+        _ -> { assert false }
+    }
+}
+
 proc callback() -> void {
     const ref input = text_bytes("proc f(){visit() {\ncount  <-:+   ;\n}}") where [here -> W]
     const ref read = read_revision(input, 129:RevisionId)
@@ -229,7 +253,10 @@ proc callback() -> void {
             case site.prior of { null -> {}; _ -> { assert false } }
             case protected_layout(read) of {
                 null -> { assert false }
-                ref layout:const ProtectedLayout in here -> { same_site(layout.first, site) }
+                ref layout:const ProtectedLayout in here -> {
+                    same_site(layout.first, site)
+                    callback_owner(read, layout.first.fragment)
+                }
             }
         }
     }

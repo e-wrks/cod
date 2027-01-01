@@ -577,7 +577,7 @@ proc read_syntax(unit:Unit in N, snapshot:Snapshot in N, cases:CaseIndex in N,
         const ref placement = diagnostic_scratch(issue)
         ptr pending:Chain in N = collect_sites((site) => {
             # collect_sites starts at the last committed list. Keep that
-            # head until all findings and protection boundaries are known.
+            # head until the grammar and lexical checks admit projection.
             case snapshot.listed of { null -> { snapshot.listed = site }; _ -> {} }
         }, (request) => {}, (entry) => {
             # All grammar registrations precede this walk. Keep the final
@@ -615,8 +615,8 @@ func mark_cases(here incomplete(ref item:const Argument in N) -> void,
 # Report the actual incomplete argument independently of any layout marks.
 func project_arguments(here incomplete(ref item:const Argument in N) -> void,
     snapshot:const Snapshot in N, parts:Parts in N, boundaries:Boundaries in N,
-    contracts:ContractParts in N, blocks:Blocks in N, unit:const Unit in N, ptr calls:const CallSite in N,
-    ptr roots:const OperandRoot in N)
+    contracts:ContractParts in N, blocks:Blocks in N, unit:const Unit in N,
+    ptr calls:const CallSite in N, ptr roots:const OperandRoot in N)
     -> void ∀[owner N] {
     mark_cases(incomplete, snapshot, parts, boundaries, contracts, blocks)
     mark_contracts(incomplete, contracts, blocks, unit)
@@ -925,25 +925,14 @@ func complete_joins(ptr last:const Join in N, ptr latest:const PayloadSite in N)
     return false
 }
 
-func protected_tree(root:Occurrence in N, unit:const Unit in N, blocks:const Blocks in N)
-    -> ptr const ProtectedLayout in N ∀[owner N] {
-    const ref joins = make Joins in N { unit = unit; blocks = blocks; last = null }
-    if (!validate(root, null in N, joins)) return null in N
-    if (!complete_joins(joins.last, root.snapshot.gaps)) return null in N
-    ptr cursor:Join in N = joins.last
+# Only the complete traversal can publish copy links. Work backwards
+# so an adjacent copy is already visible at its predecessor's resume.
+func publish(ptr last:Join in N) -> ptr const ProtectedSection in N ∀[owner N] {
+    ptr cursor:Join in N = last
     ptr first:ProtectedSection in N = null
     while (true) {
         case cursor of {
-            null -> {
-                case first of {
-                    null -> { return null in N }
-                    ref head:ProtectedSection in N -> {
-                        return make ProtectedLayout in N {
-                            revision <- root.snapshot.lexical.revision; root = root; first = head
-                        }
-                    }
-                }
-            }
+            null -> { return first }
             ref link:Join in N -> {
                 link.section.next = first
                 first = link.section
@@ -1029,35 +1018,42 @@ export proc read_revision(input:const SourceBytes in N, revision:RevisionId)
         }, snapshot, parts, boundaries, contracts, blocks, unit, calls.first, roots)
         case first_gap of { null -> {}; _ -> { safe <- false } }
     }
-    val ordinary <- safe && !blocks.incomplete &&
-        case snapshot.gaps of { null -> true; _ -> false }
     ptr first:Occurrence in N = null
     const ref cursor = make Cursor in N {
         contracts = contracts
         at <- 0:ByteOffset; remaining = written.first; snapshot = snapshot; cases = cases
     }
+    # Use the same parent and child checks on every candidate. A missing
+    # draft site cannot silently turn a protected statement into clean text.
     const ref token = new_lexeme() where [here -> L]
-    if (safe && !blocks.incomplete) {
+    const ref joins = make Joins in N { unit = unit; blocks = blocks; last = null }
+    safe <- safe && !blocks.incomplete
+    if (safe) {
         first = sequence(cursor, token)
-        mark_sums(unit, first)
+        case cursor.remaining of { null -> {}; _ -> { safe <- false } }
+        safe <- safe && validate(first, null in N, joins) &&
+            complete_joins(joins.last, snapshot.gaps)
+        if (safe) { mark_sums(unit, first) }
     }
+    val ordinary <- safe && case joins.last of { null -> true; _ -> false }
     if (!ordinary) {
         ptr layout:const ProtectedLayout in N = null
         ptr sections:const ProtectedSection in N = null
-        case cursor.remaining of {
-            null -> {
-                case first of {
-                    null -> {}
-                    ref root:Occurrence in N -> {
-                        layout = protected_tree(root, unit, blocks)
-                        case layout of {
-                            null -> {}
-                            ref result:const ProtectedLayout in N -> { sections = result.first }
+        if (safe) {
+            sections = publish(joins.last)
+            case sections of {
+                null -> { assert false }
+                ref head:const ProtectedSection in N -> {
+                    case first of {
+                        null -> { assert false }
+                        ref root:Occurrence in N -> {
+                            layout = make ProtectedLayout in N {
+                                revision <- revision; root = root; first = head
+                            }
                         }
                     }
                 }
             }
-            _ -> {}
         }
         const ref partial = make PartialTree in N {
             sections = sections; layout = layout

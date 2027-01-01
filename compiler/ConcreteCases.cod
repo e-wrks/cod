@@ -96,7 +96,9 @@ export func mark(here incomplete(ref item:const Argument in N) -> void,
                 }
                 case arm.body of {
                     null -> {}
-                    ref body:const Block in N -> { block_contracts(incomplete, contracts, blocks, body) }
+                    ref body:const Block in N -> {
+                        block_contracts(incomplete, contracts, blocks, body)
+                    }
                 }
                 case arm.value of {
                     null -> {}

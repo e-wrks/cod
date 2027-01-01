@@ -111,7 +111,8 @@ func literal_contracts(here incomplete(ref item:const Argument in N) -> void,
 # Follow a group's operand, a conditional's test or a case subject.
 # Other child links can be steps that still need vocabulary grouping.
 func child_contracts(here incomplete(ref item:const Argument in N) -> void,
-    parts:ContractParts in N, blocks:Blocks in N, value:const Expression in N) -> void ∀[owner N] {
+    parts:ContractParts in N, blocks:Blocks in N, value:const Expression in N)
+    -> void ∀[owner N] {
     case value.child of {
         null -> { assert false }
         ref inner:const Expression in N -> { value_contracts(incomplete, parts, blocks, inner) }
@@ -126,7 +127,9 @@ func placement_contracts(here incomplete(ref item:const Argument in N) -> void,
     ptr fresh:const FreshRegion in N) -> void ∀[owner N] {
     case cause of {
         null -> {}
-        ref clause:const CauseClause in N -> { value_contracts(incomplete, parts, blocks, clause.value) }
+        ref clause:const CauseClause in N -> {
+            value_contracts(incomplete, parts, blocks, clause.value)
+        }
     }
     case fresh of {
         null -> {}
@@ -178,7 +181,9 @@ export func value_contracts(here incomplete(ref item:const Argument in N) -> voi
         PositionalInit -> { argument_contracts(incomplete, parts, blocks, value.arguments) }
         Construction -> { argument_contracts(incomplete, parts, blocks, value.arguments) }
         FieldWrites -> { argument_contracts(incomplete, parts, blocks, value.arguments) }
-        Initialization -> { callback_contracts(incomplete, parts, blocks, value.arguments, value.literal) }
+        Initialization -> {
+            callback_contracts(incomplete, parts, blocks, value.arguments, value.literal)
+        }
         _ -> {}
     }
 }
@@ -232,7 +237,8 @@ export func callback_contracts(here incomplete(ref item:const Argument in N) -> 
 # A try can go straight to finally. A deferred handler can start with
 # catch and have no protected group at all.
 func handler_bodies(here incomplete(ref item:const Argument in N) -> void,
-    parts:ContractParts in N, blocks:Blocks in N, list:const HandlerList in N) -> void ∀[owner N] {
+    parts:ContractParts in N, blocks:Blocks in N, list:const HandlerList in N)
+    -> void ∀[owner N] {
     ptr cursor:const CatchClause in N = list.first
     while (true) {
         case cursor of {
@@ -307,15 +313,21 @@ func installations(here incomplete(ref item:const Argument in N) -> void,
                 }
                 case item.group of {
                     null -> {}
-                    ref block:const Block in N -> { block_contracts(incomplete, parts, blocks, block) }
+                    ref block:const Block in N -> {
+                        block_contracts(incomplete, parts, blocks, block)
+                    }
                 }
                 case item.handlers of {
                     null -> {}
-                    ref list:const HandlerList in N -> { handler_bodies(incomplete, parts, blocks, list) }
+                    ref list:const HandlerList in N -> {
+                        handler_bodies(incomplete, parts, blocks, list)
+                    }
                 }
                 case item.alternative of {
                     null -> {}
-                    ref block:const Block in N -> { block_contracts(incomplete, parts, blocks, block) }
+                    ref block:const Block in N -> {
+                        block_contracts(incomplete, parts, blocks, block)
+                    }
                 }
                 cursor = item.next
             }
@@ -348,7 +360,8 @@ func method_bodies(here incomplete(ref item:const Argument in N) -> void,
 }
 
 func routines(here incomplete(ref item:const Argument in N) -> void,
-    parts:ContractParts in N, blocks:Blocks in N, ptr first:const Routine in N) -> void ∀[owner N] {
+    parts:ContractParts in N, blocks:Blocks in N, ptr first:const Routine in N)
+    -> void ∀[owner N] {
     ptr cursor:const Routine in N = first
     while (true) {
         case cursor of {
@@ -370,7 +383,9 @@ func routines(here incomplete(ref item:const Argument in N) -> void,
                 }
                 case routine.block of {
                     null -> {}
-                    ref body:const Block in N -> { block_contracts(incomplete, parts, blocks, body) }
+                    ref body:const Block in N -> {
+                        block_contracts(incomplete, parts, blocks, body)
+                    }
                 }
                 cursor = routine.next
             }
@@ -389,7 +404,9 @@ func operations(here incomplete(ref item:const Argument in N) -> void,
                 parameters(incomplete, parts, blocks, op.parameters)
                 case op.block of {
                     null -> {}
-                    ref body:const Block in N -> { block_contracts(incomplete, parts, blocks, body) }
+                    ref body:const Block in N -> {
+                        block_contracts(incomplete, parts, blocks, body)
+                    }
                 }
                 cursor = op.next
             }
