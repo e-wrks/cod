@@ -13,6 +13,48 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the destination on its statement
+
+At [d81cf095](https://github.com/e-wrks/cod/tree/d81cf095d5e159d03a303993046b53f80044d344),
+the bounded reader enters [statement](Parser.cod#L3390) in
+`f(x) { a[i] <- g(y); g(y) } ;`. Only the destination [7,11) has a
+[split](Parser.cod#L1721) pointing to the statement [7,20). The marker
+covers [12,14). The following call is an expression statement [21,25).
+A 76-source seed client of the original reader confirmed all four
+chains. Passing absence instead of the current statement lost the split.
+
+The [host case](Parser.cod#L3346) uses the checked Edge domain to
+[select the member](Formation.cod#L992) even beside another enum with
+the same names. Keep the [ordered answers](checking/Scalars.cod#L967)
+and [compare the saved subject](Values.cod#L770) without rereading
+the slot. Only the selected answer runs. This path covers direct arms
+with implicit byte codes, the same enum result and a final wildcard.
+Explicit codes and aliases without a known code remain pending. See
+CoD v0.13.1 [expected enum members](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#expected-enum-members)
+and [typed enum domains](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#typed-enum-domains).
+
+The [current record](Parser.cod#L3351) supplies a present target to
+the nullable formal. [Reentry](checking/Bodies.cod#L296) checks the
+formal role, key, access and grant. Each invocation passes its own
+controller and offset. The earlier entrance with an absent statement
+cannot supply this call's target.
+
+The [128-source comparison](#attach-a-callback-to-the-right-call)
+kept statement classification and append, shortened `read_statement`
+to the transfer path without scoped literals and used a Source
+expression for its payload. A second cut checked each host before
+reading the expression. The earlier declaration and primary cuts
+remain. Restoring the scoped branch, payload call or intact collect
+withheld output. The two comparisons passed 60,160 checks at packaged
+`-O0` and `-O2` with matching 32 and 64 bit layouts, including moving
+growth, each failed reservation, reversed arms and a failing helper
+on reached and skipped paths. A competing enum passed another 20,016.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `858e801c` and cod `8b92f8e9` at packaged `-O2`. Both read
+137 sources including 24 pcl through EOF, 2,288,210 and 2,288,192 bytes
+respectively, then stopped at preparation with status 1.
+
 ### Attach a callback to the right call
 
 At [e0bc7911](https://github.com/e-wrks/cod/tree/e0bc79118177fcf5c7c6ad5657bb5c82ca2971c5),
