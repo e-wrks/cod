@@ -178,6 +178,21 @@ func flush(chunks:Chunks in N, text:const StringBuilder in R)
     keep(chunks, bytes)
 }
 
+# Adjacent copies share a boundary. Only the final column matters,
+# even when an earlier comment exceeds the margin.
+func keep_run(chunks:Chunks in N, first:const ProtectedSection in N)
+    -> ref const ProtectedSection in N ∀[owner N] {
+    ref section = first
+    while (true) {
+        keep(chunks, section.fragment.bytes)
+        case section.next of {
+            null -> { return section }
+            ref next:const ProtectedSection in N -> { section = next }
+        }
+    }
+    return section
+}
+
 # The protected bytes include both gaps. Resume with no prior token
 # in this same recursive call, keeping the group's indentation for breaks.
 func resume_item(item:const Occurrence in N, layout:Layout in N, before:StringBuilder in R)
@@ -185,14 +200,12 @@ func resume_item(item:const Occurrence in N, layout:Layout in N, before:StringBu
     case layout.pending of {
         null -> { return item }
         ref pending:const Interior in N -> {
-            const ref section = pending.section
-            # The CST checked this leading gap on the binding itself.
-            if (item.before.first != section.fragment.site.first) return item
+            if (item.before.first != pending.section.fragment.site.first) return item
+            flush(pending.chunks, before)
+            const ref section = keep_run(pending.chunks, pending.section)
             case section.editable of {
                 null -> { assert false }
                 ref resume:const Occurrence in N -> {
-                    flush(pending.chunks, before)
-                    keep(pending.chunks, section.fragment.bytes)
                     layout.column <- section.column
                     layout.prior = null
                     layout.pending = null

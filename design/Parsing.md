@@ -53,9 +53,9 @@ operations. The parse run can retire before either operation. The CLI
 withholds output on syntax failure. An [in-memory caller](#format-safe-parts-of-a-damaged-revision)
 can format around multiple missing initializers, assignment sources
 and transfer sources in bounded module statements. It can also format
-around [one such statement inside a procedure](#observe-a-missing-initializer-inside-a-routine).
-The concrete reader can retain several in the same procedure group
-before layout supports them.
+around [a contiguous run inside a procedure](#observe-a-missing-initializer-inside-a-routine).
+The reader can retain separate runs in the same group. Layout between
+those runs remains open.
 
 Follow CoD v0.13.1 [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision),
 [adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces)
@@ -943,24 +943,31 @@ binding. The [three spans](../workloads/README.md#format-a-file) leave
 that binding outside the copies. Each finding is detached into the
 revision owner with its own statement. A later operand error or a
 finding in a different procedure or at module level invalidates the
-whole set. Even a matched set of multiple procedure findings has no
-protected layout yet.
+whole set. A clean intervening binding still withholds layout in this group.
 
 **Procedure layout.** Splitting at the module root would separate an
 opener from its children and lose the indentation for the next statement.
-For a single bounded finding, `ProtectedLayout.prefix` keeps the whole
-occurrence tree. Join the opening to `Block.first` and check the closer
-against `Block.past`. Locate the statement, its semicolon and the following
-piece in the opener's direct children. The statement's leading gap starts
-at the protected left edge even when a preceding call owns its close.
-The one section's `editable` link resumes at the following sibling
-or at the verified close itself. Match the whole following span after
-the semicolon before leaving the child list.
+For one contiguous run, `ProtectedLayout.prefix` keeps the whole
+occurrence tree. Join the opening to `Block.first`. Walk its direct
+children, matching the first statement's leading gap, leading token,
+semicolon and following token. A preceding call can own its own close.
+Use the gap after that close.
 
-[write_items](../ffe/Format.cod) reaches that leading gap at the active
-group depth. Flush the first builder, keep the raw copy and switch to
-the second builder for the rest of the tree. Clear the previous token
-and carry the last protected column. Both gaps are already in the copy.
+For every subsequent section require the previous copy's exclusive
+end to equal this copy's start. The preceding match has already reached
+the next leading token. Check its entire spelling span at that occurrence.
+Its gap belongs to the previous copy. Repeat the semicolon and following
+token checks. The occurrence after the final statement can be a sibling
+or the close itself. Check the group's written close against `Block.past`
+before setting the final section's `editable` link. All earlier links
+stay empty.
+
+[write_items](../ffe/Format.cod) reaches the first leading gap at the
+active group depth. Flush the first builder once. Append each exact
+copy to the output in order without any intervening layout. Each
+section keeps its own detached finding. Switch to the second builder
+for the rest of the tree. Clear the previous token and carry the last
+section's ending column.
 The next spelling can start immediately. If it would overflow, add LF
 outside the span and use the current indentation if it fits, otherwise
 start at column zero. The next read includes any added bytes in the
