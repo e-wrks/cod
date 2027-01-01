@@ -918,7 +918,9 @@ func assign(out:StringBuilder in O, dest:const Term in G, value:const Term in G)
                 write_element(out, dest, receiver, value)
                 return
             }
-            evaluate(out, receiver)
+            # The selected receiver of an augmented transfer is
+            # evaluated once by the left operand of the addition.
+            if (value.first is not dest) { evaluate(out, receiver) }
             case dest.field of {
                 null -> { assert false }
                 ref cell:const FieldLocation in G -> { put(out, dest.binder, receiver.id, cell, value) }
