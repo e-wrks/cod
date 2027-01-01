@@ -13,6 +13,49 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Report an unlinked operand
+
+At [2b68d8f3](https://github.com/e-wrks/cod/tree/2b68d8f385af93bd7c4af0b3eda1b273b8653c32),
+the [positional list](#consume-the-opener-once) runs
+[call_argument](Parser.cod#L563) with the actual element rule.
+In `make exception E(- -> ;)`, the label rejection leaves an
+identifier expectation at [22,23). The operand was never linked.
+[Its deferred report](Parser.cod#L550) registers a separate finding
+at [19,21), using the width saved on the arrow. A linked argument
+skips this report. The comparison omits the outer registration in
+constructor_inputs, which still has to report linked gaps.
+
+[Registration](Entry.cod#L690) binds the visible names. The
+[checker](checking/Sequence.cod#L1361) uses ordinary block checking
+for the delayed statement. The selected accessor on r.token supplies
+the width. The live linked slot controls whether
+[diagnostic_scratch](../bundled/pcl/WorkingDiagnostics.cod#L18)
+allocates. Its fixed local still returns a writable Diagnostic.
+The next call relays that loan with the same P and offset through
+growth. See CoD v0.13.1 [binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement)
+and [deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+[Preparation](Values.cod#L2009) admits one guarded report with
+entry slots and calls that cannot transfer outward. The
+[drain](ValueEmission.cod#L1292) disarms the registration and
+saves and clears the pending departure marker. It restores the
+marker only after successful reporting. A failed reservation keeps
+earlier effects and bypasses the handler. Attached clauses and a
+second registration remain outside this path. Allocation failure
+here exercises no catchable deferred exception.
+
+The 128-source observer gave 25,488 comparisons across packaged
+`-O0` and `-O2`, matching 32- and 64-bit layouts, separate and shared
+input storage, moving growth and each reservation failure. Controls
+failed before registration, changed the saved width after registration
+or kept linked false after appending. An attached finally, the full
+outer report and intact collect withheld output.
+
+With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `81e29b77` and cod `3b609c8f` read all 137
+sources including 24 pcl through EOF, 2,270,375 and 2,270,357 bytes.
+Both stopped at preparation with status 1.
+
 ### Consume the opener once
 
 At [9a86a0e8](https://github.com/e-wrks/cod/tree/9a86a0e8948e8b0163b9d104d80163f534883925),
