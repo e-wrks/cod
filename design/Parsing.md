@@ -125,9 +125,16 @@ walk. A bare call before a semicolon supplies no statement list. Continue
 to the next arm even when it starts with a typed head. Keep constructor
 inputs and bodies on their own `Routine.methods` path.
 
-Installations reachable only through handlers or expression bodies remain
-outside the walk. For example, a local method in a protected `try` block
-gets its marker. The same signature inside `catch` or `finally` can
+Follow `Statement.handlers` independently of the protected block. Visit each
+`CatchClause.body` in order and the optional finalizer even when there is
+no catch. Preserve the [deferred registration](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution)
+as written. In `defer catch (e) { ... }` there is no protected group.
+Adding `{}` would register a delayed block with its own handlers and change which
+failures the catch sees. A deferred call supplies no handler list.
+
+Installations reachable only through expressions remain outside this
+walk. For example, `effect @g` directly in a catch gets its marker. The
+same signature in a trailing callback on `visit()` inside that catch can
 still retain an omitted marker.
 
 A list can close before a later syntax error. The [concrete reader](../compiler/Concrete.cod)

@@ -6,7 +6,7 @@ using "cod/operators" (==)
 using "pcl" ByteSpan
 using "./Syntax.cod" {
     Unit, Routine, MethodGroup, Parameter, ArgumentDemand, HereInput, Knowhow, KnowhowOperation,
-    Statement, Block, InstallationSite, LocalMethod,
+    Statement, Block, InstallationSite, LocalMethod, HandlerList, CatchClause, FinallyClause,
     MethodArms, MethodArm, ArmBody { BracedMethod, BareMethod },
 }
 
@@ -50,6 +50,27 @@ func parameters(parts:ContractParts in N, ptr first:const Parameter in N)
     }
 }
 
+# A try can go straight to finally. A deferred handler can start with
+# catch and have no protected group at all.
+func handler_bodies(parts:ContractParts in N, list:const HandlerList in N) -> void ∀[owner N] {
+    ptr cursor:const CatchClause in N = list.first
+    while (true) {
+        case cursor of {
+            null -> {
+                case list.finalizer of {
+                    null -> {}
+                    ref last:const FinallyClause in N -> { installations(parts, last.body.body) }
+                }
+                return
+            }
+            ref clause:const CatchClause in N -> {
+                installations(parts, clause.body.body)
+                cursor = clause.next
+            }
+        }
+    }
+}
+
 # Follow ordinary statement lists and their explicit group and alternative
 # blocks. The committed case sites supply each arm body independently.
 # Do not descend into another case list or its misplaced statements here.
@@ -74,6 +95,10 @@ export func installations(parts:ContractParts in N, ptr first:const Statement in
                 case item.group of {
                     null -> {}
                     ref block:const Block in N -> { installations(parts, block.body) }
+                }
+                case item.handlers of {
+                    null -> {}
+                    ref list:const HandlerList in N -> { handler_bodies(parts, list) }
                 }
                 case item.alternative of {
                     null -> {}
