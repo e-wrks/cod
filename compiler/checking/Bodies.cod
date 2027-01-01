@@ -402,7 +402,7 @@ func same_product_result(result:const MethodType in N, key:const DefinitionKey i
     }
 }
 
-func reentry(parent:const Application in N, call:const Application in N, direct:bool)
+func reentry(parent:const Application in N, call:const Application in N)
     -> ptr const Actions in N ∀[const owner N] {
     case ordinary_header(parent) of {
         null -> { return null in N }
@@ -415,7 +415,6 @@ func reentry(parent:const Application in N, call:const Application in N, direct:
                     case right.departure of { null -> {}; _ -> { return null in N } }
                     case left.result of {
                         BoolType -> {
-                            if (!direct) return null in N
                             case right.result of { BoolType -> {}; _ -> { return null in N } }
                         }
                         ProductType { const ref a = product } -> {
@@ -509,7 +508,7 @@ func recursive_target(ptr trail:Trail in N, call:const Application in N, body:co
                             null -> {}
                             ref prior:const Application in N -> {
                                 if (prior.body is body) {
-                                    case reentry(prior, call, frame is start) of {
+                                    case reentry(prior, call) of {
                                         null -> { return null in N }
                                         ref target:const Actions in N -> {
                                             case retain_path(start, frame) of { null -> { return null in N }; _ -> {} }
