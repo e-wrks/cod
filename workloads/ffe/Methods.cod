@@ -1,0 +1,238 @@
+"""Compare the guide's method and callback boundaries on both revisions."""
+default {}
+
+using "bytes" ByteOffset
+using "cod/operators" { (==), (<) }
+using "string/Builder.cod" StringBuilder
+using "pcl" { SourceBytes, ByteSpan }
+using "compiler/Concrete.cod" {
+    RevisionId, ConcreteTree, CallSite, parse_concrete, reconstruct,
+    ConcreteRead { Complete, Damaged }, PartialTree, read_concrete,
+}
+using "compiler/Spelling.cod" { named, text_bytes, same }
+using "compiler/Syntax.cod" {
+    Unit, Routine, MethodArms, MethodArm, ArmBody { BracedMethod, BareMethod },
+    MethodPattern, TypeAnnotation, TypeUse, Expression, Block, BlockForm,
+    CallbackLiteral, CallbackHead, CallbackParameter,
+}
+using "ffe/Format.cod" { FormatResult { Replacement, TooWide }, format }
+
+enum Example:UInt8 { Two, One, Scope, Nested, Constructor }
+
+func annotation(ptr declared:const TypeAnnotation in N, bytes:const SourceBytes in N,
+    missing:bool) -> void ∀[const owner N] {
+    case declared of {
+        null -> { assert false }
+        ref ty:const TypeAnnotation in N -> {
+            assert named(bytes, ty.colon.first, ty.colon.past, ":")
+            val name <- ty.target.type_name
+            if (missing) {
+                assert name.first == name.past && name.first == ty.colon.past
+            } else { assert named(bytes, name.first, name.past, "UInt64") }
+        }
+    }
+}
+
+func supplied(call:const CallSite in N, bytes:const SourceBytes in N, missing:bool,
+    form:BlockForm) -> void ∀[const owner N] {
+    case call.trailing of {
+        null -> { assert false }
+        ref literal:const CallbackLiteral in N -> {
+            assert literal.body.form == form && call.past == literal.body.past
+            case literal.head of {
+                null -> { assert false }
+                ref head:const CallbackHead in N -> {
+                    assert call.parentheses.past < head.parameters.first
+                    assert named(bytes, head.arrow.first, head.arrow.past, "=>")
+                    case head.first of {
+                        null -> { assert false }
+                        ref arg:const CallbackParameter in N -> {
+                            assert named(bytes, arg.name.first, arg.name.past, "x")
+                            annotation(arg.annotation, bytes, missing)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func nested(outer:const CallSite in N, inner:const CallSite in N, bytes:const SourceBytes in N)
+    -> void ∀[const owner N] {
+    assert named(bytes, inner.parentheses.first, inner.parentheses.past, "(n)")
+    case outer.trailing of { null -> {}; _ -> { assert false } }
+    assert inner.past < outer.parentheses.past
+    supplied(inner, bytes, false, Group:BlockForm)
+}
+
+func compare(list:const MethodArms in N, call:const CallSite in N, bytes:const SourceBytes in N,
+    example:Example) -> void ∀[const owner N] {
+    assert named(bytes, list.keyword.first, list.keyword.past, "of")
+    assert named(bytes, list.opening.first, list.opening.past, "{")
+    assert named(bytes, list.closing.first, list.closing.past, "}")
+    const ref first = list.first
+    assert named(bytes, first.arrow.first, first.arrow.past, "=>")
+    if (example == (Nested:Example)) {
+        case first.next of { null -> {}; _ -> { assert false } }
+        case first.body of { BareMethod {} -> {}; BracedMethod {} -> { assert false } }
+        case call.next of {
+            null -> { assert false }
+            ref other:const CallSite in N -> {
+                case other.next of { null -> {}; _ -> { assert false } }
+                if (call.parentheses.first < other.parentheses.first) {
+                    nested(call, other, bytes)
+                } else { nested(other, call, bytes) }
+            }
+        }
+        return
+    }
+    case call.next of { null -> {}; _ -> { assert false } }
+    assert named(bytes, call.parentheses.first, call.parentheses.past, "()")
+    if (example == (Two:Example)) {
+        case call.trailing of { null -> {}; _ -> { assert false } }
+        case first.body of {
+            BareMethod { const ref expr = value } -> { assert expr.past == call.past }
+            BracedMethod {} -> { assert false }
+        }
+        case first.terminator of {
+            null -> { assert false }
+            ref end:const ByteSpan in N -> { assert named(bytes, end.first, end.past, ";") }
+        }
+        case first.next of {
+            null -> { assert false }
+            ref second:const MethodArm in N -> {
+                assert call.past < second.inputs.first
+                case second.patterns of {
+                    null -> { assert false }
+                    ref arg:const MethodPattern in N -> {
+                        assert named(bytes, arg.head.first, arg.head.past, "x")
+                        annotation(arg.annotation, bytes, false)
+                    }
+                }
+                case second.body of { BracedMethod {} -> {}; BareMethod {} -> { assert false } }
+                case second.next of { null -> {}; _ -> { assert false } }
+            }
+        }
+    } else {
+        case first.next of { null -> {}; _ -> { assert false } }
+        case first.body of {
+            BareMethod {} -> { assert false }
+            BracedMethod { const ref outer = block } -> {
+                assert outer.first < call.parentheses.first && call.past < outer.past
+            }
+        }
+        val form <- if (example == (Scope:Example)) { FullScope:BlockForm } else { Group:BlockForm }
+        supplied(call, bytes, false, form)
+    }
+}
+
+func inspect(tree:const ConcreteTree in N, bytes:const SourceBytes in N, example:Example)
+    -> void ∀[const owner N] {
+    const ref out = make StringBuilder()
+    reconstruct(tree, out)
+    const ref text = make String(out)
+    const ref restored = text_bytes(text) where [here -> W]
+    assert same(bytes, restored)
+    case tree.syntax.first of {
+        null -> { assert false }
+        ref routine:const Routine in N -> {
+            if (example == (Constructor:Example)) {
+                case routine.methods of { null -> { assert false }; _ -> {} }
+                case routine.arms of { null -> {}; _ -> { assert false } }
+                return
+            }
+            case routine.methods of { null -> {}; _ -> { assert false } }
+            case routine.arms of {
+                null -> { assert false }
+                ref list:const MethodArms in N -> {
+                    case tree.calls of {
+                        null -> { assert false }
+                        ref call:const CallSite in N -> {
+                            compare(list, call, bytes, example)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+proc replacement(bytes:const SourceBytes in N, example:Example, rev:RevisionId)
+    -> ref const SourceBytes in N ∀[owner N] {
+    const ref errors = make StringBuilder()
+    case parse_concrete(bytes, rev, errors) of {
+        null -> { assert false }
+        ref tree:const ConcreteTree in N -> {
+            inspect(tree, bytes, example)
+            case format(tree) of {
+                TooWide {} -> { assert false }
+                Replacement { val revision <-, const ref result = output } -> {
+                    assert revision == rev
+                    return result
+                }
+            }
+        }
+    }
+    return bytes
+}
+
+proc round_trip(body:const String in T, example:Example) -> void ∀[const owner T] {
+    const ref source = make StringBuilder()
+    if (example != (Constructor:Example)) { source.append("func rate(n:UInt64) -> UInt64 of { ") }
+    source.append(body)
+    if (example != (Constructor:Example)) { source.append(" }") }
+    const ref text = make String(source)
+    const ref input = text_bytes(text) where [here -> W]
+    const ref first = replacement(input, example, 1:RevisionId)
+    const ref second = replacement(first, example, 2:RevisionId)
+    assert same(first, second)
+}
+
+export proc check_methods() -> void {
+    round_trip("(0:UInt64) => read_fee(); (x:UInt64) => { x + 1:UInt64 }", Two:Example)
+    round_trip("(_) => { read_fee() (x:UInt64) => { x + 1:UInt64 } }", One:Example)
+    round_trip("(_) => { read_fee() (x:UInt64) => {{ return x }} }", Scope:Example)
+    round_trip("(_) => finish(apply(n) (x:UInt64) => { x + 1:UInt64 })", Nested:Example)
+    # The semicolon or callback-bearing call ends exactly at column 100.
+    round_trip(
+        "(0:UInt64) => read_fee_for_the_selected_account_in_minor_units(); (x:UInt64) => { x }",
+        Two:Example)
+    round_trip(
+        "(_) => { read_fee_for_the_selected_account_in_minor_units_today() (x:UInt64) => { x } }",
+        One:Example)
+    round_trip("func Box(n:UInt64) of { (x:UInt64) => { n <- x } }", Constructor:Example)
+    const ref input = text_bytes(
+        "func rate(n:UInt64) -> UInt64 of { (n:) => { read_fee() (x:) => { x } } }"
+    ) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref result = read_concrete(input, 3:RevisionId, errors)
+    case result of {
+        Complete {} -> { assert false }
+        Damaged { const ref part = partial } -> {
+            assert part.revision == 3:RevisionId
+            case part.syntax.first of {
+                null -> { assert false }
+                ref routine:const Routine in here -> {
+                    case routine.arms of {
+                        null -> { assert false }
+                        ref arms:const MethodArms in here -> {
+                            case arms.first.patterns of {
+                                null -> { assert false }
+                                ref arg:const MethodPattern in here -> {
+                                    annotation(arg.annotation, input, true)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            case part.calls of {
+                null -> { assert false }
+                ref call:const CallSite in here -> { supplied(call, input, true, Group:BlockForm) }
+            }
+        }
+    }
+    const ref message = make String(errors)
+    const ref reported = text_bytes(message) where [here -> W]
+    assert named(reported, 0:ByteOffset, 11:ByteOffset, "1:39: error")
+}

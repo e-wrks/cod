@@ -390,6 +390,24 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
     unsupported = b"billing/__modu__.cod:3:13: error: unsupported free method header\n"
     expect(unsupported)
     expect(unsupported, fail_delivery=True)
+    # A parsed method group remains a candidate even when the ordinary
+    # sibling would satisfy the aliased call on its own.
+    ordinary = b"export func rate() -> UInt64 { return 42 }\n"
+    group = b"export func rate(n:UInt64) -> UInt64 of { (0:UInt64) => 7; (n:UInt64) => { n } }\n"
+    provider.write_bytes(ordinary)
+    expect(PENDING)
+    for row, declarations in [(1, group + ordinary), (2, ordinary + group)]:
+        provider.write_bytes(declarations)
+        expect(f"billing/__modu__.cod:{row}:13: error: unsupported free method header\n".encode())
+
+    # Preserve the inline annotation until checking can honor it. A
+    # trailing head already stops at the call before installing a name.
+    relay = ('using "os" exit\n'
+             'proc relay(here act(v:UInt64) -> Int32) -> Int32 { return act(7) }\n')
+    main.write_text(relay + 'exit(relay((v:UInt64) => { 7 }))\n')
+    expect(b"__main__.cod:3:14: error: entry name resolution unavailable here\n")
+    main.write_text(relay + 'exit(relay() (v:UInt64) => { 7 })\n')
+    expect(b"__main__.cod:3:6: error: entry name resolution unavailable here\n")
     # The result demanded by exit cannot select between overloads.
     same = ("export proc price(x:const String in X, y:const CString in X) -> Int32 "
             "∀[const owner X] { return 0 }\n")

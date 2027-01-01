@@ -1,6 +1,7 @@
 # The driver opens the input as stdout without truncation. Change pair
 # to next after parsing, while the first concrete tree is still alive.
 using "os" { argv, exit }
+using "./Methods.cod" check_methods
 using "os/file/StandardOutput.cod" write_stdout
 using "std:exceptions" IOException
 using "cod/operators" { (==), (<) }
@@ -105,4 +106,5 @@ proc probe(path:const String in T) -> Int32 ∀[const owner T] {
     return check(path, request.visit)
 }
 
+check_methods()
 exit(probe(argv[1]))

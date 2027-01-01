@@ -54,6 +54,9 @@ def focused(command, probe, work):
         ("visit() { {{ work() }} }", "visit() { {{ work() }} }\n"),
         ("visit() {{{ work() }}}", "visit() {{{ work() }}}\n"),
         ("visit() (v) => { work(v) }", "visit() (v) => { work(v) }\n"),
+        ("val x <- (v:UInt64)", "val x <- (v:UInt64)\n"),
+        ("apply((x:UInt64) => { x })", "apply((x:UInt64) => { x })\n"),
+        ("read_fee()(x:UInt64) => { x }", "read_fee() (x:UInt64) => { x }\n"),
         ("val a <- -7; val b <- - 7", "val a <- -7; val b <- - 7\n"),
         ("export ([]<-);", "export ([]<-);\n"),
         ("x" * 95 + "() {{ work() }}", "x" * 95 + "() {{\n        work() }}\n"),
@@ -62,7 +65,26 @@ def focused(command, probe, work):
     ]:
         path.write_text(source)
         round_trip(command, path, source, expected.encode())
+    header = "func rate(n:UInt64) -> UInt64 of { "
+    for body in [
+        "(0:UInt64) => read_fee(); (x:UInt64) => { x + 1:UInt64 }",
+        "(_) => { read_fee() (x:UInt64) => { x + 1:UInt64 } }",
+        "(0:UInt64) => { read_fee() } (x:UInt64) => { x }",
+        "(_) => finish(apply(n) (v) => { v + 1:UInt64 })",
+    ]:
+        source = header + body + " }"
+        path.write_text(source)
+        round_trip(command, path, source, (source + "\n").encode())
+
+    missing = header + "(0:UInt64) => read_fee() (x:UInt64) => { x + 1:UInt64 }"
+    boundary = b"semicolon before the next method or braces around the callback-bearing body"
     for source, message in [
+        (missing + " }", boundary),
+        (missing + "; }", boundary),
+        (header + "(_) => apply(n) (v) => { v }; }", boundary),
+        ("read_fee() (x:) => { x }", b"1:15: error"),
+        (header + "(x:) => { x } }", b'expected label "parameter type"'),
+        ("call()\nmore(", b"unexpected end of input"),
         ("val a <- ;\nval b <- ;", b"2:10: error"),
         ("#" + "界" * 100, b"1:1: cannot fit"),
         ('val x <- "' + "a" * 99 + '"', b"1:10: cannot fit"),
@@ -70,6 +92,10 @@ def focused(command, probe, work):
         path.write_text(source)
         result = invoke(command, path)
         assert result.returncode == 1 and not result.stdout and message in result.stderr, result
+
+    path.write_bytes(b"call() # broken \xff")
+    result = invoke(command, path)
+    assert result.returncode == 1 and not result.stdout and b"malformed UTF-8" in result.stderr
 
     # A nonblocking empty pipe can take a positive prefix, but not all the bytes.
     # The prefix must neither be retried nor reported as a successful document.

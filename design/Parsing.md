@@ -56,7 +56,47 @@ Migrate those consumers to typed views of the shared tree, including damaged
 syntax, findings and quoted blocks. Group under the defining vocabulary
 before selection. Keep world-specific decisions in CoD IR. Neither compiler
 entry depends on the formatter. The [first workload](../workloads/README.md#format-a-file)
-does not establish recovery trees, complete canonical layout or IDE integration.
+does not establish complete recovery trees, canonical layout or IDE integration.
+
+### Preserve the method boundary
+
+Apply the CoD v0.13.1 [method arm boundaries](https://github.com/e-wrks/cod-lang/blob/v0.13.1/design/SymbolicDynamicScope.md#method-arm-boundaries)
+and [trailing body rule](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults).
+In the [guide's two examples](https://github.com/e-wrks/cod-lang/blob/ccb1f464e9e271283ae940a006bd995ffd66850d/docs/IdiomaticsGuideline.md#canonical-code-style),
+the same typed head starts either a second method or a callback. Counting
+braces alone loses which call owns the callback.
+
+The [declaration rule](../compiler/Parser.cod) keeps an ordinary explicit
+result followed by `of` in [Routine.arms](../compiler/Syntax.cod).
+Keep `Routine.methods` for the existing constructor without a result arrow.
+Save the keyword and both group delimiters. Each arm retains its input list,
+patterns, arrow, body and optional semicolon. The round list uses the shared
+reader and each written colon uses the existing type rule. This slice reads
+names, wildcards and [integer patterns](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#numeric-inference-and-text-literals).
+Publish the list with its routine only after the close.
+
+Read a braced method through its matching close. For a bare result, require
+a semicolon before another arm. At that expression's own depth reject a
+parameterized trailing callback, even with a later semicolon. A nested
+argument has its own boundary, so the callback inside
+`finish(apply(n) (v) => { v })` belongs to `apply`. For a typed callback
+head the closing parenthesis must lead to an arrow. Otherwise `(x:UInt64)`
+can still be an ordinary expression. Keep the callback's block form for
+[its control destinations](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+[read_concrete](../compiler/Concrete.cod) delivers a complete tree or a
+partial result from the same read. Both keep the revision, owned snapshot,
+committed unit and projected calls. A missing type in `(x:)` has a colon
+and an empty site before `)`. With no colon there is no annotation.
+The caller's diagnostic builder outlives the parse session. On damage skip
+delimiter construction and UTF-8 replay, including on truncated or malformed
+input. Only the complete result can supply a tree to the formatter.
+
+[Formation](../compiler/formation/Methods.cod) retains the unsupported
+member in its family. Dropping it could select an ordinary sibling at a
+use. Until checking supports annotated callbacks, [entry resolution](../compiler/Entry.cod)
+stops before installing an annotated local and [group checking](../compiler/checking/Sequence.cod)
+withholds its slot. See the [focused comparisons](../workloads/README.md#format-a-file).
 
 ## Complete the production parser
 

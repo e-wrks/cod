@@ -96,6 +96,12 @@ func callback(names:EntryNames in N, scope:const Bindings in W, source:const Sou
                     case head.first of {
                         null -> {}
                         ref param:const CallbackParameter in N -> {
+                            case param.annotation of {
+                                null -> {}
+                                ref ty:const TypeAnnotation in N -> {
+                                    return stop(names, ty.colon.first, ty.target.past)
+                                }
+                            }
                             case param.next of { null -> {}; _ -> { return stop(names, value.first, value.past) } }
                             locals = make Local in N { receiver <- false; name <- param.name; previous = outer }
                         }

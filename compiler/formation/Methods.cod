@@ -790,6 +790,8 @@ func result_type(here resolve(name:ByteSpan) -> ref const MethodType in W,
 
 func method_header(here resolve(name:ByteSpan) -> ref const MethodType in W, routine:const Routine in N, source:const SourceBytes in I)
     -> ptr const MethodHeader in W ∀[const owner N, const owner I, owner W] {
+    # Retain the family member, even beside a supported ordinary sibling.
+    case routine.arms of { null -> {}; _ -> { return null in W } }
     case routine.result_raw of { null -> {}; _ -> { return null in W } }
     case routine.exits of { null -> {}; _ -> { return null in W } }
     case routine.incoming of { null -> {}; _ -> { return null in W } }
