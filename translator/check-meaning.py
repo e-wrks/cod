@@ -391,6 +391,39 @@ test()
 exit(9)
 """)
 
+# A delayed call reads both Boolean slots at cleanup. The original
+# value and the later flag must remain distinct across either exit.
+check("""
+using "cod/operators" (==)
+data State { observed:UInt64 }
+func observe(run:State in P, live:bool, saved:bool) -> void ∀[const owner P] {
+    if (live) {
+        assert !saved
+        run.observed <- 17:UInt64
+    } else {
+        assert saved
+        run.observed <- 23:UInt64
+    }
+}
+proc enter(run:State in P, early:bool) -> void ∀[const owner P] {
+    val live <- early
+    val saved <- live
+    defer { observe(run, live, saved) }
+    live <- !saved
+    if (early) return;
+    assert run.observed == 23
+}
+proc outer() -> void {
+    const ref run = make State { observed <- 0 }
+    enter(run, true)
+    assert run.observed == 23
+    enter(run, false)
+    assert run.observed == 17
+}
+outer()
+exit(7)
+""")
+
 # A checked departure crosses an installation. Drain the branch's writes
 # in reverse order using the latest slot values, then restore the caller.
 check("""
