@@ -264,10 +264,17 @@ each branch belongs to the conditional. The remaining openings determine
 the operand's form. A test or branch can itself be an ungrouped chain.
 Leave that chain alone and continue with the other expressions.
 
-The subject of a `case` statement is already a statement value. In
-`val a <- case {{ ... }} of { _ -> 7 }` the subject is instead the
-child of a `CaseValue`. It can still lack a local marker even when a
-block inside the arm gets one through the committed case list.
+Follow a [case subject](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#choosing-the-subject)
+in `Statement.value` for a statement and `CaseValue.child` for an
+expression. In `val a <- case ({{ ... }}) of { _ -> { ... } }` the
+parentheses enclose the subject's full scope. The plain group after
+the arrow belongs to the arm. Keep the [committed case walk](../compiler/ConcreteCases.cod)
+responsible for the arm body. A missing result anywhere in the list
+withholds the replacement.
+
+A direct arm expression can still lack the marker. For example,
+`_ -> ({{ ... }})` keeps the parentheses in `CaseArm.value`, whereas
+`_ -> {{ ... }}` supplies a block through `CaseArm.body`.
 
 A list can close before a later syntax error. The [concrete reader](../compiler/Concrete.cod)
 checks for success at exact EOF with at most placement findings before
