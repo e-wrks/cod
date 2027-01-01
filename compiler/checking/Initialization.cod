@@ -10,7 +10,7 @@ using "./../formation" { FormalInput, ArrayShape, octets, MethodType { ArrayRefe
 using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild, ResultBuild }
 using "./Locals.cod" { Environment, loan_anchor, field_owner, bound_value, fixed_at, fixed_input, record_at }
 using "./Entries.cod" { Checking, allocator }
-using "./Scalars.cod" { Context, checked_operand, record, save_value, word_product, word_pair, cell_literal }
+using "./Scalars.cod" { Context, checked_operand, copy_source, record, save_value, word_product, word_pair, cell_literal }
 using "./Records.cod" selected_product
 using "./Construction.cod" field_writes
 using "./Links.cod" { selected_link, shares_owner, placed_link, local_owner, read_slot }
@@ -81,11 +81,11 @@ func inline_value(ctx:Context in N, check:Checking in N, env:Environment in N,
     write:FieldWrite in N) -> bool ∀[owner N] {
     case write.field.target of {
         ProductType { const ref expected = product } -> {
-            if (write.input.value.kind == (Name:ExpressionKind)) {
+            if (write.input.value.kind != (Construction:ExpressionKind) && write.input.value.kind != (FieldWrites:ExpressionKind)) {
                 case checked_operand(ctx, check, env, write.input.value) of {
                     null -> { return false }
                     ref value:const CheckedValue in N -> {
-                        if (value.operation_kind != (ReadBits:ValueAction) || !word_pair(ctx.entry, value.target)) return false
+                        if (!copy_source(value) || !word_pair(ctx.entry, value.target)) return false
                         case value.target of {
                             ProductType { const ref actual = product } -> { if (!same_key(expected, actual)) return false }
                             _ -> { return false }

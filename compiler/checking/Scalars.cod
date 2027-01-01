@@ -1808,7 +1808,7 @@ func increment(ctx:Context in N, write:const Transfer in N, rhs:const Expression
     }
 }
 
-func copy_source(value:const CheckedValue in N) -> bool ∀[const owner N] {
+export func copy_source(value:const CheckedValue in N) -> bool ∀[const owner N] {
     return value.operation_kind == (PendingCall:ValueAction) || value.operation_kind == (ChooseBits:ValueAction) ||
         value.operation_kind == (ReadBits:ValueAction)
 }
