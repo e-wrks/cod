@@ -11,7 +11,7 @@ using "string/Builder.cod" StringBuilder
 using "./Tree.cod" TreeLayout
 using "./TreeEmission.cod" { decimal, numbered, header, initialize }
 using "./ResultSlots.cod" ComponentIndex
-using "./Values.cod" { StorageUse, immediate, Handler, LoanSlot, LoanSource, ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Passing, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
+using "./Values.cod" { ValueSupply, StorageUse, immediate, Handler, LoanSlot, LoanSource, ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Passing, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
 using "./Predicate.cod" Predicate
 using "./RuneEmission.cod" { decoder, span_append }
 using "./Launch.cod" ArgumentLoad
@@ -223,6 +223,11 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
                     if (fn.installed) {
                         if (comma) { out.append(", ") }
                         out.append("ptr %installed")
+                        comma <- true
+                    }
+                    if (fn.value_supply == (ReceivedBinding:ValueSupply)) {
+                        if (comma) { out.append(", ") }
+                        out.append("ptr %effect")
                         comma <- true
                     }
                     if (fn.transfer && !owns_transfer(fn)) {
@@ -655,6 +660,11 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
         }
         return
     }
+    if (kind == (InstalledField:ValueAction)) {
+        tag(out, "  %answer", id)
+        out.append(" = load %Plain, ptr %effect\n")
+        return
+    }
     if (kind == (ReadBits:ValueAction)) {
         case expr.first of {
             null -> {}
@@ -911,7 +921,8 @@ func assign(out:StringBuilder in O, dest:const Term in G, value:const Term in G)
                 tag(out, ", i64 %v", value.id)
                 if (dest.second) { out.append(", 3\n") } else { out.append(", 2\n") }
                 tag(out, "  store %Plain %answer", dest.id)
-                numbered(out, ", ptr %slot", receiver.binder)
+                if (receiver.operation_kind == (InstalledField:ValueAction)) { out.append(", ptr %effect") }
+                else { numbered(out, ", ptr %slot", receiver.binder) }
                 out.append("\n")
                 return
             }
@@ -932,6 +943,12 @@ func assign(out:StringBuilder in O, dest:const Term in G, value:const Term in G)
 
 func publish_pair(out:StringBuilder in O, step:const Step in G, hold:bool, prefix:const String in T, id:ValueId)
     -> void ∀[owner O, const owner G, const owner T] {
+    if (step.kind == (DirectInstallation:StatementKind)) {
+        out.append("  %effect = alloca %Plain\n  store %Plain ")
+        tag(out, prefix, id)
+        out.append(", ptr %effect\n")
+        return
+    }
     val local <- step.kind == (ValueBinding:StatementKind)
     out.append(if (local || hold) { "  store %Plain " } else { "  ret %Plain " })
     tag(out, prefix, id)
@@ -1288,6 +1305,11 @@ func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> 
     if (header && fn.installed) {
         if (comma) { out.append(", ") }
         out.append("ptr %installed")
+        comma <- true
+    }
+    if (header && fn.value_supply == (ReceivedBinding:ValueSupply)) {
+        if (comma) { out.append(", ") }
+        out.append("ptr %effect")
         comma <- true
     }
     if (header && fn.transfer && !owns_transfer(fn)) {
