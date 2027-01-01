@@ -2528,7 +2528,7 @@ func store_fields(graph:Functions in G, entry:const ReachedText in N, source:con
         case cursor of {
             null -> { return last }
             ref write:const FieldWrite in N -> {
-                case stored_field(fields, write.field, result.edge, enclosing) of {
+                case stored_field(entry, fields, write.field, result.edge, enclosing) of {
                     null -> { return null in G }
                     ref cell:const FieldLocation in G -> {
                         ptr inline_fields:const Initializers in N = null
@@ -3207,6 +3207,15 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
             case term(graph, entry, source, facts, edge, arg.expression) of {
                 null -> { return null in G }
                 ref input:Term in G -> {
+                    if (arg.form == (BitsInput:InputForm) && !immediate(input)) {
+                        # field_read leaves an inline subobject as a byte
+                        # offset. Take the copy here, before later arguments.
+                        if (input.operation_kind != (Add:ValueAction)) return null in G
+                        const ref copy = operation(graph, ReadBits:ValueAction)
+                        copy.first = input
+                        copy.binder <- input.binder
+                        return copy
+                    }
                     if (arg.form == (LinkInput:InputForm) && !managed_offset(input)) return null in G
                     return input
                 }

@@ -472,6 +472,21 @@ func put(out:StringBuilder in O, owner_slot:ByteOffset, receiver:ValueId, cell:c
     tag(out, " = getelementptr i8, ptr %row", id)
     out.append(", i64 ")
     decimal(out, cell.at:UInt64)
+    if (immediate(value)) {
+        assert cell.width == 16:ByteLength
+        tag(out, "\n  %first_word", id)
+        tag(out, " = extractvalue %Plain %answer", id)
+        tag(out, ", 2\n  %last_word", id)
+        tag(out, " = extractvalue %Plain %answer", id)
+        tag(out, ", 3\n  store i64 %first_word", id)
+        tag(out, ", ptr %dest", id)
+        tag(out, "\n  %next_word", id)
+        tag(out, " = getelementptr i64, ptr %dest", id)
+        tag(out, ", i64 1\n  store i64 %last_word", id)
+        tag(out, ", ptr %next_word", id)
+        out.append("\n")
+        return
+    }
     if (cell.width == 8:ByteLength) { tag(out, "\n  store i64 %v", id) }
     else {
         tag(out, "\n  %small", id)
@@ -614,6 +629,29 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
         return
     }
     if (kind == (ReadBits:ValueAction)) {
+        case expr.first of {
+            null -> {}
+            ref offset:const Term in G -> {
+                evaluate(out, offset)
+                base(out, id, expr.binder)
+                tag(out, "  %address", id)
+                tag(out, " = getelementptr i8, ptr %base", id)
+                tag(out, ", i64 %v", offset.id)
+                tag(out, "\n  %first_word", id)
+                tag(out, " = load i64, ptr %address", id)
+                tag(out, "\n  %next_word", id)
+                tag(out, " = getelementptr i64, ptr %address", id)
+                tag(out, ", i64 1\n  %last_word", id)
+                tag(out, " = load i64, ptr %next_word", id)
+                tag(out, "\n  %initial", id)
+                tag(out, " = insertvalue %Plain { i1 true, i64 0, i64 0, i64 0 }, i64 %first_word", id)
+                tag(out, ", 2\n  %answer", id)
+                tag(out, " = insertvalue %Plain %initial", id)
+                tag(out, ", i64 %last_word", id)
+                out.append(", 3\n")
+                return
+            }
+        }
         tag(out, "  %answer", id)
         numbered(out, " = load %Plain, ptr %slot", expr.binder)
         out.append("\n")

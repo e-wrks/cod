@@ -13,6 +13,43 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Keep the unit separate from the parentheses
+
+At [7167adb9](https://github.com/e-wrks/cod/tree/7167adb9bfb43e9cf559f9e2c63d3d75c23ebff0),
+[quantity](grammar/types/Applications.cod#L25) saves the span returned
+by unit_name. It consumes the close before building Quantity in the
+caller's document. In `make Link[T(界), W]`, the unit covers 界 alone.
+[type_argument](grammar/types/Applications.cod#L96) passes the span
+of both parentheses and their contents to type_operand. The Expression
+ends just after the close even with trivia between 界 and the close.
+
+The [store](checking/Initialization.cod#L79) and
+[argument](checking/Scalars.cod#L486) check the selected product.
+For a plain pair of word fields the [copy](ValueEmission.cod#L475)
+uses both declaration positions. The [projected argument](Values.cod)
+reads both words when that argument runs. Neither use retains an
+address into the document. The [placement](checking/Entries.cod#L599)
+and nullable conversion slot follow the same result owner. See CoD
+v0.13.1 [bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#bits-payloads)
+and [owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#owner-qualified-construction).
+
+The [bounded caller](#resume-the-outer-type-argument-list) restored
+the quantity branch with only the FormalType conditional removed.
+At each packaged level (`-O0`, `-O2`), 3,024 comparisons covered
+matching 32- and 64-bit links, shared and separate source storage,
+movement and allocation failures. `T()` reported a missing unit and
+saved an empty span at the close. `T(kg *)` rejected at the star
+before building Quantity. Three more sets of 3,024 per level reversed
+the ByteSpan declarations, exchanged the stored spans in the layout
+or passed unit_name instead of parentheses. Only the last change moved
+the expression end to the unit end. Restoring the conversion arm and
+trying intact collect each withheld output.
+
+With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `38040413` and cod `4e7e5a62` read all 137
+sources including 24 pcl through EOF, 2,263,385 and 2,263,367 bytes.
+Both stopped at preparation with status 1.
+
 ### Resume the outer type argument list
 
 At [47590d24](https://github.com/e-wrks/cod/tree/47590d24dafc87fcd694e32fd7e7b2b4a2531751),
