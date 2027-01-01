@@ -13,6 +13,57 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Pass the misplaced statement to the callback
+
+[read_declarations](Parser.cod#L5132-L5144) calls `misplaced(check.item)`.
+It must pass the statement selected by the current link. The
+[record created by collect](Parser.cod#L5053-L5070) supplies the
+owner through its allocator. Neither record is the statement.
+See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
+
+[Field selection](checking/Scalars.cod#L1632-L1660) and
+[loan checks](checking/Calls.cod#L834-L850) are shared with ordinary
+reads and arguments. The [callback](checking/Installations.cod#L405-L457)
+requires a visible binding in this arm, the selected product,
+the declared access and the actual owner. If the owner input
+was [created by the relay](checking/Installations.cod#L215-L254),
+its [creation](checking/Calls.cod#L152-L165) must belong to that
+activation and its allocator must be one of the relay inputs.
+[Preparation](Values.cod#L2284-L2317) checks the identical field
+read on the received input. [Invocation](Values.cod#L2436-L2455)
+passes the current offset once with its controller.
+[Ordinary analysis](FileResponse.cod#L290-L296) already requires
+matching document and lexical widths. It now records the document
+width [while preparing that call](FileResponse.cod#L356-L372)
+and restores the prior width before inspecting the result.
+
+At [f5901464](https://github.com/e-wrks/cod/tree/f5901464b5b19f7ee19223d4be11aebe110821e8)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `c56a9754` and cod `c6e434dd`.
+Both read 137 sources including 24 pcl through EOF (2,500,179
+and 2,500,161 bytes) and stopped at preparation with status 1
+and no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read)
+passed.
+
+Fifteen shortened 32-bit saves per command passed 720 checks
+each. The isolated walk omits the grammar and can prepend two
+statements with byte positions 24 and 44. The callback receives
+44 then 24. Reversing construction reverses delivery. Thirteen
+modules passed 15,336 instrumented checks at packaged `-O0` and
+`-O2`, including moving storage between visits, refusing each
+allocation and checking release. The observer compared each
+received target with the corresponding statement allocation.
+A writable parameter, a different target, a nullable field and
+a wider run each withheld output.
+
+The three [reporting operations](Revision.cod#L207-L211) ran
+in a private full scope. The original single braces still stop
+at [the fallthrough check](checking/Sequence.cod#L1935-L1977).
+A separate cut kept `during`, `item` and a token expectation but
+stopped when followed by the pointer declaration, even without
+the callback. The intact reader and successor remain pending.
+
 ### Receive a nullable result beside an earlier pointer
 
 [parse_source](Revision.cod#L183-L211) declares `failed` before
@@ -25,7 +76,7 @@ After checking the [selected owner](checking/Links.cod#L259-L293),
 all three call paths [declare the slot](checking/Links.cod#L199-L219).
 Only [a supplied body](checking/Sequence.cod#L1594-L1611) can start
 with an inherited pointer. [Checking the next statement](checking/Sequence.cod#L1813-L1831)
-keeps that boundary. [Preparation](Values.cod#L4667-L4709) admits
+keeps that boundary. [Preparation](https://github.com/e-wrks/cod/blob/bec44e76dee7aed8ac6ffe464d530ca2c7984207/compiler/Values.cod#L4667-L4709) admits
 an ordinary call alongside one earlier local with an owner input.
 Placed and specialized results keep their existing restrictions.
 
@@ -54,6 +105,12 @@ after delivery and on exit, including a marker retained when the
 call failed. A different owner and an enclosing pointer alongside
 an inner declaration still withheld output.
 
+A separate mixed-storage limit remains. With an earlier null
+pointer in `here` and a later null pointer in N,
+[activation](Values.cod#L2705-L2714) sees only the latest link.
+LLVM rejected the undefined `%scratch` and no executable was
+produced. Neither pointer in the real caller needs lexical storage.
+
 ### Pass the launch path through the progress group
 
 [parse_source](Revision.cod#L183-L190) receives the original
@@ -68,7 +125,7 @@ The [indexed argument](checking/Entries.cod#L295-L300)
 retains its read through each [relay](checking/Locals.cod#L689-L735).
 [Preparation](GroupCalls.cod#L84-L98) follows the same read
 back to the expression that established it. The existing
-[supplied input](Values.cod#L4049-L4086) carries the parameter’s
+[supplied input](https://github.com/e-wrks/cod/blob/c180bc941f5a5b9fb38357ef4586306ddb125b4d/compiler/Values.cod#L4049-L4086) carries the parameter’s
 bytes and count together. This does not admit local snapshots.
 
 At [c180bc94](https://github.com/e-wrks/cod/tree/c180bc941f5a5b9fb38357ef4586306ddb125b4d)
@@ -98,9 +155,9 @@ call with both callbacks emptied still withheld output.
 [read_module](Revision.cod#L130-L141) makes `pending` and
 `bodies` after entering the callback. Neither could have been
 saved when the caller supplied it. Both have the same application
-as the supplier, so [argument preparation](Values.cod#L4439-L4456)
+as the supplier, so [argument preparation](https://github.com/e-wrks/cod/blob/0557edfd9e40f0322d86865057f34183a75db678/compiler/Values.cod#L4439-L4456)
 also asks whether the current computation checked this creation.
-[The local read](Values.cod#L3813-L3835) matches the record by
+[The local read](https://github.com/e-wrks/cod/blob/0557edfd9e40f0322d86865057f34183a75db678/compiler/Values.cod#L3813-L3835) matches the record by
 identity and uses its own declaration. Earlier captures and
 forwarded inputs keep their existing paths. See CoD v0.13.1
 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
@@ -135,8 +192,8 @@ and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1
 
 [The component](GroupCalls.cod#L154-L195) belongs to the immediate
 supplier’s own acquisition when the group names its declaration.
-[Capture](Values.cod#L4204-L4217) stores its controller before the
-optional borrowed view. [Argument preparation](Values.cod#L4245-L4281)
+[Capture](https://github.com/e-wrks/cod/blob/2cb074b8e42ca04c4e5f2d1e606b7e24338cdea0/compiler/Values.cod#L4204-L4217) stores its controller before the
+optional borrowed view. [Argument preparation](https://github.com/e-wrks/cod/blob/2cb074b8e42ca04c4e5f2d1e606b7e24338cdea0/compiler/Values.cod#L4245-L4281)
 checks the received binding and finds the selected field in the
 same layout used for construction. The supplier still owes release.
 An inherited acquisition alone gives a nested group no component.
@@ -204,7 +261,7 @@ The actual `parse_source` still needs the world root in that group.
 
 The [present file arm](Project.cod#L112-L123) notifies the source
 list before calling `analyze`. Presence alone cannot decide the
-result. The [ordinary call](FileResponse.cod#L314-L407) pairs each
+result. The [ordinary call](FileResponse.cod#L314-L413) pairs each
 checked input with its prepared parameter in order. The matched bytes
 and document share a controller but start at different offsets.
 `SourceRole` comes from the argument, even when the derived `Demand`
@@ -389,10 +446,10 @@ head uses the [positional parameter scope](Entry.cod#L87-L116).
 The [member call](checking/Entries.cod#L518-L543) keeps its receiver
 first and [supplies the group](checking/Entries.cod#L685-L706)
 before the other explicit arguments. When the receiver is a
-fixed result, [checking](checking/Installations.cod#L232-L281)
+fixed result, [checking](https://github.com/e-wrks/cod/blob/bc1346bd9abcd3468de4886ef2fcbf0df8e07f48/compiler/checking/Installations.cod#L232-L281)
 finds that exact loan among the saved declarations and requires
 its owner to resolve to a formal of the supplier. The [received
-parameter](checking/Installations.cod#L346-L372) keeps the selected
+parameter](https://github.com/e-wrks/cod/blob/bc1346bd9abcd3468de4886ef2fcbf0df8e07f48/compiler/checking/Installations.cod#L346-L372) keeps the selected
 access and the actual matched slot. Single braces remain limited
 to [ordinary fallthrough](#propagate-failure-from-a-request-callback).
 
@@ -482,7 +539,7 @@ owner for `merge_entries` is itself a nested result. See CoD v0.13.1
 
 At [b329ce8b](https://github.com/e-wrks/cod/commit/b329ce8b9ba8c24d335be5c3a42c932ef19b4f5d)
 [the nested argument](checking/Scalars.cod#L454-L467) keeps the
-selected application and the [actual matching its result role](checking/Calls.cod#L1168-L1191).
+selected application and the [actual matching its result role](https://github.com/e-wrks/cod/blob/b329ce8b9ba8c24d335be5c3a42c932ef19b4f5d/compiler/checking/Calls.cod#L1168-L1191).
 [Checking the return](checking/Locals.cod#L254-L272) follows that
 actual back to the enclosing activation. A [relay](checking/Locals.cod#L652-L698)
 still uses the intervening formal. [Preparation](Values.cod#L4207-L4219)
@@ -518,7 +575,7 @@ that can differ from the original. See CoD v0.13.1
 and [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
 
 At [eb635ad6](https://github.com/e-wrks/cod/commit/eb635ad69d0165eef2fc6b98e504fbeb293e1e96)
-the [matched binding](checking/Calls.cod#L877-L888) determines access
+the [matched binding](https://github.com/e-wrks/cod/blob/eb635ad69d0165eef2fc6b98e504fbeb293e1e96/compiler/checking/Calls.cod#L877-L888) determines access
 to the entry. Its owner witness supplies the allocation check.
 A [required input](checking/Links.cod#L18-L76) can initialize the
 nullable cursor. A presence test still needs a nullable subject.
@@ -755,7 +812,7 @@ both widths.
 
 ### Forward the received request
 
-[read_declarations](Parser.cod#L5098-L5114) calls
+[read_declarations](Parser.cod#L5116-L5131) calls
 `committed(request)` with the target it received. The matching
 arm in [read_request](grammar/Selections.cod#L358-L381) belongs
 to another activation. Its slot cannot serve as a local of this
@@ -763,10 +820,10 @@ callback. See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-
 
 At [47fd18f5](https://github.com/e-wrks/cod/commit/47fd18f523c50469c48eccf1df5c7e862823b3fe)
 [checking](checking/Installations.cod#L174-L198) uses the current
-invocation parameter. It checks the [received target and rights](checking/Calls.cod#L896-L920)
-even if the original grant was stronger. The [owner witness](checking/Installations.cod#L227-L338)
+invocation parameter. It checks the [received target and rights](https://github.com/e-wrks/cod/blob/47fd18f523c50469c48eccf1df5c7e862823b3fe/compiler/checking/Calls.cod#L896-L920)
+even if the original grant was stronger. The [owner witness](https://github.com/e-wrks/cod/blob/47fd18f523c50469c48eccf1df5c7e862823b3fe/compiler/checking/Installations.cod#L227-L338)
 follows the same relay as the supplied group. Its role has a
-local spelling at the supplier. Only the [argument slot](checking/Installations.cod#L340-L364)
+local spelling at the supplier. Only the [argument slot](https://github.com/e-wrks/cod/blob/47fd18f523c50469c48eccf1df5c7e862823b3fe/compiler/checking/Installations.cod#L340-L364)
 provides the offset. [Preparation](GroupCalls.cod#L245-L261)
 retains a component for the supplied unary reference procedure.
 Each invocation still supplies its own argument.
@@ -848,10 +905,10 @@ and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v
 
 At [2ae3ae73](https://github.com/e-wrks/cod/commit/2ae3ae73e37bbb8c2fefcb887758598b604afb42)
 [checking](checking/Installations.cod#L174-L186) uses the selected
-binding and owner. The [owner and callback](checking/Installations.cod#L197-L241)
+binding and owner. The [owner and callback](https://github.com/e-wrks/cod/blob/2ae3ae73e37bbb8c2fefcb887758598b604afb42/compiler/checking/Installations.cod#L197-L241)
 follow the same checked applications back to the supplier.
 Only there does the owner have its local spelling. The
-[received input](checking/Installations.cod#L262-L312) retains
+[received input](https://github.com/e-wrks/cod/blob/2ae3ae73e37bbb8c2fefcb887758598b604afb42/compiler/checking/Installations.cod#L262-L312) retains
 the matched slot and the selected formal’s access and allocation
 permissions. [Preparation](Values.cod#L2122-L2160) requires
 that slot on the argument, or the identical fixed loan on the
@@ -861,7 +918,7 @@ passes the actual controller and offset.
 The private 129-source observer `29e52d85` restored the
 notification in the [one-declaration comparison](#forward-the-recovery-synchronizer),
 keeping the false factory answer. It replaced the
-[outer relay](Parser.cod#L5098-L5114) with a full scope. Five
+[outer relay](Parser.cod#L5116-L5131) with a full scope. Five
 variants observed entry in 66,000 checks at packaged `-O0` and
 `-O2` across both widths, moving storage and each refusal. They
 used an empty body, read the publication flag or path, reordered
