@@ -245,6 +245,33 @@ require the entire section list to be absent for an unrelated operand,
 a different group, mixed module and procedure findings, a missing
 terminator or a separate comment at the join.
 
+On revision 99 the [routine observer](ffe/Blocks.cod) follows three
+procedures with LF and no final newline.
+
+```cod
+proc  a( ){
+val x <- ; # }
+val    good  <-  7;
+}
+proc  b( ){val    good  <-  7;}
+proc  c( ){
+val    good  <-  7;
+count = ; # {
+}
+```
+
+At [8f76910b](https://github.com/e-wrks/cod/tree/8f76910b15900b5c69be06534f9f23c5411cd5e4)
+the blocks occupy `[10,48)`, `[59,80)` and `[91,128)`. Check the three
+integer bindings at bytes 27, 60 and 93. The first block has a
+`MissingInitializer` at byte 21 and the last a `MissingSource` at 121.
+Check the distinct semicolons, comment boundaries, braces and exact
+replay. No section or layout is available across these blocks.
+
+With LF and CRLF, require `initializer` at `2:10` and `assignment source`
+at `8:9` in that order. Append a fourth procedure with `count <-:++ ;`
+on line 11. The additional `operand` finding at `11:13` must survive.
+Both inputs return 1 with empty stdout.
+
 On revision 91 the same observer follows `protected_statement(read)`
 after the session ends. Check the detached `initializer` expectation,
 the semicolon, both neighbors in the retained block and the exact copy.

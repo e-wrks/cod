@@ -1003,6 +1003,20 @@ revision owner with its own statement. A later operand error or a
 finding in a different procedure or at module level invalidates the
 whole set.
 
+**Findings in separate procedures.** In the [three-procedure example](../workloads/README.md#format-a-file)
+the first and last blocks each contain an empty child. Each block,
+including the clean middle one, also contains the same written binding.
+Follow the committed routine list and each block’s own direct statements.
+The initializer belongs to the first procedure and the assignment source
+to the third. The braces in the trailing comments close neither block.
+
+The [current search](../compiler/ConcreteProtection.cod) resumes from
+the previous statement’s successor within its block. It cannot reach
+the third procedure. Both diagnostics survive, but the candidate has
+no protected sections or replacement. The next step needs a new direct
+statement list when the containing procedure changes. Copying one span
+between the findings would freeze the entire clean procedure.
+
 **Procedure layout.** Splitting at the module root would separate an
 opener from its children and lose the indentation for the next statement.
 `ProtectedLayout.prefix` keeps the whole occurrence tree. Join the
