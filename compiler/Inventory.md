@@ -13,6 +13,41 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Forward the committed request callback
+
+After [receiving the reader](Parser.cod#L4895-L4903),
+[declarations](Parser.cod#L4855-L4869) forwards `committed` to
+the declaration rule. Its use as an argument does not read a
+product in the document. [Check the literal’s invocation](GroupCalls.cod#L358-L434)
+against the receipt. Keep the product layout check on the other
+captured loans. [Relay the selected formal](Values.cod#L3535-L3559)
+through its own slot. See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+At [c1add2a0](https://github.com/e-wrks/cod/commit/c1add2a0b0ea16909b20db7ee589455096ffe7bc)
+a private 128-source observer retained the loop with the short
+statement builder and just an advance in the declaration rule
+(`86eeb020`). One call with the original signature (`28f37921`),
+then with reader and group exchanged (`37b7af7e`), left the next
+token current. An assertion in the uncalled request body had no
+effect. A niladic contrast called the supplier to increment the
+publication count once (`cb2c1def`), or left an asserting body
+unused (`f663d775`). All 9,728 comparisons passed at packaged
+`-O0` and `-O2`, including both link widths, shared and separate
+input storage, movement and every refused reservation.
+
+The [actual request notification](grammar/Selections.cod#L351-L370)
+after publication remains beyond this comparison. Adding the
+initial doclet read, substituting a fresh group for the relay,
+or using the niladic body to advance the captured token stopped
+at 203 without output. Intact collection stopped at 184.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `d1ba8a8f` and cod `4763e508` at packaged `-O2`.
+Both read 137 sources including 24 pcl files to EOF (2,347,475
+and 2,347,457 bytes), returned 1 pending preparation and produced
+no successor. Both [shortened saves](../workloads/launch/commands.py#L532-L582)
+passed at both widths.
+
 ### Reuse an accessor on a borrowed product
 
 [Lexeme](Lexer.cod#L15-L19) and [ByteSpan](../bundled/pcl/IndexedSource.cod#L12-L16)
