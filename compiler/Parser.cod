@@ -3485,6 +3485,16 @@ proc transfer_field(view r:Reader[I,P,L]) -> ref TransferField in N
     return make TransferField in N { kind <- kind; spelling <- field; next = null }
 }
 
+proc policy_field(view r:Reader[I,P,L], list:TransferFields in N)
+    -> void ∀[const owner I, owner P, const owner L, owner N] {
+    const ref item = transfer_field(r) where [N -> N]
+    case list.last of {
+        null -> { list.first = item };
+        ref previous:TransferField in N -> { previous.next = item }
+    }
+    list.last = item
+}
+
 proc transfer_policy(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N)
     -> void ∀[const owner I, owner P, const owner L, owner N] {
     val keyword <- r.take()
@@ -3495,14 +3505,7 @@ proc transfer_policy(view r:Reader[I,P,L], unit:Unit in N, pending:Pending in N)
     # comma. A contextual name before , or } is still a field.
     val close <- r.through_close("}", () => {{
         return following_item(r.source, r.token, ItemStart:SelectionBoundary)
-    }}) {{
-        const ref item = transfer_field(r) where [N -> N]
-        case list.last of {
-            null -> { list.first = item };
-            ref previous:TransferField in N -> { previous.next = item }
-        }
-        list.last = item
-    }}
+    }}) {{ policy_field(r, list) }}
     const ref policy = make TransferPolicy in N {
         keyword <- keyword; product <- product
         opening <- open; closing <- close
