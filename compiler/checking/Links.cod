@@ -4,14 +4,14 @@ default {}
 using "cod/operators" (==)
 using "pcl" ByteSpan
 using "./../Spelling.cod" { named, same_word, copy_span }
-using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Statement, Member, FieldMode }
-using "./../Formation.cod" { links_to, same_key, DefinitionKey, ProductSlot, ProductField, PresenceBinding, LocalUse }
+using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Statement, Member }
+using "./../Formation.cod" { same_key, DefinitionKey, ProductSlot, ProductField, PresenceBinding, LocalUse }
 using "./../formation" MethodType { RequiredProduct, NullableProduct, ProductType }
 using "./Calls.cod" { ProductReceipt, ProductMatch, Projection, Computation, ValueSlot, ValueAction, Application, ResultOwner, formal, CallInput, CheckedValue, selected_result }
 using "./Entries.cod" { Checking, allocator }
-using "./Locals.cod" { Environment, owner_role, borrow_owner, field_owner, bound_slot, matches_owner, matches_local_role, bound_by, bound_value }
+using "./Locals.cod" { Environment, owner_role, borrow_owner, bound_slot, matches_owner, matches_local_role, bound_by, bound_value }
 using "./Regions.cod" result_input
-using "./Scalars.cod" { Context, matched_slot, placed_value, checked_operand, slot as local_slot, record }
+using "./Scalars.cod" { Context, nullable_field, matched_slot, placed_value, checked_operand, slot as local_slot, record }
 
 # A nullable parameter supplies its own role even on absence.
 # A stored link borrows the role of the selected receiver.
@@ -19,11 +19,7 @@ func nullable_owner(env:const Environment in N, value:const CheckedValue in N,
     target:const DefinitionKey in N, limited:bool) -> ptr const CallInput in N ∀[const owner N] {
     case value.projection of {
         null -> {}
-        ref link:const Projection in N -> {
-            if (link.field.declaration.mode != (Nullable:FieldMode) || !links_to(link.field, target)) return null in N
-            if (link.readonly && !limited) return null in N
-            return field_owner(env, link.owner_input)
-        }
+        ref link:const Projection in N -> { return nullable_field(env, link, target, limited) }
     }
     if (value.operation_kind != (ReadSlot:ValueAction)) return null in N
     case value.target of {

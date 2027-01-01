@@ -511,7 +511,9 @@ func case_value(names:EntryNames in N, scope:const Bindings in W, source:const S
     case value.child of {
         null -> { return false }
         ref subject:const Expression in N -> {
-            if ((subject.kind != (Call:ExpressionKind) && subject.kind != (Name:ExpressionKind)) || !operand(names, scope, source, locals, subject)) return false
+            if (subject.kind != (Call:ExpressionKind) && subject.kind != (Name:ExpressionKind) &&
+                subject.kind != (Field:ExpressionKind)) return false
+            if (!operand(names, scope, source, locals, subject)) return false
         }
     }
     case value.arms of {

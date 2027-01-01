@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Test adjacency against the previous statement
+
+Before publishing a statement, [module_statement](Parser.cod#L4814-L4833)
+checks a preceding selection and a preceding type separately. With no
+previous statement, either candidate is adjacent. Otherwise its start
+must be strictly after the previous statement’s start. Equality fails
+that test. The two candidates can give different answers.
+
+[Entry](Entry.cod#L509) resolves a field subject in the enclosing scope.
+Both statement and value matches now use [the same check](checking/Scalars.cod#L949)
+on a stored nullable link. The field must refer to the requested product
+and permit the binding’s access. Check the owner against the binding’s
+role before introducing the [present arm’s slot](checking/Scalars.cod#L1086).
+[Preparation](Values.cod#L1060) keeps the receiver’s controller and the
+loaded offset. [The branch](ValueEmission.cod#L276-L309) tests that
+whole offset once and [binds it](ValueEmission.cod#L782) only on the
+present path. See CoD v0.13.1 [matching and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#matching-and-control).
+
+At [16a2077d](https://github.com/e-wrks/cod/commit/16a2077d31f6b10b900543b67068922f16601858)
+the private 128-source observer supplied earlier statements and types
+from the unit, read one token as a statement and stopped before
+publication. Instead of calling the diagnostic helpers, each true
+branch wrote its candidate’s start to a distinct word on the statement.
+The two original decisions (`c30a67e7`), exchanged unit and pending
+inputs (`a431d54b`), inverted absent answers and reversed comparisons
+(`493dbc7c`) and exchanged decision order (`8e0d6ef1`) passed 20,736
+comparisons at packaged `-O0` and `-O2`. They covered absent and present
+links, equal and unequal starts, both matching link widths, shared and
+separate input, moving storage and each failed reservation.
+
+Restoring the diagnostic calls or the separate qualification splice
+still withheld output at 203. Intact collection stopped at 184.
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `a103aaf6` and cod `0f79a5a8` at packaged `-O2`. Both read
+137 sources including 24 pcl files through EOF (2,336,262 and
+2,336,244 bytes respectively), returned 1 pending preparation and
+produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+passed at both widths.
+
 ### Publish the statement returned through a draft
 
 [Module statement publication](Parser.cod#L4809-L4852) writes the

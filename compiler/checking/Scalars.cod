@@ -8,7 +8,7 @@ using "./../Spelling.cod" { named, matches }
 using "./../Entry.cod" { grouped_write, binding_for }
 using "./Runes.cod" { scalar_literal, decode_inputs, append_inputs }
 using "./../Syntax.cod" { Expression, ExpressionKind, CaseItems, CaseArm, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
-using "./../Formation.cod" { CaseCandidate, selected_pattern, inferred_members, same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
+using "./../Formation.cod" { links_to, CaseCandidate, selected_pattern, inferred_members, same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
 using "./../formation" { DefinitionKey, ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { WordReference, NullableProduct, RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
@@ -944,11 +944,29 @@ func indexed(ctx:Context in N, expr:const Expression in N, child:const Expressio
     }
 }
 
-# A result role belongs to the selected routine. Its actual argument
-# identifies the corresponding owner in the scope of the arm.
-func nullable_owner(value:const CheckedValue in N, binding:const PresenceBinding in N)
+# Both a statement and an expression can match the same stored link.
+# Resolve its role without replacing the projection that loads the offset.
+export func nullable_field(env:const Environment in N, link:const Projection in N,
+    target:const DefinitionKey in N, limited:bool) -> ptr const CallInput in N ∀[const owner N] {
+    if (link.field.declaration.mode != (Nullable:FieldMode) || !links_to(link.field, target)) return null in N
+    if (link.readonly && !limited) return null in N
+    return field_owner(env, link.owner_input)
+}
+
+func nullable_owner(ctx:const Context in N, value:const CheckedValue in N, binding:const PresenceBinding in N)
     -> ptr const CallInput in N ∀[const owner N] {
     case binding.axis of { null -> {}; _ -> { return null in N } }
+    case value.projection of {
+        null -> {}
+        ref link:const Projection in N -> {
+            case scope(ctx) of {
+                null -> { return null in N }
+                ref env:const Environment in N -> { return nullable_field(env, link, binding.target, binding.readonly) }
+            }
+        }
+    }
+    # A result role belongs to the selected routine. Its actual argument
+    # identifies the corresponding owner in the scope of the arm.
     case value.call of {
         null -> { return null in N }
         ref call:const Application in N -> {
@@ -1032,7 +1050,7 @@ func select_answer(ctx:Context in N, names:const EntryNames in N, expr:const Exp
             case binding_for(names, arm) of {
                 null -> { return null in N }
                 ref binding:const PresenceBinding in N -> {
-                    case nullable_owner(value, binding) of {
+                    case nullable_owner(ctx, value, binding) of {
                         null -> { return null in N }
                         ref origin:const CallInput in N -> {
                             if (!matches_local_role(ctx.facts, ctx.source, origin, binding.owner_name)) return null in N
