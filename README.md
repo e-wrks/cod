@@ -12,8 +12,8 @@ None.
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
 - **In progress** `prod-compiler` — Prepare [member_list](compiler/grammar/Selections.cod#L84-L106) to receive the successful choice. Keep the supplier’s controller with the returned offset through a retry.
 - **Planned** `prod-compiler` — [Highlight damaged revisions](design/Parsing.md#highlight-a-damaged-revision). First retain written occurrences through damage, then refine them with [source-module facts](design/CompilerState.md#display-the-source-modules-answer).
+- **Delivered** `prod-compiler` — [Restore wildcard hint handling](compiler/Inventory.md#finish-a-void-match). A final pointer match in a procedure can fall through to cleanup. Both exits of a value match still have to finish.
 - **Delivered** `prod-compiler` — [Check both producer returns](compiler/Inventory.md#return-under-the-suppliers-owner). The wildcard builds a list directly and explicit members return a fixed local under the same owner.
-- **Delivered** `prod-compiler` — [Check the producer at each assignment](compiler/Inventory.md#check-the-producer-at-each-assignment). The two calls in a supplied choice bind different producers to the same captured slot.
 
 ### Proof
 
@@ -27,7 +27,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [9ea81ea4](compiler/Inventory.md#return-under-the-suppliers-owner) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [ca3d6e5e](compiler/Inventory.md#finish-a-void-match) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Format For Ever](design/Parsing.md#format-one-revision) | [At f48ac6cb](workloads/README.md#format-a-file) direct arm values kept the separator before a negative head and the terminator on `throw;`. 181 of 191 sources formatted twice identically. | Complete canonical layout. Ten sources contain overlong spellings. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
