@@ -13,6 +13,46 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Take the path snapshot on success
+
+[Discovery](Discovery.cod#L358-L362) takes an immutable copy only
+when path construction succeeds. Taking it before the branch could
+publish a partial name. Aliasing the builder would change the path
+on the next append. See CoD v0.13.1 § [Building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/String.md#building-and-rendering).
+
+[Entry](Entry.cod#L368-L384) admits one such declaration.
+[Checking](checking/Sequence.cod#L471-L486) keeps the builder in
+the outer sequence and [matches its binding](checking/Locals.cod#L92-L107)
+when checking the copy. [A branch](checking/Sequence.cod#L1161-L1183)
+can introduce that copy. A loop must leave the same snapshot
+declaration recorded for preparation as on entry. Otherwise a
+second iteration could append to the previous copy. This also
+excludes a declaration inside a branch in the loop.
+
+[Preparation](Values.cod#L2049-L2061) retains the copy at its
+declaration. [Publish the counted text](ValueEmission.cod#L644-L658)
+only after copying all bytes. The [initially empty storage](ValueEmission.cod#L1518-L1532)
+permits the same [cleanup](ValueEmission.cod#L1439-L1449) on normal
+and failed exits, including paths that never took the branch.
+
+At [7e902a74](https://github.com/e-wrks/cod/tree/7e902a749e1438834042f7c661844b3e74cbdee0)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `f5855cdd` and cod `df7fb8b2`.
+Each read all 137 inputs including 24 pcl through EOF (2,511,544
+and 2,511,526 bytes), stopped at preparation with status 1 and
+wrote no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
+
+The [shortened reader](#supply-the-filename-array-to-discovery)
+saved seven variants per command. Each set passed 567 executions.
+Three repeated contexts and two longer bodies through the byte
+array or query withheld output. Seven instrumented 32-bit modules
+passed 13,454 checks at packaged `-O0` and `-O2` combined. The
+original path survived writing `LATER` and then appending the
+saved path to the moved builder. A rejected path published no
+snapshot. Refusing each allocation in turn left no live blocks.
+The [copy into N](Discovery.cod#L361-L363) and resolution remain
+separate from this result.
+
 ### Lend the builder to path construction
 
 [Discovery](Discovery.cod#L343-L362) owns the empty builder.
@@ -66,8 +106,8 @@ before the line table. Normal rejection reported both appends
 once. Acceptance and allocation failure emitted nothing. A partial
 UTF-8 span left only the prefix. Each growth moved storage and
 each allocation was refused in turn. No live allocation remained.
-The [next snapshot](Discovery.cod#L359-L362), source lookup and
-complete reporting path remain open.
+At this pin the [next snapshot](Discovery.cod#L359-L362), source lookup and
+complete reporting path remained open.
 
 ### Link a resolution and return its route
 
@@ -78,9 +118,9 @@ selected target even if growing the queue moved the backing.
 
 [Initialization](checking/Construction.cod#L78-L97) accepts null
 with `=` for a nullable array link. The [stored width](ProductStorage.cod#L20-L36)
-belongs to the owner. The [nullable return](checking/Sequence.cod#L1329-L1354)
+belongs to the owner. The [nullable return](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1329-L1354)
 admits a [local creation](checking/Calls.cod#L152-L164) and uses
-the [existing record read](checking/Sequence.cod#L1091-L1105)
+the [existing record read](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1091-L1105)
 to check the declaration, product and owner. The returned offset
 can differ from the one just linked.
 
@@ -254,7 +294,7 @@ parser before loading `pending.misplaced`. A rejected token can
 return normally with a diagnostic. That still permits the walk.
 A failed call must bypass it. After a checked void call with a
 supplied body, [checking](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Sequence.cod#L1712-L1724) can
-now continue at a pointer declaration. The [ordinary step](checking/Sequence.cod#L1305-L1316)
+now continue at a pointer declaration. The [ordinary step](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1305-L1316)
 still selects the exact declaration and checks its source.
 
 Each [misplacement report](Revision.cod#L207-L211) now has a full
@@ -764,7 +804,7 @@ and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.1
 
 At [7a96b51a](https://github.com/e-wrks/cod/commit/7a96b51afbb3a2b1a3dba454656526d4ef4faa06)
 [expression matches](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Scalars.cod#L1019-L1043) and
-[statement matches](checking/Sequence.cod#L832-L853) share the
+[statement matches](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L832-L853) share the
 [declaration, access and owner checks](checking/Locals.cod#L226-L261).
 For a local pointer, [preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L1652-L1730) finds
 the exact subject and binding. A term gains one optional link so
@@ -896,7 +936,7 @@ and result owner. See CoD v0.13.1 [Direct lexical access](https://github.com/e-w
 
 At [c2081fef](https://github.com/e-wrks/cod/commit/c2081fefb3e0984232a8f5fbd9b358fc584438d4)
 both use [one selection](checking/Sequence.cod#L446-L462).
-[Checking the return](checking/Sequence.cod#L1027-L1059) records the
+[Checking the return](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1027-L1059) records the
 application once and compares the result key, access and owner role.
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2160-L2191) admits that required member
 result in the directly supplied body. The method returns the selected
@@ -971,7 +1011,7 @@ the controller while the supplied body selects a different target.
 See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
 
 At [4ea9a514](https://github.com/e-wrks/cod/commit/4ea9a514af5682342165cef42806d6fb9a4fc910)
-[checking](checking/Sequence.cod#L869-L894) records the result of
+[checking](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L869-L894) records the result of
 the selected application and keeps its substitution on the
 [returned invocation](https://github.com/e-wrks/cod/blob/4ea9a514af5682342165cef42806d6fb9a4fc910/compiler/checking/Sequence.cod#L1864-L1880).
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L3456-L3491) takes the controller for a
@@ -1718,7 +1758,7 @@ it recognize both names. Reading the advanced token's end instead
 misses the list.
 
 At [bce159cb](https://github.com/e-wrks/cod/commit/bce159cb6578f7bfdc7301670cf31babcb17b742)
-the [statement check](checking/Sequence.cod#L1228-L1236)
+the [statement check](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1228-L1236)
 keeps explicit product construction on its existing path.
 [Scalar initialization](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Scalars.cod#L2076-L2096) checks
 the initializer before adding its slot, keeps the ByteOffset type
@@ -2249,7 +2289,7 @@ inside the quotes. Reading either bound from the live token after
 saved pair by value. See CoD v0.13.1 [Payload transfer and place selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#payload-transfer-and-place-selection).
 
 [Entry](Entry.cod#L812-L841) resolves the initializer before
-[adding the name](Entry.cod#L898-L908). The [sequence check](checking/Sequence.cod#L1228-L1238)
+[adding the name](Entry.cod#L898-L908). The [sequence check](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1228-L1238)
 uses the same product initialization as a writable local. For this
 fixed binding [require two inline words](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L762-L778)
 and [retain readonly access](checking/Scalars.cod#L43-L55).
@@ -2456,7 +2496,7 @@ speculative report in the next diagnostic bundle. See CoD v0.13.1
 and [Committing to a production](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#committing-to-a-production).
 
 Use the [pointer declaration](checking/Links.cod#L124-L147) even when
-the first local use is a [clear](checking/Sequence.cod#L1250-L1262)
+the first local use is a [clear](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1250-L1262)
 or the [source of a field write](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L284-L293).
 The [writable check](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Scalars.cod#L1994-L2011) still applies.
 The [live count](checking/Locals.cod#L121-L124) takes the initialized
@@ -2566,7 +2606,7 @@ the candidate’s parameters and the values name the caller’s.
 selection, including the producer’s access and the synchronizer’s
 numeric brand. After selection, [use the same label lookup](checking/Substitution.cod#L13-L79)
 to bind the selected product and actual owner under the callee’s own
-role. [Check the nullable return](checking/Sequence.cod#L1000-L1047)
+role. [Check the nullable return](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1000-L1047)
 against the caller’s key, access, binder and borrowed input.
 Forwarding gives no new allocation permission.
 
@@ -2819,8 +2859,8 @@ cleanup. See CoD v0.13.1 [Deferred registration and execution](https://github.co
 recorded even this last match as a returned value. That lost the
 [earlier wildcard path](#deliver-an-earlier-hint-on-outward-return)
 at [activation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2379-L2386). Use the same
-[final nonvoid test](checking/Sequence.cod#L1106-L1111) for
-[checking both exits](checking/Sequence.cod#L1191-L1196) and
+[final nonvoid test](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1106-L1111) for
+[checking both exits](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1191-L1196) and
 [recording the local match](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Sequence.cod#L1765-L1776).
 Leave the received input and explicit return paths alone.
 
@@ -2877,7 +2917,7 @@ result placement. Requiring a placed result everywhere lost the
 Continue through the [group's return](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Sequence.cod#L1697-L1716).
 A [direct make](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Sequence.cod#L1412-L1452) needs the grant
 for its own role. Neither an unrelated result destination nor a
-placement in here can supply it. A [fixed local](checking/Sequence.cod#L1055-L1067)
+placement in here can supply it. A [fixed local](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1055-L1067)
 keeps the anchor checked at construction.
 
 At [9ea81ea4](https://github.com/e-wrks/cod/commit/9ea81ea4830a36a8a64ddb69e49c860d8b978d43)
@@ -2914,7 +2954,7 @@ second producer and retain its own delivery and departure paths. See
 CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
 and [Backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#backtracking-at-choice).
 
-Consume the [captured destination](checking/Sequence.cod#L1231-L1241)
+Consume the [captured destination](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1231-L1241)
 before selecting the [bound invocation](checking/Installations.cod#L271-L296).
 Check the [specialized result](checking/Sequence.cod#L384-L409)
 against the slot's product key, access and local owner. The two
@@ -2966,9 +3006,9 @@ is still cleared before any fallible merge. See CoD v0.13.1
 compare by bytes. A duplicate returns the existing head. A new message
 prepends a node. Collect [both operands](Entry.cod#L697-L709) of the
 grouped assignment, keeping the matched head’s [owner](checking/Locals.cod#L195-L227)
-separate from its saved offset. Check the [formal loan](checking/Sequence.cod#L903-L932)
+separate from its saved offset. Check the [formal loan](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L903-L932)
 against the result key, access and local role. Both arms of the
-[final match](checking/Sequence.cod#L1081-L1089) must return. Prepare
+[final match](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1081-L1089) must return. Prepare
 the [recursive call](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L1770-L1792) on the new head and
 the next message. Only publish the final head on success. See
 [Reference assignment and swap](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#reference-assignment-and-swap).
@@ -3094,7 +3134,7 @@ of the actual family entry and the two written uses, including each
 binder's access. [Instantiate these sites](checking/Substitution.cod#L98)
 in the selected call. The pointer enters scope at its declaration,
 and the [present name](Entry.cod#L560) only in its own arm. Check the
-[terminal match](checking/Sequence.cod#L1149) for an exit on both
+[terminal match](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1149) for an exit on both
 paths. The callee borrows O even when the supplier can allocate there.
 See CoD v0.13.1 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement)
 and [Establishing a callable result](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#establishing-a-callable-result).
@@ -3268,7 +3308,7 @@ of the item at 384. Only the placed array producer returns its
 buffer directly.
 
 [Resolve the right operand](Entry.cod#L715-L720) of the discarded
-assignment and [check the field write](checking/Sequence.cod#L1297-L1316)
+assignment and [check the field write](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1297-L1316)
 inside the arm as for the ordinary assignment. This covers both
 the new label and [the merged list](../bundled/pcl/Choice.cod#L188-L207).
 See CoD v0.13.1 [Backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#backtracking-at-choice)
@@ -3508,9 +3548,9 @@ decides where to attach the result. See CoD v0.13.1
 [Module and definition doclets](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#module-and-definition-doclets)
 and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
 
-For a [fixed local](checking/Sequence.cod#L1230-L1246) returning
+For a [fixed local](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1230-L1246) returning
 a nullable link, check the [loan and access](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L477-L495)
-under the [result role](checking/Sequence.cod#L988-L1010).
+under the [result role](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L988-L1010).
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2966-L3009) also accepts explicit absence
 after the [role check](checking/Links.cod#L251-L278), and a terminal
 call such as `saved` in `retained` only with the [selected destination](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2927-L2945)
@@ -3722,9 +3762,9 @@ ellipsis and next links. [group_input](Grouping.cod#L180-L188)
 can then return the required `item.value` as a nullable result if
 the marker is absent. Neither operation inspects the closing token.
 
-[Check both arms](checking/Sequence.cod#L1046-L1056) when a final
+[Check both arms](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1046-L1056) when a final
 match on a field or a bound call supplies the result. [A present
-target](checking/Sequence.cod#L874-L920) keeps its selected key,
+target](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L874-L920) keeps its selected key,
 access and local grant. A nullable field still needs a nullable
 result. For the call on matched `args`, [resolve the controller](checking/Calls.cod#L597-L612)
 from the match, or from the intervening formal on relay.
@@ -3768,9 +3808,9 @@ kind and bounds of a present result. See CoD v0.13.1
 [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#matching-and-control)
 and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
 
-[Check a projected nullable result](checking/Sequence.cod#L874-L897)
+[Check a projected nullable result](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L874-L897)
 against the declared key, access and local role. A call with a
-[presence binding](checking/Sequence.cod#L1084-L1097) uses the same
+[presence binding](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1084-L1097) uses the same
 [actual input](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Scalars.cod#L971-L992) as an expression
 match. The [checked subject](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L1511-L1520) identifies
 the controller for [binding the returned offset](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L802-L816).
@@ -4524,7 +4564,7 @@ and [Payload transfer and place selection](https://github.com/e-wrks/cod-lang/bl
 The [block result](Parser.cod#L1819) can start a chain with a required
 loan as the initial nullable value. Check its key, access and owner.
 For the assignment to `initial`, follow the [selected body argument](checking/Sequence.cod#L316)
-back to its grant. The [match arm](checking/Sequence.cod#L741) keeps
+back to its grant. The [match arm](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L741) keeps
 the selected value independently of the pointer. The [supplied rule](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L252)
 borrows that live slot and receives its controller even if the granting
 parameter has an empty offset. A nullable input can anchor the layout
@@ -4694,7 +4734,7 @@ A separate 76-source seed client confirmed the missing result,
 omitted arrow and fallback distinctions through the original parser.
 
 At [d7d5eb07](https://github.com/e-wrks/cod/tree/d7d5eb070c1232ff3b74ee1db98cb669e1b3a076)
-the [nullable parameter](checking/Sequence.cod#L962) has a slot
+the [nullable parameter](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L962) has a slot
 even on absence. [Check](checking/Links.cod#L18) the same key,
 access and owner as for a local copy. On presence the arm borrows
 that offset and controller to test the stored link. The binding
@@ -4847,7 +4887,7 @@ prevents delivery. See CoD v0.13.1 [owner-qualified construction](https://github
 
 The [nested match](Parser.cod#L2446) can finish a Boolean function.
 The next [pattern boundary](Parser.cod#L2483) uses a wildcard on
-`prior.body`. [Check both terminal arms](checking/Sequence.cod#L578)
+`prior.body`. [Check both terminal arms](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L578)
 and [retain their returns](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L818) even without a
 binding. Dropping that fact reached an assertion during emission.
 See [matching and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#matching-and-control).
@@ -4924,7 +4964,7 @@ and [reference assignment](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/
 In a transfer, [payload](Parser.cod#L3384) receives the current
 statement before the draft. The first witness for its result owner is
 that statement. Both a [received result](checking/Locals.cod#L182) and
-a [forwarding return](checking/Sequence.cod#L761) can follow a local
+a [forwarding return](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L761) can follow a local
 record to the formal that granted its placement in this activation.
 Keep the record’s own offset when [passing it](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L292).
 The [array return](Parser.cod#L1239) uses the same rule with the
@@ -5191,7 +5231,7 @@ operand at [24,24) and returns a new clause. In
 returns the clause it already created. Both keep the parentheses
 [16,18) and the keyword [19,23).
 
-[Check a direct construction](checking/Sequence.cod#L1156) on its
+[Check a direct construction](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1156) on its
 return expression. [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2717) selects that
 expression in the reached arm. Only the terminal expression can
 satisfy the existing terminal placement and lexical checks.
@@ -5594,7 +5634,7 @@ the first arrow commits to options and a missing name rejects
 before that append.
 
 The [supplying expression](checking/Entries.cod#L251) keeps the
-receipt visible [inside the group](checking/Sequence.cod#L1276).
+receipt visible [inside the group](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1276).
 The [trailing position](GroupCalls.cod#L109) lets a nested group
 share the earlier positions when it has no use for that view.
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L3013) checks the producer and passes
@@ -6413,7 +6453,7 @@ reader has advanced to [9,12) when the helper returns. The new
 expression covers [3,7). Its child is the numeral at [3,5) and
 its label is the saved suffix at [5,7).
 
-The [direct return](checking/Sequence.cod#L1155) keeps the checked
+The [direct return](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1155) keeps the checked
 writes and the input that supplies N. The loan of the numeral
 allows allocation in N while keeping the numeral read-only.
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L1442) uses the same [record construction](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2535)
@@ -6598,7 +6638,7 @@ remains separate and the reader never enters that branch.
 There is no receiver type spelling at `view r := current_reader(...)`.
 [Formation](Formation.cod#L1113) retains the effective methods for
 visible views once in the body’s name information. The [checked
-receipt](checking/Sequence.cod#L1149) supplies the nominal key for
+receipt](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1149) supplies the nominal key for
 [selection](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/checking/Entries.cod#L419) within that set. Checking
 the producer before following member bodies also makes the four
 returned loans available for component selection. Each binding
@@ -7225,7 +7265,7 @@ These markers identify the branch in the comparison only.
 
 For `'unless`, `ModulePrefix` skipped [the lookahead](Parser.cod#L2875).
 `GroupItem` and `DirectItem` took it and returned the option target.
-`'unlessx` fell through. [Checking](checking/Sequence.cod#L578) tied
+`'unlessx` fell through. [Checking](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L578) tied
 the returned key and access to the caller's result and the owner to
 the forwarded draft. With a moving document each normal path delivered
 the exact new offset and span. Failing lookahead allocation reached

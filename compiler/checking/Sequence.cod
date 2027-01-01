@@ -17,7 +17,7 @@ using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, received_loan, bound_invocation, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { placement as record_owner, initialized, plain_value, read_loan, bind_reference, rebind_reference, construct_local, field_destination, assign_record, admits_loan, assign_local, builds_value, local_bits, bits_return }
-using "./Calls.cod" { local_record, InstalledValue, FieldMatch, copied_product, Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, OwnerArgument, ResultOwner, selected_result, same_array, same_scalar }
+using "./Calls.cod" { local_record, InstalledValue, FieldMatch, copied_product, Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, TextCopy, Application, OwnerArgument, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, annotation_at, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Substitution.cod" { local_sites, group_result }
 using "./Locals.cod" { Environment, local_owner, matches_binding, borrow_owner, destination_input, clause_owner, matches_local_role, actual, bound_slot, visible_slot, fixed_at, loan_anchor, argument_anchor, field_owner, record_at, anchor, environment, materialize, bound_value }
@@ -474,7 +474,6 @@ func fixed(ctx:Context in N, check:Checking in N, env:Environment in N, names:co
         null -> {}
         ref copy:const Statement in N -> {
             if (copy is item) {
-                if (!outer) return false
                 env.text = materialize(env, item)
                 return case env.text of { null -> false; _ -> true }
             }
@@ -1161,13 +1160,18 @@ func returns_from_match(ctx:const Context in N, names:const EntryNames in N, ite
 func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
     item:const Statement in N, expr:const Expression in N, outer:bool) -> bool ∀[owner N] {
     if (item.kind == (Loop:StatementKind) || item.kind == (Iteration:StatementKind)) {
-        return scalar_statement(ctx, check, env, item, expr) && arm(ctx, check, env, names, item.group, false)
+        # A conditional copy may run once. A snapshot made inside
+        # this loop would append to the same storage on every visit.
+        ptr prior:const TextCopy in N = env.text
+        if (!scalar_statement(ctx, check, env, item, expr)) return false
+        return arm(ctx, check, env, names, item.group, false) && env.text is prior
     }
     if (!outer && item.kind == (FixedReference:StatementKind) &&
         expr.kind != (FieldWrites:ExpressionKind) && expr.kind != (Construction:ExpressionKind)) {
         # A result loan retains its allocator, including when the
         # selected owner comes from the actual argument.
         if (!fixed(ctx, check, env, names, item, false)) return false
+        if (names.text is item) return true
         case env.loan of {
             null -> { return false }
             ref loan:const RequiredLoan in N -> {
