@@ -182,22 +182,25 @@ proc f() {
 }
 ```
 
-| Expected label | Empty child | LF byte offset | CRLF byte offset |
+| Expected label | Empty child | LF offset and copy | CRLF offset and copy |
 | --- | --- | --- | --- |
-| assignment source | `MissingSource` | 21 | 22 |
-| transfer source | `MissingSource` | 51 | 53 |
-| initializer | `MissingInitializer` | 86 | 90 |
+| assignment source | `MissingSource` | 21, `[10,29)` | 22, `[10,31)` |
+| transfer source | `MissingSource` | 51, `[29,55)` | 53, `[31,58)` |
+| initializer | `MissingInitializer` | 86, `[74,88)` | 90, `[77,93)` |
 
-Check each semicolon and the whitespace from the end of `# }` to
-`items`. The clean binding keeps its own integer and terminator.
+After the session retires, follow `protected_sections(read)` in the
+[observer](ffe/Blocks.cod). Check each detached expectation, unexpected
+semicolon span and exact copy. The first copy includes the whitespace
+from the end of `# }` to `items`. The clean binding keeps its own integer
+and terminator outside the copies. No protected layout is available
+for these three matches.
+
 The CLI also reads a variant with `proc later() { count <-:++ ; }`
 on line seven. Expect an additional `operand` at byte column 28,
-status 1 and empty stdout. The [observer](ffe/Blocks.cod) inspects
-the committed syntax after the session retires. The structured
-expectations belong to the live session. A separate check at
-`reports.visit` on this input confirmed each label and unexpected
-semicolon before retirement, including the later one at offset 117
-or 123 respectively.
+status 1 and empty stdout. The [boundary checks](ffe/Initializer.cod)
+require the entire section list to be absent for an unrelated operand,
+a different group, mixed module and procedure findings, a missing
+terminator or a separate comment at the join.
 
 On revision 91 the same observer follows `protected_statement(read)`
 after the session ends. Check the detached `initializer` expectation,
@@ -598,7 +601,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [c157a97f](https://github.com/e-wrks/cod/tree/c157a97f2f05d57c07df5aa3cadf9c96240445a8)
+At [1593ef4b](https://github.com/e-wrks/cod/tree/1593ef4b2cfff1cb14a59ebb75dba640b8bf1295)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained
