@@ -345,12 +345,16 @@ def contracts(command, path):
 
     # Each body has its own marker site.
     bare = marked.replace("∃", "")
+    method_head = "func f(n:T) -> T of { (0:T) => "
     for template in ("visit(() => {{ %s }}, () => {{ %s }}) {{ %s }}",
                      "return {{ %s } -> x, {{ %s }} -> y }",
                      "visit([{{ %s }}, [{ %s }]])",
                      "val a <- make Box({{ %s }}, 7, {{ %s }} -> y)",
                      "val a <- make Box { {{ %s }}, 7, {{ %s }} }",
                      "val b <- make Box { x <- {{ %s }}; y = { %s }; }",
+                     method_head + "({{ %s; 7 }}); (x:T) => { %s; 9 } }",
+                     method_head + "read_fee(); # next\n(x:T) => ({{ %s; x }}) }",
+                     method_head + "if ({{ %s; p }}) { 7 } else { 8 }; (x:T) => { %s; x } }",
                      "effect init @slot(7, {{ %s; 9 }} -> y);",
                      "effect init Grammar::@slot({{ %s }}, {{ %s }} -> y,);",
                      "effect init @slot({{ %s }}, -> y);",
@@ -454,6 +458,10 @@ def contracts(command, path):
                             b'expected label "initializer"'),
                            ("return make exception E({{ " + bare + " }}, 7 -> )", b'expected label "identifier"'),
                            ("throw E { x <- {{ " + bare + " }}; y = };", b'expected label "initializer"'),
+                           (method_head + "({{ " + bare + "; 7 }}); (x:T) => }",
+                            b'expected label "expression"'),
+                           (method_head + "read_fee() (x:T) => { " + bare + "; x } }",
+                            b"semicolon before the next method"),
                            ("effect init @slot({{ " + bare + " }},,);", b'expected label "expression"'),
                            ("effect init @slot({{ " + bare + " }}, 7 + );", b'expected label "operand"'),
                            ("effect init @slot({{ " + bare + " }} -> );", b'expected label "identifier"'),
