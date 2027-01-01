@@ -13,6 +13,48 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Discard the factory result after receiving the view
+
+[The factory probe](Parser.cod#L2038-L2051) needs the cursor after
+`make_exception` even though it discards the expression. The group
+receives its own Reader. The enclosing procedure supplies the
+original start and fixed draft. See CoD v0.13.1 [Direct lexical
+access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+
+At [3617f03a](https://github.com/e-wrks/cod/commit/3617f03aed545e1b8026af0120657484d2ea2a18)
+[receipt checking](GroupCalls.cod#L459-L508) identifies the call
+inside the discard and requires that invocation's view on a uniform
+layout. [Unpacking](Values.cod#L212-L235) leaves the group-local view
+alone. The [supply](Values.cod#L3691-L3784) carries the fixed loan
+and immutable branded start at their own positions. [Ordinary call
+preparation](Values.cod#L4222-L4260) preserves argument evaluation,
+the callee's cleanup and failure even when the caller ignores the
+normal result.
+
+Two 129-source observers `ad14a984` and `b968cf66` prepared one
+width apiece. The narrow comparison used a private 32-bit ParseRun.
+A shortened declaration observed the probe answer. A shortened
+`make_exception` consumed the keyword and name, checked Destination
+and returned a leaf from the supplied start to the name end. Eight
+variants per width included an adjacent second offset, selecting
+it instead, a renamed parameter, a second scan with local scratch,
+early return and failure before or after allocating a result.
+A second view declaration remained pending at 203.
+
+At packaged `-O0` and `-O2`, 54,720 comparisons checked the leaf
+bounds, next token, publication, movement, refusal at each reserve
+and retirement on success and failure. The intact callee still
+stopped preparing a forwarded draft in [the bracket
+callback](Parser.cod#L329-L337).
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `b26698c7` and cod `10063849`.
+Both read all 137 sources including 24 pcl files through EOF at
+2,438,368 and 2,438,350 bytes respectively. Both returned 1 at
+preparation without a successor. The shortened protected saves
+passed at both widths.
+
 ### Borrow the probe roots across growth
 
 [The probe](Parser.cod#L2034-L2048) takes the session and issue
