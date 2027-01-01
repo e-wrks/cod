@@ -13,6 +13,43 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the arrow on the case receipt
+
+In `case x of { T { val x, val y <- kind, val z }  -> a } ;`
+the [receiver rule](Parser.cod#L2164) records one finding on `<-`.
+Changing the second item to `ref y = kind` selects just `=`.
+After a labeled first item the positional `val 名:Tag` gets a finding
+covering that entire item. A gap leaves the style unchanged. The
+[receipt](Parser.cod#L2254) ends just past `}` and its [marker](Parser.cod#L2700)
+covers the later arrow. A separate 76-source seed client confirmed
+the mixed lists and both bounds through the original parser. See CoD
+v0.13.1 [case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#case-heads-and-control).
+
+At [a90446ff](https://github.com/e-wrks/cod/tree/a90446ff054686acb5c3b082e55344433d186611)
+each delivered element returns the style for the next one. The
+[marker length](Parser.cod#L2246) uses the selected accessor on the
+matched span. Saving only its offset would leave the receiver without
+a controller. [Bind both](ValueEmission.cod#L806) in the present arm
+when the checked loan supplies an owner. The later receipt match
+uses its own saved target for the whole span write, even across
+growth. See [payload transfer and place selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#payload-transfer-and-place-selection).
+
+A private 128-source observer extended the [slice comparison](#keep-the-binding-on-the-slice-endpoint)
+through the receiver list and then through the marker write, retaining
+the shortened type reader and a free expression for the arm body.
+Three variants copied the head instead, grew storage before the write
+or changed the marker width used for the finding. All five modules
+matched on rebuild. 31,392 checks at packaged `-O0` and `-O2` covered
+both matching widths, shared and separate source storage, moving growth
+and each failed reservation. A rejected closer left the marker untouched.
+Restoring the full arm stopped at 203 without output. Intact collect
+stopped at 184.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `0fad0492` and cod `584d6599` at packaged `-O2`. Both read
+137 sources including 24 pcl through EOF, 2,307,730 and 2,307,712 bytes
+respectively. Both stopped at preparation with status 1.
+
 ### Keep the binding on the slice endpoint
 
 In `case x of { (val lo:Index .. /+ val k:Step) -> a } ;`
