@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Return the leading doclet
+
+At the [start of a declaration](Parser.cod#L4276-L4284),
+[leading_doclet](grammar/reader/Reader.cod#L50-L62) saves both token
+bounds in the document before advancing. The [enclosing rule](Parser.cod#L4348-L4362)
+decides where to attach the result. See CoD v0.13.1
+[Module and definition doclets](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#module-and-definition-doclets)
+and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+For a [fixed local](checking/Sequence.cod#L1230-L1246) returning
+a nullable link, check the [loan and access](checking/Initialization.cod#L477-L495)
+under the [result role](checking/Sequence.cod#L988-L1010).
+[Preparation](Values.cod#L2966-L3009) also accepts explicit absence
+after the [role check](checking/Links.cod#L251-L278), and a terminal
+call such as `saved` in `retained` only with the [selected destination](Values.cod#L2927-L2945)
+of this activation.
+
+At [8cc4919a](https://github.com/e-wrks/cod/commit/8cc4919ac88513d448a71b0044ded4c8586d0371)
+the private 128-source observer `5208ae0e` called the declaration
+rule once with its body cut after the read (`14cfe059`). Test
+stores copied a present span (`5c29a87a`) or the nullable result
+(`9a8d59e9`) into the unit. With `"""a""" """b"""` the first
+span was [0,7) and the token [8,15). A refused span allocation
+left the first token current. Other variants renamed the callee’s
+role (`092f3365`), read twice (`6f285cac`) or returned null after
+saving and advancing (`2dd312a7`). All 10,848 comparisons passed
+at packaged `-O0` and `-O2` with both link widths, shared and
+separate input, moving storage and every allocation refusal.
+
+These stores do not establish attachment. Extending the cut
+through the documented definition check emitted a module.
+Adding the transfer policy stopped at 203 without output.
+Intact collection stopped at 184. The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `916db4ba` and cod `3feff9e9` at packaged `-O2`.
+Both read 137 sources including 24 pcl files to EOF (2,348,666
+and 2,348,648 bytes), returned 1 pending preparation and produced
+no successor. Both [shortened saves](../workloads/launch/commands.py#L532-L582)
+passed at both widths.
+
 ### Forward the committed request callback
 
 After [receiving the reader](Parser.cod#L4895-L4903),

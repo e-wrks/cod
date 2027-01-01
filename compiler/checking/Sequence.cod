@@ -1227,7 +1227,18 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                     case expr.literal of { null -> {}; _ -> { return return_group(ctx, check, env, expr) } }
                     return forwarded_return(ctx, check, env, expr)
                 }
-                NullableProduct -> {
+                NullableProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
+                    if (expr.kind == (Name:ExpressionKind)) {
+                        case env.current of {
+                            null -> {}
+                            ref use:const LocalUse in N -> {
+                                case fixed_at(env.loan, use.binder) of {
+                                    null -> {}
+                                    _ -> { return return_record(ctx, env, expr, key, role, readonly) }
+                                }
+                            }
+                        }
+                    }
                     if (expr.kind == (Call:ExpressionKind) || expr.kind == (Field:ExpressionKind)) {
                         return forwarded_return(ctx, check, env, expr)
                     }
