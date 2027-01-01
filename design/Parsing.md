@@ -130,10 +130,17 @@ The executable initializer in `effect init @slot { ... }` uses
 `InstallationSite.signature`.
 
 For [result-bearing methods](#preserve-the-method-boundary), follow
-`Routine.arms` in source order. Pass each `BracedMethod` block to the same
-walk. A bare call before a semicolon supplies no statement list. Continue
-to the next arm even when it starts with a typed head. Keep constructor
-inputs and bodies on their own `Routine.methods` path.
+`Routine.arms` in source order. Visit each `BracedMethod` block as a
+statement list and each `BareMethod.value` as an expression. In
+`(0:T) => ({{ ...; 7 }}); (x:T) => { ...; x }` the first arm has a
+parenthesized full scope. The second has a braced method body. Each
+can have its own installation with the same parameter spelling. The
+expression walk also reaches the test of a bare conditional.
+
+Keep the semicolon after `read_fee()` before a following typed arm.
+A final bare result may end at the list’s closing brace. Leave a
+postfix or arithmetic chain to grouping. Constructor inputs and
+bodies retain their own `Routine.methods` path.
 
 Follow `Statement.handlers` independently of the protected block. Visit each
 `CatchClause.body` in order and the optional finalizer even when there is
