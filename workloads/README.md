@@ -238,6 +238,21 @@ Its field assignment path does not yet accept that builder reference.
 Revisit when a caller needs to store the reference. See CoD v0.13.1
 [Building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/String.md#building-and-rendering).
 
+On revisions 94 and 95 the [declaration observer](ffe/Initializer.cod)
+checks the same marker and type sites as at module level for fixed
+values, references, pointers, views and borrowed or owning regions.
+The first token moves from byte 18 to 14. Compare its complete
+spelling, including `const`, `raw` or `own`, the zero-width child,
+the finding at the semicolon and the entire result on each read.
+The copy keeps both CRLF gaps and the UTF-8 comment.
+
+Within a procedure the parser returns `Complete` for `ref count:T;`
+even with an equals sign in a comment before the terminator. This
+checks syntax only. A commented-out pointer type,
+a missing marker or `const val count <-:+ ;` cannot supply the required
+sites. A missing assignment or transfer source is a separate role.
+These controls yield no protected layout.
+
 For `count = ;`, check the destination, the written `=` and the empty
 `MissingSource` with its `assignment source` label on both reads. With
 LF the semicolon moves from byte 45 to 44. With CRLF it moves from
@@ -536,7 +551,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [b2981ce1](https://github.com/e-wrks/cod/tree/b2981ce112489e17a4062b846891e550af6b8c59)
+At [da4ad416](https://github.com/e-wrks/cod/tree/da4ad416809f27998a9b333dc4f39afbae084deb)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained
