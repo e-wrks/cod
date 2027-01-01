@@ -220,9 +220,16 @@ func unpack_binding(graph:Functions in G, fn:Function in G, actions:const Action
                     }
                 }
             }
+            # The actual argument reads the captured pair by position.
+            case fixed_at(saved.loan, site) of {
+                null -> {}
+                ref loan:const RequiredLoan in N -> {
+                    return supplied_loan(supply, loan) &&
+                        supply_position(supply, null in N, loan, null in N, null in N) != 0:ComponentIndex
+                }
+            }
         }
     }
-    # A fixed result belongs to this invocation or is read at the operand.
     case fixed_at(actions.loan, site) of {
         null -> { return case record_at(actions.records, site) of { null -> false; _ -> true } }
         ref loan:const RequiredLoan in N -> { return loan.lexical is actions.facts }
@@ -3626,30 +3633,49 @@ func save_fixed(graph:Functions in G, result:Term in G, item:const Statement in 
     }
 }
 
-# A nested element can close over a list made in this producer.
-# Copy the selected supplier inputs by position, then take the list
-# from its declaration here, not from an enclosing environment.
-func nested_record(graph:Functions in G, facts:const Computation in N, outer:const CallInput in N, inner:const CallInput in N)
-    -> ptr Term in G ∀[owner G, const owner N] {
-    if (inner.supplier is not outer.supplier || captures_result(inner)) return null in G
+# The supplying procedure can have several groups. Only the one
+# executing now owns the fixed result visible at the inner call.
+func supplied_here(inner:const CallInput in N, facts:const Computation in N) -> bool ∀[const owner N] {
     case inner.captured of {
-        null -> { return null in G }
+        null -> { return false }
         ref saved:const CapturedSlots in N -> {
             case saved.invocation of {
-                null -> { return null in G }
+                null -> { return false }
                 ref active:const BodyInvocation in N -> {
-                    if (active.input is not outer) return null in G
-                    case active.scope of {
-                        null -> { return null in G }
-                        ref scope:const Actions in N -> { if (scope.facts is not facts) return null in G }
+                    if (active.input is not facts.supply || active.input.supplier is not inner.supplier) return false
+                    return case active.scope of {
+                        null -> false
+                        ref scope:const Actions in N -> scope.facts is facts
                     }
                 }
             }
+        }
+    }
+}
+
+func supplied_loan(inner:const CallInput in N, loan:const RequiredLoan in N) -> bool ∀[const owner N] {
+    if (!supplied_here(inner, loan.lexical)) return false
+    return case loan.source.destination of {
+        null -> false
+        ref dest:const ResultOwner in N -> dest.allocator is loan.owner_input && result_placement(loan.lexical, loan.source)
+    }
+}
+
+# Copy supplier inputs by position. Take the list from its local
+# declaration, whether made directly or returned by a placed call.
+func nested_record(graph:Functions in G, facts:const Computation in N, inner:const CallInput in N)
+    -> ptr Term in G ∀[owner G, const owner N] {
+    if (captures_result(inner) || !supplied_here(inner, facts)) return null in G
+    case inner.captured of {
+        null -> { return null in G }
+        ref saved:const CapturedSlots in N -> {
             case saved.borrowed of { null -> {}; _ -> { return null in G } }
-            case saved.loan of { null -> {}; _ -> { return null in G } }
             case saved.records of {
-                null -> { return null in G }
+                null -> {
+                    case saved.loan of { null -> { return null in G }; _ -> {} }
+                }
                 ref record:const RecordBuild in N -> {
+                    case saved.loan of { null -> {}; _ -> { return null in G } }
                     case record.previous of { null -> {}; _ -> { return null in G } }
                     if (!local_record(facts, record)) return null in G
                 }
@@ -3783,7 +3809,9 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
                     null -> { more <- false }
                     ref loan:const RequiredLoan in N -> {
                         val position <- supply_position(supply, null in N, loan, null in N, null in N)
-                        if (position != 0:ComponentIndex && !save_fixed(graph, result, loan.declaration, position)) return null in G
+                        if (position != 0:ComponentIndex) {
+                            if (loan.lexical is not facts || !save_fixed(graph, result, loan.declaration, position)) return null in G
+                        }
                         loans = loan.prior
                     }
                 }
@@ -3925,6 +3953,16 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
                 # input in uses_receipt. Unused document formals there
                 # do not require the session layout.
                 val from_supplier <- captured
+                case arg.loan of {
+                    null -> {}
+                    ref loan:const RequiredLoan in N -> {
+                        if (!captured && loan.lexical is not facts) {
+                            case arg.forwarded of { null -> {}; _ -> { return null in G } }
+                            if (edge == 0:ByteLength || graph.captured_edge != edge || !supplied_loan(supply, loan)) return null in G
+                            from_supplier <- true
+                        }
+                    }
+                }
                 case arg.record of {
                     null -> {}
                     ref build:const RecordBuild in N -> {
@@ -3952,7 +3990,7 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
                 case facts.supply of {
                     null -> { return supply_record(graph, facts, arg) }
                     ref outer:const CallInput in N -> {
-                        if (!shares_supply(outer, arg)) return nested_record(graph, facts, outer, arg)
+                        if (!shares_supply(outer, arg)) return nested_record(graph, facts, arg)
                         return operation(graph, SupplyGroup:ValueAction)
                     }
                 }
