@@ -13,6 +13,50 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Publish the statement returned through a draft
+
+[Module statement publication](Parser.cod#L4809-L4852) writes the
+offset of `current` into the unit or its previous statement and then
+into `pending.last_statement`. The result of `read_statement` borrows
+its owner from `draft`. In turn `new_draft` takes `pending.latest`
+first. After `assert ok;` this link is still absent. The next statement
+needs its controller even then.
+
+[argument_anchor](checking/Locals.cod#L192-L231) follows each fixed loan
+back to the earlier declaration in its own activation. For a projected
+link it shares [the receiver lookup](checking/Calls.cod#L589) with
+argument checking and requires a formal in that activation. The two
+destinations use different inputs with the same owner. This check
+neither substitutes a later input for the original grant nor changes
+the returned offset. See CoD v0.13.1 [binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+At [6c23dc96](https://github.com/e-wrks/cod/commit/6c23dc9695b1fa4fb9210a53bd7a3de52ce8d89d)
+the private 128-source observer shortened declarations to one or two
+calls. With a one-token statement and only the statement links, extent
+and count after the read, `8b7a2ecc`, `94834fec` and `e5f799a1` passed
+1,728 comparisons, including another draft allocated before linking.
+Refusing the second statement allocation left both ends on the first
+statement, its next link empty and the count increased only once.
+
+Restoring expression and assertion paths with a shortened primary
+and copying the draft history back gave `594a1472`. Exchanging the
+unit and pending inputs gave `3fd3e60c`. Together they passed 8,320
+comparisons with and without a final semicolon. In `f(); g();` the
+statements cover [0,4) and [5,9), their values [0,3) and [5,8).
+In `assert ok; g();` only the second value has a chain. Both sets
+ran at packaged `-O0` and `-O2` with both matching link widths,
+moving storage, shared and separate input and each failed reservation.
+
+The cuts omit both adjacency checks and qualification splicing.
+Restoring either part or forwarding the result through an extra
+identity helper still stopped at 203 without output. Intact collection
+stopped at 184. The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `96e19038` and cod `94161959` at packaged `-O2`. Both read
+137 sources including 24 pcl files through EOF (2,335,429 and
+2,335,411 bytes respectively), returned 1 pending preparation and
+produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+passed at both widths.
+
 ### Keep the label and marker of each cause
 
 [The loop reader](Parser.cod#L3314) calls [required_expression](Parser.cod#L77)
