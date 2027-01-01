@@ -242,7 +242,7 @@ The CLI also reads a variant with `proc later() { count <-:++ ; }`
 on line seven. Expect an additional `operand` at byte column 28,
 status 1 and empty stdout. The [boundary checks](ffe/Initializer.cod)
 require the entire section list to be absent for an unrelated operand,
-a different group, mixed module and procedure findings, a missing
+a nested group, mixed module and procedure findings, a missing
 terminator or a separate comment at the join.
 
 On revision 99 the [routine observer](ffe/Blocks.cod) follows three
@@ -265,11 +265,26 @@ the blocks occupy `[10,48)`, `[59,80)` and `[91,128)`. Check the three
 integer bindings at bytes 27, 60 and 93. The first block has a
 `MissingInitializer` at byte 21 and the last a `MissingSource` at 121.
 Check the distinct semicolons, comment boundaries, braces and exact
-replay. No section or layout is available across these blocks.
+replay. At that pin both sections and layout were absent.
 
-With LF and CRLF, require `initializer` at `2:10` and `assignment source`
-at `8:9` in that order. Append a fourth procedure with `count <-:++ ;`
-on line 11. The additional `operand` finding at `11:13` must survive.
+At [211f3126](https://github.com/e-wrks/cod/tree/211f3126deae5734eaf08752f55638f6289fb8e7)
+the [same observer](ffe/Blocks.cod) checks two sections, `[11,27)` and
+`[112,127)`. Check their block bounds, copied bytes, leading and following
+tokens and detached expectations. All three clean bindings and both
+pairs of enclosing braces stay outside the copies. Neither section
+has an editable link. The read stays damaged without a layout.
+
+Revision 100 places `val x <- ;` and `count = ;` on consecutive lines
+inside `proc f() {`, then `val y <- ;` alone inside `proc g() {`.
+With CRLF and each closing brace on its own line, require copies
+`[10,24)`, `[24,35)` and `[48,62)`. Only the first two touch.
+An unrelated operand failure after two matches, in either the second
+or a third procedure, leaves no sections.
+
+For the three-procedure example with LF and CRLF, require `initializer`
+at `2:10` and `assignment source` at `8:9` in that order. Append a fourth
+procedure with `count <-:++ ;` on line 11. The additional `operand`
+finding at `11:13` must survive.
 Both inputs return 1 with empty stdout.
 
 On revision 91 the same observer follows `protected_statement(read)`
