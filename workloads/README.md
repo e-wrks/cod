@@ -227,13 +227,20 @@ Keep the separator before `-1` and the semicolon on `throw;` even in
 a preview. Check a conditional result after a guard, a missing close
 and a missing later result.
 
+With a guard on the first arm, check the binding, the bar and the
+parenthesized test. The second arm has a written bar and no test.
+Compare all sixteen marker combinations in the subject, guard,
+conditional result and next arm. Preserve the name used in the
+guard and result. Contrast a bare bar before the arrow with an
+incomplete test ending in `&&` or a missing result.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [f48ac6cb](https://github.com/e-wrks/cod/tree/f48ac6cb9ee13d5f7a0a304b720dd0ffc6821522)
+At [a00a126f](https://github.com/e-wrks/cod/tree/a00a126f3f3b2cd262e7f8b2547bf87b66b60515)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained
