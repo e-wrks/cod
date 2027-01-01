@@ -224,6 +224,29 @@ piece. Keep the actual target, owner, access and lifetime. This
 [extension](https://github.com/e-wrks/cod-lang/blob/main/design/ParserCombinatorLibSupport.md#forward-one-indexed-read)
 is unreleased. The current library has no such helper.
 
+### Take one element
+
+The planned generic procedure [take](https://github.com/e-wrks/cod-lang/blob/main/spec/libraries/Parser.md#taking-one-element)
+uses the same three operations. At EOF record the expectation at
+`input.byte_offset(input.size)` and invoke the installed
+`behave Parsing::@reject()`. Leave the index at EOF and never read
+`input[input.size]`. Otherwise, with the session's writable index
+`i` readable and its checked successor `past` in `I`, the body can use
+
+```cod
+view element := input[i]
+i <- past
+return element
+```
+
+The explicit return [forwards the binding](../../design/Parsing.md#advance-after-receiving-an-element)
+even when the new index is EOF. On `77`, two byte reads deliver
+independent values of 55. The piece input delivers one readonly
+loan of the original two-byte leaf. The next attempt on that input
+rejects at byte two. Only a normal return delivers an element.
+See [the cursor and cleanup example](https://github.com/e-wrks/cod-lang/blob/main/design/ParserCombinatorLibSupport.md#advance-after-one-read).
+This helper is not yet in the library.
+
 ## Read another rule on the same input
 
 Inside `during`, a caller can select `during_input` directly from

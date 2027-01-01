@@ -257,6 +257,13 @@ miss a copy. Carry the selected result through cleanup without
 evaluating the index or producer again. Check any later explicit
 scalar read separately.
 
+For [`take`](Parsing.md#advance-after-receiving-an-element) save the
+selected result once at the old index. A return of the received name
+uses that saved contract after advancing. A scalar loan still needs
+the original owner and target. Do not use the address of the binding
+or a lookup at the updated index. Keep the installed rejection path
+separate from the normal result through cleanup.
+
 **Evidence at [#1389](https://github.com/e-wrks/cod/pull/1389).**
 A private concrete helper returning a stored `ref const Piece in O`
 ran with seed `bde5ba90` and preserved the target by identity.

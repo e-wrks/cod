@@ -905,7 +905,7 @@ continue without waiting for this migration.
 ### Require a view result on a bodyless read
 
 The [working result contract](https://github.com/e-wrks/cod-lang/blob/main/spec/ResultsAndCleanup.md#bodyless-view-result-requirements)
-uses `-> view E` for bodyless declarations. A [generic function
+uses `-> view E` for bodyless declarations. A [generic func or proc
 with a body](#forward-the-selected-read) can also use this form. The first
 [required read](https://github.com/e-wrks/cod-lang/blob/main/spec/libraries/Parser.md#receiving-a-read)
 uses the [CoD v0.13.1 readonly receiver](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#short-and-explicit-instance-receivers).
@@ -947,7 +947,7 @@ during this migration.
 ### Forward the selected read
 
 The unreleased [forwarding rule](https://github.com/e-wrks/cod-lang/blob/main/spec/ResultsAndCleanup.md#forwarding-a-view-result)
-lets a generic `func` forward an indexed read. The [pcl example](https://github.com/e-wrks/cod-lang/blob/main/spec/libraries/Parser.md#forwarding-an-indexed-read)
+lets a generic `func` or `proc` forward an indexed read. The [pcl example](https://github.com/e-wrks/cod-lang/blob/main/spec/libraries/Parser.md#forwarding-an-indexed-read)
 uses the same result marker as the bodyless requirement above.
 
 ```cod
@@ -960,8 +960,10 @@ func peek(input:const T in O, i:I) -> view E
 **Syntax.** Keep the written `view` and type separately. The clause
 establishing generic parameters can follow the result. Requiring a
 semicolon on seeing `view` would reject this helper. Preserve the
-chain and the actual index expression for later grouping. A procedure
-body and a nongeneric function body remain outside the extension.
+chain and the actual index expression for later grouping. A nongeneric
+body remains outside this extension. Preserve the callable kind.
+A non-void procedure still needs an [explicit return](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context)
+on normal success.
 The ordinary result rules for other declarations are unchanged.
 
 **Delivery.** For each specialization infer one definite mode and
@@ -979,11 +981,37 @@ observe a different slot. The caller's `view element := peek(input, i)`
 receives that result once and cannot choose its mode. See the
 [same scalar type with different results](HaskellSeed.md#forward-a-byte-or-a-loan).
 
-**Current limit.** At [#1389](https://github.com/e-wrks/cod/pull/1389)
+**Earlier reader.** At [#1389](https://github.com/e-wrks/cod/pull/1389)
 the production parser stopped at `view` at 1:39 on this exact helper.
 The separate consumer statement parsed. Neither outcome establishes
 generic dispatch. Keep syntax, result inference and delivery as
 separate observations while the self-hosting readers continue.
+
+### Advance after receiving an element
+
+In the [working rule for named forwarding](https://github.com/e-wrks/cod-lang/blob/main/spec/ResultsAndCleanup.md#returning-a-freshly-received-element),
+`return element` forwards the result established by a fresh view
+binding. The [take example](../bundled/pcl/README.md#take-one-element)
+changes the session index between the read and the return. Retain the
+binding, update and explicit return in order. Do not reconstruct a
+second indexed read from the binding's initializer.
+
+On `7 7` the first leaf has bytes `[0,1)`. A single advance reaches
+the space. Skipping trivia later reaches another `7` at `[2,3)`.
+The result must still be the original leaf. A byte read instead
+returns independent bits. The same scalar type can also be borrowed.
+Preserve the selected target and its owner through the update and
+cleanup. The local binding may end while its target survives.
+Reject a loan invalidated by the update or expiring before delivery.
+The ordinary [lexical record rule](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#lexical-record-results)
+still forbids an implicit copy of a named lexical record.
+
+The [installed rejection](../bundled/pcl/Parsing.cod) is a bottom
+exit. It supplies no evidence for the normal result. Preserve the
+caller's incoming effects, retry and cut semantics, propagation and
+cleanup. Neither rejection nor an exceptional exit delivers an element.
+These are unreleased requirements. The production reader and seed
+translator need separate checks before claiming delivery.
 
 ### Retain the written bytes first
 
