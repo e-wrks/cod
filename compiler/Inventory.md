@@ -13,6 +13,64 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the label and marker of each cause
+
+[The loop reader](Parser.cod#L3314) calls [required_expression](Parser.cod#L77)
+with `generator`. The [cause](Parser.cod#L1857) inside that expression
+calls it again with `exception cause`. At the opening brace in
+`for exception e:Error <- make exception E() from {} ;`, the inner
+call registers that second label at [49,50) and inserts an empty
+operand at 49. Without the construction, the generator itself is
+missing at 25. Either way the loop keeps its body.
+
+In `throw Outer() from make exception E() from root ;`, the
+[statement](Parser.cod#L1925) passes the value of `r.take()` to
+`exception_cause`. The [inner construction](Parser.cod#L1872) passes
+a saved local instead. The two keyword spans are [14,18) and [38,42).
+A comment after the first keyword can move only the second one.
+
+[Reentry](checking/Bodies.cod#L325) compares the formals in the selected
+declaration, including access and owner requirements. On this
+required-result path, [each actual](checking/Bodies.cod#L299) must
+supply a direct literal for the readonly text or a copied value for
+the ownerless product of the same key. Each invocation supplies its
+own bytes or span. A forwarded text descriptor alone cannot establish
+a literal's lifetime. A product loan has a different representation.
+See CoD v0.13.1 [immutable text](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/String.md#immutable-text)
+and [argument binding](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults).
+
+At [ada9dc86](https://github.com/e-wrks/cod/commit/ada9dc8665e3f3ba9dbc50ddf00e9c1f8a775cd4)
+the private 128-source observer isolated the two statement paths.
+It shortened primary, accepted empty constructor parentheses directly
+and omitted fresh regions and field lists. The generator comparison
+used a shortened typed holder. Separately counted packaged `-O0`
+copies observed the same active target at both calls in each nested
+example. The bare gap invoked only the generator call.
+
+At packaged `-O0` and `-O2`, the generator pair `27c026ea` and
+`28ab7099` passed 4,096 comparisons including changed labels.
+The throw pair `fcde25b8` and `2a4bf450` passed 2,592 including a
+local for the first marker. These checked both matching link widths,
+the document and diagnostic bytes, the unconsumed delimiter, moving
+storage and each refused reservation. Restoring the constructor,
+fresh-region and field rules in those cuts produced `f84c784c` and
+`e0304401` for the generator, `01e64b77` and `023bcec6` for throw.
+The same 6,688 comparisons passed again.
+
+Restoring [module_statement](Parser.cod#L4809) with the complete
+statement and primary in the otherwise shortened caller still stopped
+at 203. Intact collection stopped at 184. A separate experiment that
+skipped publication and prepared just the statement reached the
+first width under a larger private memory allowance. That measurement
+establishes neither emission nor execution of the full statement.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `801e19af` and cod `dfc187d3` at packaged `-O2`. Both
+read 137 sources including 24 pcl files through EOF (2,335,232 and
+2,335,214 bytes respectively), returned 1 pending preparation and
+produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+passed at both widths.
+
 ### Return the end of a nested call
 
 In `init slot() { g() { h() }; k() }` the [initializer](Parser.cod#L1341)
