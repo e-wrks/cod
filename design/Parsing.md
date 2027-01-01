@@ -15,6 +15,16 @@ attach the comment to a different call. The editor supplies a fresh
 a byte offset, and apply a whole-document replacement only to that same
 document and revision. The CLI reads once using the bundled file library.
 
+**Whole documents only.** Apply one canonical style across the file.
+For example, [wrapping a sum](#align-wrapped-sum-alternatives) can move
+every alternative marker. User selections and CLI line ranges cannot
+limit formatting. An IDE should offer only document formatting.
+It may compute minimal text edits from
+the complete result, provided they [reproduce that result exactly](CompilerState.md#update-an-editor-session).
+No diff algorithm is required in ffe. On damage the CST determines which
+bytes need protection. Every independently safe part of the file remains
+in scope, regardless of cursor position.
+
 The [production parser adapter](../compiler/Concrete.cod) copies the input
 into the tree owner, indexes that snapshot and runs the same pcl
 grammar as `collect` through `collect_sites`. The [call visitor](../compiler/Grouping.cod)
@@ -37,8 +47,10 @@ formatting, then lose it on the second pass. An interior CR stays in the
 comment. Exact reconstruction keeps both kinds.
 `reconstruct` emits those spans in tree order. The [layout operation](../ffe/Format.cod)
 receives just the tree. It obtains spellings and locations through tree
-operations. Parse failures deliver located diagnostics and withhold formatting.
-The parse run can retire before either operation.
+operations. The parse run can retire before either operation. Today syntax
+failures deliver located diagnostics and withhold formatting. The
+[damage policy](#format-safe-parts-of-a-damaged-revision) describes
+the transition to local preservation.
 
 Follow CoD v0.13.1 [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision),
 [adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces)
@@ -471,17 +483,122 @@ can still be an ordinary expression. Keep the callback's block form for
 partial result from the same read. Both keep the revision, owned snapshot,
 committed unit and projected calls. A missing type in `(x:)` has a colon
 and an empty site before `)`. With no colon there is no annotation.
-The caller's diagnostic builder outlives the parse session. On damage skip
-delimiter construction and UTF-8 replay, including on truncated or malformed
-input. The formatter can use a complete tree or offer a placement-only
-preview. A damaged read needs [syntax highlighting](#highlight-a-damaged-revision)
-even when it cannot supply either result.
+The caller's diagnostic builder outlives the parse session. Today the
+reader skips delimiter construction and UTF-8 replay on damage, including
+truncated or malformed input. The formatter can use a complete tree or
+offer a placement-only preview. A damaged read needs
+[syntax highlighting](#highlight-a-damaged-revision) even when it
+cannot supply either result.
 
 [Formation](../compiler/formation/Methods.cod) retains the unsupported
 member in its family. Dropping it could select an ordinary sibling at a
 use. Until checking supports annotated callbacks, [entry resolution](../compiler/Entry.cod)
 stops before installing an annotated local and [group checking](../compiler/checking/Sequence.cod)
 withholds its slot. See the [focused comparisons](../workloads/README.md#format-a-file).
+
+## Keep one lossless tree through damage
+
+**Target.** Build one production CST for every acquired revision, including
+an unfinished edit, a rejected declaration or malformed bytes. Lexical
+coverage belongs to the revision. Grammar nodes describe what the
+reader recognized, where it expected more and what it rejected.
+Finishing the tree, succeeding at a parse, publishing a definition and
+producing useful formatting are separate outcomes.
+
+**Current boundary.** [read_concrete](../compiler/Concrete.cod) retains a
+snapshot, a unit and committed calls on `Damaged`, then returns before
+building occurrences. `PartialTree` is a temporary representation.
+The complete and placement-only paths assume a matched delimiter tree
+and use UTF-8 append operations for replay. Calling `sequence` after a
+failed read would carry both assumptions into recovery. Today the CLI
+[withholds output on syntax damage](../workloads/README.md#format-a-file).
+The refusal examples in this guide describe this implementation.
+
+### Retain the written bytes first
+
+1. Give the frontend a lossless sequence independent of successful
+   nesting. Cover the snapshot from byte zero through EOF exactly once
+   with token and comment occurrences, intervening bytes and the final
+   gap. Retain skipped bytes and any still unclassified tail. Keep quoted
+   blocks and malformed spellings intact. A failed read can end before
+   the last recognizable token. Preserve enough to enumerate later code
+   even when the file starts with an unmatched closer.
+2. Keep each spelling's raw bounds independently of the diagnostic site.
+   In [quoted](../compiler/Lexer.cod), a malformed byte can move
+   `token.first` from the opening quote to the first bad byte. For a
+   quote containing `ab`, byte `0xFF` and `#raw`, keep the quote, prefix,
+   bad byte and suffix together. Only a `#` outside the literal can start
+   a comment. Replay raw bytes without decoding, substitution or newline
+   normalization. Test exact replay separately from canonical layout.
+3. Build the selected grammatical structure over those occurrences.
+   Represent syntax errors with CST nodes. A missing child has an expected
+   role and a zero-width site. A rejected node retains its occurrences
+   and their diagnostic context. Replay each written byte only once.
+   Keep the [pcl positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision)
+   of findings independently of the missing sites. In `f(x[y[界)`, both
+   bracket lists lack a close at byte offset 9. Keep **two** missing
+   children, one per list. Both findings can point at the same written
+   `)` at `[9,10)`. It still closes the call. An offset-keyed set of
+   missing tokens would lose one role.
+
+Use the existing lexer and pcl grammar. A separate pass over the same
+snapshot can keep lexical coverage independent of choice and rollback.
+Commit only the selected grammar links. A failed alternative contributes
+no duplicate occurrences, requests or definitions. Keep the [publication
+boundary](CompilerState.md#retain-damage-without-publishing-it) even when
+a recovered item has enough structure to display. Preserve ungrouped
+operator chains until the defining vocabulary groups them for CoD IR.
+
+Move clients to views of this one tree as their callers require them.
+Retire `PartialTree` when the same CST can serve failed and clean reads.
+A strict consumer can still require success. Keep the current recovery
+strategy and bootstrap order. The [highlighting service](#highlight-a-damaged-revision)
+can use recognizable syntax before any semantic analysis succeeds.
+
+### Format safe parts of a damaged revision
+
+The target for this input is a same-revision replacement with both
+routines formatted and the middle statement copied verbatim.
+
+```cod
+proc  first( ) -> UInt64 {return  1}
+val count   <-   ; # still working
+proc  later(  ) -> UInt64 { return  7 }
+```
+
+```cod
+proc first() -> UInt64 { return 1 }
+val count   <-   ; # still working
+proc later() -> UInt64 { return 7 }
+```
+
+The missing initializer occupies no bytes. Protecting just that gap
+would let layout alter the unfinished statement. Use the smallest
+enclosing span whose boundaries are safe, including the semicolon,
+comment and any gaps or line ending needed to preserve them. Widen
+locally if a delimiter, separator, sign, adjoining brace or comment
+could change the next read. Keep uncertain tails opaque. When no boundary
+is reliable the protected span can reach the whole revision. Never
+synthesize the missing expression or delimiter.
+
+Let the CST expose each protected span and the next safe occurrence.
+[Misplaced case items](#keep-case-boundaries) already use `Preserved`,
+`append_item` and `following` to skip a copied span during layout while
+retaining its internal occurrences. Generalizing this requires byte
+delivery even for malformed input, without a matching close or a valid
+scalar width. Protect the surrounding gaps before spacing or omission
+runs. A protected line over 100 columns stays intact and cannot veto
+formatting elsewhere. Keep the normal width policy for editable text.
+
+[ffe](../ffe/Format.cod) receives only the tree. It cannot reopen a file,
+rescan gaps or parse another copy. Return the full result tied to the
+originating document revision. The parse and compilation still fail.
+Keep the diagnostics attached to their original revision. In a fresh
+read of the output check the corresponding roles and occurrences, even
+if earlier formatting shifted offsets. Verify every protected byte,
+the surviving good syntax and a byte-identical second format. Run these
+[comparisons](../workloads/README.md#format-a-file) outside production.
+This decision assigns no new CLI status.
 
 ## Highlight a damaged revision
 
@@ -513,8 +630,9 @@ proc later() -> UInt64 { return 7 }
 Keep both the semicolon and the comment. The missing initializer
 must not take either site or prevent coloring `later`. Keep damaged bytes
 in the snapshot without assuming every span is valid UTF-8. Building a
-syntax display gives no permission to publish a successful compilation
-or to format a damaged file.
+syntax display grants no authority to publish a successful compilation.
+[Layout safety](#format-safe-parts-of-a-damaged-revision) is determined
+separately for each affected span.
 
 **Refine the same occurrences.** Overlay only current facts from
 [the source module's CoD IR](CompilerState.md#display-the-source-modules-answer).
