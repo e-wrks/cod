@@ -199,15 +199,24 @@ Compare independent marker spellings, `=` before a comma, a final comma,
 a lone field write, a semicolon and region settings. A missing closing
 delimiter or constructor label must withhold the replacement.
 
+Compare a lone `x <- {{ ... }}` in a braced initializer with
+`x <- {{ ... }}; y = { ... };`. Check both field names, both written
+markers, their order, the full scope and the group on both reads.
+Compare empty braces, a final semicolon, a following write with or
+without a semicolon and a trailing comma. A missing later initializer
+must withhold the replacement.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [9a3d88b0](https://github.com/e-wrks/cod/tree/9a3d88b0e0f732304a658868200de6591061dea6)
+At [121ef192](https://github.com/e-wrks/cod/tree/121ef192c096485ce02e91bdce7168d6f881e4f7)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
-(`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
+(`bde5ba90`). The [integrated tree](https://github.com/e-wrks/cod/tree/39c617c0f9986cac5202e7d71cd10c4b4749e537)
+produced identical C++ sources for the CLI and observer and the same
+corpus results. Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained
 an indivisible spelling over 100 columns. The run reports their sites.
 Only the focused examples independently check the resulting syntax.
