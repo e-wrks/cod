@@ -3867,21 +3867,18 @@ func lexical_read(graph:Functions in G, facts:const Computation in N, arg:const 
 
 func loan_input(graph:Functions in G, facts:const Computation in N, arg:const CallInput in N)
     -> ptr Term in G ∀[owner G, const owner N] {
+    # The match slot identifies the original arm. After forwarding,
+    # read the current formal below, even across a second callback.
     case arg.slot of {
         null -> {}
         ref slot:const ValueSlot in N -> {
-            case slot.matched_field of {
-                null -> { return slot_read(graph, slot.binder.first) }
-                _ -> {
-                    case arg.forwarded of {
-                        null -> {
-                            const ref read = slot_read(graph, slot.binder.first)
-                            read.managed <- true
-                            return read
-                        }
-                        _ -> {}
-                    }
+            case arg.forwarded of {
+                null -> {
+                    const ref read = slot_read(graph, slot.binder.first)
+                    case slot.matched_field of { null -> {}; _ -> { read.managed <- true } }
+                    return read
                 }
+                _ -> {}
             }
         }
     }

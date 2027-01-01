@@ -437,6 +437,14 @@ func forward(env:Environment in N, actuals:CallInputs in N, value:const Expressi
         null -> {}
         ref item:const ValueSlot in N -> {
             if (pass_match(actuals, value, item)) return true
+            # A callback receives this target under its own parameter,
+            # outside the routine's formal list walked by actual.
+            case item.input of {
+                null -> {}
+                ref received:const CallInput in N -> {
+                    if (received.form == (PresentLoan:InputForm)) return relay(env.caller, actuals, value, received)
+                }
+            }
             # Keep the formal slot for both a saved scalar and a writable
             # word. The selected signature decides whether to read or lend.
             val use_slot <- case item.input of {

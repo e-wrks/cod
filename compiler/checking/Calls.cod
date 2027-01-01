@@ -642,10 +642,17 @@ export func result_source(arg:const CallInput in N) -> ptr const CallInput in N 
     }
 }
 
+# For these loans the immediate formal supplies the target and
+# its permissions. The original expression belongs to another call.
+func received_target(arg:const CallInput in N) -> bool ∀[const owner N] {
+    return arg.form == (NestedCall:InputForm) || arg.form == (LinkInput:InputForm) ||
+        arg.form == (PresentLoan:InputForm)
+}
+
 # A received array, an allocation and an anchored record can all
 # witness the same owner while retaining different target permissions.
 func witness(arg:const CallInput in N) -> ptr const CallInput in N ∀[const owner N] {
-    if (arg.form == (NestedCall:InputForm) || arg.form == (LinkInput:InputForm)) {
+    if (received_target(arg)) {
         case arg.forwarded of { null -> {}; _ -> { return arg.forwarded } }
     }
     case arg.nested of {
@@ -942,7 +949,7 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
         null -> {}
         ref prior:const CallInput in N -> {
             # A delivered target needs no second call or field read.
-            if (arg.form == (NestedCall:InputForm) || arg.form == (LinkInput:InputForm)) {
+            if (received_target(arg)) {
                 return accepts_received(prior, target, slot)
             }
             if (!grants(prior, slot)) return false
