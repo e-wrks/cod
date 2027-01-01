@@ -10,10 +10,10 @@ None.
 
 - **In progress** `ffe` — [Postfix lists](design/Parsing.md#keep-the-arguments-with-their-brackets) retain their arguments. Next let the [shared traversal](design/Parsing.md#format-by-visiting-the-cst) reach damage through its grammatical owner and protect a statement before writing its leading gap.
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check ordinary fallthrough in the [single-brace notification](compiler/Parser.cod#L5098-L5114). Preserve the received request through the next call and the active diagnostic progress state.
+- **In progress** `prod-compiler` — Pass the received request onward in [read_declarations](compiler/Parser.cod#L5098-L5114). Keep its live target distinct from the owner witness and preserve the active diagnostic progress state.
 - **In progress** `prod-compiler` — [Share one lossless CST](design/Parsing.md#keep-one-lossless-tree-through-damage) with [highlighting](design/Parsing.md#highlight-a-damaged-revision) and ffe. In `f(x[y[界)` the [two missing closes](design/Parsing.md#retain-each-postfix-bracket-close) keep separate openers. The [unfinished binding](workloads/ffe/Initializer.cod) includes its semicolon. Keep rejected text without [publishing failed selections](design/CompilerState.md#retain-damage-without-publishing-it).
+- **Delivered** `prod-compiler` — [Propagate failure from a request callback](compiler/Inventory.md#propagate-failure-from-a-request-callback). A failing call in a single-brace callback leaves the prior publication intact and reports failure.
 - **Delivered** `prod-compiler` — [Deliver the matched request to the callback](compiler/Inventory.md#deliver-the-matched-request-to-the-callback). A bounded callback receives the published request even when the nullable pointer is cleared before notification.
-- **Delivered** `prod-compiler` — [Forward the recovery synchronizer](compiler/Inventory.md#forward-the-recovery-synchronizer). In a bounded declaration recovery reports each damaged byte once and leaves the rejected request unpublished.
 
 ### Proof
 
@@ -27,7 +27,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [2ae3ae73](compiler/Inventory.md#deliver-the-matched-request-to-the-callback) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [20838cc4](compiler/Inventory.md#propagate-failure-from-a-request-callback) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Format For Ever](design/Parsing.md#format-one-revision) | [At 20aacabd](workloads/README.md#format-a-file) 184 of 194 sources formatted twice identically. Ten indivisible spellings exceeded 100 columns. [One traversal](design/Parsing.md#format-by-visiting-the-cst) formats healthy siblings around protected statements. The [observer](workloads/ffe/Brackets.cod) distinguishes empty lists from missing arguments. All 448 damaged inputs withheld output with and without the relevant reports. | [Replace remaining layout gates](design/Parsing.md#derive-protection-from-committed-syntax) with committed syntax and local coverage checks. Complete canonical layout. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
