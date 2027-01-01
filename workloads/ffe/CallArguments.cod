@@ -8,7 +8,7 @@ using "compiler/Concrete.cod" {
     RevisionId, ConcreteRead { Complete, Damaged }, PartialTree, CallSite,
     read_revision, replay_bytes, protected_layout, protected_sections, payload_gaps,
 }
-using "compiler/ConcreteContracts.cod" { ContractParts, ContractPart, mark_contracts }
+using "compiler/ConcreteContracts.cod" { ContractParts, ContractPart, new_blocks, mark_contracts }
 using "compiler/Spelling.cod" { text_bytes, same, named }
 using "compiler/Syntax.cod" {
     Unit, Statement, StatementKind, InstallationSite, InstallationInputs,
@@ -151,6 +151,7 @@ proc direct(text:const String in T, opening:ByteOffset, kind:StatementKind)
 proc grouped(input:const SourceBytes in N) -> void ∀[owner N] {
     const ref read = read_revision(input, 122:RevisionId)
     const ref parts = make ContractParts(input.size, Ordinary:ContractPart) in N
+    const ref blocks = new_blocks() where [N -> N]
     val request <- false
     val missing <- false
     case read of {
@@ -165,7 +166,7 @@ proc grouped(input:const SourceBytes in N) -> void ∀[owner N] {
                     assert item.value.first == 41:ByteOffset && item.value.past == item.value.first
                     missing <- true
                 }
-            }, parts, parsed.syntax)
+            }, parts, blocks, parsed.syntax)
         }
         _ -> { assert false }
     }

@@ -19,7 +19,8 @@ using "./TokenReader.cod" new_lexeme
 using "./Parser.cod" { collect_sites, new_unit, CaseSite, PayloadSite }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 using "./ConcreteContracts.cod" {
-    ContractPart, ContractParts, mark_contracts, callback_contracts,
+    ContractPart, ContractParts, Blocks, new_blocks, group_at, mark_contracts,
+    callback_contracts,
     value_contracts, argument_contracts,
 }
 using "./ConcreteCases.cod" {
@@ -163,7 +164,6 @@ export data ProtectedLayout {
     revision:RevisionId, const ref root:const Occurrence, const ref first:const ProtectedSection,
 }
 
-data Protection { ptr first:ProtectedSection }
 
 # Temporary until every revision has one lossless CST. A failed read
 # must retain written and rejected bytes as well as missing roles.
@@ -424,11 +424,12 @@ func occurrence(cursor:Cursor in N, part:const Piece in N, token:Lexeme in L)
         else { past - 1:ByteLength }
     # Both declaration markers are reserved. Comments have their own occurrences.
     val declaration <- form == (Token:Form) && quantifier(source, token)
+    val contract <- cursor.contracts[first]
     const ref item = make Occurrence in N {
-        declaration_marker <- declaration; contract <- cursor.contracts[first]
+        declaration_marker <- declaration; contract <- contract
         direct <- direct; preserved = preserved
         needs_terminator <- cursor.cases.boundaries[boundary] == 1
-        supplied_head <- cursor.contracts[first] == (SuppliedHead:ContractPart)
+        supplied_head <- contract == (SuppliedHead:ContractPart)
         sum <- Ordinary:SumPart
         piece = part; gap <- gap; form <- form; snapshot = cursor.snapshot
         before <- make ByteSpan { first <- cursor.at; past <- first }
@@ -529,14 +530,14 @@ func remember(calls:Calls in N, args:const Arguments in N, past:ByteOffset)
 # Damaged reads also keep call sites. Only enter their statement lists
 # when we can identify the intact syntax for layout.
 func call_contracts(here incomplete(ref item:const Argument in N) -> void,
-    parts:ContractParts in N, ptr first:const CallSite in N)
+    parts:ContractParts in N, blocks:Blocks in N, ptr first:const CallSite in N)
     -> void ∀[owner N] {
     ptr cursor:const CallSite in N = first
     while (true) {
         case cursor of {
             null -> { return }
             ref call:const CallSite in N -> {
-                callback_contracts(incomplete, parts, call.arguments, call.trailing)
+                callback_contracts(incomplete, parts, blocks, call.arguments, call.trailing)
                 cursor = call.next
             }
         }
@@ -548,14 +549,14 @@ func call_contracts(here incomplete(ref item:const Argument in N) -> void,
 # Each postfix list owns its arguments even before we know whether
 # the brackets index a value or construct a typed array.
 func bracket_contracts(here incomplete(ref item:const Argument in N) -> void,
-    parts:ContractParts in N, ptr first:const BracketSite in N)
+    parts:ContractParts in N, blocks:Blocks in N, ptr first:const BracketSite in N)
     -> void ∀[owner N] {
     ptr lists:const BracketSite in N = first
     while (true) {
         case lists of {
             null -> { return }
             ref site:const BracketSite in N -> {
-                argument_contracts(incomplete, parts, site.arguments)
+                argument_contracts(incomplete, parts, blocks, site.arguments)
                 lists = site.next
             }
         }
@@ -596,13 +597,13 @@ proc read_syntax(unit:Unit in N, snapshot:Snapshot in N, cases:CaseIndex in N,
 
 func mark_cases(here incomplete(ref item:const Argument in N) -> void,
     snapshot:const Snapshot in N, parts:Parts in N, boundaries:Boundaries in N,
-    contracts:ContractParts in N) -> void ∀[owner N] {
+    contracts:ContractParts in N, blocks:Blocks in N) -> void ∀[owner N] {
     ptr cursor:const CaseSite in N = snapshot.listed
     while (true) {
         case cursor of {
             null -> { return }
             ref site:const CaseSite in N -> {
-                mark(incomplete, parts, boundaries, contracts, site.items,
+                mark(incomplete, parts, boundaries, contracts, blocks, site.items,
                     site.opening, site.closing, snapshot.bytes)
                 cursor = site.prior
             }
@@ -614,19 +615,19 @@ func mark_cases(here incomplete(ref item:const Argument in N) -> void,
 # Report the actual incomplete argument independently of any layout marks.
 func project_arguments(here incomplete(ref item:const Argument in N) -> void,
     snapshot:const Snapshot in N, parts:Parts in N, boundaries:Boundaries in N,
-    contracts:ContractParts in N, unit:const Unit in N, ptr calls:const CallSite in N,
+    contracts:ContractParts in N, blocks:Blocks in N, unit:const Unit in N, ptr calls:const CallSite in N,
     ptr roots:const OperandRoot in N)
     -> void ∀[owner N] {
-    mark_cases(incomplete, snapshot, parts, boundaries, contracts)
-    mark_contracts(incomplete, contracts, unit)
-    call_contracts(incomplete, contracts, calls)
-    bracket_contracts(incomplete, contracts, snapshot.brackets)
+    mark_cases(incomplete, snapshot, parts, boundaries, contracts, blocks)
+    mark_contracts(incomplete, contracts, blocks, unit)
+    call_contracts(incomplete, contracts, blocks, calls)
+    bracket_contracts(incomplete, contracts, blocks, snapshot.brackets)
     ptr cursor:const OperandRoot in N = roots
     while (true) {
         case cursor of {
             null -> { return }
             ref root:const OperandRoot in N -> {
-                value_contracts(incomplete, contracts, root.value)
+                value_contracts(incomplete, contracts, blocks, root.value)
                 cursor = root.next
             }
         }
@@ -640,64 +641,6 @@ func section_for(kept:const ProtectedStatement in N) -> ref ProtectedSection in 
     }
 }
 
-func add_section(draft:Protection in N, unit:const Unit in N, snapshot:const Snapshot in N,
-    ptr block:const Block in N, item:const Statement in N, gap:const Expression in N)
-    -> bool ∀[owner N] {
-    ptr prior:const ProtectedStatement in N = null
-    case draft.first of {
-        null -> {}
-        ref last:const ProtectedSection in N -> { prior = last.fragment }
-    }
-    case protect_statement(unit, snapshot.lexical.first, prior, snapshot.bytes,
-        block, item, gap) of {
-        null -> { return false }
-        ref kept:const ProtectedStatement in N -> {
-            const ref section = section_for(kept)
-            section.next = draft.first
-            draft.first = section
-            return true
-        }
-    }
-}
-
-func statement_sites(draft:Protection in N, unit:const Unit in N, snapshot:const Snapshot in N,
-    ptr parent:const Block in N, item:const Statement in N, supported:bool) -> bool ∀[owner N] {
-    case item.value of {
-        null -> {}
-        ref value:const Expression in N -> {
-            if (value.kind == (MissingInitializer:ExpressionKind) ||
-                value.kind == (MissingSource:ExpressionKind)) {
-                return supported && add_section(draft, unit, snapshot, parent, item, value)
-            }
-            if (value.kind == (MissingOperand:ExpressionKind)) return false
-        }
-    }
-    return group_sites(draft, unit, snapshot, item.group, supported) &&
-        group_sites(draft, unit, snapshot, item.alternative, supported)
-}
-
-func group_sites(draft:Protection in N, unit:const Unit in N, snapshot:const Snapshot in N,
-    ptr group:const Block in N, supported:bool) -> bool ∀[owner N] {
-    case group of {
-        null -> { return true }
-        ref block:const Block in N -> {
-            ptr cursor:const Statement in N = block.body
-            while (true) {
-                case cursor of {
-                    null -> { return true }
-                    ref item:const Statement in N -> {
-                        if (!statement_sites(draft, unit, snapshot, block, item, supported)) {
-                            return false
-                        }
-                        cursor = item.next
-                    }
-                }
-            }
-        }
-    }
-    return false
-}
-
 func free_procedure(routine:const Routine in N) -> bool ∀[const owner N] {
     if (!routine.procedure || routine.operator_name || routine.symbol_method) return false
     case routine.receiver of { null -> {}; _ -> { return false } }
@@ -707,71 +650,17 @@ func free_procedure(routine:const Routine in N) -> bool ∀[const owner N] {
     return true
 }
 
-# Transitional coverage check. Move protection to the selected parent's
-# ordinary child traversal. Do not duplicate new grammar paths here.
-# The unit retains two ordered lists. Merge their written sites so that
-# a shared gap has exactly one owner even if no message was registered.
-func collect_sections(draft:Protection in N, unit:const Unit in N, snapshot:const Snapshot in N)
-    -> bool ∀[owner N] {
-    ptr statements:const Statement in N = unit.statements
-    ptr routines:const Routine in N = unit.first
+# Keep the existing routine boundary until other callable bodies have
+# a certified join. The block itself supplies membership, never this test.
+func permitted(unit:const Unit in N, item:const Statement in N) -> bool ∀[const owner N] {
+    ptr cursor:const Routine in N = unit.first
     while (true) {
-        val take_routine <- true
-        case statements of {
-            null -> {}
-            ref item:const Statement in N -> {
-                val earlier <- case routines of {
-                    null -> true
-                    ref routine:const Routine in N -> item.first < routine.first
-                }
-                if (earlier) {
-                    if (!statement_sites(draft, unit, snapshot, null in N, item, true)) return false
-                    statements = item.next
-                    take_routine <- false
-                }
-            }
-        }
-        if (take_routine) {
-            case routines of {
-                null -> { return true }
-                ref routine:const Routine in N -> {
-                    case routine.missing_input_close of { null -> {}; _ -> { return false } }
-                    if (!group_sites(draft, unit, snapshot, routine.block,
-                        free_procedure(routine))) {
-                        return false
-                    }
-                    routines = routine.next
-                }
-            }
-        }
-    }
-    return false
-}
-
-# Restore source order while requiring the same statement and child
-# on both paths. A field or an omitted callback body leaves an
-# unmatched site even with no diagnostics.
-func order_sections(draft:Protection in N, ptr latest:const PayloadSite in N)
-    -> bool ∀[owner N] {
-    ptr sites:const PayloadSite in N = latest
-    ptr pending:ProtectedSection in N = draft.first
-    draft.first = null
-    while (true) {
-        case pending of {
-            null -> { return case sites of { null -> true; _ -> false } }
-            ref section:ProtectedSection in N -> {
-                case sites of {
-                    null -> { return false }
-                    ref site:const PayloadSite in N -> {
-                        const ref kept = section.fragment
-                        if (site.statement is not kept.statement ||
-                            site.missing is not kept.missing) return false
-                        sites = site.prior
-                    }
-                }
-                pending = section.next
-                section.next = draft.first
-                draft.first = section
+        case cursor of {
+            null -> { return true }
+            ref routine:const Routine in N -> {
+                if (item.first < routine.first) return true
+                if (item.first < routine.past) return free_procedure(routine)
+                cursor = routine.next
             }
         }
     }
@@ -781,25 +670,29 @@ func order_sections(draft:Protection in N, ptr latest:const PayloadSite in N)
 # Transitional safety check for recoveries without a committed child.
 # This can veto an incomplete projection. It cannot request, locate or
 # order a copy. A known gap needs no report and can have several.
-func represented(ptr first:const ProtectedSection in N, issue:const Diagnostic in N)
+func represented(ptr first:const PayloadSite in N, issue:const Diagnostic in N)
     -> bool ∀[const owner N] {
     if (issue.unexpected != (UnexpectedBytes:UnexpectedKind)) return false
-    ptr cursor:const ProtectedSection in N = first
+    ptr cursor:const PayloadSite in N = first
     while (true) {
         case cursor of {
             null -> { return false }
-            ref section:const ProtectedSection in N -> {
-                const ref kept = section.fragment
-                if (kept.missing.first == issue.offset &&
-                    kept.statement.past == issue.unexpected_past) return true
-                cursor = section.next
+            ref site:const PayloadSite in N -> {
+                case site.statement of {
+                    null -> {}
+                    ref stmt:const Statement in N -> {
+                        if (site.missing.first == issue.offset &&
+                            stmt.past == issue.unexpected_past) return true
+                    }
+                }
+                cursor = site.prior
             }
         }
     }
     return false
 }
 
-func covered(ptr first:const ProtectedSection in N, ptr head:const Finding in N)
+func covered(ptr first:const PayloadSite in N, ptr head:const Finding in N)
     -> bool ∀[const owner N] {
     ptr cursor:const Finding in N = head
     while (true) {
@@ -816,6 +709,20 @@ func covered(ptr first:const ProtectedSection in N, ptr head:const Finding in N)
 
 # These recoveries already have structural evidence. Refuse even in
 # the absence of a corresponding diagnostic until layout can copy them.
+func closed_inputs(ptr first:const Routine in N) -> bool ∀[const owner N] {
+    ptr cursor:const Routine in N = first
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref routine:const Routine in N -> {
+                case routine.missing_input_close of { null -> {}; _ -> { return false } }
+                cursor = routine.next
+            }
+        }
+    }
+    return false
+}
+
 func known_pieces(snapshot:const Snapshot in N) -> bool ∀[const owner N] {
     ptr brackets:const BracketSite in N = snapshot.brackets
     val pending <- true
@@ -884,36 +791,40 @@ data Join {
     const ref item:Occurrence, const ref section:ProtectedSection,
     const ref resume:const Occurrence, ptr prior:Join,
 }
-data Joins { ptr pending:ProtectedSection, ptr last:Join, shared:bool }
+data Joins { const ref unit:const Unit, const ref blocks:const Blocks, ptr last:Join }
 
-func attach(item:Occurrence in N, section:ProtectedSection in N,
-    ptr parent:const Occurrence in N, joins:Joins in N) -> bool ∀[owner N] {
-    case section.fragment.block of {
-        null -> { case parent of { null -> {}; _ -> { return false } } }
-        ref block:const Block in N -> {
-            case parent of {
+func statement_child(item:Occurrence in N, ptr parent:const Block in N,
+    stmt:const Statement in N, joins:Joins in N) -> bool ∀[owner N] {
+    case stmt.value of {
+        null -> { return true }
+        ref value:const Expression in N -> {
+            if (value.kind != (MissingInitializer:ExpressionKind) &&
+                value.kind != (MissingSource:ExpressionKind)) return true
+            if (!permitted(joins.unit, stmt)) return false
+            ptr prior:const ProtectedStatement in N = null
+            case joins.last of {
+                null -> {}
+                ref last:Join in N -> { prior = last.section.fragment }
+            }
+            const ref snap = item.snapshot
+            case protect_statement(joins.unit, snap.lexical.first, prior, snap.bytes,
+                parent, stmt, value) of {
                 null -> { return false }
-                ref opening:const Occurrence in N -> {
-                    if (opening.piece.site.first != block.first || !matches(opening, "{")) {
-                        return false
+                ref kept:const ProtectedStatement in N -> {
+                    if (kept.leading is not item.piece) return false
+                    val shared <- kept.site.first == item.piece.site.first
+                    case after_fragment(kept, item, shared) of {
+                        null -> { return false }
+                        ref resume:const Occurrence in N -> {
+                            joins.last = make Join in N {
+                                item = item; section = section_for(kept)
+                                resume = resume; prior = joins.last
+                            }
+                            return true
+                        }
                     }
                 }
             }
-        }
-    }
-    case after_fragment(section.fragment, item, joins.shared) of {
-        null -> { return false }
-        ref resume:const Occurrence in N -> {
-            joins.last = make Join in N {
-                item = item; section = section; resume = resume; prior = joins.last
-            }
-            joins.pending = section.next
-            joins.shared <- case section.next of {
-                null -> false
-                ref next:const ProtectedSection in N ->
-                    next.fragment.site.first == resume.piece.site.first
-            }
-            return true
         }
     }
 }
@@ -925,21 +836,41 @@ func matching(open:const Occurrence in N, close:const Occurrence in N)
     return matches(open, "(") && matches(close, ")")
 }
 
-# Join in written order. A close belongs to its own child list.
-# A fragment must reach its following occurrence on that same list.
+# Follow the direct statements of this parent in written order. Enter
+# each nested delimiter with its own list. No gap has been emitted yet.
 func validate(ptr first:Occurrence in N, ptr parent:const Occurrence in N, joins:Joins in N)
     -> bool ∀[owner N] {
+    ptr block:const Block in N = null
+    ptr pending:const Statement in N = null
+    ptr last:const Statement in N = null
+    case parent of {
+        null -> { pending = joins.unit.statements }
+        ref open:const Occurrence in N -> {
+            if (matches(open, "{")) {
+                block = group_at(joins.blocks, open.piece.site.first)
+                case block of {
+                    null -> {}
+                    ref body:const Block in N -> { pending = body.body }
+                }
+            }
+        }
+    }
     ptr cursor:Occurrence in N = first
-    ptr owner_block:const Block in N = null
     while (true) {
         case cursor of {
-            null -> { return case parent of { null -> true; _ -> false } }
+            null -> {
+                case pending of { null -> {}; _ -> { return false } }
+                return case parent of { null -> true; _ -> false }
+            }
             ref item:Occurrence in N -> {
                 if (item.form == (Close:Form)) {
-                    case owner_block of {
+                    case pending of { null -> {}; _ -> { return false } }
+                    case block of {
                         null -> {}
-                        ref block:const Block in N -> {
-                            if (item.piece.site.past != block.past) return false
+                        ref body:const Block in N -> {
+                            if (body.last is not last || item.piece.site.past != body.past) {
+                                return false
+                            }
                         }
                     }
                     case parent of {
@@ -947,14 +878,14 @@ func validate(ptr first:Occurrence in N, ptr parent:const Occurrence in N, joins
                         ref open:const Occurrence in N -> { return matching(open, item) }
                     }
                 }
-                case joins.pending of {
+                case pending of {
                     null -> {}
-                    ref section:ProtectedSection in N -> {
-                        val start <- section.fragment.leading.site.first
-                        if (start < item.piece.site.first) return false
-                        if (start == item.piece.site.first) {
-                            if (!attach(item, section, parent, joins)) return false
-                            owner_block = section.fragment.block
+                    ref stmt:const Statement in N -> {
+                        if (stmt.first < item.piece.site.first) return false
+                        if (stmt.first == item.piece.site.first) {
+                            if (!statement_child(item, block, stmt, joins)) return false
+                            last = stmt
+                            pending = stmt.next
                         }
                     }
                 }
@@ -968,20 +899,54 @@ func validate(ptr first:Occurrence in N, ptr parent:const Occurrence in N, joins
     return false
 }
 
-func protected_tree(root:Occurrence in N, first:ProtectedSection in N)
+# During migration the draft index can veto an unseen child, such as
+# an unfinished field. It never supplies the parent or requests a copy.
+func complete_joins(ptr last:const Join in N, ptr latest:const PayloadSite in N)
+    -> bool ∀[const owner N] {
+    ptr cursor:const Join in N = last
+    ptr sites:const PayloadSite in N = latest
+    while (true) {
+        case cursor of {
+            null -> { return case sites of { null -> true; _ -> false } }
+            ref link:const Join in N -> {
+                const ref kept = link.section.fragment
+                case sites of {
+                    null -> { return false }
+                    ref site:const PayloadSite in N -> {
+                        if (site.statement is not kept.statement ||
+                            site.missing is not kept.missing) return false
+                        sites = site.prior
+                    }
+                }
+                cursor = link.prior
+            }
+        }
+    }
+    return false
+}
+
+func protected_tree(root:Occurrence in N, unit:const Unit in N, blocks:const Blocks in N)
     -> ptr const ProtectedLayout in N ∀[owner N] {
-    const ref joins = make Joins in N { pending = first; last = null; shared <- false }
+    const ref joins = make Joins in N { unit = unit; blocks = blocks; last = null }
     if (!validate(root, null in N, joins)) return null in N
-    case joins.pending of { null -> {}; _ -> { return null in N } }
+    if (!complete_joins(joins.last, root.snapshot.gaps)) return null in N
     ptr cursor:Join in N = joins.last
+    ptr first:ProtectedSection in N = null
     while (true) {
         case cursor of {
             null -> {
-                return make ProtectedLayout in N {
-                    revision <- root.snapshot.lexical.revision; root = root; first = first
+                case first of {
+                    null -> { return null in N }
+                    ref head:ProtectedSection in N -> {
+                        return make ProtectedLayout in N {
+                            revision <- root.snapshot.lexical.revision; root = root; first = head
+                        }
+                    }
                 }
             }
             ref link:Join in N -> {
+                link.section.next = first
+                first = link.section
                 link.item.copy = make Copy in N {
                     bytes = link.section.fragment.bytes
                     column <- link.section.column; resume = link.resume
@@ -1017,6 +982,7 @@ export proc read_revision(input:const SourceBytes in N, revision:RevisionId)
         parts = parts; boundaries = boundaries; kept = kept; placement_only <- false
     }
     const ref contracts = make ContractParts(source.size, Ordinary:ContractPart) in N
+    const ref blocks = new_blocks() where [N -> N]
     const ref reports = read_syntax(unit, snapshot, cases, parts, kept,
         run.session, run.issue)
     # Only returned chains can publish a site. A failed draft or factory
@@ -1034,11 +1000,9 @@ export proc read_revision(input:const SourceBytes in N, revision:RevisionId)
             roots = make OperandRoot in N { value = value; next = roots }
         }
     }, snapshot.chains)
-    const ref draft = make Protection in N { first = null }
     val complete_operands <- case snapshot.operands of { null -> true; _ -> false }
     val safe <- complete_operands &&
-        completed(run.session, source) && known_pieces(snapshot) &&
-        collect_sections(draft, unit, snapshot) && order_sections(draft, snapshot.gaps)
+        completed(run.session, source) && known_pieces(snapshot) && closed_inputs(unit.first)
     ptr tail:Finding in N = null
     reports.visit() (issue) => {
         const ref entry = make Finding in N {
@@ -1051,10 +1015,10 @@ export proc read_revision(input:const SourceBytes in N, revision:RevisionId)
         tail = entry
     }
     if (safe && !cases.placement_only) {
-        safe <- covered(draft.first, snapshot.findings)
+        safe <- covered(snapshot.gaps, snapshot.findings)
     }
     if (cases.placement_only) {
-        case draft.first of { null -> {}; _ -> { safe <- false } }
+        case snapshot.gaps of { null -> {}; _ -> { safe <- false } }
     }
     # Complete the shared walk before publishing even an earlier copy.
     # The argument itself supplies the veto, independently of the tags.
@@ -1062,39 +1026,41 @@ export proc read_revision(input:const SourceBytes in N, revision:RevisionId)
         ptr first_gap:const Argument in N = null
         project_arguments((item) => {
             case first_gap of { null -> { first_gap = item }; _ -> {} }
-        }, snapshot, parts, boundaries, contracts, unit, calls.first, roots)
+        }, snapshot, parts, boundaries, contracts, blocks, unit, calls.first, roots)
         case first_gap of { null -> {}; _ -> { safe <- false } }
     }
-    if (!safe) { draft.first = null }
-    val ordinary <- safe && case draft.first of { null -> true; _ -> false }
+    val ordinary <- safe && !blocks.incomplete &&
+        case snapshot.gaps of { null -> true; _ -> false }
     ptr first:Occurrence in N = null
     const ref cursor = make Cursor in N {
         contracts = contracts
         at <- 0:ByteOffset; remaining = written.first; snapshot = snapshot; cases = cases
     }
     const ref token = new_lexeme() where [here -> L]
-    if (safe) {
+    if (safe && !blocks.incomplete) {
         first = sequence(cursor, token)
         mark_sums(unit, first)
     }
     if (!ordinary) {
         ptr layout:const ProtectedLayout in N = null
-        case draft.first of {
-            null -> {}
-            ref selected:ProtectedSection in N -> {
-                case cursor.remaining of {
-                    null -> {
-                        case first of {
+        ptr sections:const ProtectedSection in N = null
+        case cursor.remaining of {
+            null -> {
+                case first of {
+                    null -> {}
+                    ref root:Occurrence in N -> {
+                        layout = protected_tree(root, unit, blocks)
+                        case layout of {
                             null -> {}
-                            ref root:Occurrence in N -> { layout = protected_tree(root, selected) }
+                            ref result:const ProtectedLayout in N -> { sections = result.first }
                         }
                     }
-                    _ -> {}
                 }
             }
+            _ -> {}
         }
         const ref partial = make PartialTree in N {
-            sections = draft.first; layout = layout
+            sections = sections; layout = layout
             revision <- revision; syntax = unit; calls = calls.first; snapshot = snapshot
         }
         return make Damaged in N { partial = partial }
