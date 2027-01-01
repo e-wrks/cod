@@ -152,17 +152,30 @@ both calls.
 In the [guide example](https://github.com/e-wrks/cod-lang/blob/8bf4c78d8e967d9f6f887bb117bd30e1ddf4bc10/docs/IdiomaticsGuideline.md#an-unfinished-binding-in-a-callback)
 the surrounding procedure shifts the location to `4:26`. Repeat with
 a callback, catch, case arm and `if (ready)` group. In 16 file and pipe
-comparisons with LF and CRLF, only the `if` group delivered a replacement.
+comparisons at [#1375](https://github.com/e-wrks/cod/pull/1375) with LF and CRLF, only the `if` group delivered a replacement.
 Its two calls formatted normally, the intervening bytes stayed intact
 and the second output matched. Suppressing the report left all statuses
 and output bytes unchanged.
 
-The target is one complete replacement containing `before(7)` and
-`after(7)`. Keep the intervening bytes from the first call's close
-to the next call's name unchanged, including both gaps. Compare the
-block, binding and missing initializer on the copy with the selected
-syntax by reference identity within each read. On reparse require the same role at its new offset and
-byte-identical second output. Repeat with the message suppressed.
+At [c087f78b](https://github.com/e-wrks/cod/tree/c087f78b4b05b28bf019063d88c085e0f89b20cc)
+all four forms deliver one complete replacement. In a private CoD
+observer follow the selected callback literal, handler, arm or branch
+to its block. In eight reads compare the protected block, statement
+and missing initializer with those same objects by identity. The
+[committed observer](ffe/Payloads.cod) also checks a callback transfer.
+
+Compare the [file and pipe results](ffe/check.py) with a private
+build omitting only the `MissingInitializer` registration in
+`missing_expression`. Use both line endings, a short comment and a
+long one containing false delimiters, with and without an enclosing
+callback and an empty sibling. All 64 pairs kept the exact bytes
+between `before(7)` and `after(7)`, including both gaps. Check `4:26`
+on the original input and the new location on reparse. The second
+output matched with and without the message. Another 40 runs withheld
+all output for a later standalone comment, missing semicolon, full
+scope, missing LF or unfinished field. The focused suite and 184 of
+194 corpus files passed with the same ten located width refusals.
+
 Check the [abandoned draft and factory](ffe/Payloads.cod), both
 [missing closes](ffe/Brackets.cod) and the [omitted slice stop](ffe/Operands.cod)
 independently. A formatter result cannot publish a failed request or

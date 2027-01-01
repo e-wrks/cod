@@ -1234,25 +1234,40 @@ through the smallest verified boundary and widen to the parent if
 necessary. Retain the protected bytes once, including the semicolon,
 comment and line endings here. Continue with the actual ending column
 and enclosing indentation. In the
-[target result](../workloads/README.md#format-a-file), both calls
+[observed result](../workloads/README.md#format-a-file), both calls
 format normally and the damaged declaration stays unchanged. A
 single copy may cover several distinct children. Never synthesize
 a missing token or offer a partial replacement.
 
-**Migration.** The current [reader adapter](../compiler/Concrete.cod)
-still uses `collect_sections`, the committed payload index and a
-separate match in `order_sections`. It projects argument lists before
-layout. At [20aacabd](https://github.com/e-wrks/cod/tree/20aacabd4f5ff372ebb380d713c23a70718e6cff)
-it refused the whole callback example. The recursive writer consumes
-prepared copy links. Keep the conservative checks while the
-tree cannot establish a safe boundary. Replace these searches with
-direct child visits as each owner becomes available. Do not add a
-parallel walk for another surrounding construct or combination of
-findings. Retire the separate indexes used for damage discovery and
-the [remaining gates](#derive-protection-from-committed-syntax) as the
-same traversal covers their obligations. Keep the CLI responsible for
-input diagnostics independently of formatting. This work adds no
-prerequisite to independent self-hosting.
+**Current traversal.** At [20aacabd](https://github.com/e-wrks/cod/tree/20aacabd4f5ff372ebb380d713c23a70718e6cff)
+the command refused the callback. The [reader adapter](../compiler/Concrete.cod)
+now checks **every candidate layout**, including ordinary input, in
+source order before publishing any copy. It no longer enumerates
+statement gaps in a separate `collect_sections` walk.
+
+The [contract projection](../compiler/ConcreteContracts.cod) keeps
+references to the selected single-brace groups it reaches, including
+empty ones. This temporary index lets `validate` enter a block from
+its opening piece. An offset alone cannot establish membership.
+Follow the group's actual `body` and `next` links at this delimiter
+depth, recursively entering each nested list with its own cursor.
+Require all direct members to match, the last by identity with
+`Block.last`, and the matching close to end at `Block.past`.
+An empty group has neither a first nor a last statement.
+
+A direct missing initializer or source leads to the [statement
+operation](../compiler/ConcreteProtection.cod) on that block, statement
+and child. Verify both joins before the leading gap can escape.
+The [committed payload index](#track-missing-statement-payloads-through-commitment)
+still vetoes an incomplete match. Only after the whole traversal
+succeeds can the reader install the links the recursive writer follows.
+A later uncertain join leaves no partial layout.
+
+**Migration.** Replace the temporary group lookup with direct
+containment. Retire the payload index and the [remaining gates](#derive-protection-from-committed-syntax)
+as the same tree covers their obligations. An unsupported child can
+still prevent a replacement. Keep the CLI responsible for the input
+diagnostics. No change to the self-hosting readers is required here.
 
 ### Derive protection from committed syntax
 
@@ -1301,8 +1316,7 @@ survive either choice.
 
 ### Track missing statement payloads through commitment
 
-An unfinished statement in a trailing callback is outside the direct
-statement walk. At [08bd9077](https://github.com/e-wrks/cod/tree/08bd9077da04cb1c45882b97fb8cb87e151a3c9b)
+The earlier direct statement walk missed a trailing callback. At [08bd9077](https://github.com/e-wrks/cod/tree/08bd9077da04cb1c45882b97fb8cb87e151a3c9b)
 the command refused this input. A private build suppressing initializer
 registration changed the binding to `val count <-;`.
 
@@ -1327,15 +1341,15 @@ See CoD v0.13.1 [commitment](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spe
 and [reference identity](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#reference-identity).
 
 After collection, `payload_gaps(read)` exposes the committed head,
-latest missing payload first. The [reader](../compiler/Concrete.cod) also
-prepends each proposed section as it walks the source. One pass can
-now restore source order and compare both lists. Require the same
-statement and the same empty child by identity at each step. A
-mismatch or leftover site withholds the entire layout before any
-copy link is installed. In the example the callback leaves an unmatched
-site. Both builds refuse it. A direct `if` group with verified joins
-keeps its protected bytes in both builds. See the [observer](../workloads/ffe/Payloads.cod)
-and [command comparisons](../workloads/README.md#format-a-file).
+latest missing payload first. The [reader](../compiler/Concrete.cod)
+stages joins in reverse traversal order. Compare those joins with the
+committed sites by statement and missing child identity before
+publishing them in source order. A leftover site, such as a missing
+field without a statement, withholds the entire layout. The index
+supplies neither the parent nor the decision to copy. The callback
+and the direct `if` group now preserve the same binding even without
+its report. See the [observer](../workloads/ffe/Payloads.cod) and
+[command comparisons](../workloads/README.md#format-a-file).
 
 ### Retain the selected field value
 
@@ -1622,13 +1636,12 @@ Follow the committed routine list and each block’s own direct statements.
 The initializer belongs to the first procedure and the assignment source
 to the third. The braces in the trailing comments close neither block.
 
-The [adapter](../compiler/ConcreteProtection.cod) locates each committed
-statement independently. It follows module statements or an ordinary
-free procedure’s block and descends through `Statement.group` and
-`alternative` when they contain the site. The immediate group must
-have verified single braces. A final block expression, a callback
-body or a case arm does not become a statement group by resemblance.
-The lexical walk continues from the previous following token. Only
+At the root, use `Unit.statements`. Within a routine the protection
+guard still requires an ordinary free procedure. Within a reached
+[single-brace group](#keep-damage-on-its-grammatical-owner), use
+the actual block and its direct statements. A final expression or
+full scope cannot substitute for that group. The [adapter](../compiler/ConcreteProtection.cod)
+continues the lexical walk from the previous following token. Only
 direct successors on the same list can share a gap.
 
 **Joining and writing.** Match the leading occurrence, its preceding

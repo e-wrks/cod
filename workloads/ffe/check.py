@@ -737,6 +737,25 @@ def recursive_layout(command, path):
             assert disk.stderr and disk.stderr == pipe.stderr
             assert disk.stdout == pipe.stdout == expected.encode(), disk
 
+    # The case head adds a line. The protected gaps retain their own
+    # indentation, independently of the margin used for the first call.
+    for start, opened, close, end, margin in (
+        ("visit() {", "visit() {", "}", "}", 8),
+        ("if (ready) {", "if (ready) {", "}", "}", 8),
+        ("try {} catch(e:T) {", "try {} catch (e:T) {", "}", "}", 8),
+        ("case n of { _ -> {", "case n of {\n        _ -> {", "} }", "    }\n    }", 12),
+    ):
+        gap = "\r\n        val count   <-   ; # ; } 界\r\n        "
+        check("proc  f( ) {\n    " + start + "\n        before(  7 )" + gap +
+              "after(  7 )\n    " + close + "\n}",
+              "proc f() {\n    " + opened + "\n" + " " * margin + "before(7)" + gap +
+              "after(7)\n    " + end + "\n}\n")
+
+    # One uncertain later join cancels the entire candidate.
+    path.write_text("proc f(){visit() {\nval x <- ;\n}\ntry {} catch(e:T){\nval y <- ;\n# alone\n}}")
+    refused = invoke(command, path)
+    assert refused.returncode == 1 and not refused.stdout and refused.stderr.count(b": error") == 2
+
     check("proc  a( ){if (true) {\nval x <- ; # }\nwork(  )\n} else {\ncount = ;\n}}\n"
           "val z <- ;\nproc  c( ){\nval y <- ;\n}",
           "proc a() { if (true) {\nval x <- ; # }\nwork()\n    } else {\ncount = ;\n}}\n"
