@@ -15,7 +15,7 @@ the seed translator and the production compiler each build and run?
 
 ### Borrow the world root inside the progress group
 
-[read_module](Revision.cod#L132-L140) acquires a world before
+[read_module](Revision.cod#L130-L141) acquires a world before
 supplying the progress group. The last argument of `parse_source`
 selects a root of that world. Saving the backing address would lose
 the root on growth. Saving a single field offset would confuse two
