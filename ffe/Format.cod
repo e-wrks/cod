@@ -30,6 +30,17 @@ func required(item:const Occurrence in N) -> Columns ∀[const owner N] {
     const ref extent = layout_extent(item)
     val width <- extent.first
     if (item.direct == (Misplaced:CasePart)) return width
+    if (item.declaration_marker) {
+        # Count the emitted marker once for either input spelling.
+        # A comment in the gap keeps its own occurrence and line break.
+        case item.next of {
+            null -> {}
+            ref next:const Occurrence in N -> {
+                if (matches(next, "[")) return 2:Columns
+            }
+        }
+        return 1:Columns
+    }
     if (matches(item, "{") || matches(item, "[")) {
         case item.children of {
             null -> {}
@@ -99,7 +110,7 @@ func emit(item:const Occurrence in N, layout:Layout in N, indent:Columns,
                 if (gap == (Blank:Gap)) { out.append("\n") }
                 out.append("\n")
                 val spaces <- indent
-                if (matches(item, "->") || matches(item, "∀") ||
+                if (matches(item, "->") || item.declaration_marker ||
                     matches(left, "||") || matches(left, "&&")) {
                     spaces <- plus(indent, 4:Columns)
                 }
@@ -114,9 +125,14 @@ func emit(item:const Occurrence in N, layout:Layout in N, indent:Columns,
             }
         }
     }
-    append_item(item, out)
-    if (extent.multiline) { layout.column <- extent.last }
-    else { layout.column <- plus(layout.column, extent.first) }
+    if (item.declaration_marker) {
+        out.append("∀")
+        layout.column <- plus(layout.column, 1:Columns)
+    } else {
+        append_item(item, out)
+        if (extent.multiline) { layout.column <- extent.last }
+        else { layout.column <- plus(layout.column, extent.first) }
+    }
     if (item.needs_terminator) {
         if (layout.column == 100:Columns) { out.append("\n"); layout.column <- 0:Columns }
         out.append(";")

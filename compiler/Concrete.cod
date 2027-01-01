@@ -20,6 +20,7 @@ using "./ConcreteCases.cod" {
     CasePart, Parts, Boundaries, KeptEnds, CaseIndex, mark,
 }
 using "./grammar" with_progress
+using "./grammar/heads" quantifier
 using "./Syntax.cod" {
     Unit, Request, Statement, CallbackLiteral, CallbackHead, Argument, CallClause,
     TypeDeclaration, Variant,
@@ -79,6 +80,7 @@ data Preserved { past:ByteOffset, const ref extent:const Extent }
 # Base's price(s, s) still shows the method returning 11 when Adapter checks
 # its imported direct at 29. Never feed display data back into selection.
 export data Occurrence {
+    declaration_marker:bool,
     direct:CasePart, needs_terminator:bool, ptr preserved:const Preserved,
     site:ByteSpan, gap:Gap, form:Form, kind:TokenKind, supplied_head:bool, sum:SumPart,
     const ref snapshot:const Snapshot, before:ByteSpan, const ref extent:const Extent,
@@ -244,7 +246,11 @@ func occurrence(cursor:Cursor in N, token:Lexeme in L)
     }
     val boundary <- if (direct == (Misplaced:CasePart)) { first }
         else { past - 1:ByteLength }
+    # Only successful syntax reaches this pass. Both declaration markers
+    # are reserved. A comment still shares the following lexeme here.
+    val declaration <- form == (Token:Form) && quantifier(source, token)
     const ref item = make Occurrence in N {
+        declaration_marker <- declaration
         direct <- direct; preserved = preserved
         needs_terminator <- cursor.cases.boundaries[boundary] == 1
         supplied_head <- cursor.heads[first] == 1; sum <- Ordinary:SumPart
