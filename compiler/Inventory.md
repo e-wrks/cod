@@ -13,6 +13,52 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Store the generator in the loop statement
+
+The [exception loop](../workloads/projects/prepare.sh#L858-L865)
+reads `batch.exceptions.drain()` before the body. The
+[assignment](Parser.cod#L3314) has already selected a statement when
+the expression reader starts allocating. Holding a field address
+across that call would write through stale storage after growth.
+
+At [21152b57](https://github.com/e-wrks/cod/commit/21152b572dfb7eecc1fe563095382078b9d31d62)
+[check the destination](checking/Initialization.cod#L345) once.
+For an [ordinary call](checking/Sequence.cod#L358), check its required
+result against the field's product and access. The grant established
+through `draft` must agree with the field owner. Explicit placement
+still checks the written destination. The [store](ValueEmission.cod#L462)
+uses the selected offset under the current base after normal delivery.
+See CoD v0.13.1 [Payload transfer and place selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#payload-transfer-and-place-selection).
+
+A private 128-source client reached `read_statement(FunctionBody, …)`
+after the draft in `module_statement`. It kept the iteration assignment
+and body reader, shortened the header to the exception form and used
+a reduced primary and an expression for the inner statement. The
+direct assignment (`e0ce366a`) and a separate fixed local followed by
+assignment (`a4008f4c`) passed 14,208 comparisons at packaged `-O0`
+and `-O2`. These compared both matching link widths, separate or
+shared source and document storage, moving every growth and failing
+each reservation in turn.
+
+- The generator and the following group kept distinct extents. A
+  failed call left the generator link empty.
+- In `for exception e:Error <- {{}}` the missing generator and full
+  scope both start at byte 25. With the type also missing in
+  `DrainGaps`, history records byte 20 ahead of byte 17. The trailing
+  semicolon stays with the caller.
+
+These observations concern reading the loop. They do not exercise
+[generator execution](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Iteration.md#generator-and-loop-body).
+Restoring the statement reader with the shorter primary left preparation
+pending at 203. Intact collection stopped at 184. Neither emitted IR.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `c70795af` and cod `df74c83f` at packaged `-O2`. Both read
+137 files including 24 pcl sources through EOF (2,322,667 and 2,322,649
+bytes respectively). Both reported pending preparation with status 1
+and produced no successor.
+
+
 ### Reuse checks within one installation
 
 Checking both [case items](Parser.cod#L2765-L2766) expands two paths
