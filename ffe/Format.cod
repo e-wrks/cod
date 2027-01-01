@@ -4,11 +4,13 @@ default {}
 using "cod/operators" { (==), (<), (+), (-) }
 using "compiler/Concrete.cod" {
     ConcreteTree, Occurrence, RevisionId, append_spelling, matches, Columns, Extent, Gap, Form,
+    SumPart,
 }
 using "string/Builder.cod" StringBuilder
 using "bytes" Bytes
 using "compiler/Spelling.cod" text_bytes
 using "./Spacing.cod" between
+using "./Sums.cod" { SumLayout, sum_layout, sum_indent, sum_gap }
 
 export data FormatResult
     = Replacement { revision:RevisionId, const ref output:const Bytes }
@@ -59,7 +61,8 @@ func required(item:const Occurrence in N) -> Columns ∀[const owner N] {
     return width
 }
 
-func emit(item:const Occurrence in N, layout:Layout in N, indent:Columns, out:StringBuilder in R)
+func emit(item:const Occurrence in N, layout:Layout in N, indent:Columns,
+    style:SumLayout, out:StringBuilder in R)
     -> bool ∀[owner N, owner R] {
     val needed <- required(item)
     if (100:Columns < item.extent.longest || 100:Columns < needed) return false
@@ -67,6 +70,7 @@ func emit(item:const Occurrence in N, layout:Layout in N, indent:Columns, out:St
         null -> {}
         ref left:const Occurrence in N -> {
             val gap <- between(left, item)
+            if (style != (Inline:SumLayout)) { gap <- sum_gap(style, left, item, gap) }
             val width <- plus(layout.column, needed)
             if (gap == (Space:Gap)) { width <- plus(width, 1:Columns) }
             if (100:Columns < width && gap != (Blank:Gap)) {
@@ -100,6 +104,7 @@ func emit(item:const Occurrence in N, layout:Layout in N, indent:Columns, out:St
 
 func write_items(ptr head:const Occurrence in N, layout:Layout in N, indent:Columns,
     out:StringBuilder in R) -> ptr const Occurrence in N ∀[owner N, owner R] {
+    val style <- Inline:SumLayout
     ptr cursor:const Occurrence in N = head
     while (true) {
         case cursor of {
@@ -107,9 +112,12 @@ func write_items(ptr head:const Occurrence in N, layout:Layout in N, indent:Colu
             ref item:const Occurrence in N -> {
                 val spaces <- indent
                 if (item.form == (Close:Form)) { spaces <- (indent:UInt64 - 4):Columns }
-                if (!emit(item, layout, spaces, out)) return item
+                if (item.sum == (Head:SumPart)) { style <- sum_layout(item) }
+                if (style != (Inline:SumLayout)) { spaces <- sum_indent(style, item, spaces) }
+                if (!emit(item, layout, spaces, style, out)) return item
+                if (item.sum == (LastPayload:SumPart)) { style <- Inline:SumLayout }
                 if (item.form == (Open:Form)) {
-                    val inner <- plus(indent, 4:Columns)
+                    val inner <- plus(spaces, 4:Columns)
                     case write_items(item.children, layout, inner, out) of {
                         null -> {}
                         ref problem:const Occurrence in N -> { return problem }

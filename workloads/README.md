@@ -82,10 +82,16 @@ slot. A damaged method and callback retain both missing types after the
 read. A missing or late separator, an incomplete call and a malformed
 comment all prevent CLI replacement.
 
-At [c0c3e813](https://github.com/e-wrks/cod/tree/c0c3e813cdf5756232b3e5ef013d5ae939f6cea1)
+For [sums](../design/Parsing.md#align-wrapped-sum-alternatives), compare
+the exact output and a second formatting at 100 and 101 columns. Include
+a three-mode binder, comments, a doclet, a multiline payload and a
+following independent declaration. The longest variant names exercise
+the common margin at 96, 98 and 100 columns.
+
+At [2e5db5f8](https://github.com/e-wrks/cod/tree/2e5db5f8f851463a9dc452ea1d72d9525d0cbd90)
 the focused checks passed with the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
-(`567c1add`). Of 114 compiler, 69 bundled and three formatter sources,
-176 reparsed and formatted identically on the second pass. Ten contained
+(`567c1add`). Of 114 compiler, 69 bundled and four formatter sources,
+177 reparsed and formatted identically on the second pass. Ten contained
 an indivisible spelling over 100 columns. The run reports their sites.
 Only the focused examples independently check the resulting syntax.
 
@@ -96,7 +102,7 @@ adding a result-bearing group before or after the ordinary sibling
 made the aliased use report the unsupported header at the group.
 The inline typed callback stopped at its colon and the trailing one at
 the call. Selection of grouped methods, checking annotations, canonical
-case separators, quantifier insertion and complete sum layout remain open.
+case separators and quantifier insertion remain open.
 
 ## Retained CoD examples
 

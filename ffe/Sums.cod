@@ -1,0 +1,80 @@
+"""Measure an entire sum before placing its first alternative."""
+default {}
+
+using "cod/operators" { (==), (<), (+) }
+using "compiler/Concrete.cod" { Columns, Extent, Occurrence, SumPart, Form, Gap, matches }
+using "./Spacing.cod" between
+
+# Reserve two columns for the marker and following space. A very long
+# name can require reducing the margin for every alternative together.
+export enum SumLayout:UInt8 { Inline, Indented, Flush, Separate }
+
+data Measure {
+    ref prior:const Occurrence, width:Columns, longest_name:Columns, multiline:bool,
+}
+
+func measure(ptr start:const Occurrence in N, line:Measure in N) -> void ∀[owner N] {
+    ptr cursor:const Occurrence in N = start
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref item:const Occurrence in N -> {
+                val gap <- between(line.prior, item)
+                if (gap == (Line:Gap) || gap == (Blank:Gap) || item.extent.multiline) {
+                    line.multiline <- true
+                }
+                if (gap == (Space:Gap)) { line.width <- (line.width:UInt64 + 1):Columns }
+                line.width <- (line.width:UInt64 + item.extent.first:UInt64):Columns
+                if (item.sum == (Name:SumPart) && line.longest_name < item.extent.first) {
+                    line.longest_name <- item.extent.first
+                }
+                line.prior = item
+                measure(item.children, line)
+                if (item.sum == (LastPayload:SumPart)) {
+                    case item.next of {
+                        null -> {}
+                        ref next:const Occurrence in N -> {
+                            if (matches(next, ";")) {
+                                line.width <- (line.width:UInt64 + 1):Columns
+                            }
+                        }
+                    }
+                    return
+                }
+                cursor = item.next
+            }
+        }
+    }
+}
+
+export func sum_layout(head:const Occurrence in N) -> SumLayout ∀[owner N] {
+    const ref line = make Measure in N {
+        prior = head; width <- head.extent.first; longest_name <- 0:Columns; multiline <- false
+    }
+    measure(head.next, line)
+    if (!line.multiline && !(100:Columns < line.width)) return Inline:SumLayout
+    if (98:Columns < line.longest_name) return Separate:SumLayout
+    if (96:Columns < line.longest_name) return Flush:SumLayout
+    return Indented:SumLayout
+}
+
+# Keep the name aligned even when a comment or doclet intervenes.
+export func sum_gap(style:SumLayout, left:const Occurrence in N, item:const Occurrence in N,
+    gap:Gap) -> Gap ∀[const owner N] {
+    if (item.sum == (Marker:SumPart)) return Line:Gap
+    if (item.sum != (Name:SumPart)) return gap
+    if (left.sum == (Marker:SumPart) && style != (Separate:SumLayout)) return Space:Gap
+    return Line:Gap
+}
+
+export func sum_indent(style:SumLayout, item:const Occurrence in N, indent:Columns)
+    -> Columns ∀[const owner N] {
+    if (item.sum == (Marker:SumPart)) {
+        return if (style == (Indented:SumLayout)) { 2:Columns } else { 0:Columns }
+    }
+    if (item.sum != (Name:SumPart) && item.sum != (Payload:SumPart) &&
+        item.sum != (LastPayload:SumPart) && item.form != (Comment:Form)) return indent
+    if (style == (Indented:SumLayout)) return 4:Columns
+    if (style == (Flush:SumLayout)) return 2:Columns
+    return 0:Columns
+}
