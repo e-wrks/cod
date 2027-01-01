@@ -13,6 +13,59 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Increment the active cut counter
+
+An [opening selector](grammar/Selections.cod#L197-L204) commits a
+request before its local choice. In [cut](../bundled/pcl/Parsing.cod#L58-L61)
+the declared alias selects the installed session's counter once.
+Updating a temporary copy would let the enclosing rule retry.
+See CoD v0.13.1 [Declared place aliases](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#declared-place-aliases)
+and [Symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#symbolic-tokens-and-operations),
+and the [project caller](../workloads/projects/README.md#keep-the-current-parse-session-private).
+
+[Entry](Entry.cod#L812-L906) visits the operand before introducing
+the local. [Checking](checking/Scalars.cod#L1964-L2001) requires a
+writable field and the exact binding at the immediately following
+terminal `<-:+` update. The [literal and addition](checking/Scalars.cod#L1863-L1898)
+checks are shared with local counters. With only a UInt64 field and
+an integer literal, nothing can change the active session between
+selection and addition. [Preparation](Values.cod#L1349-L1386) uses
+the same field for the read and write. [Emission](ValueEmission.cod#L917-L936)
+evaluates its receiver once, checks overflow and stores through
+the same controller and offset on success.
+
+At [daef65a1](https://github.com/e-wrks/cod/commit/daef65a15ae1e228d5277153fd269c15ea577b7c)
+the 128-source observer `6f18ff41` emitted the original cut in a
+shortened selector returning a new request after the opener. The
+[shortened recovery](#supply-the-unit-grant-to-the-request-producer)
+still used two nested items. No brace or a double opener skipped the
+cut. Private variants renamed the alias, added 9 or 4,294,967,339,
+called cut twice, rejected after commitment or fed the brace to
+`member_list` after the cut. That last choice accepted `..`, retried
+on `x, y,` and `x as y`, and rejected the empty list.
+
+Six modules passed 21,840 native comparisons. Another 21,840 observed
+the controller, value and number of stores. Overflow skipped the
+failing store, including after a successful first increment. Leaving
+`during` restored the prior counter even on failure. A default member
+list with a cut before its choice passed 6,576 more. These runs used
+packaged `-O0` and `-O2`, both widths, shared and separate input,
+moving backing and refusal at each reservation.
+
+An intervening assertion, a statement after the update or a different
+destination still withheld output. General alias lifetimes remain
+open. The intact request branch stopped at 203 without emission.
+The [choice after cut](grammar/Selections.cod#L204-L221) still needs
+the supplier's result controller for the fixed request. Full recovery
+also needs delivery of the saved diagnostic argument.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `7c740feb` and cod `4da43360`. Each read
+137 sources including 24 pcl files through EOF at 2,424,732 and
+2,424,714 bytes respectively. Both exited 1 with preparation pending
+and no successor. Both shortened protected saves passed at both widths.
+
+
 ### Supply the unit grant to the request producer
 
 [The supplied producer](grammar/Selections.cod#L352-L359) returns
