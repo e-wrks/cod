@@ -648,9 +648,9 @@ func placement(check:Checking in N, call:Application in N, binder:const ByteSpan
                 ref env:const Environment in N -> {
                     if (named(check.source, item.value.first, item.value.past, "here")) {
                         if (!allow_here) return false
-                        if (!permits_owner(call.inputs, binder, env.caller, null in N)) return false
+                        if (!permits_owner(call.inputs, binder, env.caller, env.invocation, null in N)) return false
                         call.placement = make OwnerArgument in N {
-                            written = item; binder = binder; activation = env.caller
+                            written = item; binder = binder; activation = env.caller; invocation = env.invocation
                         }
                         return true
                     }
@@ -658,7 +658,7 @@ func placement(check:Checking in N, call:Application in N, binder:const ByteSpan
                     case allocator(check.source, env.caller, role) of {
                         null -> { return false }
                         ref input:const CallInput in N -> {
-                            if (!permits_owner(call.inputs, binder, env.caller, input)) return false
+                            if (!permits_owner(call.inputs, binder, env.caller, env.invocation, input)) return false
                             call.destination = make ResultOwner in N {
                                 written = item; binder = binder; caller = env.caller; allocator = input
                             }

@@ -372,11 +372,11 @@ func slots(graph:Functions in G, fn:Function in G, facts:const Computation in N,
                     }
                 }
                 val formal <- case item.input of { null -> false; _ -> true }
-                # Supplier parameters do not become group parameters.
-                # Locals still need private storage in each invocation.
+                # Supplier parameters are captured. The explicit group
+                # argument and the locals belong to this invocation.
                 if (!closed && !(formal && fn.result == (GroupResult:ResultForm))) {
                     fn.slots = make Slot in G {
-                        passing <- passing; pair <- pair; binder <- item.binder.first; parameter <- formal; counted <- counted(item.target)
+                        passing <- passing; pair <- pair; binder <- item.binder.first; parameter <- formal || item is facts.parameter; counted <- counted(item.target)
                         managed <- formal && !pair && managed(item.target, edge); next = fn.slots
                     }
                 }
@@ -906,7 +906,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                     null -> {}
                     ref site:const BodyInvocation in N -> {
                         case site.result of { BoolType -> {}; _ -> { return null in G } }
-                        return invoke_body(graph, entry, facts, site, null in G, edge, facts.installation)
+                        return invoke_body(graph, entry, source, facts, site, null in G, edge, facts.installation)
                     }
                 }
                 case value.call of {
@@ -2012,7 +2012,7 @@ func supplied_function(graph:Functions in G, entry:const ReachedText in N, site:
     }
 }
 
-func invoke_body(graph:Functions in G, entry:const ReachedText in N, facts:const Computation in N, site:const BodyInvocation in N,
+func invoke_body(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N, facts:const Computation in N, site:const BodyInvocation in N,
     ptr target:const Handler in G, edge:ByteLength, ptr provider:const Actions in N) -> ptr Term in G ∀[owner G, const owner N] {
     case site.scope of {
         null -> { return null in G }
@@ -2038,6 +2038,13 @@ func invoke_body(graph:Functions in G, entry:const ReachedText in N, facts:const
                         ref selected:const ValueSlot in N -> { invoke.binder <- selected.binder.first }
                     }
                     invoke.called = fn
+                    case site.argument of {
+                        null -> {}
+                        ref actual:const CheckedValue in N -> {
+                            invoke.first = term(graph, entry, source, facts, edge, actual.expression)
+                            case invoke.first of { null -> { return null in G }; _ -> {} }
+                        }
+                    }
                     return invoke
                 }
             }
@@ -2100,7 +2107,7 @@ func steps(graph:Functions in G, entry:const ReachedText in N, source:const Sour
                             }
                             _ -> {}
                         }
-                        step.value = invoke_body(graph, entry, facts, site, target, edge, provider)
+                        step.value = invoke_body(graph, entry, source, facts, site, target, edge, provider)
                         case step.value of { null -> { graph.failed <- true; return null in G }; _ -> {} }
                     }
                 }
@@ -2207,9 +2214,20 @@ func local_loan(facts:const Computation in N, loan:const RequiredLoan in N) -> b
     case loan.source.placement of {
         null -> { return false }
         ref place:const OwnerArgument in N -> {
-            case place.activation.actions of {
-                null -> { return false }
-                ref supplier:const Actions in N -> { return supplier.facts is facts }
+            if (loan.lexical is not facts) return false
+            case place.invocation of {
+                null -> {
+                    return case place.activation.actions of {
+                        null -> false
+                        ref supplier:const Actions in N -> supplier.facts is facts
+                    }
+                }
+                ref site:const BodyInvocation in N -> {
+                    return case site.scope of {
+                        null -> false
+                        ref group:const Actions in N -> group.facts is facts
+                    }
+                }
             }
         }
     }
@@ -2224,15 +2242,18 @@ func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const 
             if (link.lexical is actions.facts) { fn.storage <- LexicalStorage:StorageUse }
         }
     }
-    if (fn.result != (GroupResult:ResultForm)) {
-        # Each declaration has its own site. Only a lexical placement
-        # needs this activation to keep scratch storage alive.
-        ptr cursor:const RequiredLoan in N = actions.loan
-        val more <- true
-        while (more) {
-            case cursor of {
-                null -> { more <- false }
-                ref loan:const RequiredLoan in N -> {
+    # Captured loans retain the supplier's storage. Only loans made
+    # in this invocation can require a new lexical region here.
+    ptr loans:const RequiredLoan in N = actions.loan
+    val walking <- true
+    while (walking) {
+        case loans of {
+            null -> { walking <- false }
+            ref loan:const RequiredLoan in N -> {
+                if (loan.lexical is not actions.facts) {
+                    if (fn.result != (GroupResult:ResultForm)) return false
+                    walking <- false
+                } else {
                     case loan.owner_input of {
                         null -> {
                             if (!local_loan(actions.facts, loan)) return false
@@ -2240,7 +2261,7 @@ func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const 
                         }
                         _ -> {}
                     }
-                    cursor = loan.prior
+                    loans = loan.prior
                 }
             }
         }
@@ -2265,7 +2286,7 @@ func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const 
         if (fn.result != (ScalarResult:ResultForm)) {
             if (fn.storage != (LexicalStorage:StorageUse)) return false
             if (fn.result != (ImmediateResult:ResultForm) && fn.result != (PlacedResult:ResultForm) &&
-                fn.result != (VoidResult:ResultForm)) return false
+                fn.result != (VoidResult:ResultForm) && fn.result != (GroupResult:ResultForm)) return false
         }
         case actions.delayed of { null -> {}; _ -> { return false } }
         case actions.handler of { null -> {}; _ -> { return false } }

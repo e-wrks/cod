@@ -105,6 +105,8 @@ export data Computation {
     # A supplied body reads fixed loans from its lexical environment.
     # The current effects instead follow the path of invocation.
     ptr supply:const CallInput, ptr installation:const Actions,
+    # An explicit argument gets a fresh slot in the invoked body.
+    ptr parameter:const ValueSlot,
     ptr decisions:const SumMatch, ptr slots:const ValueSlot, ptr values:const CheckedValue,
     ptr destination:const ResultOwner
 }
@@ -189,6 +191,7 @@ export data ResultOwner {
 # It does not establish how the callee obtains the returned target.
 export data OwnerArgument {
     const ref written:const Argument, const ref binder:const ByteSpan, const ref activation:const Application,
+    ptr invocation:const BodyInvocation,
 }
 # A selected Boolean call can forward a locally placed array to a
 # returned application. Its callee still has a separate body demand.
@@ -262,7 +265,7 @@ export data ViewReturn {
 export data BodyInvocation {
     const ref statement:const Statement, const ref expression:const Expression,
     const ref input:const CallInput, const ref result:const MethodType,
-    ptr scope:const Actions, ptr next:BodyInvocation,
+    ptr argument:const CheckedValue, ptr scope:const Actions, ptr next:BodyInvocation,
 }
 
 export data ExitUse {
@@ -510,17 +513,32 @@ export func array_loan_input(arg:const CallInput in N) -> ptr const ArrayLoan in
     return arg.bytes
 }
 
+# A local result in a full supplied group belongs to that invocation.
+# Its scope is still being checked, so compare the invocation itself.
+func lexical_place(arg:const CallInput in N) -> ptr const OwnerArgument in N ∀[const owner N] {
+    case arg.loan of {
+        null -> {}
+        ref loan:const RequiredLoan in N -> { return loan.source.placement }
+    }
+    case array_loan_input(arg) of {
+        null -> { return null in N }
+        ref loan:const ArrayLoan in N -> { return loan.source.placement }
+    }
+}
+
+func lexical_group(arg:const CallInput in N) -> ptr const BodyInvocation in N ∀[const owner N] {
+    case lexical_place(arg) of {
+        null -> { return null in N }
+        ref site:const OwnerArgument in N -> { return site.invocation }
+    }
+}
+
 # A builder and its immutable copy can share an owner without sharing
 # a type or access. Compare the activation supplying the lexical owner.
 func lexical_owner(arg:const CallInput in N) -> ptr const Application in N ∀[const owner N] {
-    case arg.loan of {
+    case lexical_place(arg) of {
         null -> {}
-        ref loan:const RequiredLoan in N -> {
-            case loan.source.placement of {
-                null -> { return null in N }
-                ref placement:const OwnerArgument in N -> { return placement.activation }
-            }
-        }
+        ref placement:const OwnerArgument in N -> { return placement.activation }
     }
     case arg.record of {
         null -> {}
@@ -532,15 +550,6 @@ func lexical_owner(arg:const CallInput in N) -> ptr const Application in N ∀[c
         null -> {}
         ref workspace:const Workspace in N -> { return workspace.activation }
     }
-    case array_loan_input(arg) of {
-        null -> {}
-        ref loan:const ArrayLoan in N -> {
-            case loan.source.placement of {
-                null -> { return null in N }
-                ref owner_site:const OwnerArgument in N -> { return owner_site.activation }
-            }
-        }
-    }
     case arg.text of {
         null -> { return null in N }
         ref text:const TextCopy in N -> { return text.activation }
@@ -550,7 +559,7 @@ func lexical_owner(arg:const CallInput in N) -> ptr const Application in N ∀[c
 # The explicit result owner must agree with inputs sharing that role.
 # A missing allocator here denotes the current lexical activation.
 func permits_input(item:const CallInput in N, binder:const ByteSpan in N,
-    activation:const Application in N, ptr allocator:const CallInput in N) -> bool ∀[const owner N] {
+    activation:const Application in N, ptr invocation:const BodyInvocation in N, ptr allocator:const CallInput in N) -> bool ∀[const owner N] {
     case item.formal of {
         null -> { return false }
         ref slot:const FormalInput in N -> {
@@ -566,18 +575,18 @@ func permits_input(item:const CallInput in N, binder:const ByteSpan in N,
     }
     case lexical_owner(item) of {
         null -> { return false }
-        ref prior:const Application in N -> { return prior is activation }
+        ref prior:const Application in N -> { return prior is activation && lexical_group(item) is invocation }
     }
 }
 
 export func permits_owner(inputs:const CallInputs in N, binder:const ByteSpan in N,
-    activation:const Application in N, ptr allocator:const CallInput in N) -> bool ∀[const owner N] {
+    activation:const Application in N, ptr invocation:const BodyInvocation in N, ptr allocator:const CallInput in N) -> bool ∀[const owner N] {
     ptr cursor:const CallInput in N = inputs.first
     while (true) {
         case cursor of {
             null -> { return true }
             ref item:const CallInput in N -> {
-                if (!permits_input(item, binder, activation, allocator)) return false
+                if (!permits_input(item, binder, activation, invocation, allocator)) return false
                 cursor = item.next
             }
         }
@@ -687,7 +696,7 @@ func corresponds(left:const CallInput in N, right:const CallInput in N) -> bool 
         ref a:const Application in N -> {
             case lexical_owner(right) of {
                 null -> { return false }
-                ref b:const Application in N -> { return a is b }
+                ref b:const Application in N -> { return a is b && lexical_group(left) is lexical_group(right) }
             }
         }
     }
