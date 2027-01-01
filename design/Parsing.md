@@ -5,6 +5,59 @@
 See the [source reader inventory](../compiler/Inventory.md) for grammar coverage,
 ownership on failed reads, the measured dependency edit and command integration limits.
 
+## Format one revision
+
+[Format For Ever](../ffe/__main__.cod) needs both occurrences in
+`pair( 7, # 界` followed by a newline and `7 )`. A table keyed by the text
+of a literal would conflate the arguments. Reading the path again could
+attach the comment to a different call. The editor supplies a fresh
+`RevisionId` for each document revision. Keep that identity distinct from
+a byte offset, and apply a whole-document replacement only to that same
+document and revision. The CLI reads once using the bundled file library.
+
+The [production parser adapter](../compiler/Concrete.cod) copies the input
+into the tree owner, indexes that snapshot and runs the ordinary
+`collect` grammar under pcl. The [call visitor](../compiler/Grouping.cod)
+projects the parentheses, arguments, clause, trailing callback and end
+of each call suffix on the returned chains. The opening byte of a supplied
+parameter list identifies its occurrence regardless of chain order.
+An initialization expression and the body of a loop retain their own
+syntax. This projection covers neither initialization attachments nor
+chains outside the returned list. It selects no operator vocabulary.
+
+A separate pass with the [production lexer](../compiler/Lexer.cod) over
+that snapshot visits only committed text. It can recover each comment
+from leading trivia once, without recording speculative reads or treating
+a literal's `#` as a comment. Delimiter groups include their closing tokens.
+Each occurrence keeps its half-open site and the preceding gap, including
+the gap at byte zero. The root retains the remainder through EOF.
+A comment leaves all trailing CR bytes before LF or EOF in the following
+gap. Keeping one on the comment at EOF would make it part of CRLF after
+formatting, then lose it on the second pass. An interior CR stays in the
+comment. Exact reconstruction keeps both kinds.
+`reconstruct` emits those spans in tree order. The [layout operation](../ffe/Format.cod)
+receives just the tree. It obtains spellings and locations through tree
+operations. Parse failures deliver located diagnostics and withhold formatting.
+The parse run can retire before either operation.
+
+Follow CoD v0.13.1 [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision),
+[adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces)
+and [comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#comma-separated-lists).
+The [style guide](https://github.com/e-wrks/cod-lang/blob/ccb1f464e9e271283ae940a006bd995ffd66850d/docs/IdiomaticsGuideline.md#canonical-code-style)
+sets the 100-column limit. For now each Unicode scalar counts as one column,
+including a tab inside preserved text. Count CR inside a multiline literal
+and reset at LF. A spelling that cannot fit gives a located failure before
+stdout. Preserve existing line boundaries, required separators, comment
+order, sign adjacency and the distinction between `{ {{` and `{{{`.
+
+This is the first adapter toward [one CST feeding CoD IR](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#from-concrete-syntax-to-cod-ir).
+Keep the located unit and ungrouped chains while existing consumers need them.
+Migrate those consumers to typed views of the shared tree, including damaged
+syntax, findings and quoted blocks. Group under the defining vocabulary
+before selection. Keep world-specific decisions in CoD IR. Neither compiler
+entry depends on the formatter. The [first workload](../workloads/README.md#format-a-file)
+does not establish recovery trees, complete canonical layout or IDE integration.
+
 ## Complete the production parser
 
 The complete production lexer and parser is the first milestone toward

@@ -44,6 +44,48 @@ For grammar work, [prepare project inputs](projects/README.md) or
 Run the relevant real callers and compare their expected behavior.
 Keep the [bootstrap stages](../design/HaskellSeed.md#evidence-for-each-stage) separate.
 
+## Format a file
+
+With the [same verified seed and native tools](#check-the-production-path),
+build into a new disposable directory. `ffe FILE` writes the complete
+replacement to stdout and leaves the input alone.
+
+```bash
+work="$(mktemp -d)"
+python3 -EB workloads/ffe/build.py "$exe" "$work"
+"$work/ffe" compiler/cfe/__main__.cod
+python3 -EB workloads/ffe/check.py "$exe" --corpus
+rm -r "$work"
+```
+
+The [CoD observer](ffe/__main__.cod) parses revision 41. Its stdout is
+the same temporary input opened without truncation, so writing `next`
+changes `pair` at the same path before formatting. It compares the original
+bytes with [reconstruction](../design/Parsing.md#format-one-revision),
+checks two distinct integer arguments, the replacement revision and exact
+comment placement, then parses revision 42 and formats it again.
+The input has two CR bytes before the first LF and a final CR after
+the last comment. Reconstruction retains them all. The replacement
+ends each comment with one LF.
+The [command checks](ffe/check.py) also exercise the 100-column brace
+boundary, a literal containing `#`, a required comma, two diagnostics and
+a positive short write. Delivery failure returns 74 and can leave a prefix.
+A syntax or width failure returns 1 without sending source bytes.
+
+At [04d23457](https://github.com/e-wrks/cod/tree/04d23457ee34f360a85db41621bb546794505b62)
+the focused checks passed with the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+(`567c1add`). Of 114 compiler, 69 bundled and three formatter sources,
+176 reparsed and formatted identically on the second pass. Ten contained
+an indivisible spelling over 100 columns. The command reports their sites
+during the corpus run. This checks syntax and stability across those files.
+The independent argument checks cover the focused call.
+
+The production grammar still rejects the guide's result-bearing method
+list at `of` and the separate typed callback in `read_fee() (x:UInt64) => { x }`.
+The next comparison needs both [method boundaries](https://github.com/e-wrks/cod-lang/blob/v0.13.1/design/SymbolicDynamicScope.md#method-arm-boundaries)
+and the rejected missing separator. Canonical case-arm separators,
+quantifier insertion and complete sum layout also remain open.
+
 ## Retained CoD examples
 
 The examples below describe expected results from the

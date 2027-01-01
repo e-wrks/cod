@@ -1,0 +1,17 @@
+"""Write a complete byte buffer to the host's standard output."""
+default {}
+
+using "std:exceptions" IOException
+using "./Storage.cod" FileBytes
+
+handle type StandardOutput
+func "C" StandardOutput() throws IOException;
+proc "C" output_write(handle stream:StandardOutput in S, data:const FileBytes in T)
+    -> void throws IOException ∀[const owner S, const owner T];
+
+# The host keeps the descriptor stable and exclusive during delivery.
+# A failed write can leave a prefix. Never replay it.
+export proc write_stdout(data:const FileBytes in T) -> void throws IOException ∀[const owner T] {
+    own handle stream:StandardOutput <- make own handle StandardOutput()
+    output_write(stream, data)
+}

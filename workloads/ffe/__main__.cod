@@ -1,0 +1,108 @@
+# The driver opens the input as stdout without truncation. Change pair
+# to next after parsing, while the first concrete tree is still alive.
+using "os" { argv, exit }
+using "os/file/StandardOutput.cod" write_stdout
+using "std:exceptions" IOException
+using "cod/operators" { (==), (<) }
+using "string/Builder.cod" StringBuilder
+using "pcl" { SourceBytes, ByteSpan }
+using "compiler/Concrete.cod" { RevisionId, ConcreteTree, CallSite, parse_concrete, reconstruct }
+using "compiler/Files.cod" read_bytes
+using "compiler/Spelling.cod" { named, text_bytes, same }
+using "compiler/Syntax.cod" { Argument, Expression, ExpressionKind }
+using "ffe/Format.cod" { FormatResult { Replacement, TooWide }, format }
+
+data Visit { revision:RevisionId }
+region Session { ref visit:Visit }
+
+func session(width:UInt64) -> own region :Session {
+    return make region(width -> ptr_bits) { visit = make Visit { revision <- 41:RevisionId } }
+}
+
+func check_call(tree:const ConcreteTree in N, bytes:const SourceBytes in N)
+    -> void ∀[const owner N] {
+    case tree.calls of {
+        null -> { assert false }
+        ref call:const CallSite in N -> {
+            case call.next of { null -> {}; _ -> { assert false } }
+            assert call.past == call.parentheses.past
+            case call.arguments of {
+                null -> { assert false }
+                ref a:const Argument in N -> {
+                    assert a.value.kind == (Integer:ExpressionKind)
+                    assert named(bytes, a.value.first, a.value.past, "7")
+                    case a.next of {
+                        null -> { assert false }
+                        ref b:const Argument in N -> {
+                            assert b.value.kind == (Integer:ExpressionKind)
+                            assert named(bytes, b.value.first, b.value.past, "7")
+                            assert a.value.past < b.value.first
+                            case b.next of { null -> {}; _ -> { assert false } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    const ref out = make StringBuilder()
+    reconstruct(tree, out)
+    const ref exact = make String(out)
+    const ref restored = text_bytes(exact) where [here -> W]
+    assert same(bytes, restored)
+}
+
+proc check_output(bytes:const SourceBytes in N) -> Int32 ∀[owner N] {
+    const ref expected = text_bytes("pair(7, # 界\n    7) # end\n") where [here -> W]
+    assert same(bytes, expected)
+    const ref errors = make StringBuilder()
+    case parse_concrete(bytes, 42:RevisionId, errors) of {
+        null -> { return 2 }
+        ref tree:const ConcreteTree in N -> {
+            check_call(tree, bytes)
+            case format(tree) of {
+                TooWide {} -> { return 3 }
+                Replacement { val revision <-, const ref again = output } -> {
+                    assert revision == 42:RevisionId
+                    assert same(bytes, again)
+                    return 0
+                }
+            }
+        }
+    }
+}
+
+proc check(path:const String in T, visit:Visit in N) -> Int32 ∀[const owner T, owner N] {
+    try {
+        ptr loaded:const SourceBytes in N = read_bytes(path) where [N -> N]
+        case loaded of {
+            null -> { return 4 }
+            ref input:const SourceBytes in N -> {
+                const ref errors = make StringBuilder()
+                case parse_concrete(input, visit.revision, errors) of {
+                    null -> { return 5 }
+                    ref tree:const ConcreteTree in N -> {
+                        const ref newer = text_bytes("next") where [here -> W]
+                        write_stdout(newer)
+                        check_call(tree, input)
+                        case format(tree) of {
+                            TooWide {} -> { return 6 }
+                            Replacement { val revision <-, const ref bytes = output } -> {
+                                assert revision == 41:RevisionId
+                                return check_output(bytes)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    catch (failure:const IOException) { return 74 }
+    return 1
+}
+
+proc probe(path:const String in T) -> Int32 ∀[const owner T] {
+    own region request:Session <- session(64)
+    return check(path, request.visit)
+}
+
+exit(probe(argv[1]))

@@ -1,0 +1,136 @@
+"""Produce a whole-document replacement for exactly the parsed revision."""
+default {}
+
+using "cod/operators" { (==), (<), (+), (-) }
+using "compiler/Concrete.cod" {
+    ConcreteTree, Occurrence, RevisionId, append_spelling, matches, Columns, Extent, Gap, Form,
+}
+using "string/Builder.cod" StringBuilder
+using "bytes" Bytes
+using "compiler/Spelling.cod" text_bytes
+using "./Spacing.cod" between
+
+export data FormatResult
+    = Replacement { revision:RevisionId, const ref output:const Bytes }
+    | TooWide { const ref problem:const Occurrence }
+
+data Layout { ptr prior:const Occurrence, column:Columns }
+
+func plus(left:Columns, right:Columns) -> Columns {
+    return (left:UInt64 + right:UInt64):Columns
+}
+
+# Reserve the whole adjacent spelling before deciding to break. A break
+# inside {{ or between a minus and its numeral would change the program.
+func required(item:const Occurrence in N) -> Columns ∀[const owner N] {
+    val width <- item.extent.first
+    if (matches(item, "{") || matches(item, "[")) {
+        case item.children of {
+            null -> {}
+            ref child:const Occurrence in N -> {
+                if (child.gap == (Adjacent:Gap)) {
+                    if (matches(child, "{") || matches(child, "'")) {
+                        return plus(width, required(child))
+                    }
+                    if (matches(child, "]")) {
+                        width <- plus(width, 1:Columns)
+                        case item.next of {
+                            null -> {}
+                            ref next:const Occurrence in N -> {
+                                if (next.gap == (Adjacent:Gap) &&
+                                    (matches(next, "<-") || matches(next, "="))) {
+                                    return plus(width, next.extent.first)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (matches(item, "-") || matches(item, "'")) {
+        case item.next of {
+            null -> {}
+            ref next:const Occurrence in N -> {
+                if (between(item, next) == (Adjacent:Gap)) return plus(width, next.extent.first)
+            }
+        }
+    }
+    return width
+}
+
+func emit(item:const Occurrence in N, layout:Layout in N, indent:Columns, out:StringBuilder in R)
+    -> bool ∀[owner N, owner R] {
+    val needed <- required(item)
+    if (100:Columns < item.extent.longest || 100:Columns < needed) return false
+    case layout.prior of {
+        null -> {}
+        ref left:const Occurrence in N -> {
+            val gap <- between(left, item)
+            val width <- plus(layout.column, needed)
+            if (gap == (Space:Gap)) { width <- plus(width, 1:Columns) }
+            if (100:Columns < width && gap != (Blank:Gap)) {
+                gap <- Line:Gap
+            }
+            if (gap == (Line:Gap) || gap == (Blank:Gap)) {
+                if (gap == (Blank:Gap)) { out.append("\n") }
+                out.append("\n")
+                val spaces <- indent
+                if (matches(item, "->") || matches(item, "∀") ||
+                    matches(left, "||") || matches(left, "&&")) {
+                    spaces <- plus(indent, 4:Columns)
+                }
+                if (100:Columns < plus(spaces, needed)) { spaces <- 0:Columns }
+                for (i in 0:UInt64 .. spaces:UInt64) { out.append(" ") }
+                layout.column <- spaces
+            } else {
+                if (gap == (Space:Gap)) {
+                    out.append(" ")
+                    layout.column <- plus(layout.column, 1:Columns)
+                }
+            }
+        }
+    }
+    append_spelling(item, out)
+    if (item.extent.multiline) { layout.column <- item.extent.last }
+    else { layout.column <- plus(layout.column, item.extent.first) }
+    layout.prior = item
+    return true
+}
+
+func write_items(ptr head:const Occurrence in N, layout:Layout in N, indent:Columns,
+    out:StringBuilder in R) -> ptr const Occurrence in N ∀[owner N, owner R] {
+    ptr cursor:const Occurrence in N = head
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref item:const Occurrence in N -> {
+                val spaces <- indent
+                if (item.form == (Close:Form)) { spaces <- (indent:UInt64 - 4):Columns }
+                if (!emit(item, layout, spaces, out)) return item
+                if (item.form == (Open:Form)) {
+                    val inner <- plus(indent, 4:Columns)
+                    case write_items(item.children, layout, inner, out) of {
+                        null -> {}
+                        ref problem:const Occurrence in N -> { return problem }
+                    }
+                }
+                cursor = item.next
+            }
+        }
+    }
+    return null in N
+}
+
+export func format(tree:const ConcreteTree in R) -> ref const FormatResult in R ∀[owner R] {
+    const ref out = make StringBuilder()
+    const ref layout = make Layout in R { prior = null; column <- 0:Columns }
+    case write_items(tree.first, layout, 0:Columns, out) of {
+        null -> {}
+        ref item:const Occurrence in R -> { return make TooWide in R { problem = item } }
+    }
+    case layout.prior of { null -> {}; _ -> { out.append("\n") } }
+    const ref text = make String(out)
+    const ref bytes = text_bytes(text) where [R -> W]
+    return make Replacement in R { revision <- tree.revision; output = bytes }
+}

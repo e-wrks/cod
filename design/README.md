@@ -17,6 +17,7 @@ Before introducing a representation, pass or proof, check [where the invariant m
 | Source selection and cache invalidation | [Packages](Packages.md) | A manual edit wins over a cached commit. |
 | Dependency revisions and later findings | [Session lifetime](CompilerState.md#keep-a-request-connected-to-the-revision-it-read) and [propagation](Parsing.md#report-a-failed-dependency) | Can a later consumer visit a failed child whose publication was withheld? |
 | Reading compiler source files | [Bundled file API](Native.md#reading-compiler-source-files) and [revision indexing](Parsing.md#locate-a-span-in-the-read-revision) | Can a real file reach pcl without a compiler-specific native reader or line index? |
+| Formatting and byte-exact reconstruction | [Concrete syntax](Parsing.md#format-one-revision) | Can a later edit at the same path move a comment between identical arguments? |
 | Grammar, recovery or quoted code | [Parsing](Parsing.md) | One expression gives 14 or 10. |
 | Parser architecture and pcl usability | [Composition](Parsing.md#compose-production-rules), [module boundaries](Parsing.md#separate-the-compiler-modules) and [acceptance](Parsing.md#accept-an-architecture-change) | Can an author add a binding form without duplicating the selection rule or losing recovery? |
 | Designing a rule and its dependencies | [Cap members, action signatures and module selections](GrammarRules.md) | Who consumes the closer, recovers a gap or publishes a request? |
