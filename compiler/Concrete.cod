@@ -516,6 +516,44 @@ func remember(calls:Calls in N, args:const Arguments in N, past:ByteOffset)
     }
 }
 
+# A trailing comma adds no argument. An arrow with no label leaves
+# a present, empty span on either a supplied value or a default request.
+func argument_gap(ptr first:const Argument in N) -> bool ∀[const owner N] {
+    ptr cursor:const Argument in N = first
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref item:const Argument in N -> {
+                if (item.value.kind == (MissingArgument:ExpressionKind)) return true
+                case item.label of {
+                    null -> {}
+                    ref label:const ByteSpan in N -> {
+                        if (label.first == label.past) return true
+                    }
+                }
+                cursor = item.next
+            }
+        }
+    }
+    return false
+}
+
+# Inspect only the selected call suffixes. A rejected callback head
+# cannot contribute its provisional arguments to this list.
+func call_gap(ptr first:const CallSite in N) -> bool ∀[const owner N] {
+    ptr cursor:const CallSite in N = first
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref call:const CallSite in N -> {
+                if (argument_gap(call.arguments)) return true
+                cursor = call.next
+            }
+        }
+    }
+    return false
+}
+
 # Damaged reads also keep call sites. Only enter their statement lists
 # when we can identify the intact syntax for layout.
 func call_contracts(parts:ContractParts in N, ptr first:const CallSite in N)
@@ -976,7 +1014,8 @@ export proc read_revision(input:const SourceBytes in N, revision:RevisionId)
     }, snapshot.chains)
     const ref draft = make Protection in N { first = null }
     val complete_operands <- case snapshot.operands of { null -> true; _ -> false }
-    val safe <- complete_operands && completed(run.session, source) && known_pieces(snapshot) &&
+    val safe <- complete_operands && !call_gap(calls.first) &&
+        completed(run.session, source) && known_pieces(snapshot) &&
         collect_sections(draft, unit, snapshot) && order_sections(draft, snapshot.gaps)
     ptr tail:Finding in N = null
     reports.visit() (issue) => {
