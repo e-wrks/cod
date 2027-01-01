@@ -16,6 +16,10 @@ export enum OptionalMatch:UInt8 { Present, Absent, Failed }
 # and checked departures leave the flag clear.
 export data RuleReturn { delivered:bool, outward:bool }
 
+func ordinary_return() -> ref RuleReturn in R ∀[owner R] {
+    return make RuleReturn in R { delivered <- false; outward <- false }
+}
+
 export attempt
 export look_ahead
 export succeed
@@ -45,7 +49,7 @@ export proc sequence_with_diagnostics(here first() -> void, here next() -> void,
 # Retain consumption separately from the choice's cut count.
 export proc continue_with(here next() -> void, ref session:ParseSession in P,
     ref diagnostic:Diagnostic in P) -> bool ∀[owner P] {
-    const ref pending = make RuleReturn { delivered <- false; outward <- false }
+    const ref pending = ordinary_return() where [here -> R]
     resume_result(next, session, diagnostic, pending)
     return session.outcome == (ConsumedSuccess:ParseOutcome) || session.outcome == (EmptySuccess:ParseOutcome)
 }
@@ -142,7 +146,7 @@ export proc end_of_input(ref session:ParseSession in P, ref diagnostic:Diagnosti
 
 export proc label(here parser() -> void, ref session:ParseSession in P,
     ref diagnostic:Diagnostic in P, ref spelling:const String in T) -> void ∀[owner P, const owner T] {
-    const ref pending = make RuleReturn { delivered <- false; outward <- false }
+    const ref pending = ordinary_return() where [here -> R]
     resume_with_hints(parser, session, diagnostic, spelling, true, pending)
 }
 
@@ -357,7 +361,7 @@ export proc ordered_result(here left() -> void, here right() -> void,
 
 export proc ordered_choice(here left() -> void, here right() -> void,
     ref session:ParseSession in P, ref diagnostic:Diagnostic in P) -> void ∀[owner P] {
-    const ref pending = make RuleReturn { delivered <- false; outward <- false }
+    const ref pending = ordinary_return() where [here -> R]
     choose(left, right, session, diagnostic, true, pending)
 }
 
@@ -503,7 +507,7 @@ proc repeat_until_step(here closer() -> void, here item() -> void,
     val first <- session.state.offset;
     val visible <- session.state.visible;
     val closed <- false;
-    const ref pending = make RuleReturn { delivered <- false; outward <- false };
+    const ref pending = ordinary_return() where [here -> R];
     choose(() => {{
         closer();
         (closed <- session.outcome == (EmptySuccess:ParseOutcome) ||
