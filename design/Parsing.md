@@ -53,9 +53,8 @@ operations. The parse run can retire before either operation. The CLI
 withholds output on syntax failure. An [in-memory caller](#format-safe-parts-of-a-damaged-revision)
 can format around multiple missing initializers, assignment sources
 and transfer sources in bounded module statements. It can also format
-around [a contiguous run inside a procedure](#observe-a-missing-initializer-inside-a-routine).
-The reader can retain separate runs in the same group. Layout between
-those runs remains open.
+around [adjacent or separated statements in one procedure group](#observe-a-missing-initializer-inside-a-routine).
+Findings in different procedures still withhold the replacement.
 
 Follow CoD v0.13.1 [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision),
 [adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces)
@@ -943,38 +942,43 @@ binding. The [three spans](../workloads/README.md#format-a-file) leave
 that binding outside the copies. Each finding is detached into the
 revision owner with its own statement. A later operand error or a
 finding in a different procedure or at module level invalidates the
-whole set. A clean intervening binding still withholds layout in this group.
+whole set.
 
 **Procedure layout.** Splitting at the module root would separate an
 opener from its children and lose the indentation for the next statement.
-For one contiguous run, `ProtectedLayout.prefix` keeps the whole
-occurrence tree. Join the opening to `Block.first`. Walk its direct
-children, matching the first statement's leading gap, leading token,
-semicolon and following token. A preceding call can own its own close.
-Use the gap after that close.
+`ProtectedLayout.prefix` keeps the whole occurrence tree. Join the
+opening to `Block.first`. Walk its direct children, matching each
+statement's leading gap, leading token, semicolon and following token.
+A preceding call can own its own close. Use the gap after that close.
 
-For every subsequent section require the previous copy's exclusive
-end to equal this copy's start. The preceding match has already reached
-the next leading token. Check its entire spelling span at that occurrence.
-Its gap belongs to the previous copy. Repeat the semicolon and following
-token checks. The occurrence after the final statement can be a sibling
-or the close itself. Check the group's written close against `Block.past`
-before setting the final section's `editable` link. All earlier links
-stay empty.
+When one copy ends at the next copy's start, match the next leading
+token directly at the previous following occurrence. Otherwise walk
+past the clean siblings to the next leading gap. Check each token's
+entire spelling span. Verify the group's written close against
+`Block.past` before publishing any resume link. A second pass over
+direct siblings then assigns each run's last section its `editable`
+link. This keeps the section list usable if a later join fails.
+Earlier sections in a run have no editable interval.
 
 [write_items](../ffe/Format.cod) reaches the first leading gap at the
-active group depth. Flush the first builder once. Append each exact
-copy to the output in order without any intervening layout. Each
-section keeps its own detached finding. Switch to the second builder
-for the rest of the tree. Clear the previous token and carry the last
-section's ending column.
+active group depth and flushes the prefix builder once. Append each
+exact copy in order, with no additional layout between adjacent copies.
+Each section keeps its own detached finding. Between runs, use a fresh
+local builder and the ordinary traversal at the current indentation.
+Stop before the next verified leading gap on this sibling list. Visit
+each nested list through its own close. A width failure there returns
+the original occurrence and withholds the entire replacement.
+
+Resume after the final run in the original group. Its own closing
+brace and later routines use the suffix builder. At each resume,
+clear the previous token and carry the preceding copy's ending column.
 The next spelling can start immediately. If it would overflow, add LF
 outside the span and use the current indentation if it fits, otherwise
 start at column zero. The next read includes any added bytes in the
 protected gap. A subsequent ordinary break uses the group indentation
 and a break before the closer uses the parent margin. When resuming
 directly at the closer, any indentation already in the protected gap
-stays intact. Returning to the root keeps the second builder active for
+stays intact. Returning to the root keeps the suffix builder active for
 later routines.
 
 The [observer](../workloads/README.md#format-a-file) checks both
