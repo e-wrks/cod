@@ -25,7 +25,7 @@ using "./ConcreteCases.cod" {
 using "./grammar" with_progress
 using "./grammar/heads" quantifier
 using "./Syntax.cod" {
-    Unit, Request, Statement, CallbackLiteral, Argument, CallClause,
+    Unit, Request, Statement, Block, Expression, CallbackLiteral, Argument, CallClause,
     TypeDeclaration, Variant,
 }
 using "./Grouping.cod" { Chain, Arguments, visit_suffixes }
@@ -123,9 +123,9 @@ export data ConcreteTree {
     const ref snapshot:const Snapshot, trailing:ByteSpan,
 }
 
-# Each section owns a disjoint copy and the editable root occurrences
-# up to the next copy. Only adjacent protected statements have no
-# editable occurrences between them.
+# For module statements prefix and editable are disjoint root lists.
+# For one interior binding prefix retains the entire tree. The section
+# resumes at a direct sibling in the same group after the copy.
 export data ProtectedSection {
     const ref fragment:const ProtectedStatement, column:Columns,
     ptr editable:const Occurrence, ptr next:ProtectedSection,
@@ -299,7 +299,7 @@ data Cursor {
     const ref cases:const CaseIndex, const ref contracts:const ContractParts,
 }
 
-# Only intact syntax enters delimiter layout. The flat sequence has
+# Only delimited syntax enters layout. The flat sequence has
 # already split the comments and retained the exact surrounding bytes.
 func next_item(cursor:Cursor in N) -> ptr const Piece in N ∀[owner N] {
     while (true) {
@@ -353,8 +353,7 @@ func occurrence(cursor:Cursor in N, token:Lexeme in L)
     }
     val boundary <- if (direct == (Misplaced:CasePart)) { first }
         else { past - 1:ByteLength }
-    # Only successful syntax reaches this pass. Both declaration markers
-    # are reserved. Comments have their own occurrences.
+    # Both declaration markers are reserved. Comments have their own occurrences.
     val declaration <- form == (Token:Form) && quantifier(source, token)
     const ref item = make Occurrence in N {
         declaration_marker <- declaration; contract <- cursor.contracts[first]
@@ -527,6 +526,13 @@ func mark_cases(snapshot:const Snapshot in N, parts:Parts in N, boundaries:Bound
     }
 }
 
+func section_for(kept:const ProtectedStatement in N) -> ref ProtectedSection in N ∀[owner N] {
+    const ref extent = measure(kept.bytes, 0:ByteOffset, kept.bytes.size)
+    return make ProtectedSection in N {
+        fragment = kept; column <- extent.last; editable = null; next = null
+    }
+}
+
 # DiagnosticBundle.visit delivers findings in byte order. Match each
 # one before its parse session retires. Never publish a partial match.
 func add_section(draft:Protection in N, unit:const Unit in N, snapshot:const Snapshot in N,
@@ -539,10 +545,7 @@ func add_section(draft:Protection in N, unit:const Unit in N, snapshot:const Sna
     case protect_statement(unit, snapshot.lexical.first, prior, snapshot.bytes, issue) of {
         null -> { return false }
         ref kept:const ProtectedStatement in N -> {
-            const ref extent = measure(kept.bytes, 0:ByteOffset, kept.bytes.size)
-            const ref section = make ProtectedSection in N {
-                fragment = kept; column <- extent.last; editable = null; next = null
-            }
+            const ref section = section_for(kept)
             case draft.last of {
                 null -> { draft.first = section }
                 ref last:ProtectedSection in N -> { last.next = section }
@@ -610,6 +613,83 @@ func split_layout(cursor:Cursor in N, token:Lexeme in L, unit:const Unit in N,
     }
 }
 
+# Join only direct children. A preceding call owns its close, so the
+# exact end of that sibling is the start of the binding's leading gap.
+func resume_sibling(block:const Block in N, kept:const ProtectedStatement in N,
+    ptr children:const Occurrence in N) -> ptr const Occurrence in N ∀[const owner N] {
+    ptr cursor:const Occurrence in N = children
+    ptr resume:const Occurrence in N = null
+    val started <- false
+    val ended <- false
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref item:const Occurrence in N -> {
+                if (item.form == (Close:Form)) {
+                    if (item.site.past != block.past || !matches(item, "}")) return null in N
+                    return resume
+                }
+                if (item.site.first == kept.statement.first) {
+                    if (item.before.first != kept.site.first || !matches(item, "val")) {
+                        return null in N
+                    }
+                    started <- true
+                }
+                if (item.site.first == kept.missing.first) {
+                    if (!started || item.site.past != kept.statement.past ||
+                        !matches(item, ";")) return null in N
+                    ended <- true
+                } else {
+                    if (ended && item.site.first < kept.site.past &&
+                        item.form != (Comment:Form)) return null in N
+                }
+                if (ended && item.site.first == kept.following.site.first &&
+                    item.site.past == kept.following.site.past) { resume = item }
+                cursor = item.next
+            }
+        }
+    }
+    return null in N
+}
+
+func routine_resume(first:const Occurrence in N, block:const Block in N,
+    kept:const ProtectedStatement in N) -> ptr const Occurrence in N ∀[const owner N] {
+    ptr cursor:const Occurrence in N = first
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref item:const Occurrence in N -> {
+                if (item.site.first == block.first && item.form == (Open:Form)) {
+                    return resume_sibling(block, kept, item.children)
+                }
+                cursor = item.next
+            }
+        }
+    }
+    return null in N
+}
+
+func interior_layout(cursor:Cursor in N, token:Lexeme in L, unit:const Unit in N,
+    kept:const ProtectedStatement in N) -> ptr const ProtectedLayout in N ∀[owner N, const owner L] {
+    ptr root:Occurrence in N = sequence(cursor, token)
+    case cursor.remaining of { null -> {}; _ -> { return null in N } }
+    mark_sums(unit, root)
+    case root of {
+        null -> { return null in N }
+        ref first:const Occurrence in N -> {
+            const ref section = section_for(kept)
+            case kept.block of {
+                null -> { return null in N }
+                ref block:const Block in N -> { section.editable = routine_resume(first, block, kept) }
+            }
+            case section.editable of { null -> { return null in N }; _ -> {} }
+            return make ProtectedLayout in N {
+                revision <- cursor.snapshot.lexical.revision; prefix = first; first = section
+            }
+        }
+    }
+}
+
 export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
     errors:StringBuilder in M) -> ref const ConcreteRead in N ∀[owner N, owner M] {
     const ref source = copy_bytes(input) where [N -> S]
@@ -647,8 +727,8 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
         reports.visit() (issue) => {
             if (isolated) {
                 isolated <- add_section(draft, unit, snapshot, issue)
-                # A routine-local copy has no module-level split. Keep
-                # its own block and finding without entering layout.
+                # Keep an interior binding in its own block. Root splits
+                # would separate the braces from their children.
                 if (!isolated && reports.size == 1) {
                     fragment = protect_interior(unit, written.first, source, issue)
                 }
@@ -659,7 +739,8 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
     }
     val ordinary <- intact(run.session, source, cases)
     if (!isolated) { draft.first = null }
-    if (ordinary || isolated) {
+    val interior <- case fragment of { null -> false; _ -> true }
+    if (ordinary || isolated || interior) {
         mark_cases(snapshot, parts, boundaries, contracts)
         mark_contracts(contracts, unit)
         call_contracts(contracts, calls.first)
@@ -672,7 +753,14 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
     if (!ordinary) {
         ptr layout:const ProtectedLayout in N = null
         case draft.first of {
-            null -> {}
+            null -> {
+                case fragment of {
+                    null -> {}
+                    ref binding:const ProtectedStatement in N -> {
+                        layout = interior_layout(cursor, token, unit, binding)
+                    }
+                }
+            }
             ref selected:ProtectedSection in N -> {
                 fragment = selected.fragment
                 layout = split_layout(cursor, token, unit, selected)
