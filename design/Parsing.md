@@ -902,6 +902,47 @@ synchronization. Coordinate shared
 changes separately. The byte clients and independent self-hosting
 continue without waiting for this migration.
 
+### Require a view result on a bodyless read
+
+The [working result contract](https://github.com/e-wrks/cod-lang/blob/main/spec/ResultsAndCleanup.md#bodyless-view-result-requirements)
+adds `-> view E` for **bodyless declarations only**. The first
+[required read](https://github.com/e-wrks/cod-lang/blob/main/spec/libraries/Parser.md#receiving-a-read)
+uses the [CoD v0.13.1 readonly receiver](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#short-and-explicit-instance-receivers).
+The result extension is unreleased.
+
+```cod
+export const func IndexedInput[E,I].([])(i:I) -> view E ∀[E,I];
+```
+
+Retain the written result marker and the type it qualifies. Distinguish
+the requirement from a nominal view type and from `∀[view A]`.
+The latter introduces a result binder. Here `E` is already a type.
+Each implementation must establish a definite result, including
+by ordinary inference where available.
+
+For the input `77`, the byte producer delivers independent bits and
+the piece producer lends the original leaf. Even for the same `E`,
+different implementations may choose different permitted contracts.
+Check each selected implementation independently of the receiving
+syntax. Preserve the contract through specialization or dispatch.
+A use requiring a target must have that guarantee on every path.
+Satisfying this requirement and receiving a fresh view preserve
+the selected result. Neither step creates a target for a value,
+copies a loan into bits, admits absence in place of the target
+or extends its lifetime. Ordinary [scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#scalar-result-reception)
+still allows an explicit `val` to read a loan or a fresh `ref` to
+materialize an independent scalar.
+
+**Current readers.** In the private library on
+[#1387](https://github.com/e-wrks/cod/pull/1387), the production
+[result reader](../compiler/Parser.cod) stopped at `view` on the
+line above (byte column 50), expecting an identifier. The existing
+consumer syntax `view element := input[i]` parses independently.
+The [seed comparisons](HaskellSeed.md#receive-the-selected-element-once)
+distinguish reading the requirement, selecting the concrete member
+and receiving its result. Keep the existing byte readers available
+during this migration.
+
 ### Retain the written bytes first
 
 `lexical(read)` returns the revision and the first read-only
