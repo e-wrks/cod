@@ -2260,16 +2260,17 @@ func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const 
         }
     }
     if (fn.storage != (NoStorage:StorageUse)) {
-        # signature_input returns an offset in its caller's destination.
-        # The local lookahead can be released after saving that answer.
+        # A lexical lookahead survives until the answer has been saved.
+        # Void procedures can also reach the drain by falling through.
         if (fn.result != (ScalarResult:ResultForm)) {
             if (fn.storage != (LexicalStorage:StorageUse)) return false
-            if (fn.result != (ImmediateResult:ResultForm) && fn.result != (PlacedResult:ResultForm)) return false
+            if (fn.result != (ImmediateResult:ResultForm) && fn.result != (PlacedResult:ResultForm) &&
+                fn.result != (VoidResult:ResultForm)) return false
         }
         case actions.delayed of { null -> {}; _ -> { return false } }
         case actions.handler of { null -> {}; _ -> { return false } }
         case actions.returned of {
-            null -> { return false }
+            null -> { if (fn.result != (VoidResult:ResultForm)) return false }
             ref last:const Statement in N -> { if (last.kind != (Return:StatementKind)) return false }
         }
     }

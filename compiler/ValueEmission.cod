@@ -1402,7 +1402,9 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
                 if (cleanup) { out.append("  %registered = alloca i1\n  store i1 false, ptr %registered\n") }
                 val hold <- fn.storage != (NoStorage:StorageUse) || fn.result == (GroupResult:ResultForm) || (plain && cleanup)
                 if (hold) { out.append(if (plain) { "  %answer = alloca %Plain\n" } else { "  %answer = alloca %Scalar\n" }) }
-                if (fn.result == (GroupResult:ResultForm)) { out.append("  store %Scalar { i1 true, i64 0 }, ptr %answer\n") }
+                if (hold && (fn.result == (GroupResult:ResultForm) || fn.result == (VoidResult:ResultForm))) {
+                    out.append("  store %Scalar { i1 true, i64 0 }, ptr %answer\n")
+                }
                 if (fn.storage != (NoStorage:StorageUse)) { out.append("  %scratch = alloca %Owner\n  store %Owner zeroinitializer, ptr %scratch\n") }
                 if (fn.storage == (BuilderAndText:StorageUse)) {
                     out.append("  %snapshot = alloca %Owner\n  store %Owner zeroinitializer, ptr %snapshot\n")
