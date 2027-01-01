@@ -218,9 +218,15 @@ Check `Block.last`, the semicolon at 45 then 39, the closing occurrence
 at the exact end of each copy and the following procedure at the root
 margin. At 99 preserved spaces the brace fills column 100. At 100 spaces
 keep all of them and append one LF before the brace. The second read
-includes that LF once. A sole binding, an absent semicolon or closer
-and a separate comment before the closer withhold layout. The CLI
-continues to withhold output on these syntax errors.
+includes that LF once.
+
+Repeat both widths with the unfinished binding alone. Both procedure
+heads in the table converge. The copy spans the bytes between the
+braces, including both CRLF gaps and the comment. Check `Block.body`,
+`Block.last`, the absent successor and the shifted finding on each
+revision. A missing semicolon or closer, a missing line break or a
+separate comment at either end withholds layout. The CLI continues
+to withhold output on these syntax errors.
 
 **Seed coverage.** The formatter passes two local builders through
 the recursive walk. With `data Writer { ref text:StringBuilder }`
@@ -530,7 +536,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [b0ecd616](https://github.com/e-wrks/cod/tree/b0ecd6168c54310d2823ab2ed5ca029fb91c27c9)
+At [b2981ce1](https://github.com/e-wrks/cod/tree/b2981ce112489e17a4062b846891e550af6b8c59)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained
