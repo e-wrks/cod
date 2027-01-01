@@ -1772,6 +1772,20 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                 ref call:const Application in N -> {
                     if (item.kind == (Return:StatementKind)) {
                         if (result != (ScalarResult:ResultForm)) return false
+                        # A returned loan can itself supply the next call.
+                        # Prepare that checked expression with its own arguments.
+                        case selected_result(call) of {
+                            null -> { return false }
+                            ref answer:const MethodType in N -> {
+                                case answer of {
+                                    RequiredProduct -> {
+                                        step.value = term(graph, entry, source, facts, edge, call.expression)
+                                        return case step.value of { null -> false; _ -> true }
+                                    }
+                                    _ -> {}
+                                }
+                            }
+                        }
                     } else { if (result != (VoidResult:ResultForm)) return false }
                     const ref invoke = operation(graph, Invoke:ValueAction)
                     invoke.called = self_target(graph, actions, facts, result)

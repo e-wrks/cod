@@ -220,21 +220,25 @@ func merge_custom_messages(ref selected:Diagnostic in P, ref left:const Diagnost
     }
 }
 
-# Diagnostic priority is independent of the cursor used for retry.
-# True only when the left failure replaces the other failure completely.
-# A merge retains the right arm's cursor and byte along with its header.
 export func select_choice_failure(ref selected:Diagnostic in P, ref left:const Diagnostic in P,
     ref previous:bool in L) -> void ∀[owner P, const owner L] {
     previous <- false;
-    if (left.offset < selected.offset) return;
+    if (apply_choice_failure(selected, left)) { previous <- true }
+}
+
+# Diagnostic priority is independent of the cursor used for retry.
+# True only when the left failure replaces the other failure completely.
+# A merge retains the right arm's cursor and byte along with its header.
+export func apply_choice_failure(ref selected:Diagnostic in P, ref left:const Diagnostic in P)
+    -> bool ∀[owner P] {
+    if (left.offset < selected.offset) return false;
     if (left.offset > selected.offset || (is_custom(left) && !is_custom(selected))) {
         copy_header(selected, left);
-        (previous <- true):void;
-        return
+        return true
     }
     if (is_custom(selected)) {
         if (is_custom(left)) { merge_custom_messages(selected, left) }
-        return
+        return false
     }
     if (selected.unexpected == (NoUnexpected:UnexpectedKind) ||
         left.unexpected == (UnexpectedEnd:UnexpectedKind) ||
@@ -243,12 +247,12 @@ export func select_choice_failure(ref selected:Diagnostic in P, ref left:const D
         (selected.unexpected_past <- left.unexpected_past):void
     };
     merge_expected(selected, left)
+    return false
 }
 
 export func merge_choice_failure(ref selected:Diagnostic in P, ref left:const Diagnostic in P)
     -> void ∀[owner P] {
-    ref previous = make bool { false };
-    select_choice_failure(selected, left, previous)
+    apply_choice_failure(selected, left):void
 }
 
 func set_unexpected(ref diagnostic:Diagnostic in P, ref source:const SourceBytes in S,

@@ -8,7 +8,7 @@ using "./../Syntax.cod" { Expression, ExpressionKind, TypeUse, Routine, Paramete
 using "./../Formation.cod" { EntryNames, ProductSlot, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { BoolType, EnumType, RegionType, RequiredProduct } }
 using "./Definitions.cod" Active
-using "./Calls.cod" { Substitution, formal, input_projection, Projection, CheckedValue, CapturedSlots, Computation, ExitUse, ResultOwner, ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
+using "./Calls.cod" { Substitution, formal, result_source, input_projection, Projection, CheckedValue, CapturedSlots, Computation, ExitUse, ResultOwner, ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
 
 export data Environment {
     # A call may add local interpretations ahead of the shared concrete sites.
@@ -203,15 +203,19 @@ export func argument_anchor(facts:const Computation in N, input:const CallInput 
         ref loan:const RequiredLoan in N -> { return loan_anchor(loan) }
     }
     ptr owner_input:const CallInput in N = null
-    if (input.form == (LinkInput:InputForm)) {
-        case input_projection(input) of {
-            null -> { return null in N }
-            ref field:const Projection in N -> { owner_input = field.owner_input }
+    case input.form of {
+        PresentLoan -> { owner_input = result_source(input) }
+        LinkInput -> {
+            case input_projection(input) of {
+                null -> { return null in N }
+                ref field:const Projection in N -> { owner_input = field.owner_input }
+            }
         }
-    } else {
-        case input.record of {
-            null -> { return null in N }
-            ref build:const RecordBuild in N -> { owner_input = build.anchor }
+        _ -> {
+            case input.record of {
+                null -> { return null in N }
+                ref build:const RecordBuild in N -> { owner_input = build.anchor }
+            }
         }
     }
     case owner_input of {

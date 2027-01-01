@@ -4,7 +4,7 @@ using "./Checkpoint.cod" { attempt, look_ahead, succeed }
 using "std:text-storage" utf8_size;
 using "./WorkingDiagnostics.cod" {
     Diagnostic, Expectation, ExpectedItem, continuation_label,
-    diagnostic_scratch, select_choice_failure,
+    diagnostic_scratch, apply_choice_failure,
 };
 using "./IndexedSource.cod" SourceBytes;
 using "./Session.cod" { ParseOutcome, ParseSession, RegisteredDiagnostic };
@@ -321,9 +321,7 @@ proc choose(here left() -> void, here right() -> void,
     # Preserve the chosen failure independently of the lexical checkpoint.
     session.error.recovery <- recovery_cursor(session)
     remember_entry(session, diagnostic, offset);
-    ref previous = make bool { false };
-    select_choice_failure(diagnostic, failure, previous);
-    if (previous) {
+    if (apply_choice_failure(diagnostic, failure)) {
         session.error.recovery <- resume;
         (session.error.expected <- expected):void
     }
