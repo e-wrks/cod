@@ -220,17 +220,22 @@ on each read. Compare all four marker combinations. Omitting the body
 after the arrow gives `case arm body` for a statement and `case result`
 for an expression. Both withhold output.
 
+Add a direct parenthesized result before the plain group arm. Check
+that the first arm retains its value and the next retains its block.
+Compare all eight combinations of markers in the subject and two arms.
+Keep the separator before `-1` and the semicolon on `throw;` even in
+a preview. Check a conditional result after a guard, a missing close
+and a missing later result.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [3f7193fd](https://github.com/e-wrks/cod/tree/3f7193fdf2f1b1cfabd9b70711a6ec9ad0091e3e)
+At [f48ac6cb](https://github.com/e-wrks/cod/tree/f48ac6cb9ee13d5f7a0a304b720dd0ffc6821522)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
-(`bde5ba90`). After [integrating the checking changes](https://github.com/e-wrks/cod/tree/c39051f1ef304529924f510c768e3bd75e710e1f),
-both clients translated to identical C++ sources and the updated corpus
-gave the same results. Of 116 compiler, 69 bundled and six formatter sources,
+(`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained
 an indivisible spelling over 100 columns. The run reports their sites.
 Only the focused examples independently check the resulting syntax.
