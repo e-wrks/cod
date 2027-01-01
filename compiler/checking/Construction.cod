@@ -6,7 +6,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "./../Spelling.cod" { named, matches }
 using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Member, FieldMode }
 using "./../Formation.cod" { ProductField, RootProduct }
-using "./../formation" MethodType { ProductType }
+using "./../formation" MethodType { ProductType, ArrayType }
 using "./Calls.cod" { CheckedValue, Initializers, FieldWrite }
 
 export func marked(source:const SourceBytes in N, arg:const Argument in N, spelling:const String in T)
@@ -88,7 +88,7 @@ func initialize(source:const SourceBytes in N, build:Initializers in N,
                     }
                     if (arg.value.kind == (NullLiteral:ExpressionKind)) {
                         if (field.declaration.mode != (Nullable:FieldMode)) return false
-                        case field.target of { ProductType -> {}; _ -> { return false } }
+                        case field.target of { ProductType -> {}; ArrayType -> {}; _ -> { return false } }
                     }
                     append_field(build, field, arg, null in N)
                     return true
