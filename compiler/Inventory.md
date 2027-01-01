@@ -13,6 +13,55 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Forward the recovery synchronizer
+
+[read_request](grammar/Selections.cod#L358-L381) supplies a
+Boolean group that takes a byte offset. [recover_committed](../bundled/pcl/Parsing.cod#L167-L199)
+forwards it to `recover_one`. Only after a cut does the nested
+item call it with the saved diagnostic offset. Replacing that
+argument with the live issue can duplicate a report or skip a
+different damaged token. See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+At [f85794a7](https://github.com/e-wrks/cod/commit/f85794a7b8b3bc2644b9ee65c86b320c90ff14e1)
+the [supply position](GroupCalls.cod#L203-L250) can carry a
+supplied unary Boolean group with a branded UInt64 parameter.
+[Checking](checking/Scalars.cod#L732-L762) compares the actual
+brand and retains the single argument. [Invocation](Values.cod#L2238-L2276)
+evaluates it at the call. The [result controller](GroupCalls.cod#L131-L150)
+still uses the niladic test.
+
+A private 129-source observer `98ec84d6` used the
+[short producer](#capture-the-enclosing-diagnostic-in-a-nested-item)
+with the actual `recover_one`. A custom failure moved the working
+issue to byte 7 after the snapshot. Five modules compared equality
+and inequality with 7 using the saved or live offset and included
+rejection before a cut. Across both widths, packaged `-O0` and
+`-O2`, moving storage and each refused reservation, 12,032 checks
+passed. Another 12,032 observed the argument and call count at
+entry. The synchronizer ran once on reaching committed recovery
+and never on parser success or before a cut. True registered the
+original and allowed the caller to advance. False left the cursor
+at the failure and retained the prior registration count.
+
+Restoring the [selector and synchronization rule](grammar/Selections.cod#L314-L356)
+passed 13,200 checks on one declaration with a false factory
+answer and the final `committed(list)` call omitted. The observer
+checked names, aliases, links, both counters and a prior request.
+Another 2,336 checks included 0xff at byte 18 alone, at 18 and 20,
+and at 18 and 32 across a comment, plus shifted UTF-8 prefixes.
+Successful recovery recorded each offset once, left the semicolon
+current and published no request. This caller stops before the
+following declaration. Restoring notification withheld output
+(203). The minimal request producer paired with the real
+synchronization rule also withheld output.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `b7f7ca7f` and cod `ca2adfaf`.
+Each read all 137 sources including 24 pcl files through EOF
+(2,447,632 and 2,447,614 bytes) and returned 1 at preparation
+without a successor. Both shortened protected saves passed at
+both widths.
+
 ### Capture the enclosing diagnostic in a nested item
 
 [recover_one](../bundled/pcl/Parsing.cod#L167-L191) receives
