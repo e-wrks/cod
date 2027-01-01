@@ -72,7 +72,9 @@ caller checks both completion and findings. Use these conventions throughout.
   the first byte of the current token. All three observe the cursor of
   the current branch. On a restored cursor, refresh the scratch before
   inspecting it. A deterministic token at the same byte in the same
-  immutable revision can be reused. Never reuse facts about a grammar
+  immutable revision can be reused. When the reader uses [shared
+  pieces](Parsing.md#use-piece-as-the-written-leaf), keep this refresh
+  after a separator and on retry. Never reuse facts about a grammar
   mark merely because the bytes match.
 * `r.take()` saves the half-open `ByteSpan` before advancing.
   `r.expect(text)` requires and takes it. `r.accept(text)` consumes
