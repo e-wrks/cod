@@ -191,6 +191,13 @@ proc round_trip(body:const String in T, example:Example) -> void ∀[const owner
 
 export proc check_methods() -> void {
     round_trip("(0:UInt64) => read_fee(); (x:UInt64) => { x + 1:UInt64 }", Two:Example)
+    # The parameter prefix wraps after the second head. The first call
+    # must still end before that head when the formatted revision is read.
+    const ref local = make StringBuilder()
+    local.append("(0:UInt64) => read_fee(); (x:UInt64) => { effect @g(")
+    local.append("[arg P, A -> P] action k:[P -> B] in G) -> B {}; 1 }")
+    const ref installed = make String(local)
+    round_trip(installed, Two:Example)
     round_trip("(_) => { read_fee() (x:UInt64) => { x + 1:UInt64 } }", One:Example)
     round_trip("(_) => { read_fee() (x:UInt64) => {{ return x }} }", Scope:Example)
     round_trip("(_) => finish(apply(n) (x:UInt64) => { x + 1:UInt64 })", Nested:Example)
