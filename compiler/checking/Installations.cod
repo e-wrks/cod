@@ -7,7 +7,7 @@ using "./../Syntax.cod" { ExpressionKind, InstallationSite, BlockForm, CallbackH
 using "./../Spelling.cod" { named, same_word }
 using "./../Formation.cod" { SuppliedGroup, ExitInstallation, LocalUse, EntryNames, ValueInstallation, ProductField, RootProduct }
 using "./../formation" { BodySignature, FormalInput, MethodType { BoolType, ProductType, ParameterLoan, VoidType } }
-using "./Calls.cod" { Application, BodyInvocation, Substitution, formal, prepared_input, callback_signature, accepts_match, accepts_loan, RequiredLoan, Computation, ValueSlot, FieldMatch, ValueAction, ExitHandler, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
+using "./Calls.cod" { CapturedSlots, Application, BodyInvocation, Substitution, formal, prepared_input, callback_signature, accepts_match, accepts_loan, RequiredLoan, Computation, ValueSlot, FieldMatch, ValueAction, ExitHandler, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
 using "./Locals.cod" { Environment, actual, local_call, visible_slot, fixed_at, loan_anchor, owner_role, matches_local_role }
 using "./Entries.cod" Checking
 using "./Scalars.cod" { Context, checked_operand, sole_argument, record }
@@ -194,18 +194,45 @@ func accepts_fixed(ctx:const Context in N, loan:const RequiredLoan in N, formal:
     }
 }
 
-# The callback input and the fixed loan belong to the invoking routine.
-# Only its granting input is traced back into the supplying routine.
-func supplied_owner(facts:const Computation in N, loan:const RequiredLoan in N)
+# Trace the owner and the supplied body through the same relays.
+# Only a formal in the supplying activation has a local role here.
+func forwarded_input(relay:const Application in N, input:const CallInput in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    ptr cursor:const CallInput in N = relay.inputs.first
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref prior:const CallInput in N -> {
+                if (prior is input.forwarded) return prior
+                cursor = prior.next
+            }
+        }
+    }
+    return null in N
+}
+
+func supplied_owner(facts:const Computation in N, body:const CallInput in N, anchor:const CallInput in N)
     -> ptr const ByteSpan in N ∀[const owner N] {
-    case loan_anchor(loan) of {
-        null -> { return null in N }
-        ref anchor:const CallInput in N -> {
+    case body.relay of {
+        null -> {
             case anchor.forwarded of {
                 null -> { return null in N }
                 ref source:const CallInput in N -> {
                     case formal(facts, source) of { null -> { return null in N }; _ -> {} }
                     return owner_role(source)
+                }
+            }
+        }
+        ref relay:const Application in N -> {
+            case forwarded_input(relay, body) of {
+                null -> { return null in N }
+                ref prior:const CallInput in N -> {
+                    if (prior.supplier is not body.supplier || prior.group is not body.group ||
+                        prior.captured is not body.captured) return null in N
+                    case forwarded_input(relay, anchor) of {
+                        null -> { return null in N }
+                        ref source:const CallInput in N -> { return supplied_owner(facts, prior, source) }
+                    }
                 }
             }
         }
@@ -232,18 +259,49 @@ func received_formal(input:const CallInput in N, role:const ByteSpan in N)
     }
 }
 
+# Each reference argument keeps the target that was checked at
+# invocation. Only its owner must be expressed at the supply site.
+func argument_owner(site:const BodyInvocation in N, value:const CheckedValue in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    case value.operation_kind of {
+        ReadSlot -> {
+            case value.slot of {
+                null -> { return null in N }
+                ref slot:const ValueSlot in N -> {
+                    case slot.matched_field of {
+                        null -> { return null in N }
+                        ref match:const FieldMatch in N -> { return match.owner_input }
+                    }
+                }
+            }
+        }
+        ReadRecord -> {
+            case site.input.relay of { null -> {}; _ -> { return null in N } }
+            case value.loan of {
+                null -> { return null in N }
+                ref loan:const RequiredLoan in N -> {
+                    case formal(loan.lexical, site.input) of { null -> { return null in N }; _ -> {} }
+                    return loan_anchor(loan)
+                }
+            }
+        }
+        _ -> { return null in N }
+    }
+}
+
 export func received_loan(facts:const Computation in N, caller:const Application in N,
     site:const BodyInvocation in N, value:const CheckedValue in N) -> ptr const CallInput in N ∀[owner N] {
-    if (site.input.supplier is not caller || value.operation_kind != (ReadRecord:ValueAction)) return null in N
-    case value.loan of {
+    if (site.input.supplier is not caller) return null in N
+    case argument_owner(site, value) of {
         null -> { return null in N }
-        ref loan:const RequiredLoan in N -> {
-            case formal(loan.lexical, site.input) of { null -> { return null in N }; _ -> {} }
-            case supplied_owner(facts, loan) of {
+        ref anchor:const CallInput in N -> {
+            case supplied_owner(facts, site.input, anchor) of {
                 null -> { return null in N }
                 ref role:const ByteSpan in N -> {
-                    const ref received = prepared_input(value.expression, RequiredLoanInput:InputForm)
-                    received.loan = loan
+                    val matched <- value.operation_kind == (ReadSlot:ValueAction)
+                    val form <- if (matched) { PresentLoan:InputForm } else { RequiredLoanInput:InputForm }
+                    const ref received = prepared_input(value.expression, form)
+                    if (matched) { received.slot = value.slot } else { received.loan = value.loan }
                     received.formal = received_formal(site.input, role)
                     case received.formal of { null -> { return null in N }; _ -> {} }
                     return received
