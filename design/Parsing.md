@@ -653,10 +653,39 @@ changing the statement extent. In `val count <- 7;` the integer has
 a nonempty site. In `count = ;` the assignment has a `MissingSource`.
 All three semicolons retain their own written sites.
 
-**Future protection.** The two routine bounds delimit the intervening
-bytes in this example. Keep both routines eligible for layout. Today the
-damaged read still has no replacement.
+**Current protection.** [protected_binding(read)](../compiler/Concrete.cod)
+returns an optional [fragment](../compiler/ConcreteProtection.cod) for
+a committed module-level value binding. It keeps the statement, missing
+child, detached diagnostic, protected span, exact bytes and next lexical
+piece together. The read stays `Damaged`. The CLI still withholds output.
 
+Require successful grammar completion at EOF with one registered
+finding. Check the structured expectation for the initializer, its
+offset at the missing child and the unexpected span covering the written
+semicolon through the end of the statement. A single missing assignment
+source would give the same diagnostic count. Check the actual statement
+and expression kinds before accepting the fragment. Keep the finding
+with [retain_diagnostic](../bundled/pcl/DiagnosticStorage.cod) before
+the parse session and its expectation list retire.
+
+Both gaps belong to the fragment. In the LF example, stop the left
+routine at 36, copy `[36,72)` once and resume at the right routine at
+72. With CRLF, copy `[36,74)`. Neither neighbor supplies another line
+ending at that boundary. The fragment also includes a same-line comment
+of any width. [copy_span](../compiler/Spelling.cod) copies the selected
+bytes into the revision owner without decoding or normalizing them.
+
+Require whitespace with LF immediately before the binding and after the
+terminator or its same-line comment. Match the outer edges of those
+whitespace pieces to committed routines or statements. A clean statement
+can bound either side without entering the copy. A separate comment,
+doclet, intervening type declaration, same-line neighbor or second
+diagnostic can leave the boundary uncertain. Withhold this view in those
+cases and retain the [lexical sequence](#retain-the-written-bytes-first)
+and diagnostics. This first projection gives no general permission to
+format the rest of a damaged file.
+
+**Future layout.** Keep both routines eligible for layout.
 The missing initializer occupies no bytes. Protecting just that gap
 would let layout alter the unfinished statement. Use the smallest
 enclosing span whose boundaries are safe, including the semicolon,
