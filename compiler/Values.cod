@@ -85,6 +85,9 @@ export data Store {
     const ref cell:const FieldLocation, const ref value:const Term, ptr next:Store,
 }
 export data Term {
+    # A local case subject names the offset slot. The arm borrows
+    # its controller from the checked owner of that slot.
+    ptr match_owner:const ByteSpan,
     forward_destination:bool,
     component:ComponentIndex, second:bool, id:ValueId, operation_kind:ValueAction, magnitude:UInt64, binder:ByteOffset, counted:bool, managed:bool, ptr field:const FieldLocation, ptr bits:const PlainResult,
     edge:ByteLength, ptr writes:Store, ptr called:const Function, ptr first:Term, ptr next:Term,
@@ -442,6 +445,7 @@ export fact
 
 func operation(graph:Functions in G, kind:ValueAction) -> ref Term in G ∀[owner G] {
     return make Term in G {
+        match_owner = null;
         forward_destination <- false
         component <- 0:ComponentIndex; second <- false; id <- fresh(graph); operation_kind <- kind; magnitude <- 0
         binder <- 0:ByteOffset; counted <- false; managed <- false; field = null; bits = null
@@ -1158,11 +1162,10 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                                 }
                             }
                             if (value.operation_kind == (CaseAnswer:ValueAction)) {
-                                if (base.operation_kind != (Invoke:ValueAction) && base.operation_kind != (ReadField:ValueAction)) return null in G
                                 case value.presence of {
                                     null -> { return null in G }
                                     ref binding:const PresenceBinding in N -> {
-                                        result.binder <- binding.name.first
+                                        if (!answer_binding(result, facts, base, child, binding)) return null in G
                                         if (!answers(graph, entry, source, facts, edge, base, false, binding.arm.value, binding.absent.value)) return null in G
                                     }
                                 }
@@ -1644,48 +1647,86 @@ func matched_controller(graph:const Functions in G, facts:const Computation in N
     return destination_slot(graph, facts, owner_input)
 }
 
+# Statement and expression arms bind the offset from this exact read.
+# A later read of the same local may select a different target.
+func match_for(facts:const Computation in N, value:const CheckedValue in N)
+    -> ptr const FieldMatch in N ∀[const owner N] {
+    ptr cursor:const ValueSlot in N = facts.slots
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref slot:const ValueSlot in N -> {
+                case slot.matched_field of {
+                    null -> {}
+                    ref match:const FieldMatch in N -> { if (match.subject is value) return match }
+                }
+                cursor = slot.next
+            }
+        }
+    }
+    return null in N
+}
+
+func formal_owner(facts:const Computation in N, match:const FieldMatch in N)
+    -> ptr const ByteSpan in G ∀[owner G, const owner N] {
+    case formal(facts, match.owner_input) of {
+        null -> { return null in G }
+        ref slot:const ValueSlot in N -> {
+            val site <- slot.binder
+            return make ByteSpan in G { first <- site.first; past <- site.past }
+        }
+    }
+}
+
 func match_binding(step:Step in G, graph:Functions in G, facts:const Computation in N, value:const CheckedValue in N)
     -> bool ∀[owner G, const owner N] {
     case value.presence of {
         null -> {}
         ref binding:const PresenceBinding in N -> { step.binder <- binding.name.first; return true }
     }
-    ptr cursor:const ValueSlot in N = facts.slots
-    while (true) {
-        case cursor of {
-            null -> {
-                # A wildcard tests the offset without introducing a slot.
-                case value.projection of {
-                    null -> { case value.target of { NullableProduct -> {}; _ -> { return false } } }
-                    ref path:const Projection in N -> { if (path.field.declaration.mode != (Nullable:FieldMode)) return false }
-                }
-                step.kind <- Branch:StatementKind
-                return true
+    case match_for(facts, value) of {
+        null -> {
+            # A wildcard tests the offset without introducing a slot.
+            case value.projection of {
+                null -> { case value.target of { NullableProduct -> {}; _ -> { return false } } }
+                ref path:const Projection in N -> { if (path.field.declaration.mode != (Nullable:FieldMode)) return false }
             }
-            ref slot:const ValueSlot in N -> {
-                case slot.matched_field of {
-                    null -> {}
-                    ref match:const FieldMatch in N -> {
-                        if (match.subject is value) {
-                            step.binder <- match.binding.name.first
-                            if (value.operation_kind == (ReadField:ValueAction) || value.operation_kind == (PendingCall:ValueAction)) return true
-                            if (value.operation_kind != (ReadSlot:ValueAction)) return false
-                            case formal(facts, match.owner_input) of {
-                                null -> { step.match_owner = matched_controller(graph, facts, match.owner_input) }
-                                ref owner_slot:const ValueSlot in N -> {
-                                    val site <- owner_slot.binder
-                                    step.match_owner = make ByteSpan in G { first <- site.first; past <- site.past }
-                                }
-                            }
-                            return case step.match_owner of { null -> false; _ -> true }
-                        }
-                    }
+            step.kind <- Branch:StatementKind
+            return true
+        }
+        ref match:const FieldMatch in N -> {
+            step.binder <- match.binding.name.first
+            if (value.operation_kind == (ReadField:ValueAction) || value.operation_kind == (PendingCall:ValueAction)) return true
+            if (value.operation_kind != (ReadSlot:ValueAction)) return false
+            step.match_owner = formal_owner(facts, match) where [G -> G]
+            case step.match_owner of {
+                null -> { step.match_owner = matched_controller(graph, facts, match.owner_input) }
+                _ -> {}
+            }
+            return case step.match_owner of { null -> false; _ -> true }
+        }
+    }
+}
+
+func answer_binding(result:Term in G, facts:const Computation in N,
+    base:const Term in G, child:const Expression in N, binding:const PresenceBinding in N)
+    -> bool ∀[owner G, const owner N] {
+    result.binder <- binding.name.first
+    if (base.operation_kind == (Invoke:ValueAction) || base.operation_kind == (ReadField:ValueAction)) return true
+    if (base.operation_kind != (ReadSlot:ValueAction)) return false
+    case fact(facts, child) of {
+        null -> { return false }
+        ref read:const CheckedValue in N -> {
+            case match_for(facts, read) of {
+                null -> { return false }
+                ref match:const FieldMatch in N -> {
+                    if (match.binding is not binding) return false
+                    result.match_owner = formal_owner(facts, match) where [G -> G]
+                    return case result.match_owner of { null -> false; _ -> true }
                 }
-                cursor = slot.next
             }
         }
     }
-    return false
 }
 
 # Checking matched this call to an ordinary ancestor in the same

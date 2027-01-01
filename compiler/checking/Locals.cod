@@ -223,6 +223,43 @@ export func bound_slot(ptr first:const ValueSlot in N, site:ByteSpan) -> ptr con
     return null in N
 }
 
+export func link_at(ptr cursor:const ProductReceipt in N, site:ByteSpan)
+    -> ptr const ProductReceipt in N ∀[const owner N] {
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref link:const ProductReceipt in N -> {
+                if (bound_by(link.slot.declaration, site)) return link
+                cursor = link.prior
+            }
+        }
+    }
+    return null in N
+}
+
+export func matches_binding(source:const SourceBytes in N, subject:const ProductReceipt in N,
+    binding:const PresenceBinding in N) -> bool ∀[const owner N] {
+    return same_key(subject.slot.target, binding.target) && (!subject.slot.readonly || binding.readonly) &&
+        same_word(source, subject.slot.owner_name.first, subject.slot.owner_name.past,
+            binding.owner_name.first, binding.owner_name.past)
+}
+
+# A field or explicit placement already has the local input.
+# Otherwise follow the producer's formal back into this activation.
+export func local_owner(link:const ProductReceipt in N) -> ptr const CallInput in N ∀[const owner N] {
+    case link.call of {
+        null -> { return link.owner_input }
+        ref call:const Application in N -> {
+            case call.substitution of { null -> {}; _ -> { return link.owner_input } }
+            case call.destination of { null -> {}; _ -> { return link.owner_input } }
+        }
+    }
+    case link.owner_input of {
+        null -> { return null in N }
+        ref arg:const CallInput in N -> { return arg.forwarded }
+    }
+}
+
 export func fixed_at(ptr cursor:const RequiredLoan in N, site:ByteSpan)
     -> ptr const RequiredLoan in N ∀[const owner N] {
     while (true) {

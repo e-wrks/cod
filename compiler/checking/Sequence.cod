@@ -20,11 +20,11 @@ using "./Initialization.cod" { placement as record_owner, initialized, plain_val
 using "./Calls.cod" { InstalledValue, FieldMatch, copied_product, Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, OwnerArgument, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, annotation_at, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Substitution.cod" { local_sites, group_result }
-using "./Locals.cod" { Environment, borrow_owner, destination_input, clause_owner, matches_local_role, actual, bound_slot, visible_slot, fixed_at, loan_anchor, argument_anchor, field_owner, record_at, anchor, environment, materialize, bound_value }
+using "./Locals.cod" { Environment, local_owner, matches_binding, borrow_owner, destination_input, clause_owner, matches_local_role, actual, bound_slot, visible_slot, fixed_at, loan_anchor, argument_anchor, field_owner, record_at, anchor, environment, materialize, bound_value }
 using "./Scalars.cod" { sole_argument, nullable_field, alias_increment, remember_site, record, Context, slot, product_result, receiver_input, bind_component, value_context, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
-using "./Links.cod" { return_absence, returned_link, return_link, receive_product, rebind, shares_owner, local_owner, bind_subject, bind_target, selected_link, expose_link, read_slot }
+using "./Links.cod" { return_absence, returned_link, return_link, receive_product, rebind, shares_owner, bind_subject, bind_target, selected_link, expose_link, read_slot }
 
 # Choose the scalar operand path before consuming the local. A local
 # array or acquisition still supplies its loan through argument.
@@ -836,9 +836,7 @@ func match_product(ctx:Context in N, check:Checking in N, env:Environment in N,
     # supplies a receiver. A later match may read the slot again.
     case ctx.receiver of { null -> {}; _ -> { return false } }
     if (!bound_value(env, subject.slot.declaration, expr)) return false
-    if (!same_key(subject.slot.target, binding.target) || (subject.slot.readonly && !binding.readonly)) return false
-    if (!same_word(ctx.source, subject.slot.owner_name.first, subject.slot.owner_name.past,
-        binding.owner_name.first, binding.owner_name.past)) return false
+    if (!matches_binding(ctx.source, subject, binding)) return false
     if (!arm(ctx, check, env, names, binding.absent.body, terminal)) return false
     case declared_product(ctx.entry, binding.target) of {
         null -> { return false }
@@ -1148,7 +1146,7 @@ func terminal_link(ctx:const Context in N, item:const Statement in N) -> bool âˆ
     return case ctx.result of { VoidType -> false; _ -> true }
 }
 
-# A final link match can return either a Boolean or a link.
+# A final link match can return a predicate, branded word or link.
 # Each arm must then finish the function on its own.
 func returns_from_match(ctx:const Context in N, names:const EntryNames in N, item:const Statement in N, expr:const Expression in N)
     -> bool âˆ€[const owner N] {
@@ -1157,7 +1155,7 @@ func returns_from_match(ctx:const Context in N, names:const EntryNames in N, ite
         if (expr.kind != (Call:ExpressionKind)) return false
         case binding_at(names.presence, item) of { null -> { return false }; _ -> {} }
     }
-    return case ctx.result of { BoolType -> true; NullableProduct -> true; RequiredProduct -> true; _ -> false }
+    return case ctx.result of { BoolType -> true; UInt64Brand -> true; NullableProduct -> true; RequiredProduct -> true; _ -> false }
 }
 
 func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
@@ -1759,7 +1757,11 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                             }
                                             more <- false
                                         }
-                                        _ -> { if (!step(ctx, check, env, names, item, expr, true)) return null in N }
+                                        _ -> {
+                                            if (!step(ctx, check, env, names, item, expr, true)) return null in N
+                                            # A field can finish both arms even with other pointers in scope.
+                                            if (matches && returns_from_match(ctx, names, item, expr)) { returned = item }
+                                        }
                                     }
                                 }
                             }

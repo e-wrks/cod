@@ -325,7 +325,12 @@ func logical(out:StringBuilder in O, expr:const Term in G, left:ValueId, right:c
     if (expr.operation_kind == (CaseAnswer:ValueAction)) {
         case expr.first of {
             null -> { assert false }
-            ref subject:const Term in G -> { bind_target(out, expr.binder, subject.binder, left) }
+            ref subject:const Term in G -> {
+                case expr.match_owner of {
+                    null -> { bind_target(out, expr.binder, subject.binder, left) }
+                    ref site:const ByteSpan in G -> { bind_target(out, expr.binder, site.first, left) }
+                }
+            }
         }
     }
     evaluate(out, right)

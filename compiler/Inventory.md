@@ -13,6 +13,62 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Merge diagnostic entries in stable order
+
+The [merge](../bundled/pcl/DiagnosticBundles.cod#L30-L74) compares
+two entries before advancing one cursor. A nested match must keep
+the left entry available while reading the right. Both offsets can
+change on the next iteration. See CoD v0.13.1
+[Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#matching-and-control)
+and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+At [7a96b51a](https://github.com/e-wrks/cod/commit/7a96b51afbb3a2b1a3dba454656526d4ef4faa06)
+[expression matches](checking/Scalars.cod#L1019-L1043) and
+[statement matches](checking/Sequence.cod#L832-L853) share the
+[declaration, access and owner checks](checking/Locals.cod#L226-L261).
+For a local pointer, [preparation](Values.cod#L1652-L1730) finds
+the exact subject and binding. A term gains one optional link so
+[the arm](ValueEmission.cod#L321-L341) can use the formal's controller
+with the offset just loaded from the cursor. Both exits of
+`offset_of` must return the selected numeric brand. Both exits
+of the merge must return an entry.
+
+Private 129-source observer `bafa2efe` replaced the declaration walk
+with a call through `with_progress`. The fixed binding and direct
+return both ran the unedited [bundle construction and sort](../bundled/pcl/DiagnosticBundles.cod#L76-L135).
+Seven modules passed 46,592 checks at packaged `-O0` and `-O2` across
+both widths, shared and separate input, moving storage and refusal
+at each reserve. Zero to nine entries included repeated offsets,
+a terminal copy and offsets above 2³². Checks followed each target,
+the resulting links, head and tail and the original history. Controls
+reordered the cursors, changed access and names, reversed the
+comparison or always chose a present left entry.
+
+Seven more modules passed 1,880 checks with two owners, including
+offsets 7 and 4,294,967,303, growth in each owner and independent
+clears. A different role, target or numeric brand, a writable match
+through a readonly pointer and incomplete terminal arms withheld
+output. So did the trailing visitor, even with an empty callback.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `2d5bfe71` and cod `6a264cc5`. They read
+2,473,088 and 2,473,070 bytes. With [#1396](https://github.com/e-wrks/cod/pull/1396)
+at [d2db6eee](https://github.com/e-wrks/cod/commit/d2db6eeef5f3b346e07d84151ecf5bc74a6407b0)
+the four revised inputs added 512 bytes per command. Observer
+`f285cb9f` reproduced all fourteen modules byte for byte and repeated
+both sets of checks. Cfe `40ffa2d5` and cod `8b03d2e5` read 2,473,600
+and 2,473,582 bytes. Each build read all 137 sources including
+24 pcl through EOF, then returned 1 at preparation without a
+successor. Both shortened protected saves passed at both widths.
+
+With [#1397](https://github.com/e-wrks/cod/pull/1397) integrated at
+[d9205b36](https://github.com/e-wrks/cod/commit/d9205b36aa1fcf375307464898c0e93535937fec),
+the same paths include revised `Syntax.cod` and
+`grammar/signatures/actions/Action.cod` (2,473,855 and 2,473,837
+bytes by inventory). Observer `74fb173e` reproduced both complete
+sort modules unchanged and passed 13,312 checks. The full command
+runs above remain on their respective earlier inputs.
+
 ### Pass recursive results to the diagnostic merge
 
 After [separating the halves](../bundled/pcl/DiagnosticBundles.cod#L76-L100),
