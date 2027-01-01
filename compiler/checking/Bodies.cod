@@ -1017,8 +1017,8 @@ export func check_calls(entry:const ReachedText in N) -> ptr const EntryChecks i
     }
 }
 
-# Selection has already fixed the free header. Share only functions
-# whose inputs use ordinary runtime slots, with no erased suppliers.
+# Selection fixes each free or member header. Share checks only for
+# ordinary runtime inputs without erased suppliers or lexical views.
 func ordinary_slots(header:const MethodHeader in N, member:bool) -> bool ∀[const owner N] {
     # A returned loan may be inspected against this very call's
     # input, as for find in Discovery. Keep those results local.
