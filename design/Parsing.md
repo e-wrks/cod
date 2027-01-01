@@ -34,8 +34,9 @@ parameter list identifies its occurrence regardless of chain order.
 An [initialization expression](#format-an-argument-contract) retains its
 own attachments. A loop retains its own body. The same visitor
 retains [postfix bracket closes](#retain-each-postfix-bracket-close)
-and [missing operands](#visit-missing-operands-before-grouping)
-on the returned chains before any operator grouping.
+and [missing operands](#visit-missing-operands-before-grouping).
+It also collects [operand roots](#visit-selected-operand-roots) for
+the argument walk before any operator grouping.
 
 Before grammar selection the [lexical pass](../compiler/ConcreteLexical.cod)
 covers that snapshot once in source order. The [written sites](#retain-the-written-bytes-first)
@@ -305,10 +306,9 @@ inside its body. A callback literal in place of the initialization also
 retains its own body.
 
 Appending `()` or `+ b` to the grouped value puts an `Ungrouped` chain
-at the root. The suffix call still has its own site. This walk leaves
-the inner initialization alone, so it can still lose the space before
-`(x)` and leave a local marker unwritten. Grouping the chain belongs
-to the defining vocabulary.
+at the root. Visit the group through its [operand slot](#visit-selected-operand-roots)
+to retain the space before `(x)` and the local contract. The call
+suffix has its own site. Grouping belongs to the defining vocabulary.
 
 The final block in `visit() { {{ ... }} }` supplies an `Immediate`
 expression inside a group. In `visit() {{{ ... }}}` it supplies a
@@ -339,8 +339,9 @@ group in the inner array [shares its surrounding scope](https://github.com/e-wrk
 
 In `table[...]` the brackets have a head. Keep the [closing site](#retain-each-postfix-bracket-close)
 on its postfix step, including a trailing `[0]` on an array literal.
-A local marker can still be missing behind that step. Calls outside
-the returned chains also remain outside this traversal.
+In `[{{ ... }}][0]` the array is the leading operand. Its nested
+installation gets a marker. A block inside a postfix list such as
+`table[{{ ... }}]` can still lack one.
 
 For [construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#nominal-declarations-and-construction),
 visit `Positional.arguments` in `make Box({{ ... }}, 7)` and
@@ -369,7 +370,8 @@ contract. Preserve each semicolon and leave adjacent writes without
 a separator when written that way.
 
 In `make Box { x <- {{ ... }}, 7 }` the block is inside the first
-ungrouped operand described above. The marker can still be absent there.
+ungrouped argument described above. The restored operator step
+holds the block as its operand. Visit the block there once.
 
 In `make region(32 -> ptr_bits, {{ ...; 64 }} -> capacity_hint) { x <- 7 }`,
 visit `Expression.options.entries` in written order before the roots in
@@ -424,7 +426,7 @@ In `if (p) {{ ... }} else {{{ ... }}}` the first branch contains a plain
 group and the second contains a full scope. The first opening brace of
 each branch belongs to the conditional. The remaining openings determine
 the operand's form. A test or branch can itself be an ungrouped chain.
-Leave that chain alone and continue with the other expressions.
+Leave its operands to the chain visitor and continue with the other expressions.
 
 Follow a [case subject](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#choosing-the-subject)
 in `Statement.value` for a statement and `CaseValue.child` for an
@@ -1186,14 +1188,34 @@ ordinary or protected output. On refusal clear the candidate sections
 and skip both occurrence construction and sum marking. A committed
 earlier declaration remains available through its payload site.
 
-This step leaves the entry checks below in place. Once entered,
-the traversal visits the same children even if argument reports are
-suppressed. In `init target(-> )()` the first list sits on an operand
-of an `Ungrouped` chain. The walk does not yet enter those operands
-or postfix bracket arguments such as `table[ , 7]`. Keep those
-[limits](../workloads/README.md#format-a-file) separate from grouped
-values and the arguments of a selected call. The [recursive writer](#format-by-visiting-the-cst)
-is unchanged.
+### Visit selected operand roots
+
+In `init target(-> )()` the initialization owns the first list. In
+`init target()(-> )` a call suffix owns the second. At
+[#1371](https://github.com/e-wrks/cod/pull/1371) suppressing the label
+report could still remove the gap in the first example. The statement
+value is `Ungrouped`, so the ordinary child walk never saw that list.
+
+On the [selected chains](#visit-missing-operands-before-grouping)
+visit each occupied leading or step operand slot once. Keep the
+existing missing sites immediately, even on refusal. For other operands
+[read_revision](../compiler/Concrete.cod) saves a temporary list of
+references to the actual roots in this revision. Only after the
+entry checks below pass does it send each root to
+[value_contracts](../compiler/ConcreteContracts.cod). This keeps the
+early scan independent of whether the children are safe to traverse.
+
+The [parser](../compiler/Parser.cod) returns either an atom directly
+or a chain result. Stop at `Ungrouped` in the ordinary walk. The
+chain supplies the atoms, including a prefix operand or a group
+before a suffix. Leave the deferred `result.child` alias alone and
+take call arguments only from the call site. These are written roles.
+[Fixity](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#user-defined-infix-fixity)
+and overload selection stay out of the [recursive writer](#format-by-visiting-the-cst).
+
+In `table[(init t(-> )) + 1]` the inner chain supplies the group.
+In `table[init t(-> )]` only the postfix list can supply the
+initialization. That [list remains outside the walk](../workloads/README.md#format-a-file).
 
 **Remaining gates.** A malformed piece, unclassified tail, missing
 postfix bracket close or retained missing routine input close already

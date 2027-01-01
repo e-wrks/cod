@@ -285,6 +285,11 @@ def contracts(command, path):
                      "wrap(((init t() (x) => {{ LOCAL }})) -> op)",
                      "wrap(((init t() (x) => {{ LOCAL }})))()",
                      "val op <- ((init t() (x) => {{ LOCAL }}))",
+                     "val op <- (init t() (x) => {{ LOCAL }})[0]",
+                     "outer((init t() (x) => {{ LOCAL }}) + 7)",
+                     "val op <- 7 + (init t() (x) => {{ LOCAL }})",
+                     "val a <- [{{ LOCAL }}][0]",
+                     "val b <- make B { x <- {{ LOCAL }}, 7 }",
                      "return ((init t() (x) => {{ LOCAL }}))",
                      "val op <- ((x) => {{ LOCAL }})",
                      "return (x) => {{ LOCAL }}",
@@ -421,6 +426,8 @@ def contracts(command, path):
     check("outer(init t() where [T -> A](x)=>{{7}})(y)=>{{8}}",
           "outer(init t() where [T -> A] (x) => {{ 7 }}) (y) => {{ 8 }}")
     check("outer(init t() (x)) (y)", "outer(init t()(x))(y)")
+    # The initialization owns the first callback even when followed by a call.
+    check("init t()(x)=>{{" + bare + "}}()", "init t() (x) => {{ " + marked + "}} ()")
     check("init target() (x)", "init target()(x)")
     check("init target()(x)=>{{7}}", "init target() (x) => {{ 7 }}")
     check("init target() # 界\r\n (x) => {{ 7 }}", "init target() # 界\n(x) => {{ 7 }}")

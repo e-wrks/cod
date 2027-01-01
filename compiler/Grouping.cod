@@ -64,38 +64,37 @@ export data Chain {
     ptr first:Step, ptr last:Step, ptr top:Step, ptr previous:Chain,
 }
 
-func visit_operand(here missing(ref value:const Expression in N) -> void,
+func visit_operand(here operand(ref value:const Expression in N) -> void,
     ptr slot:const Expression in N) -> void ∀[const owner N] {
     case slot of {
         null -> {}
-        ref value:const Expression in N -> {
-            if (value.kind == (MissingOperand:ExpressionKind)) { missing(value) }
-        }
+        ref value:const Expression in N -> { operand(value) }
     }
 }
 
 # Visit committed chains before any operator grouping. The
 # parentheses belong to args.label. The extent also includes attachments.
 # Nested drafts and previous chains need not be in source order.
-# A deferred call argument can also refer to its missing operand
-# through result.child. Visit the operand slot itself only once.
+# Visit the leading atom and each occupied step slot once. Leave
+# suffix arguments to their own lists. A deferred result.child can
+# alias a missing operand and does not supply another root.
 export func visit_chains(here observe(ref args:const Arguments in N, past:ByteOffset) -> void,
     here bracket(opening:ByteOffset, ref close:const ByteSpan in N) -> void,
-    here missing(ref value:const Expression in N) -> void,
+    here operand(ref value:const Expression in N) -> void,
     ptr latest:const Chain in N) -> void ∀[const owner N] {
     ptr cursor:const Chain in N = latest
     while (true) {
         case cursor of {
             null -> { return }
             ref chain:const Chain in N -> {
-                visit_operand(missing, chain.value)
+                visit_operand(operand, chain.value)
                 ptr part:const Step in N = chain.first
                 val more <- true
                 while (more) {
                     case part of {
                         null -> { more <- false }
                         ref step:const Step in N -> {
-                            visit_operand(missing, step.operand)
+                            visit_operand(operand, step.operand)
                             if (step.kind == (Call:ExpressionKind)) {
                                 case step.suffix of {
                                     null -> { assert false }
