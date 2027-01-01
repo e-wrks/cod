@@ -14,7 +14,11 @@ using "./SourcePosition.cod" source_lines
 using "./Lexer.cod" { TokenKind, Lexeme, scan, spells }
 using "./Spelling.cod" { named, copy_bytes }
 using "./TokenReader.cod" new_lexeme
-using "./Parser.cod" { collect, new_unit }
+using "./Parser.cod" { collect_sites, new_unit, CaseSite }
+using "pcl/Diagnostics.cod" diagnostic_scratch
+using "./ConcreteCases.cod" {
+    CasePart, Parts, Boundaries, KeptEnds, CaseIndex, mark,
+}
 using "./grammar" with_progress
 using "./Syntax.cod" {
     Unit, Request, Statement, CallbackLiteral, CallbackHead, Argument, CallClause,
@@ -23,6 +27,7 @@ using "./Syntax.cod" {
 using "./Grouping.cod" { Chain, Arguments, visit_calls }
 
 export TokenKind
+export CasePart
 export type Columns =: UInt64
 export type RevisionId =: UInt64
 export enum Gap:UInt8 { Adjacent, Space, Line, Blank }
@@ -64,12 +69,17 @@ func measure(source:const SourceBytes in N, first:ByteOffset, past:ByteOffset)
     }
 }
 
+# A misplaced statement keeps its ordinary token children and comments.
+# Layout can copy the entire span as one item, including the first semicolon.
+data Preserved { past:ByteOffset, const ref extent:const Extent }
+
 # Each opening delimiter owns a list ending with its matching close.
 # Comments occupy their own sites. A quoted token is always one leaf.
 # Only analysis of the source module may fill this occurrence's future display.
 # Base's price(s, s) still shows the method returning 11 when Adapter checks
 # its imported direct at 29. Never feed display data back into selection.
 export data Occurrence {
+    direct:CasePart, needs_terminator:bool, ptr preserved:const Preserved,
     site:ByteSpan, gap:Gap, form:Form, kind:TokenKind, supplied_head:bool, sum:SumPart,
     const ref snapshot:const Snapshot, before:ByteSpan, const ref extent:const Extent,
     ptr children:const Occurrence, ptr next:Occurrence,
@@ -88,19 +98,21 @@ data Calls { ptr first:const CallSite }
 # without changing it. Check both versions before publishing display data.
 # Keep display records in the CST owner, with no links into a world's local IR.
 export data ConcreteTree {
+    placement_only:bool,
     ptr calls:const CallSite,
     revision:RevisionId, const ref syntax:const Unit, ptr first:const Occurrence,
     const ref snapshot:const Snapshot, trailing:ByteSpan,
 }
 
 # A damaged read still owns its committed sites and missing spans.
-# Only a clean read gives a caller a tree suitable for replacement.
+# A placement finding alone still permits a preview of the intact syntax.
 export data PartialTree {
     revision:RevisionId, const ref syntax:const Unit, ptr calls:const CallSite,
     const ref snapshot:const Snapshot,
 }
 export data ConcreteRead
     = Complete { const ref tree:const ConcreteTree }
+    | MisplacedItems { const ref tree:const ConcreteTree }
     | Damaged { const ref partial:const PartialTree }
 
 export func matches(item:const Occurrence in N, text:const String in T)
@@ -112,6 +124,43 @@ export func append_spelling(item:const Occurrence in N, out:StringBuilder in R)
     -> void ∀[const owner N, owner R] {
     val copied <- try_append_utf8_span(out, item.snapshot.bytes, item.site.first, item.site.past)
     assert copied
+}
+
+export func layout_extent(item:const Occurrence in N) -> ref const Extent in N ∀[const owner N] {
+    case item.preserved of {
+        null -> { return item.extent }
+        ref kept:const Preserved in N -> { return kept.extent }
+    }
+}
+
+export func append_item(item:const Occurrence in N, out:StringBuilder in R)
+    -> void ∀[const owner N, owner R] {
+    case item.preserved of {
+        null -> { append_spelling(item, out) }
+        ref kept:const Preserved in N -> {
+            val copied <- try_append_utf8_span(out, item.snapshot.bytes, item.site.first, kept.past)
+            assert copied
+        }
+    }
+}
+
+export func following(item:const Occurrence in N) -> ptr const Occurrence in N ∀[const owner N] {
+    ptr cursor:const Occurrence in N = item.next
+    case item.preserved of {
+        null -> {}
+        ref kept:const Preserved in N -> {
+            while (true) {
+                case cursor of {
+                    null -> { return null in N }
+                    ref part:const Occurrence in N -> {
+                        if (kept.past <= part.site.first) return part
+                        cursor = part.next
+                    }
+                }
+            }
+        }
+    }
+    return cursor
 }
 
 export func write_position(item:const Occurrence in N, out:StringBuilder in R)
@@ -149,6 +198,7 @@ export func reconstruct(tree:const ConcreteTree in N, out:StringBuilder in R)
 
 data Cursor {
     at:ByteOffset, const ref snapshot:const Snapshot, const ref heads:const CallbackHeads,
+    const ref cases:const CaseIndex,
 }
 
 # scan already found the next significant token. Only its leading trivia
@@ -186,7 +236,17 @@ func occurrence(cursor:Cursor in N, token:Lexeme in L)
         if (spells(source, token, ")") || spells(source, token, "]") ||
             spells(source, token, "}")) { form <- Close:Form }
     }
+    val direct <- cursor.cases.parts[first]
+    ptr preserved:const Preserved in N = null
+    if (direct == (Misplaced:CasePart)) {
+        val stop <- cursor.cases.kept[first]
+        preserved = make Preserved in N { past <- stop; extent = measure(source, first, stop) }
+    }
+    val boundary <- if (direct == (Misplaced:CasePart)) { first }
+        else { past - 1:ByteLength }
     const ref item = make Occurrence in N {
+        direct <- direct; preserved = preserved
+        needs_terminator <- cursor.cases.boundaries[boundary] == 1
         supplied_head <- cursor.heads[first] == 1; sum <- Ordinary:SumPart
         site <- make ByteSpan { first <- first; past <- past }
         gap <- gap; form <- form; kind <- kind; snapshot = cursor.snapshot
@@ -297,13 +357,22 @@ func remember(calls:Calls in N, heads:CallbackHeads in N,
     }
 }
 
-proc read_syntax(unit:Unit in N, snapshot:Snapshot in N,
+proc read_syntax(unit:Unit in N, snapshot:Snapshot in N, cases:CaseIndex in N,
+    parts:Parts in N, boundaries:Boundaries in N, kept:KeptEnds in N,
     run:ParseSession in P, issue:Diagnostic in P)
     -> ref const DiagnosticBundle in P ∀[owner N, owner P] {
     return with_progress() where [DiagnosticBundle -> T, P -> O] {{
-        ptr pending:Chain in N = collect((request) => {}, (entry) => {
-            issue.custom_failure(entry.first, "A direct case item must be an arm.")
-            run.register_diagnostic(issue)
+        const ref placement = diagnostic_scratch(issue)
+        ptr pending:Chain in N = collect_sites((site) => {
+            mark(parts, boundaries, site.items, site.opening, site.closing, snapshot.bytes)
+        }, (request) => {}, (entry) => {
+            # All grammar registrations precede this walk. Keep the final
+            # syntax failure intact while reporting a misplaced item.
+            if (run.state.registered == 0) { cases.placement_only <- true }
+            parts[entry.first] <- Misplaced:CasePart
+            kept[entry.first] <- entry.past
+            placement.custom_failure(entry.first, "A direct case item must be an arm.")
+            run.register_diagnostic(placement)
         }, unit, snapshot.bytes, snapshot.lines, run, issue)
         snapshot.chains = pending
         return run.finish_diagnostics(issue)
@@ -319,32 +388,46 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
     const ref snapshot = make Snapshot in N {
         bytes = source; lines = lines; chains = null
     }
-    const ref reports = read_syntax(unit, snapshot, run.session, run.issue)
+    const ref parts = make Parts(source.size, Ordinary:CasePart) in N
+    const ref boundaries = make Boundaries(source.size, 0) in N
+    const ref kept = make KeptEnds(source.size, 0:ByteOffset) in N
+    const ref cases = make CaseIndex in N {
+        parts = parts; boundaries = boundaries; kept = kept; placement_only <- false
+    }
+    const ref reports = read_syntax(unit, snapshot, cases, parts, boundaries, kept,
+        run.session, run.issue)
     val success <- run.session.outcome == (ConsumedSuccess:ParseOutcome) ||
         run.session.outcome == (EmptySuccess:ParseOutcome)
     # Join callback heads by position. The visitor's order is immaterial.
     const ref calls = make Calls in N { first = null }
     const ref heads = make CallbackHeads(source.size, 0) in N
     visit_calls((args, past) => { remember(calls, heads, args, past) }, snapshot.chains)
-    if (!success || reports.size != 0 || run.session.state.offset != source.size) {
+    if (reports.size != 0) {
         reports.visit() (issue) => {
             val rendered <- render_diagnostic(errors, issue, source, lines)
             assert rendered
         }
+    }
+    if (!success || run.session.state.offset != source.size ||
+        (reports.size != 0 && !cases.placement_only)) {
         const ref partial = make PartialTree in N {
             revision <- revision; syntax = unit; calls = calls.first; snapshot = snapshot
         }
         return make Damaged in N { partial = partial }
     }
-    const ref cursor = make Cursor in N { at <- 0:ByteOffset; snapshot = snapshot; heads = heads }
+    const ref cursor = make Cursor in N {
+        at <- 0:ByteOffset; snapshot = snapshot; heads = heads; cases = cases
+    }
     const ref token = new_lexeme() where [here -> L]
     scan(source, cursor.at, source.size, token)
     ptr first:Occurrence in N = sequence(cursor, token)
     mark_sums(unit, first)
     const ref tree = make ConcreteTree in N {
+        placement_only <- cases.placement_only
         revision <- revision; syntax = unit; calls = calls.first; first = first; snapshot = snapshot
         trailing <- make ByteSpan { first <- cursor.at; past <- source.size }
     }
+    if (cases.placement_only) return make MisplacedItems in N { tree = tree }
     return make Complete in N { tree = tree }
 }
 
@@ -353,6 +436,7 @@ export proc parse_concrete(input:const SourceBytes in N, revision:RevisionId,
     const ref result = read_concrete(input, revision, errors)
     case result of {
         Complete { const ref parsed = tree } -> { return parsed }
+        MisplacedItems {} -> { return null in N }
         Damaged {} -> { return null in N }
     }
 }

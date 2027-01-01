@@ -6,11 +6,12 @@ using "os/file/StandardOutput.cod" write_stdout
 using "compiler/Files.cod" read_bytes
 using "compiler/Spelling.cod" text_bytes
 using "compiler/Concrete.cod" {
-    ConcreteTree, RevisionId, parse_concrete, write_position, Occurrence,
+    ConcreteTree, RevisionId, read_concrete, write_position, Occurrence,
+    ConcreteRead { Complete, MisplacedItems, Damaged },
 }
 using "pcl" SourceBytes
 using "string/Builder.cod" StringBuilder
-using "./Format.cod" { FormatResult { Replacement, TooWide }, format }
+using "./Format.cod" { FormatResult { Replacement, Preview, TooWide }, format }
 
 proc diagnostic(status:Int32, message:const String in T) -> Int32 ∀[const owner T] {
     const ref bytes = text_bytes(message) where [here -> W]
@@ -34,6 +35,28 @@ func new_request(width:UInt64) -> own region :Request {
     return make region(width -> ptr_bits) { input = make Input { revision <- 0:RevisionId } }
 }
 
+proc present(tree:const ConcreteTree in N, errors:StringBuilder in R) -> Int32
+    throws IOException ∀[owner N, owner R] {
+    case format(tree) of {
+        TooWide { const ref item = problem } -> {
+            write_position(item, errors)
+            errors.append(": cannot fit spelling in 100 columns\n")
+            const ref message = make String(errors)
+            return report(message)
+        }
+        Preview { const ref bytes = output } -> {
+            const ref message = make String(errors)
+            if (report(message) == 74) return 74
+            write_stdout(bytes)
+            return 1
+        }
+        Replacement { const ref bytes = output } -> {
+            write_stdout(bytes)
+            return 0
+        }
+    }
+}
+
 proc run(path:const String in T, input:Input in N) -> Int32 ∀[const owner T, owner N] {
     try {
         ptr loaded:const SourceBytes in N = read_bytes(path) where [N -> N]
@@ -41,25 +64,13 @@ proc run(path:const String in T, input:Input in N) -> Int32 ∀[const owner T, o
             null -> { return report("ffe: file not found\n") }
             ref source:const SourceBytes in N -> {
                 const ref errors = make StringBuilder()
-                case parse_concrete(source, input.revision, errors) of {
-                    null -> {
+                case read_concrete(source, input.revision, errors) of {
+                    Damaged {} -> {
                         const ref message = make String(errors)
                         return report(message)
                     }
-                    ref tree:const ConcreteTree in N -> {
-                        case format(tree) of {
-                            TooWide { const ref item = problem } -> {
-                                write_position(item, errors)
-                                errors.append(": cannot fit spelling in 100 columns\n")
-                                const ref message = make String(errors)
-                                return report(message)
-                            }
-                            Replacement { const ref bytes = output } -> {
-                                write_stdout(bytes)
-                                return 0
-                            }
-                        }
-                    }
+                    Complete { const ref parsed = tree } -> { return present(parsed, errors) }
+                    MisplacedItems { const ref parsed = tree } -> { return present(parsed, errors) }
                 }
             }
         }

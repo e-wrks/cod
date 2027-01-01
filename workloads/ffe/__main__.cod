@@ -2,6 +2,7 @@
 # to next after parsing, while the first concrete tree is still alive.
 using "os" { argv, exit }
 using "./Methods.cod" check_methods
+using "./Cases.cod" check_cases
 using "os/file/StandardOutput.cod" write_stdout
 using "std:exceptions" IOException
 using "cod/operators" { (==), (<) }
@@ -11,7 +12,7 @@ using "compiler/Concrete.cod" { RevisionId, ConcreteTree, CallSite, parse_concre
 using "compiler/Files.cod" read_bytes
 using "compiler/Spelling.cod" { named, text_bytes, same }
 using "compiler/Syntax.cod" { Argument, Expression, ExpressionKind }
-using "ffe/Format.cod" { FormatResult { Replacement, TooWide }, format }
+using "ffe/Format.cod" { FormatResult { Replacement, Preview, TooWide }, format }
 
 data Visit { revision:RevisionId }
 region Session { ref visit:Visit }
@@ -61,6 +62,7 @@ proc check_output(bytes:const SourceBytes in N) -> Int32 ∀[owner N] {
         ref tree:const ConcreteTree in N -> {
             check_call(tree, bytes)
             case format(tree) of {
+                Preview {} -> { return 3 }
                 TooWide {} -> { return 3 }
                 Replacement { val revision <-, const ref again = output } -> {
                     assert revision == 42:RevisionId
@@ -86,6 +88,7 @@ proc check(path:const String in T, visit:Visit in N) -> Int32 ∀[const owner T,
                         write_stdout(newer)
                         check_call(tree, input)
                         case format(tree) of {
+                            Preview {} -> { return 6 }
                             TooWide {} -> { return 6 }
                             Replacement { val revision <-, const ref bytes = output } -> {
                                 assert revision == 41:RevisionId
@@ -107,4 +110,5 @@ proc probe(path:const String in T) -> Int32 ∀[const owner T] {
 }
 
 check_methods()
+check_cases()
 exit(probe(argv[1]))

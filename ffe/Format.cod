@@ -3,17 +3,19 @@ default {}
 
 using "cod/operators" { (==), (<), (+), (-) }
 using "compiler/Concrete.cod" {
-    ConcreteTree, Occurrence, RevisionId, append_spelling, matches, Columns, Extent, Gap, Form,
-    SumPart,
+    ConcreteTree, Occurrence, RevisionId, append_item, layout_extent, following, matches,
+    Columns, Extent, Gap, Form, SumPart, CasePart,
 }
 using "string/Builder.cod" StringBuilder
 using "bytes" Bytes
 using "compiler/Spelling.cod" text_bytes
 using "./Spacing.cod" between
+using "./Cases.cod" { omit, case_gap }
 using "./Sums.cod" { SumLayout, sum_layout, sum_indent, sum_gap }
 
 export data FormatResult
     = Replacement { revision:RevisionId, const ref output:const Bytes }
+    | Preview { revision:RevisionId, const ref output:const Bytes }
     | TooWide { const ref problem:const Occurrence }
 
 data Layout { ptr prior:const Occurrence, column:Columns }
@@ -25,7 +27,9 @@ func plus(left:Columns, right:Columns) -> Columns {
 # Reserve the whole adjacent spelling before deciding to break. A break
 # inside {{ or between a minus and its numeral would change the program.
 func required(item:const Occurrence in N) -> Columns ∀[const owner N] {
-    val width <- item.extent.first
+    const ref extent = layout_extent(item)
+    val width <- extent.first
+    if (item.direct == (Misplaced:CasePart)) return width
     if (matches(item, "{") || matches(item, "[")) {
         case item.children of {
             null -> {}
@@ -62,15 +66,30 @@ func required(item:const Occurrence in N) -> Columns ∀[const owner N] {
 }
 
 func emit(item:const Occurrence in N, layout:Layout in N, indent:Columns,
-    style:SumLayout, out:StringBuilder in R)
+    style:SumLayout, prefixed:bool, out:StringBuilder in R)
     -> bool ∀[owner N, owner R] {
     val needed <- required(item)
-    if (100:Columns < item.extent.longest || 100:Columns < needed) return false
+    const ref extent = layout_extent(item)
+    if (100:Columns < extent.longest || 100:Columns < needed) return false
     case layout.prior of {
         null -> {}
         ref left:const Occurrence in N -> {
-            val gap <- between(left, item)
+            val gap <- case_gap(left, item, between(left, item))
+            if (prefixed && item.direct == (Head:CasePart)) {
+                # A missing prefix occupies exactly the same columns as a written one.
+                out.append("\n")
+                val margin <- indent
+                if (100:Columns < plus(margin, 1:Columns)) { margin <- 0:Columns }
+                for (i in 0:UInt64 .. margin:UInt64) { out.append(" ") }
+                out.append(";")
+                layout.column <- plus(margin, 1:Columns)
+                gap <- Space:Gap
+            }
             if (style != (Inline:SumLayout)) { gap <- sum_gap(style, left, item, gap) }
+            # Prefer a break before the result to stranding its terminator.
+            # Never split adjacent tokens to make room for punctuation.
+            if (item.needs_terminator && !extent.multiline && gap != (Adjacent:Gap) &&
+                needed < 100:Columns) { needed <- plus(needed, 1:Columns) }
             val width <- plus(layout.column, needed)
             if (gap == (Space:Gap)) { width <- plus(width, 1:Columns) }
             if (100:Columns < width && gap != (Blank:Gap)) {
@@ -95,35 +114,43 @@ func emit(item:const Occurrence in N, layout:Layout in N, indent:Columns,
             }
         }
     }
-    append_spelling(item, out)
-    if (item.extent.multiline) { layout.column <- item.extent.last }
-    else { layout.column <- plus(layout.column, item.extent.first) }
+    append_item(item, out)
+    if (extent.multiline) { layout.column <- extent.last }
+    else { layout.column <- plus(layout.column, extent.first) }
+    if (item.needs_terminator) {
+        if (layout.column == 100:Columns) { out.append("\n"); layout.column <- 0:Columns }
+        out.append(";")
+        layout.column <- plus(layout.column, 1:Columns)
+    }
     layout.prior = item
     return true
 }
 
 func write_items(ptr head:const Occurrence in N, layout:Layout in N, indent:Columns,
-    out:StringBuilder in R) -> ptr const Occurrence in N ∀[owner N, owner R] {
+    prefixed:bool, out:StringBuilder in R) -> ptr const Occurrence in N ∀[owner N, owner R] {
     val style <- Inline:SumLayout
     ptr cursor:const Occurrence in N = head
     while (true) {
         case cursor of {
             null -> { return null in N }
             ref item:const Occurrence in N -> {
-                val spaces <- indent
-                if (item.form == (Close:Form)) { spaces <- (indent:UInt64 - 4):Columns }
-                if (item.sum == (Head:SumPart)) { style <- sum_layout(item) }
-                if (style != (Inline:SumLayout)) { spaces <- sum_indent(style, item, spaces) }
-                if (!emit(item, layout, spaces, style, out)) return item
-                if (item.sum == (LastPayload:SumPart)) { style <- Inline:SumLayout }
-                if (item.form == (Open:Form)) {
-                    val inner <- plus(spaces, 4:Columns)
-                    case write_items(item.children, layout, inner, out) of {
-                        null -> {}
-                        ref problem:const Occurrence in N -> { return problem }
+                cursor = following(item)
+                if (!omit(item.direct, prefixed)) {
+                    val spaces <- indent
+                    if (item.form == (Close:Form)) { spaces <- (indent:UInt64 - 4):Columns }
+                    if (item.sum == (Head:SumPart)) { style <- sum_layout(item) }
+                    if (style != (Inline:SumLayout)) { spaces <- sum_indent(style, item, spaces) }
+                    if (!emit(item, layout, spaces, style, prefixed, out)) return item
+                    if (item.sum == (LastPayload:SumPart)) { style <- Inline:SumLayout }
+                    if (item.form == (Open:Form) && item.direct != (Misplaced:CasePart)) {
+                        val inner <- plus(spaces, 4:Columns)
+                        val inside <- item.direct == (PrefixedList:CasePart)
+                        case write_items(item.children, layout, inner, inside, out) of {
+                            null -> {}
+                            ref problem:const Occurrence in N -> { return problem }
+                        }
                     }
                 }
-                cursor = item.next
             }
         }
     }
@@ -133,12 +160,15 @@ func write_items(ptr head:const Occurrence in N, layout:Layout in N, indent:Colu
 export func format(tree:const ConcreteTree in R) -> ref const FormatResult in R ∀[owner R] {
     const ref out = make StringBuilder()
     const ref layout = make Layout in R { prior = null; column <- 0:Columns }
-    case write_items(tree.first, layout, 0:Columns, out) of {
+    case write_items(tree.first, layout, 0:Columns, false, out) of {
         null -> {}
         ref item:const Occurrence in R -> { return make TooWide in R { problem = item } }
     }
     case layout.prior of { null -> {}; _ -> { out.append("\n") } }
     const ref text = make String(out)
     const ref bytes = text_bytes(text) where [R -> W]
+    if (tree.placement_only) {
+        return make Preview in R { revision <- tree.revision; output = bytes }
+    }
     return make Replacement in R { revision <- tree.revision; output = bytes }
 }
