@@ -6,11 +6,12 @@ using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Concrete.cod" {
     RevisionId, ConcreteTree, CallSite, parse_concrete, reconstruct,
+    ConcreteRead { Complete, MisplacedItems, Damaged }, PartialTree, read_revision,
 }
 using "compiler/Spelling.cod" { named, same, text_bytes }
 using "compiler/Syntax.cod" {
     Unit, Routine, Parameter, Binder, BinderKind, TypeUse, FunctionType,
-    CallClause, Argument, Expression, ResultMarker, Block, Statement, StatementKind,
+    CallClause, Argument, Expression, ResultMarker, Block, Statement, StatementKind, HereInput,
 }
 using "ffe/Format.cod" { FormatResult { Replacement, Preview, TooWide }, format }
 
@@ -183,7 +184,70 @@ proc compare(marker:const String in T) -> void ∀[const owner T] {
     assert same(first, second)
 }
 
+func producer(ptr input:const Parameter in N, bytes:const SourceBytes in N, missing:bool)
+    -> ptr const Parameter in N ∀[const owner N] {
+    case input of {
+        null -> { assert false }
+        ref arg:const Parameter in N -> {
+            case arg.callback of {
+                null -> { assert false }
+                ref here_input:const HereInput in N -> {
+                    case here_input.reference of { null -> {}; _ -> { assert false } }
+                    val result <- here_input.result
+                    case here_input.view_mode of {
+                        null -> { assert false }
+                        ref mark:const ByteSpan in N -> {
+                            assert here_input.arrow.past < mark.first
+                            assert named(bytes, mark.first, mark.past, "view")
+                            assert mark.past < result.first
+                        }
+                    }
+                    if (missing) { assert result.first == result.past }
+                    else { assert named(bytes, result.first, result.past, "E") }
+                }
+            }
+            return arg.next
+        }
+    }
+    return null in N
+}
+
+func producers(unit:const Unit in N, bytes:const SourceBytes in N, missing:bool)
+    -> void ∀[const owner N] {
+    case unit.first of {
+        null -> { assert false }
+        ref head:const Routine in N -> {
+            result_mode(head, bytes)
+            ptr other:const Parameter in N = producer(head.parameters, bytes, missing)
+            case producer(other, bytes, false) of { null -> {}; _ -> { assert false } }
+        }
+    }
+}
+
+proc choice(first:const String in T, missing:bool) -> void ∀[const owner T] {
+    const ref out = make StringBuilder()
+    out.append("proc choice(here first() -> view # result\n ")
+    out.append(first)
+    out.append(", here second() -> view E) -> view E ∀[E] { return first() }")
+    const ref text = make String(out)
+    const ref bytes = text_bytes(text) where [here -> W]
+    const ref read = read_revision(bytes, 5:RevisionId)
+    case read of {
+        Damaged { const ref part = partial } -> {
+            assert missing
+            producers(part.syntax, bytes, true)
+        }
+        Complete { const ref item = tree } -> {
+            assert missing == false
+            producers(item.syntax, bytes, false)
+        }
+        MisplacedItems {} -> { assert false }
+    }
+}
+
 export proc check_generics() -> void {
+    choice("E", false)
+    choice("", true)
     compare("forall ")
     compare("∀")
     const ref source = make StringBuilder()

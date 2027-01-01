@@ -413,6 +413,15 @@ func callback_result(out:StringBuilder in D, text:const String in S, callback:co
     append_written(out, text, callback.arrow.first, callback.arrow.past)
     assert callback.arrow.past <= callback.result.first
     val last <- callback.result
+    case callback.view_mode of {
+        null -> {}
+        ref mark:const ByteSpan in N -> {
+            case callback.reference of { null -> {}; _ -> { assert false } }
+            assert callback.arrow.past <= mark.first && mark.past <= callback.result.first
+            append_written(out, text, mark.first, mark.past)
+            out.append(" ")
+        }
+    }
     case callback.reference of {
         null -> {}
         ref detail:const HereReference in N -> {
@@ -1466,6 +1475,7 @@ func cap_contract(out:StringBuilder in D, text:const String in S, member:const C
                     assert member.name.past <= cb.parentheses.first
                     callback_inputs(out, text, cb)
                     case cb.reference of { null -> {}; _ -> { assert false } }
+                    case cb.view_mode of { null -> {}; _ -> { assert false } }
                     case cb.failure of { null -> {}; _ -> { assert false } }
                     cap_result(out, text, member, cb.arrow, cb.result)
                 }
