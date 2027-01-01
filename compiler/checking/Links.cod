@@ -6,8 +6,8 @@ using "pcl" ByteSpan
 using "./../Spelling.cod" { named, same_word, copy_span }
 using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Statement, Member }
 using "./../Formation.cod" { same_key, DefinitionKey, ProductSlot, ProductField, PresenceBinding, LocalUse }
-using "./../formation" MethodType { RequiredProduct, NullableProduct, ProductType }
-using "./Calls.cod" { Substitution, ProductReceipt, ProductMatch, Projection, Computation, ValueSlot, ValueAction, Application, ResultOwner, formal, CallInput, CheckedValue, selected_result }
+using "./../formation" { FormalInput, MethodType { RequiredProduct, NullableProduct, ProductType } }
+using "./Calls.cod" { copied_product, Substitution, ProductReceipt, ProductMatch, Projection, Computation, ValueSlot, ValueAction, Application, ResultOwner, formal, CallInput, CheckedValue, selected_result }
 using "./Entries.cod" { Checking, allocator }
 using "./Locals.cod" { Environment, owner_role, borrow_owner, bound_slot, matches_owner, matches_local_role, bound_by, bound_value }
 using "./Regions.cod" result_input
@@ -15,33 +15,51 @@ using "./Scalars.cod" { Context, nullable_field, matched_slot, nullable_call, pl
 
 # A nullable parameter supplies its own role even on absence.
 # A field uses the receiver's owner and a call uses its selected argument.
-func nullable_owner(env:const Environment in N, value:const CheckedValue in N,
-    target:const DefinitionKey in N, limited:bool) -> ptr const CallInput in N ∀[const owner N] {
+func source_owner(env:const Environment in N, value:const CheckedValue in N,
+    target:const DefinitionKey in N, limited:bool, matching:bool) -> ptr const CallInput in N ∀[const owner N] {
     case value.projection of {
         null -> {}
         ref link:const Projection in N -> { return nullable_field(env, link, target, limited) }
     }
     if (value.operation_kind == (PendingCall:ValueAction)) return nullable_call(value, target, limited)
     if (value.operation_kind != (ReadSlot:ValueAction)) return null in N
-    case value.target of {
-        NullableProduct { const ref key = product, val readonly <-, } -> {
-            if (!same_key(key, target) || (readonly && !limited)) return null in N
-        }
-        _ -> { return null in N }
-    }
     case value.slot of {
         null -> { return null in N }
-        ref prior:const ValueSlot in N -> { return prior.input }
+        ref prior:const ValueSlot in N -> {
+            case value.target of {
+                NullableProduct { const ref key = product, val readonly <-, } -> {
+                    if (!same_key(key, target) || (readonly && !limited)) return null in N
+                    return prior.input
+                }
+                # A pointer can start on a required input. A presence
+                # test still needs a nullable subject.
+                ProductType { const ref key = product } -> {
+                    if (matching || copied_product(prior) || !same_key(key, target)) return null in N
+                    case prior.input of {
+                        null -> { return null in N }
+                        ref arg:const CallInput in N -> {
+                            case arg.formal of {
+                                null -> { return null in N }
+                                ref param:const FormalInput in N -> { if (param.readonly && !limited) return null in N }
+                            }
+                            return arg
+                        }
+                    }
+                }
+                _ -> { return null in N }
+            }
+        }
     }
 }
 
-func nullable_source(ctx:Context in N, check:Checking in N, env:Environment in N,
+func link_source(ctx:Context in N, check:Checking in N, env:Environment in N,
     expr:const Expression in N, target:const DefinitionKey in N, role:ByteSpan, readonly:bool,
     ptr binding:const PresenceBinding in N) -> ptr const CallInput in N ∀[owner N] {
     case checked_operand(ctx, check, env, expr) of {
         null -> { return null in N }
         ref value:const CheckedValue in N -> {
-            case nullable_owner(env, value, target, readonly) of {
+            val matching <- case binding of { null -> false; _ -> true }
+            case source_owner(env, value, target, readonly, matching) of {
                 null -> { return null in N }
                 ref input:const CallInput in N -> {
                     if (!matches_local_role(ctx.facts, ctx.source, input, role)) return null in N
@@ -61,13 +79,13 @@ func nullable_source(ctx:Context in N, check:Checking in N, env:Environment in N
 
 func slot_source(ctx:Context in N, check:Checking in N, env:Environment in N,
     slot:const ProductSlot in N, expr:const Expression in N) -> ptr const CallInput in N ∀[owner N] {
-    return nullable_source(ctx, check, env, expr, slot.target, slot.owner_name, slot.readonly, null in N)
+    return link_source(ctx, check, env, expr, slot.target, slot.owner_name, slot.readonly, null in N)
 }
 
 export func bind_subject(ctx:Context in N, check:Checking in N, env:Environment in N,
     expr:const Expression in N, binding:const PresenceBinding in N) -> bool ∀[owner N] {
     case binding.axis of { null -> {}; _ -> { return false } }
-    return case nullable_source(ctx, check, env, expr, binding.target, binding.owner_name, binding.readonly, binding) of {
+    return case link_source(ctx, check, env, expr, binding.target, binding.owner_name, binding.readonly, binding) of {
         null -> false
         _ -> true
     }
