@@ -876,8 +876,14 @@ func required_input(call:const Application in N, target:const DefinitionKey in N
 
 export func accepts_match(match:const FieldMatch in N, target:const DefinitionKey in N, slot:const FormalInput in N)
     -> bool ∀[const owner N] {
-    return same_key(match.binding.target, target) &&
-        (!match.binding.readonly || slot.readonly) && grants(match.owner_input, slot)
+    # The match supplies the target and its access. Its owner can be
+    # witnessed by a different target, such as a readonly session
+    # that allocated a writable draft and its entries.
+    if (!same_key(match.binding.target, target) || (match.binding.readonly && !slot.readonly)) return false
+    return case match.owner_input.formal of {
+        null -> false
+        ref role:const FormalInput in N -> !slot.requires_allocation || role.requires_allocation
+    }
 }
 
 export func accepts_loan(loan:const RequiredLoan in N, target:const DefinitionKey in N, slot:const FormalInput in N)
