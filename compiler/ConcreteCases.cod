@@ -4,7 +4,9 @@ default {}
 using "bytes" { ByteOffset, ByteLength, (-) }
 using "cod/operators" { (==), (<) }
 using "pcl" { SourceBytes, ByteSpan }
-using "./Syntax.cod" { CaseItems, CaseArm, CaseGuard, Block, Statement, Expression, ExpressionKind }
+using "./Syntax.cod" {
+    CaseItems, CaseArm, CaseGuard, Block, Statement, Expression, ExpressionKind, Argument,
+}
 using "./ConcreteContracts.cod" { ContractParts, installations, value_contracts }
 
 export enum CasePart:UInt8 {
@@ -61,7 +63,8 @@ func negative_boundary(boundaries:Boundaries in N, arm:const CaseArm in N,
     }
 }
 
-export func mark(parts:Parts in N, boundaries:Boundaries in N, contracts:ContractParts in N,
+export func mark(here incomplete(ref item:const Argument in N) -> void,
+    parts:Parts in N, boundaries:Boundaries in N, contracts:ContractParts in N,
     items:const CaseItems in N, opening:ByteOffset, closing:ByteOffset,
     source:const SourceBytes in N)
     -> void ∀[owner N] {
@@ -85,17 +88,21 @@ export func mark(parts:Parts in N, boundaries:Boundaries in N, contracts:Contrac
                     ref guard:const CaseGuard in N -> {
                         case guard.test of {
                             null -> {}
-                            ref test:const Expression in N -> { value_contracts(contracts, test) }
+                            ref test:const Expression in N -> {
+                                value_contracts(incomplete, contracts, test)
+                            }
                         }
                     }
                 }
                 case arm.body of {
                     null -> {}
-                    ref body:const Block in N -> { installations(contracts, body.body) }
+                    ref body:const Block in N -> { installations(incomplete, contracts, body.body) }
                 }
                 case arm.value of {
                     null -> {}
-                    ref value:const Expression in N -> { value_contracts(contracts, value) }
+                    ref value:const Expression in N -> {
+                        value_contracts(incomplete, contracts, value)
+                    }
                 }
                 val at <- start(arm)
                 val limit <- closing
