@@ -13,6 +13,44 @@ production parser read? What can a project publish in its receiving
 module world? Which CoD operations can the Lean seed build and run
 when an author uses them **inside** the parser or its libraries?
 
+### Link unit steps in the result owner
+
+At [809f6831](https://github.com/e-wrks/cod/tree/809f6831544546afb976cbc41b94deaedfc9d7bb),
+the [bounded construction caller](#keep-the-unit-separate-from-the-parentheses)
+uses the complete [quantity rule](grammar/types/Applications.cod#L24).
+The ordinary type argument supplies PlainType and rejects a star at
+the required close. Changing only the site argument to FormalType
+distinguishes three spellings. In `T(m)` the conversion link is absent.
+In `T(m*)` it points to a conversion with no steps. In
+`T(m* <- cm <- mm)` the list records cm and then mm. This tests the
+reader. Choosing the conversion to apply at a call remains separate.
+See CoD v0.13.1 [units and nominal scalar domains](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#units-and-nominal-scalar-domains).
+
+The [checked body](checking/Sequence.cod#L1569) retains the result
+owner supplied by its caller. The [placement](Values.cod#L369)
+requires that grant and a placed result. The [function entry](ValueEmission.cod#L1339)
+names the incoming controller once using the routine's own declaration
+site. Each reached make reserves in that document. The present arm
+keeps the offset selected by matching last. Its write to previous.next
+uses the current backing. A failed conversion allocation leaves the
+linked steps in place and delivers no Quantity. See CoD v0.13.1
+[owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#owner-qualified-construction).
+
+At each packaged level (`-O0`, `-O2`), 2,848 comparisons used PlainType
+and 4,192 used FormalType. Three further sets of 4,192 per level moved
+both links to the front of their records, selected last instead of
+first in the conversion, or rebound last to the new step before writing
+previous.next. Only the second changed the list reachable from the
+conversion. Checks included UTF-8, missing units, comments, nested
+arguments, matching 32- and 64-bit links, movement and failure at each
+reservation. A separate attempt to clear last to null in that arm and
+the intact collect caller both withheld output.
+
+With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `f4fc9955` and cod `e04a6cfc` read all 137
+sources including 24 pcl through EOF, 2,265,154 and 2,265,136 bytes.
+Both stopped at preparation with status 1.
+
 ### Keep the unit separate from the parentheses
 
 At [7167adb9](https://github.com/e-wrks/cod/tree/7167adb9bfb43e9cf559f9e2c63d3d75c23ebff0),

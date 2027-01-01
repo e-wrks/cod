@@ -1048,10 +1048,6 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                         if (step.kind == (ReferenceAssignment:StatementKind) && value.operation_kind == (NewRecord:ValueAction) && !value.managed) {
                             acquire_scratch(out, value.id)
                         }
-                        if (value.operation_kind == (NewRecord:ValueAction) && value.forward_destination) {
-                            numbered(out, "  %data", value.binder)
-                            out.append(" = getelementptr i8, ptr %destination, i64 0\n")
-                        }
                         if (step.kind == (ViewBinding:StatementKind)) {
                             numbered(out, "  %view", step.binder)
                             out.append(" = alloca { ptr, i64 }, i64 ")
@@ -1340,6 +1336,10 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
                 parameters(out, fn, true)
                 out.append(") {\n")
                 parameters(out, fn, false)
+                if (fn.result == (PlacedResult:ResultForm)) {
+                    numbered(out, "  %data", fn.site.first)
+                    out.append(" = getelementptr i8, ptr %destination, i64 0\n")
+                }
                 val cleanup <- case fn.cleanup of { null -> false; _ -> true }
                 if (owns_transfer(fn)) {
                     out.append("  %transfer = alloca i1\n  store i1 false, ptr %transfer\n")

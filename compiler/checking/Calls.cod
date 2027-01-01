@@ -97,7 +97,8 @@ export data Computation {
     # A supplied body reads fixed loans from its lexical environment.
     # The current effects instead follow the path of invocation.
     ptr supply:const CallInput, ptr installation:const Actions,
-    ptr decisions:const SumMatch, ptr slots:const ValueSlot, ptr values:const CheckedValue
+    ptr decisions:const SumMatch, ptr slots:const ValueSlot, ptr values:const CheckedValue,
+    ptr destination:const ResultOwner
 }
 
 export func formal(facts:const Computation in N, input:const CallInput in N) -> ptr const ValueSlot in N ∀[const owner N] {
@@ -280,7 +281,7 @@ export data SumMatch {
 # A direct make can use an ordinary input or the caller-supplied
 # destination. Only the former names a parameter of this body.
 export data ResultBuild {
-    site:ByteOffset, const ref fields:const Initializers, ptr anchor:const CallInput,
+    const ref fields:const Initializers, ptr anchor:const CallInput,
 }
 
 export data Actions {
