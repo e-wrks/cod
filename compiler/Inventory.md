@@ -13,6 +13,53 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Supply the filename array to discovery
+
+[Parsing a source](Revision.cod#L183-L193) first copies the path
+to an array in the module world W. The request callback needs this
+array along with the source bytes and the current request. Equal
+lengths do not make these inputs interchangeable. See CoD v0.13.1
+[Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults).
+
+[Supply](checking/Entries.cod#L237-L257) retains the fixed declaration.
+[Argument checking](checking/Locals.cod#L383-L437) can select it in
+the immediate callback without occupying the callback’s own array
+binding. [Preparation](Values.cod#L3978-L3995) checks the producing
+call and allocator in the supplying activation. The [saved pair](Values.cod#L4163-L4190)
+carries the controller and offset. A [forwarded argument](Values.cod#L4446-L4465)
+continues to use its own formal.
+
+The [shared record positions](GroupCalls.cod#L319-L350) must be
+independent of that optional capture. At [e8165f31](https://github.com/e-wrks/cod/commit/e8165f3110f800e881f62203d2ec0ff31b82ccd8)
+a nested callback using a separate `Resolutions` in D read component
+13, where the outer callback stored the filename in W. The callee
+entry check failed before the write. Keeping the records first
+puts the record at 13 and the filename at 14 in that example. The
+nested check then passed 4,392 cases at both packaged levels combined.
+
+At [b02f461b](https://github.com/e-wrks/cod/tree/b02f461b31f2964b9046933f40074c6e53e9681a)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `6e1d0219` and cod `8c6b6567`.
+Both read 137 sources including 24 pcl through EOF (2,505,506
+and 2,505,488 bytes), then stopped at preparation with status 1
+and no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
+
+Eleven private 32-bit saves passed 759 checks per command. The
+request cases kept the shortened declaration reader below and used
+a full callback scope. Seven instrumented modules passed 30,168
+checks at packaged `-O0` and `-O2`, moving W at callee entry and
+refusing each allocation in turn. With `界界界界/__main__.cod` and
+`using "a" x; import "a" y`, both arrays contained 25 bytes.
+The filename remained the same across two different request targets.
+Exchanging the source and filename positions preserved both.
+
+These saves include the seven actuals of [discovery](Discovery.cod#L338-L347)
+with a shortened body returning null. They do not invoke
+[the file request](Discovery.cod#L229-L241). The original request
+braces, the intact callee and a direct byte subscript each withheld
+output in separate controls.
+
 ### Pass a committed request to discovery
 
 The [selection reader](grammar/Selections.cod#L358-L381) links
@@ -22,10 +69,10 @@ on, the original match belongs to a different invocation. See CoD
 v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
 and [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults).
 
-[Checking](checking/Locals.cod#L429-L448) follows the received
+[Checking](https://github.com/e-wrks/cod/blob/1554ad98dd59abbeee6dd684d98a84b17ceda039/compiler/checking/Locals.cod#L429-L448) follows the received
 parameter. Its [formal](checking/Calls.cod#L935-L958) determines
 the product and permissions. The [owner check](checking/Calls.cod#L645-L673)
-can follow that same input to the supplying unit. [Preparation](Values.cod#L3868-L3921)
+can follow that same input to the supplying unit. [Preparation](https://github.com/e-wrks/cod/blob/1554ad98dd59abbeee6dd684d98a84b17ceda039/compiler/Values.cod#L3868-L3921)
 loads the controller and offset of the current parameter. Only
 a direct match reads the original arm slot.
 
@@ -115,8 +162,8 @@ the declared access and the actual owner. If the owner input
 was [created by the relay](checking/Installations.cod#L215-L254),
 its [creation](checking/Calls.cod#L152-L165) must belong to that
 activation and its allocator must be one of the relay inputs.
-[Preparation](Values.cod#L2284-L2317) checks the identical field
-read on the received input. [Invocation](Values.cod#L2436-L2455)
+[Preparation](https://github.com/e-wrks/cod/blob/1554ad98dd59abbeee6dd684d98a84b17ceda039/compiler/Values.cod#L2284-L2317) checks the identical field
+read on the received input. [Invocation](https://github.com/e-wrks/cod/blob/1554ad98dd59abbeee6dd684d98a84b17ceda039/compiler/Values.cod#L2436-L2455)
 passes the current offset once with its controller.
 [Ordinary analysis](FileResponse.cod#L290-L296) already requires
 matching document and lexical widths. It now records the document
@@ -192,7 +239,7 @@ an inner declaration still withheld output.
 
 A separate mixed-storage limit remains. With an earlier null
 pointer in `here` and a later null pointer in N,
-[activation](Values.cod#L2705-L2714) sees only the latest link.
+[activation](https://github.com/e-wrks/cod/blob/1554ad98dd59abbeee6dd684d98a84b17ceda039/compiler/Values.cod#L2705-L2714) sees only the latest link.
 LLVM rejected the undefined `%scratch` and no executable was
 produced. Neither pointer in the real caller needs lexical storage.
 
@@ -206,8 +253,8 @@ their own bytes in place. Readonly access alone gives no such
 guarantee. See CoD v0.13.1 [Immutable text](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/String.md#immutable-text)
 and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
 
-The [indexed argument](checking/Entries.cod#L295-L300)
-retains its read through each [relay](checking/Locals.cod#L697-L743).
+The [indexed argument](https://github.com/e-wrks/cod/blob/1554ad98dd59abbeee6dd684d98a84b17ceda039/compiler/checking/Entries.cod#L295-L300)
+retains its read through each [relay](https://github.com/e-wrks/cod/blob/1554ad98dd59abbeee6dd684d98a84b17ceda039/compiler/checking/Locals.cod#L697-L743).
 [Preparation](GroupCalls.cod#L84-L98) follows the same read
 back to the expression that established it. The existing
 [supplied input](https://github.com/e-wrks/cod/blob/c180bc941f5a5b9fb38357ef4586306ddb125b4d/compiler/Values.cod#L4049-L4086) carries the parameter’s
