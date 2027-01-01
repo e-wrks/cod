@@ -38,13 +38,16 @@ export enum ResultForm:UInt8 { ScalarResult, VoidResult, PlacedResult, Immediate
 export data Handler { id:ValueId, answer:bool }
 # Only ordinary free calls have a reusable body here. A graph belongs
 # to one read, with one declaring interpretation for these methods.
-data ClosedBody { ordinal:BodyOrdinal, edge:ByteLength, sequence:bool }
+data ClosedBody {
+    ordinal:BodyOrdinal, edge:ByteLength, sequence:bool,
+    const ref target:const Function, ptr next:const ClosedBody,
+}
 # In a body returning a record, only the selected role may have
 # a different layout from the other inputs. Its binder belongs to
 # this declaration and must be selected again at a forwarding call.
 export data Function {
     storage_edge:ByteLength, ptr result_binder:const ByteSpan,
-    ptr reuse:const ClosedBody,
+    ptr closed:const ClosedBody,
     id:ValueId, package:Package, const ref file:const SourceBytes, site:ByteSpan,
     result:ResultForm, storage:StorageUse, transfer:bool, installed:bool, ptr cleanup:const Step, ptr handler:const Handler, ptr captures:LoanSlot, ptr slots:const Slot, ptr body:Step, ptr next:const Function,
 }
@@ -2269,6 +2272,21 @@ func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const 
     return false
 }
 
+# Inherit the completed descendants only at publication. Restoring
+# graph.first after a failed preparation then restores both lists.
+func publish(graph:Functions in G, fn:Function in G) -> void ∀[owner G] {
+    fn.next = graph.first
+    fn.closed = closed_bodies(graph)
+    graph.first = fn
+}
+
+func closed_bodies(graph:const Functions in G) -> ptr const ClosedBody in G ∀[const owner G] {
+    case graph.first of {
+        null -> { return null in G }
+        ref latest:const Function in G -> { return latest.closed }
+    }
+}
+
 func body(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, edge:ByteLength, storage_edge:ByteLength, ptr routine:const Actions in N, package:Package, filename:const SourceBytes in N,
     site:ByteSpan, block:const Block in N, result:ResultForm, ptr provider:const Actions in N, ptr layout:const ByteSpan in G)
@@ -2276,7 +2294,7 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     const ref fn = make Function in G {
         id <- fresh(graph); package <- package; file = copy_bytes(filename) where [G -> S]
         site <- site; result <- result
-        storage_edge <- storage_edge; result_binder = layout; reuse = null; storage <- NoStorage:StorageUse; transfer <- false; installed <- false; cleanup = null; handler = null; captures = null; slots = null; body = null; next = null
+        storage_edge <- storage_edge; result_binder = layout; closed = null; storage <- NoStorage:StorageUse; transfer <- false; installed <- false; cleanup = null; handler = null; captures = null; slots = null; body = null; next = null
     }
     case routine of {
         null -> {}
@@ -2337,8 +2355,7 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
             if (!activation(fn, actions)) { graph.first = completed; return null in G }
         }
     }
-    fn.next = graph.first
-    graph.first = fn
+    publish(graph, fn)
     return fn
 }
 
@@ -2540,19 +2557,15 @@ func reusable_body(entry:const ReachedText in N, call:const Application in N, me
 
 func previous_function(graph:const Functions in G, method:const FreeMethod in N,
     edge:ByteLength, result:ResultForm, sequence:bool) -> ptr const Function in G ∀[const owner G, const owner N] {
-    ptr cursor:const Function in G = graph.first
+    ptr cursor:const ClosedBody in G = closed_bodies(graph)
     while (true) {
         case cursor of {
             null -> { return null in G }
-            ref fn:const Function in G -> {
-                case fn.reuse of {
-                    null -> {}
-                    ref key:const ClosedBody in G -> {
-                        if (key.ordinal == method.ordinal && key.edge == edge && key.sequence == sequence &&
-                            fn.result == result && fn.package == method.package && same(fn.file, method.filename)) return fn
-                    }
-                }
-                cursor = fn.next
+            ref key:const ClosedBody in G -> {
+                const ref fn = key.target
+                if (key.ordinal == method.ordinal && key.edge == edge && key.sequence == sequence &&
+                    fn.result == result && fn.package == method.package && same(fn.file, method.filename)) return fn
+                cursor = key.next
             }
         }
     }
@@ -2582,7 +2595,10 @@ func ordinary_function(graph:Functions in G, entry:const ReachedText in N, call:
         null -> { return null in G }
         ref fn:Function in G -> {
             if (reusable && !fn.installed) {
-                fn.reuse = make ClosedBody in G { ordinal <- method.ordinal; edge <- edge; sequence <- sequence }
+                fn.closed = make ClosedBody in G {
+                    ordinal <- method.ordinal; edge <- edge; sequence <- sequence
+                    target = fn; next = fn.closed
+                }
             }
             return fn
         }
@@ -2657,14 +2673,14 @@ export func decision(graph:Functions in G, entry:const ReachedText in N, call:co
                             const ref fn = make Function in G {
                                 id <- fresh(graph); package <- method.package; file = copy_bytes(method.filename) where [G -> S]
                                 result <- ScalarResult:ResultForm; site <- make ByteSpan { first <- expr.first; past <- expr.past }
-                                storage_edge <- 0:ByteLength; result_binder = null; reuse = null; storage <- NoStorage:StorageUse; transfer <- false; installed <- false; cleanup = null; handler = null; captures = null; slots = make Slot in G { passing <- OrdinarySlot:Passing; pair <- false; binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
+                                storage_edge <- 0:ByteLength; result_binder = null; closed = null; storage <- NoStorage:StorageUse; transfer <- false; installed <- false; cleanup = null; handler = null; captures = null; slots = make Slot in G { passing <- OrdinarySlot:Passing; pair <- false; binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
                                 body = make Step in G {
                                     match_owner = null; loans = null; arms = null; answer = null; kind <- Return:StatementKind; id <- fresh(graph); binder <- 0:ByteOffset; value = value
                                     limit = null; destination = null; group = null; alternative = null; next = null
                                 }
-                                next = graph.first
+                                next = null
                             }
-                            graph.first = fn
+                            publish(graph, fn)
                             return fn
                         }
                     }
