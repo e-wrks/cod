@@ -365,14 +365,28 @@ func remember(calls:Calls in N, heads:CallbackHeads in N,
     }
 }
 
+# collect_sites delivers closed lists after grammar and placement reports.
+# A committed arm can still contain recovered syntax. Only a complete
+# read or a placement-only preview can index parameter sites for layout.
+func intact(run:const ParseSession in P, source:const SourceBytes in N, cases:const CaseIndex in N)
+    -> bool ∀[const owner P, const owner N] {
+    val success <- run.outcome == (ConsumedSuccess:ParseOutcome) ||
+        run.outcome == (EmptySuccess:ParseOutcome)
+    return success && run.state.offset == source.size &&
+        (run.state.registered == 0 || cases.placement_only)
+}
+
 proc read_syntax(unit:Unit in N, snapshot:Snapshot in N, cases:CaseIndex in N,
     parts:Parts in N, boundaries:Boundaries in N, kept:KeptEnds in N,
-    run:ParseSession in P, issue:Diagnostic in P)
+    contracts:ContractParts in N, run:ParseSession in P, issue:Diagnostic in P)
     -> ref const DiagnosticBundle in P ∀[owner N, owner P] {
     return with_progress() where [DiagnosticBundle -> T, P -> O] {{
         const ref placement = diagnostic_scratch(issue)
         ptr pending:Chain in N = collect_sites((site) => {
-            mark(parts, boundaries, site.items, site.opening, site.closing, snapshot.bytes)
+            if (intact(run, snapshot.bytes, cases)) {
+                mark(parts, boundaries, contracts, site.items, site.opening, site.closing,
+                    snapshot.bytes)
+            }
         }, (request) => {}, (entry) => {
             # All grammar registrations precede this walk. Keep the final
             # syntax failure intact while reporting a misplaced item.
@@ -402,10 +416,9 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
     const ref cases = make CaseIndex in N {
         parts = parts; boundaries = boundaries; kept = kept; placement_only <- false
     }
+    const ref contracts = make ContractParts(source.size, Ordinary:ContractPart) in N
     const ref reports = read_syntax(unit, snapshot, cases, parts, boundaries, kept,
-        run.session, run.issue)
-    val success <- run.session.outcome == (ConsumedSuccess:ParseOutcome) ||
-        run.session.outcome == (EmptySuccess:ParseOutcome)
+        contracts, run.session, run.issue)
     # Join callback heads by position. The visitor's order is immaterial.
     const ref calls = make Calls in N { first = null }
     const ref heads = make CallbackHeads(source.size, 0) in N
@@ -416,14 +429,12 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
             assert rendered
         }
     }
-    if (!success || run.session.state.offset != source.size ||
-        (reports.size != 0 && !cases.placement_only)) {
+    if (!intact(run.session, source, cases)) {
         const ref partial = make PartialTree in N {
             revision <- revision; syntax = unit; calls = calls.first; snapshot = snapshot
         }
         return make Damaged in N { partial = partial }
     }
-    const ref contracts = make ContractParts(source.size, Ordinary:ContractPart) in N
     mark_contracts(contracts, unit)
     const ref cursor = make Cursor in N {
         contracts = contracts

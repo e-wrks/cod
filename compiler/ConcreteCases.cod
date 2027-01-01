@@ -4,7 +4,8 @@ default {}
 using "bytes" { ByteOffset, ByteLength, (-) }
 using "cod/operators" { (==), (<) }
 using "pcl" { SourceBytes, ByteSpan }
-using "./Syntax.cod" { CaseItems, CaseArm, Statement, Expression, ExpressionKind }
+using "./Syntax.cod" { CaseItems, CaseArm, Block, Statement, Expression, ExpressionKind }
+using "./ConcreteContracts.cod" { ContractParts, installations }
 
 export enum CasePart:UInt8 {
     Ordinary, PlainList, PrefixedList, ListEnd, Head, Prefix, PrefixedHead,
@@ -60,7 +61,7 @@ func negative_boundary(boundaries:Boundaries in N, arm:const CaseArm in N,
     }
 }
 
-export func mark(parts:Parts in N, boundaries:Boundaries in N,
+export func mark(parts:Parts in N, boundaries:Boundaries in N, contracts:ContractParts in N,
     items:const CaseItems in N, opening:ByteOffset, closing:ByteOffset,
     source:const SourceBytes in N)
     -> void ∀[owner N] {
@@ -79,6 +80,10 @@ export func mark(parts:Parts in N, boundaries:Boundaries in N,
         case cursor of {
             null -> { return }
             ref arm:const CaseArm in N -> {
+                case arm.body of {
+                    null -> {}
+                    ref body:const Block in N -> { installations(contracts, body.body) }
+                }
                 val at <- start(arm)
                 val limit <- closing
                 ptr prior:const Statement in N = null

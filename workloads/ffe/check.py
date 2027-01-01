@@ -110,6 +110,23 @@ def cases(command, path):
         preview("; 1 -> {} audit()" + gap + "true -> 1", "    ; 1 -> {}\n    audit(); # hi\n    ; true -> 1")
     preview("; 1 -> {} audit(); ; # hi\n true -> 1", "    ; 1 -> {}\n    audit();\n    ; # hi\n    true -> 1")
 
+    # A nested case is a committed site even within a preserved statement.
+    # Only the sibling outside that statement may change on the preview.
+    local = "effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {}"
+    marked = local.replace("[arg", "∃[arg")
+    for method in (local, marked):
+        check("true -> { " + method + " }", "    true -> { " + marked + " }")
+        check("; 1 -> {{ " + method + " }} _ -> throw;",
+              "    ; 1 -> {{ " + marked + " }}\n    ; _ -> throw;")
+    verbatim = "audit(  case y of { true -> { effect @g([arg P,A->P]action k:[P->B]in G)->B{} } }  );"
+    preview(verbatim + " ; true -> { " + local + " }",
+            "    " + verbatim + "\n    ; true -> { " + marked + " }")
+    committed = "case x of { true -> { " + local + " } }"
+    for suffix, reason in [("\nval bad <- ;", b"2:12: error"), ("\nmore(", b"unexpected end of input")]:
+        path.write_text(committed + suffix)
+        result = invoke(command, path)
+        assert result.returncode == 1 and not result.stdout and reason in result.stderr, result
+
     misplaced = "case x of { audit( 7 ); true -> 1 }"
     for suffix, error in [("\nval x <- ;", b"2:10: error"), ("\nmore(", b"unexpected end of input"),
                           ("\n#" + "界" * 100, b"2:1: cannot fit")]:
