@@ -28,7 +28,7 @@ func digit(value:Rune) -> bool {
 }
 
 # A comment is still UTF-8 source. Stop at a damaged byte even inside one.
-func skip(source:const SourceBytes in I, first:ByteOffset, limit:ByteOffset) -> val ByteSpan ∀[const owner I] {
+export func skip(source:const SourceBytes in I, first:ByteOffset, limit:ByteOffset) -> val ByteSpan ∀[const owner I] {
     val at <- first
     val comment <- false
     val end <- first
