@@ -630,7 +630,7 @@ func binding_at(names:const EntryNames in N, item:const Statement in N)
 
 # A wildcard tests the current offset without introducing a loan.
 func test_link(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
-    item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
+    item:const Statement in N, expr:const Expression in N, terminal:bool) -> bool ∀[owner N] {
     if (expr.kind == (Field:ExpressionKind)) {
         case checked_operand(ctx, check, env, expr) of {
             null -> { return false }
@@ -661,8 +661,8 @@ func test_link(ctx:Context in N, check:Checking in N, env:Environment in N, name
                 null -> { return false }
                 ref other:const CaseArm in N -> {
                     if (!named(ctx.source, other.head.first, other.head.past, "_")) return false
-                    return arm(ctx, check, env, names, absent.body, false) &&
-                        arm(ctx, check, env, names, other.body, false)
+                    return arm(ctx, check, env, names, absent.body, terminal) &&
+                        arm(ctx, check, env, names, other.body, terminal)
                 }
             }
         }
@@ -967,11 +967,11 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         OwnedHandle -> { return own_resource(ctx, check, env, names, item, expr) }
         Match -> {
             if (expr.kind == (Call:ExpressionKind)) return match_call(ctx, check, env, item)
+            val terminal <- outer && returns_from_match(ctx, item, expr)
             case binding_at(names, item) of {
-                null -> { return test_link(ctx, check, env, names, item, expr) }
+                null -> { return test_link(ctx, check, env, names, item, expr, terminal) }
                 ref binding:const PresenceBinding in N -> {
                     if (expr.kind == (Field:ExpressionKind)) {
-                        val terminal <- outer && returns_from_match(ctx, item, expr)
                         return bind_field(ctx, check, env, expr, binding) &&
                             arm(ctx, check, env, names, binding.absent.body, terminal) &&
                             arm(ctx, check, env, names, binding.arm.body, terminal)

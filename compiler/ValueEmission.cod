@@ -813,7 +813,9 @@ func branch(out:StringBuilder in O, step:const Step in G, condition:ValueId, hol
             out.append("\n")
         }
     } else {
-        arm(out, id, step.group, step.kind == (Loop:StatementKind), hold):void
+        # A wildcard match uses a branch without a binding. Its arms
+        # can both return, just as they can with a named target.
+        terminal <- arm(out, id, step.group, step.kind == (Loop:StatementKind), hold)
     }
     tag(out, "no", id)
     if (arm(out, id, step.alternative, false, hold) && terminal) return true
@@ -1100,7 +1102,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                                 return true
                             }
                             Iteration -> { loop(out, step, value.id, hold) }
-                            Branch -> { branch(out, step, value.id, hold):void }
+                            Branch -> { if (branch(out, step, value.id, hold)) return true }
                             Match -> {
                                 case step.arms of {
                                     null -> { if (branch(out, step, value.id, hold)) return true }

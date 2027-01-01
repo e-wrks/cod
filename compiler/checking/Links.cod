@@ -444,6 +444,6 @@ export func rebind(ctx:Context in N, check:Checking in N, env:Environment in N, 
     }
     return case field_link(ctx, check, env, link.slot, expr) of {
         null -> false
-        ref source:const CallInput in N -> source is local_owner(link)
+        ref source:const CallInput in N -> shares_owner(ctx, local_owner(link), source)
     }
 }
