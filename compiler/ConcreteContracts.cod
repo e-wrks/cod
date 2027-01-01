@@ -8,7 +8,7 @@ using "./Syntax.cod" {
     Unit, Routine, MethodGroup, Parameter, ArgumentDemand, HereInput, Knowhow, KnowhowOperation,
     Statement, Block, InstallationSite, LocalMethod, HandlerList, CatchClause, FinallyClause,
     MethodArms, MethodArm, ArmBody { BracedMethod, BareMethod },
-    Argument, Expression, ExpressionKind, CallbackLiteral, CallbackHead,
+    Argument, Expression, ExpressionKind, Alternatives, CallbackLiteral, CallbackHead,
 }
 
 export enum ContractPart:UInt8 { Ordinary, Written, Insert, Inside, Action, Label, SuppliedHead }
@@ -61,14 +61,26 @@ func literal_contracts(parts:ContractParts in N, value:const Expression in N)
     }
 }
 
-# Follow only written parentheses. Other expressions can also have a
-# child. In particular, leave operator chains for the defining vocabulary.
+# A group's operand and a conditional's test are written children.
+# Other child links can be steps that still need vocabulary grouping.
+func child_contracts(parts:ContractParts in N, value:const Expression in N) -> void ∀[owner N] {
+    case value.child of {
+        null -> { assert false }
+        ref inner:const Expression in N -> { value_contracts(parts, inner) }
+    }
+}
+
 func value_contracts(parts:ContractParts in N, value:const Expression in N) -> void ∀[owner N] {
     case value.kind of {
-        Group -> {
-            case value.child of {
+        Group -> { child_contracts(parts, value) }
+        Conditional -> {
+            child_contracts(parts, value)
+            case value.alternatives of {
                 null -> { assert false }
-                ref inner:const Expression in N -> { value_contracts(parts, inner) }
+                ref arms:const Alternatives in N -> {
+                    value_contracts(parts, arms.yes)
+                    value_contracts(parts, arms.no)
+                }
             }
         }
         Callback -> { literal_contracts(parts, value) }

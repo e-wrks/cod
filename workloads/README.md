@@ -206,17 +206,22 @@ Compare empty braces, a final semicolon, a following write with or
 without a semicolon and a trailing comma. A missing later initializer
 must withhold the replacement.
 
+For a conditional delivered to a named result, check the full scope
+in the test and both branch spans on each read. Each span must strictly
+enclose its operand. Check a plain group in the first branch and a full
+scope in the second. Compare all eight combinations of local markers.
+Also try a field value, gaps after the fixed opening braces, a missing
+`else` and a missing last operand.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [121ef192](https://github.com/e-wrks/cod/tree/121ef192c096485ce02e91bdce7168d6f881e4f7)
+At [bd7bc10e](https://github.com/e-wrks/cod/tree/bd7bc10e12d7920987fe7d1d5aecccfeb0148df2)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
-(`bde5ba90`). The [integrated tree](https://github.com/e-wrks/cod/tree/39c617c0f9986cac5202e7d71cd10c4b4749e537)
-produced identical C++ sources for the CLI and observer and the same
-corpus results. Of 116 compiler, 69 bundled and six formatter sources,
+(`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained
 an indivisible spelling over 100 columns. The run reports their sites.
 Only the focused examples independently check the resulting syntax.

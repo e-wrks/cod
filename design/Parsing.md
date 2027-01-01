@@ -252,7 +252,22 @@ a separator when written that way.
 
 In `make Box { x <- {{ ... }}, 7 }` the block is inside the first
 ungrouped operand described above. The marker can still be absent
-there, in a region option or inside a conditional expression's branch.
+there or in a region option.
+
+In a conditional expression, follow the test in `Conditional.child`
+and both operands in `Alternatives`. Format all three written expressions
+without evaluating the test. Each branch has a
+[fixed outer delimiter](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces).
+In `if (p) {{ ... }} else {{{ ... }}}` the first branch contains a plain
+group and the second contains a full scope. The first opening brace of
+each branch belongs to the conditional. The remaining openings determine
+the operand's form. A test or branch can itself be an ungrouped chain.
+Leave that chain alone and continue with the other expressions.
+
+The subject of a `case` statement is already a statement value. In
+`val a <- case {{ ... }} of { _ -> 7 }` the subject is instead the
+child of a `CaseValue`. It can still lack a local marker even when a
+block inside the arm gets one through the committed case list.
 
 A list can close before a later syntax error. The [concrete reader](../compiler/Concrete.cod)
 checks for success at exact EOF with at most placement findings before
