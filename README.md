@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check [module statement publication](compiler/Parser.cod#L4814-L4852), starting with the preceding request and statement links.
+- **In progress** `prod-compiler` — Check [adjacency to a preceding selection or type](compiler/Parser.cod#L4814-L4833) before publishing a module statement.
+- **Delivered** `prod-compiler` — [Link module statements through the draft](compiler/Inventory.md#publish-the-statement-returned-through-a-draft) even when the previous chain link is absent.
 - **Delivered** `prod-compiler` — A missing [exception cause](compiler/Inventory.md#keep-the-label-and-marker-of-each-cause) inside a generator keeps its own diagnostic. Nested causes retain both `from` spans.
-- **Delivered** `prod-compiler` — [Nested callbacks](compiler/Inventory.md#return-the-end-of-a-nested-call) return their own end offsets. A following field starts after the outer body.
 
 ### Proof
 
@@ -25,7 +25,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [ada9dc86](compiler/Inventory.md#keep-the-label-and-marker-of-each-cause) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [6c23dc96](compiler/Inventory.md#publish-the-statement-returned-through-a-draft) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
 | [Two commands](design/Building.md#one-compiler-two-entries) | [Both entries](workloads/launch/commands.py) compile [guarded exits](design/Building.md#keep-the-launch-count-at-execution), the [root and entry checks](design/Building.md#run-the-entry-name-check) and the checked [usage branch](design/Building.md#run-the-protected-usage-branch) through LLVM. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |

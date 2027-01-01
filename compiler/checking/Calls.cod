@@ -585,6 +585,15 @@ export func permits_owner(inputs:const CallInputs in N, binder:const ByteSpan in
     return false
 }
 
+# Reading a stored link keeps the receiver's controller even at zero.
+export func input_projection(arg:const CallInput in N) -> ptr const Projection in N ∀[const owner N] {
+    if (arg.form != (ArrayInput:InputForm) && arg.form != (LinkInput:InputForm)) return null in N
+    case arg.computed of {
+        null -> { return null in N }
+        ref value:const CheckedValue in N -> { return value.projection }
+    }
+}
+
 # A received array, an allocation and an anchored record can all
 # witness the same owner while retaining different target permissions.
 func witness(arg:const CallInput in N) -> ptr const CallInput in N ∀[const owner N] {
@@ -612,16 +621,9 @@ func witness(arg:const CallInput in N) -> ptr const CallInput in N ∀[const own
         null -> {}
         ref loan:const RequiredLoan in N -> { return loan.owner_input }
     }
-    case arg.computed of {
+    case input_projection(arg) of {
         null -> {}
-        ref value:const CheckedValue in N -> {
-            case value.projection of {
-                null -> {}
-                ref field:const Projection in N -> {
-                    if (arg.form == (ArrayInput:InputForm) || arg.form == (LinkInput:InputForm)) return field.owner_input
-                }
-            }
-        }
+        ref field:const Projection in N -> { return field.owner_input }
     }
     case array_loan_input(arg) of {
         null -> {}
