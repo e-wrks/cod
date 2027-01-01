@@ -13,6 +13,41 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Retain findings during the parse session
+
+[Project analysis](Project.cod#L74-L103) keeps the client text,
+then visits the bundle before asking whether the revision parsed
+cleanly. [Matching the denial](Project.cod#L229-L248) uses its
+registration and the original error's identity. A retained copy
+at the same offset would lose the declaration note. Each visit
+[retains the issue](Project.cod#L287-L302) in the reached project
+and links the declaration while the session is live.
+
+At [ceab03d8](https://github.com/e-wrks/cod/commit/ceab03d8f09aedaebb0ea68af8f1af3180b034ee)
+the helper receives the session and bundle under one readonly owner.
+The [visitor](../bundled/pcl/DiagnosticBundles.cod#L137-L152) gets
+a fresh local for each render and checks its answer before advancing.
+The old shared Boolean had no other use. There is no enclosing return,
+loop exit or cleanup to redirect in this callback. See CoD v0.13.1
+[Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+Compared with [a2db2785](#borrow-a-result-from-the-local-parse-run),
+both commands gave the same exact diagnostics in 12 runs per revision.
+The [private input](../workloads/projects/__main__.cod#L619-L620)
+as `__main__.cod` reported the request at 1:35, the declaration
+at 13:6 and the provider conflict under LF and CRLF. The
+[damaged dependency](../workloads/launch/commands.py#L15) retained
+both errors and the failed request. Each case returned 1, or 74
+with standard error closed, without producing a file.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `4b990b64` and cod `beb6f174`.
+Each read 137 sources including 24 pcl through EOF (2,476,277 and
+2,476,259 bytes), then returned 1 at preparation without a successor.
+Both [shortened saves](../design/Building.md#run-the-protected-project-read)
+passed at both widths. These stop after line indexing. Preparing
+the actual module read and visitor in a saved command remains open.
+
 ### Borrow a result from the local parse run
 
 In [project analysis](Project.cod#L74-L96) the session can witness
@@ -9256,7 +9291,7 @@ Both stopped at preparation on their own inputs with no successor.
 ### Follow the file result into analyze
 
 At [939c7061](https://github.com/e-wrks/cod/tree/939c70617646d1d8386de324c337562aadbbd0e2)
-[load](Project.cod#L106) matches the pointer received from
+[load](Project.cod#L105-L123) matches the pointer received from
 [read_bytes](#keep-the-path-and-file-bytes-in-their-own-owners).
 [Checking](checking/Sequence.cod) binds each call to its expression
 in the corresponding arm. The call list contains two `note_source`
