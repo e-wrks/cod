@@ -64,11 +64,14 @@ func resume(out:StringBuilder in O, id:ValueId, handler:const Handler in G) -> v
 
 # The environment stores origins. Dereference a controller only when
 # the selected component is used, including after growth in the body.
-func environment(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
+func reserve_environment(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
     tag(out, "  %supply_record", expr.id)
     out.append(" = alloca { ptr, i64 }, i64 ")
     decimal(out, expr.magnitude)
     out.append("\n")
+}
+
+func fill_environment(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
     ptr cursor:const Term in G = expr.first
     while (true) {
         case cursor of {
@@ -593,7 +596,7 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
     if (kind == (NewWords:ValueAction) || kind == (NewBytes:ValueAction)) { new_array(out, expr) return }
     if (kind == (NewRecord:ValueAction)) { construct(out, expr) return }
     if (kind == (CopyText:ValueAction)) { copy_text(out, expr) return }
-    if (kind == (BuildSupply:ValueAction)) { environment(out, expr) return }
+    if (kind == (BuildSupply:ValueAction)) { reserve_environment(out, expr) fill_environment(out, expr) return }
     if (kind == (ReadCapture:ValueAction)) {
         load_loan(out, id, expr.component) { out.append("%environment") }
         tag(out, "\n  %controller", id)
@@ -1103,10 +1106,14 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                             out.append("\n")
                         }
                         case step.destination of {
-                            null -> { evaluate(out, value) }
+                            null -> {
+                                if (step.kind == (Deferred:StatementKind)) { fill_environment(out, value) }
+                                else { evaluate(out, value) }
+                            }
                             ref dest:const Term in G -> { assign(out, dest, value) }
                         }
                         case step.kind of {
+                            Deferred -> { out.append("  store i1 true, ptr %registered\n") }
                             Loop -> { branch(out, step, value.id, hold):void }
                             Return -> {
                                 tag(out, "  %result", step.id)
@@ -1337,7 +1344,7 @@ func drain(out:StringBuilder in O, finished:bool, fn:const Function in G) -> voi
     }
     case fn.cleanup of {
         null -> {}
-        ref write:const Step in G -> {
+        ref registration:const Step in G -> {
             out.append("  %armed = load i1, ptr %registered\n  br i1 %armed, label %restore, label %leave\nrestore:\n")
             # A failed report re-enters the failure edge. Disarm first
             # and let only a completed report resume the old transfer.
@@ -1345,7 +1352,7 @@ func drain(out:StringBuilder in O, finished:bool, fn:const Function in G) -> voi
             if (fn.transfer) {
                 out.append("  %saved_departure = load i1, ptr %transfer\n  store i1 false, ptr %transfer\n")
             }
-            val returned <- steps(out, write, false)
+            val returned <- steps(out, registration.group, false)
             assert !returned
             if (fn.transfer) { out.append("  store i1 %saved_departure, ptr %transfer\n") }
             out.append("  br label %leave\nleave:\n")
@@ -1396,7 +1403,22 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
                 if (owns_transfer(fn)) {
                     out.append("  %transfer = alloca i1\n  store i1 false, ptr %transfer\n")
                 }
-                if (cleanup) { out.append("  %registered = alloca i1\n  store i1 false, ptr %registered\n") }
+                case fn.cleanup of {
+                    null -> {}
+                    ref registration:const Step in G -> {
+                        out.append("  %registered = alloca i1\n  store i1 false, ptr %registered\n")
+                        case registration.value of {
+                            null -> {}
+                            ref supply:const Term in G -> {
+                                # This routine supplies its own delayed group.
+                                # Earlier failures can reach the same drain.
+                                reserve_environment(out, supply)
+                                tag(out, "  %environment = getelementptr i8, ptr %supply_record", supply.id)
+                                out.append(", i64 0\n")
+                            }
+                        }
+                    }
+                }
                 val hold <- fn.storage != (NoStorage:StorageUse) || fn.result == (GroupResult:ResultForm) || cleanup
                 if (hold) { out.append(if (plain) { "  %answer = alloca %Plain\n" } else { "  %answer = alloca %Scalar\n" }) }
                 if (hold && (fn.result == (GroupResult:ResultForm) || fn.result == (VoidResult:ResultForm))) {
