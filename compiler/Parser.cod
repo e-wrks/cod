@@ -40,11 +40,18 @@ using "pcl/Diagnostics.cod" diagnostic_scratch
 # Only drafts containing a misplaced item need a link for the local check.
 data Misplacement { const ref item:Statement, ptr prior:const Misplacement }
 
+# Closing a case adds a private site without changing either item list.
+# Publish the head alongside its draft's chains, never from a probe.
+export data CaseSite {
+    opening:ByteOffset, closing:ByteOffset, const ref items:const CaseItems, ptr prior:const CaseSite,
+}
+
 data Pending {
     ptr misplaced:const Misplacement,
     ptr last_statement:Statement, ptr last_use:Qualification,
     ptr last_head:Knowhow, ptr last_cap:Cap, ptr last_symbol:VariableSymbol,
     ptr latest:Chain, ptr last_type:TypeDeclaration, ptr last_measure:UnitDeclaration, ptr last_policy:TransferPolicy, ptr last_default:DefaultGroup, ptr last_export:ExportName,
+    ptr cases:const CaseSite,
 }
 
 data Draft {
@@ -54,6 +61,7 @@ data Draft {
     ptr result_raw:const ByteSpan, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
     ptr fields:ResultField, ptr last_field:ResultField,
     ptr binders:Binder,
+    ptr cases:const CaseSite,
 }
 
 # Keep a readonly target and its written owner together. Both a
@@ -2025,7 +2033,7 @@ proc factory_continues(source:const SourceBytes in I, token:const Lexeme in L)
     scan(source, next.past, source.size, next)
     own region probe:ParseRun <- fresh_run(64)
     probe.session.move_cursor(next.first)
-    const ref draft = new_draft(null in probe, null in probe)
+    const ref draft = new_draft(null in probe, null in probe, null in probe)
     during_input(probe.session, probe.issue) {{
         item() {{
             view r := current_reader(source, probe.session, probe.issue, next)
@@ -2779,11 +2787,16 @@ proc case_item(site:StatementSite, list:CaseItems in N, draft:Draft in N, source
 proc read_arms(site:StatementSite, list:CaseItems in N, draft:Draft in N, source:const SourceBytes in I, run:ParseSession in P,
     issue:Diagnostic in P, token:Lexeme in L) -> ByteOffset ∀[owner N, const owner I, owner P, const owner L] {
     expect("of", source, run, issue, token)
+    val opening <- token.first
     expect("{", source, run, issue, token)
     case_item(site, list, draft, source, run, issue, token)
     while (!spells(source, token, "}")) { case_item(site, list, draft, source, run, issue, token) }
+    val closing <- token.first
     val past <- token.past
     advance(source, run, token)
+    draft.cases = make CaseSite in N {
+        opening <- opening; closing <- closing; items = list; prior = draft.cases
+    }
     return past
 }
 
@@ -4059,9 +4072,10 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
     head.last = op
 }
 
-func new_draft(ptr previous:Chain in N, ptr prior:const Misplacement in N) -> ref Draft in N ∀[owner N] {
+func new_draft(ptr previous:Chain in N, ptr prior:const Misplacement in N,
+    ptr cases:const CaseSite in N) -> ref Draft in N ∀[owner N] {
     const ref draft = make Draft in N {
-        misplaced = prior; uses = null; last_use = null; latest = previous
+        cases = cases; misplaced = prior; uses = null; last_use = null; latest = previous
         result_raw = null; result_mode = null; result_type = null
         fields = null; last_field = null; binders = null
     }
@@ -4192,7 +4206,7 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
     }
     # Each operation owns its qualifications. The head publishes
     # their expression chains together only at the closing brace.
-    const ref draft = new_draft(pending.latest, pending.misplaced)
+    const ref draft = new_draft(pending.latest, pending.misplaced, pending.cases)
     while (token.kind != (End:TokenKind) && !spells(source, token, "}")) {
         operation(head, draft, source, run, issue, token)
         if (spells(source, token, ";")) { advance(source, run, token) }
@@ -4210,6 +4224,7 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
             }
         }
     }
+    pending.cases = draft.cases
     pending.misplaced = draft.misplaced
     pending.latest = draft.latest
     head.past <- token.past
@@ -4539,7 +4554,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
         r.run.state.published <- r.run.state.published + 1
         return
     }
-    const ref draft = new_draft(pending.latest, pending.misplaced)
+    const ref draft = new_draft(pending.latest, pending.misplaced, pending.cases)
     if (start == (VariableStart:SymbolStart)) {
         val form <- ByType:SymbolForm
         if (!r.at("symbol")) {
@@ -4830,6 +4845,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
         ref prior:Routine in N -> { prior.next = routine }
     }
     unit.last = routine
+    pending.cases = draft.cases
     pending.misplaced = draft.misplaced
     pending.latest = draft.latest
     r.run.state.published <- r.run.state.published + 1
@@ -4913,7 +4929,7 @@ proc after_path(request:Request in N, current:const Statement in N, draft:const 
 proc module_statement(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    const ref draft = new_draft(pending.latest, pending.misplaced)
+    const ref draft = new_draft(pending.latest, pending.misplaced, pending.cases)
     const ref current = read_statement(ModulePrefix:StatementSite, draft, source, run, issue, token)
     case unit.last_selection of {
         null -> {}
@@ -4951,6 +4967,7 @@ proc module_statement(unit:Unit in N, pending:Pending in N, source:const SourceB
             pending.last_use = draft.last_use
         }
     }
+    pending.cases = draft.cases
     pending.misplaced = draft.misplaced
     pending.latest = draft.latest
     run.state.published <- run.state.published + 1
@@ -4988,8 +5005,20 @@ export proc collect(here committed(ref request:Request in N) -> void,
     unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
     run:ParseSession in P, issue:Diagnostic in P)
     -> ptr Chain in N ∀[owner N, const owner I, owner P] {
+    ptr result:Chain in N = collect_sites((site) => {}, committed, misplaced,
+        unit, source, lines, run, issue)
+    return result
+}
+
+export proc collect_sites(
+    here listed(ref site:const CaseSite in N) -> void,
+    here committed(ref request:Request in N) -> void,
+    here misplaced(ref entry:const Statement in N) -> void,
+    unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
+    run:ParseSession in P, issue:Diagnostic in P)
+    -> ptr Chain in N ∀[owner N, const owner I, owner P] {
     const ref pending = make Pending in N {
-        misplaced = null
+        cases = null; misplaced = null
         last_statement = null; last_use = null
         last_head = null; last_cap = null; last_symbol = null; latest = null; last_type = null; last_measure = null; last_policy = null; last_default = null; last_export = null
     }
@@ -5014,6 +5043,17 @@ export proc collect(here committed(ref request:Request in N) -> void,
             ref check:const Misplacement in N -> {
                 misplaced(check.item)
                 cursor = check.prior
+            }
+        }
+    }
+    ptr sites:const CaseSite in N = pending.cases
+    more <- true
+    while (more) {
+        case sites of {
+            null -> { more <- false }
+            ref site:const CaseSite in N -> {
+                listed(site)
+                sites = site.prior
             }
         }
     }
