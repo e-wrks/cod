@@ -7,7 +7,7 @@ using "./../Syntax.cod" { ExpressionKind, InstallationSite, BlockForm, CallbackH
 using "./../Spelling.cod" { named, same_word }
 using "./../Formation.cod" { SuppliedGroup, ExitInstallation, LocalUse, EntryNames, ValueInstallation, ProductField, RootProduct }
 using "./../formation" { MethodType { BoolType, ParameterLoan, VoidType } }
-using "./Calls.cod" { Application, BodyInvocation, niladic_result, ExitHandler, selected_result, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
+using "./Calls.cod" { Application, BodyInvocation, Substitution, niladic_result, ExitHandler, selected_result, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
 using "./Locals.cod" { Environment, actual, niladic }
 using "./Entries.cod" Checking
 using "./Scalars.cod" { Context, checked_operand }
@@ -181,9 +181,11 @@ export func bound_invocation(env:Environment in N, item:const Statement in N, re
                                 null -> { return null in N }
                                 ref result:const MethodType in N -> {
                                     env.current = local.next
+                                    ptr selection:const Substitution in N = null
+                                    if (receives) { selection = env.caller.substitution }
                                     return make BodyInvocation in N {
                                         statement = item; expression = expr; input = input; result = result
-                                        argument = null; scope = null; next = null
+                                        selection = selection; argument = null; scope = null; next = null
                                     }
                                 }
                             }

@@ -13,6 +13,56 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Return under the supplier’s owner
+
+Both producers in [member_list](grammar/Selections.cod#L84-L106)
+return SelectedMembers. The wildcard builds its list at return.
+Explicit members return the list they just filled. The supplier can
+allocate in N. [choose](../bundled/pcl/Parsing.cod#L106-L114) borrows
+the same owner as O. Its result binder has a position in a different
+source. See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+Keep the [selected substitution](checking/Installations.cod#L177-L191)
+on this invocation. On [entry to the group](checking/Sequence.cod#L1855-L1875)
+use the written owner argument in the supplier's source. Match the
+[actual input](checking/Substitution.cod#L70-L115) and retain the
+selected product and access under its local binder. An ordinary
+formal can supply that binder even when the routine has a separate
+result placement. Requiring a placed result everywhere lost the
+[readonly progress callback](Revision.cod#L132-L142).
+
+Continue through the [group's return](checking/Sequence.cod#L1697-L1716).
+A [direct make](checking/Sequence.cod#L1412-L1452) needs the grant
+for its own role. Neither an unrelated result destination nor a
+placement in here can supply it. A [fixed local](checking/Sequence.cod#L1055-L1067)
+keeps the anchor checked at construction.
+
+At [9ea81ea4](https://github.com/e-wrks/cod/commit/9ea81ea4830a36a8a64ddb69e49c860d8b978d43)
+the [one-declaration comparison](#check-the-producer-at-each-assignment)
+with a private 128-source observer (`d710a355`) reached 78 in both
+clause orders and after renaming the producers, slot and roles.
+Both scopes ended with a checked return, one build and one read,
+under the actual supplier's destination. Exchanging the calls reached
+192 at the input comparison. A separate observer (`6796fe35`) gave
+79 on eight cases. The producer owner came from a third input, the
+working diagnostic, while the supplier returned another list under
+a separate placement or here. Both anchors named that third input
+and both results used its formal binder, including Left versus Lift
+and O in both sources.
+
+The output observer (`11f895ff`) still withheld output at 203 in
+both orders. Preparation of the returned choice loan in
+[member_list](Values.cod#L3046-L3077) and delivery across a retry
+remain open. Relayed generic producers are outside this check.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+built cfe `40c457cc` and cod `9e2e8c86` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF (2,380,051
+and 2,380,033 bytes), returned 1 pending preparation and produced no
+successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths.
+
 ### Check the producer at each assignment
 
 [Parsing.choose](../bundled/pcl/Parsing.cod#L106-L114) shares one
