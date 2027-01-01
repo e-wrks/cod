@@ -13,6 +13,56 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Pass the roots of the factory probe
+
+[Factory lookahead](Parser.cod#L2026-L2051) must distinguish
+`throw make exception E().field` from a field on the cause in
+`throw make exception E() from cause.field`. Only the first continues
+the factory expression. Keep the prefix scans, token and private
+ParseRun in the caller. Pass the two roots to the procedure that
+tries the grammar. Its draft and diagnostic use the probe region.
+Its writable lookahead token stays in lexical storage. Only the
+Boolean leaves the probe.
+
+At [1d942369](https://github.com/e-wrks/cod/commit/1d942369f993cad752cc88e489ca668bebf80be7)
+[argument checking](checking/Scalars.cod#L628-L658) checks the
+[direct field base](checking/Locals.cod#L617-L625) against the
+current use before trying the [acquired roots](checking/Locals.cod#L688-L726).
+Consume that use only on success. This shares the root lookup
+with local calls and leaves other field operands to their existing
+checks. The declaration selects the acquisition and the field
+identifies the root. See CoD v0.13.1 [Root access and owner roles](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Regions.md#root-access-and-owner-roles).
+
+A 128-source observer `995895e0` found both checked bodies and the
+ParseSession and Diagnostic on the same acquisition. Reversing
+their argument and parameter order, renaming and changing the
+acquired width kept the correspondence. Duplicating the session
+or naming an unknown root withheld it. Observer `9b340f68` also
+checked the distinct lexical loan for the token.
+
+A 76-source seed client exposed the procedure before and after
+factoring at [7857f999](https://github.com/e-wrks/cod/commit/7857f999cd992a283fbcef5a3ed76ceb2411529e)
+and 1d942369. Both returned 86 at packaged `-O0` and `-O2`.
+Ten inputs included a second call, UTF-8, nested causes, a
+rejected operand and a prefix mismatch. With both live session
+widths, cuts before and after lookahead reached the same session.
+Its cursor, publication and registration counts, outcome,
+diagnostic offset and input token bounds survived the probe.
+
+The [bounded nested choice](#check-the-choice-inside-a-request)
+with lookahead returning false still passed 20,736 grouped and
+12,144 single-selector comparisons. Restoring the probe withheld
+output at 203, as did the intact request. Preparing even the
+prefix with the local acquisition remains separate.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `ac609182` and cod `4986352a`.
+Each read 137 sources including 24 pcl files through EOF
+(2,429,808 and 2,429,790 bytes respectively), stopped at
+preparation with status 1 and produced no successor. Both
+shortened protected saves passed at both widths. Both inventories
+matched after [#1352](https://github.com/e-wrks/cod/pull/1352).
+
 ### Check the choice inside a request
 
 In `using "A" { T { .. }, X { a, b } }`, the [outer choice](grammar/Selections.cod#L210-L226)
