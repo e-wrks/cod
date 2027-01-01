@@ -1,0 +1,126 @@
+"""Inspect the written sites after the parse session has retired."""
+default {}
+
+using "bytes" { ByteOffset, ByteLength, (+) }
+using "cod/operators" { (==), (<) }
+using "string/Builder.cod" StringBuilder
+using "pcl" { SourceBytes, ByteSpan }
+using "compiler/Concrete.cod" {
+    RevisionId, ConcreteRead { Complete, MisplacedItems, Damaged }, read_concrete,
+    Lexical, Piece, PieceRole, TokenKind, lexical, replay_bytes,
+}
+using "compiler/Spelling.cod" text_bytes
+
+enum Outcome:UInt8 { Clean, Placement, Failed }
+
+# '?' stands for one invalid byte. Overwrite the supplied buffer before
+# replay, then compare against the independent spelling in the example.
+proc example(text:const String in T, expected:Outcome)
+    -> ref const Lexical in N ∀[const owner T, owner N] {
+    const ref original = text_bytes(text) where [here -> W]
+    const ref input = make SourceBytes(original.size, 0) in N
+    for (i in 0:ByteOffset .. original.size) {
+        input[i] <- if (original[i] == 63) { 255:UInt8 } else { original[i] }
+    }
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(input, 41:RevisionId, errors)
+    case read of {
+        Complete {} -> { assert expected == (Clean:Outcome) }
+        MisplacedItems {} -> { assert expected == (Placement:Outcome) }
+        Damaged {} -> { assert expected == (Failed:Outcome) }
+    }
+    for (i in 0:ByteOffset .. input.size) { input[i] <- 0 }
+    const ref copy = replay_bytes(read) where [here -> R]
+    assert copy.size == original.size
+    for (i in 0:ByteOffset .. copy.size) {
+        if (original[i] == 63) { assert copy[i] == 255 }
+        else { assert copy[i] == original[i] }
+    }
+    const ref written = lexical(read)
+    assert written.revision == 41:RevisionId
+    return written
+}
+
+func check_piece(written:const Lexical in N, role:PieceRole, kind:TokenKind,
+    first:ByteOffset, past:ByteOffset) -> ptr const ByteSpan in N ∀[const owner N] {
+    ptr cursor:const Piece in N = written.first
+    while (true) {
+        case cursor of {
+            null -> { assert false; return null in N }
+            ref part:const Piece in N -> {
+                if (part.site.first == first) {
+                    assert part.site.past == past && part.role == role && part.kind == kind
+                    return part.bad_byte
+                }
+                cursor = part.next
+            }
+        }
+    }
+    return null in N
+}
+
+func expect(written:const Lexical in N, role:PieceRole, kind:TokenKind,
+    first:ByteOffset, past:ByteOffset) -> void ∀[const owner N] {
+    case check_piece(written, role, kind, first, past) of {
+        null -> {}
+        _ -> { assert false }
+    }
+}
+
+func malformed(written:const Lexical in N, role:PieceRole,
+    first:ByteOffset, past:ByteOffset, at:ByteOffset) -> void ∀[const owner N] {
+    case check_piece(written, role, Malformed:TokenKind, first, past) of {
+        null -> { assert false }
+        ref bad:const ByteSpan in N -> {
+            assert bad.first == at && bad.past == at + 1:ByteLength
+        }
+    }
+}
+
+export proc check_lexical() -> void {
+    const ref empty = example("", Clean:Outcome) where [here -> N]
+    case empty.first of { null -> {}; _ -> { assert false } }
+    const ref pair = example("pair( 7, # 界\r\n 7 ) # end\r", Clean:Outcome) where [here -> N]
+    expect(pair, Token:PieceRole, Digits:TokenKind, 6:ByteOffset, 7:ByteOffset)
+    expect(pair, Comment:PieceRole, End:TokenKind, 9:ByteOffset, 14:ByteOffset)
+    expect(pair, Token:PieceRole, Digits:TokenKind, 17:ByteOffset, 18:ByteOffset)
+    expect(pair, Whitespace:PieceRole, End:TokenKind, 26:ByteOffset, 27:ByteOffset)
+    const ref preview = example("case x of { audit( 7 ); ; true -> { work() } }",
+        Placement:Outcome) where [here -> N]
+    expect(preview, Token:PieceRole, Delimiter:TokenKind, 22:ByteOffset, 23:ByteOffset)
+    expect(preview, Token:PieceRole, Delimiter:TokenKind, 24:ByteOffset, 25:ByteOffset)
+
+    const ref comment = example("# one\r\r\n  # pre?#tail\r\nf(7) # last\r",
+        Failed:Outcome) where [here -> N]
+    expect(comment, Comment:PieceRole, End:TokenKind, 0:ByteOffset, 5:ByteOffset)
+    expect(comment, Whitespace:PieceRole, End:TokenKind, 5:ByteOffset, 10:ByteOffset)
+    malformed(comment, Comment:PieceRole, 10:ByteOffset, 22:ByteOffset, 15:ByteOffset)
+    expect(comment, Token:PieceRole, Word:TokenKind, 23:ByteOffset, 24:ByteOffset)
+    expect(comment, Comment:PieceRole, End:TokenKind, 28:ByteOffset, 34:ByteOffset)
+    const ref quote = example("\"a#b?c#d\" # ok\r\nf(7)", Failed:Outcome) where [here -> N]
+    malformed(quote, Token:PieceRole, 0:ByteOffset, 9:ByteOffset, 4:ByteOffset)
+    expect(quote, Comment:PieceRole, End:TokenKind, 10:ByteOffset, 14:ByteOffset)
+    expect(quote, Token:PieceRole, Word:TokenKind, 16:ByteOffset, 17:ByteOffset)
+    const ref bare = example(" ?f()", Failed:Outcome) where [here -> N]
+    malformed(bare, Token:PieceRole, 1:ByteOffset, 2:ByteOffset, 1:ByteOffset)
+    expect(bare, Token:PieceRole, Word:TokenKind, 2:ByteOffset, 3:ByteOffset)
+
+    const ref skipped = example(") \"unfinished#text\nlater()", Failed:Outcome) where [here -> N]
+    expect(skipped, Token:PieceRole, Delimiter:TokenKind, 0:ByteOffset, 1:ByteOffset)
+    expect(skipped, Token:PieceRole, Unclosed:TokenKind, 2:ByteOffset, 18:ByteOffset)
+    expect(skipped, Token:PieceRole, Word:TokenKind, 19:ByteOffset, 24:ByteOffset)
+    const ref gaps = example("f(x[y[界)", Failed:Outcome) where [here -> N]
+    expect(gaps, Token:PieceRole, Delimiter:TokenKind, 9:ByteOffset, 10:ByteOffset)
+    const ref edit = example("proc f() -> T {\n    # inspect\n    return item.",
+        Failed:Outcome) where [here -> N]
+    expect(edit, Token:PieceRole, Delimiter:TokenKind, 14:ByteOffset, 15:ByteOffset)
+    expect(edit, Comment:PieceRole, End:TokenKind, 20:ByteOffset, 29:ByteOffset)
+    expect(edit, Token:PieceRole, Word:TokenKind, 34:ByteOffset, 40:ByteOffset)
+    expect(edit, Token:PieceRole, Word:TokenKind, 41:ByteOffset, 45:ByteOffset)
+    expect(edit, Token:PieceRole, Dot:TokenKind, 45:ByteOffset, 46:ByteOffset)
+    const ref later = example("val missing <- ; # keep\nproc later() -> UInt64 { return 7 }",
+        Failed:Outcome) where [here -> N]
+    expect(later, Token:PieceRole, Delimiter:TokenKind, 15:ByteOffset, 16:ByteOffset)
+    expect(later, Comment:PieceRole, End:TokenKind, 17:ByteOffset, 23:ByteOffset)
+    expect(later, Token:PieceRole, Word:TokenKind, 29:ByteOffset, 34:ByteOffset)
+}
