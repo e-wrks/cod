@@ -7,6 +7,7 @@ using "./../Syntax.cod" { Expression, ExpressionKind, Statement, Routine }
 using "./Definitions.cod" { declared_body, member_body, selected_file, Active, entered }
 using "./Sequence.cod" { actions, group_actions }
 using "./Views.cod" checked_installation
+using "./Effects.cod" needs_value
 using "./Records.cod" call_prefix
 using "./Scalars.cod" { check_values }
 using "./Regions.cod" { status_body, predicate_body }
@@ -475,6 +476,7 @@ func checks_for(ptr outer:Trail in N) -> ref CompletedChecks in N ∀[owner N] {
         null -> { return make CompletedChecks in N { first = null } }
         ref parent:Trail in N -> {
             case parent.scope.handler of { null -> {}; _ -> { return make CompletedChecks in N { first = null } } }
+            case parent.scope.initialization of { null -> {}; _ -> { return make CompletedChecks in N { first = null } } }
             case parent.scope.installed of { null -> {}; _ -> { return make CompletedChecks in N { first = null } } }
             return parent.checks
         }
@@ -582,6 +584,7 @@ func join_path(frame:Trail in N, root:Trail in N) -> ptr Trail in N ∀[owner N]
 }
 
 func retain_path(frame:Trail in N, target:Trail in N) -> ptr Trail in N ∀[owner N] {
+    case frame.scope.initialization of { null -> {}; _ -> { return null in N } }
     case frame.scope.installed of { null -> {}; _ -> { return null in N } }
     case frame.scope.handler of { null -> {}; _ -> { return null in N } }
     if (frame is target) {
@@ -636,14 +639,14 @@ func recursive_target(ptr trail:Trail in N, call:const Application in N, body:co
 }
 
 func share_demands(scope:Actions in N, source:const Actions in N) -> bool ∀[owner N] {
-    if (!needs_view(scope, source.facts.installation)) return false
+    if (!providers(scope, source)) return false
     case source.outward of {
         null -> { return true }
         ref target:const ExitHandler in N -> { return destination(scope, target) }
     }
 }
 
-# No intervening scope handles either input. Gather both requirements
+# No intervening scope handles these inputs. Gather requirements
 # before distributing them so later siblings also reach earlier ones.
 func complete_path(root:Trail in N) -> bool ∀[owner N] {
     return propagate(root, true) && propagate(root, false)
@@ -750,7 +753,15 @@ func destination(scope:Actions in N, target:const ExitHandler in N) -> bool ∀[
 
 # A callee can read the installed record even if its caller never
 # selects a field. Retain the installing activation through each
-# intervening call. One implicit record is supported per activation.
+# intervening call. A value installation can coexist with the view.
+func providers(scope:Actions in N, child:const Actions in N) -> bool ∀[owner N] {
+    if (!needs_view(scope, child.facts.installation)) return false
+    return case child.facts.value_provider of {
+        null -> true
+        ref site:const Actions in N -> site is scope || needs_value(scope.facts, site)
+    }
+}
+
 func needs_view(scope:Actions in N, ptr provider:const Actions in N) -> bool ∀[owner N] {
     case provider of {
         null -> { return true }
@@ -829,7 +840,7 @@ func called_effects(scope:Actions in N, call:const Application in N) -> bool ∀
     case call.actions of {
         null -> { return true }
         ref child:const Actions in N -> {
-            if (!needs_view(scope, child.facts.installation)) return false
+            if (!providers(scope, child)) return false
             return case child.outward of {
                 null -> true
                 ref target:const ExitHandler in N -> destination(scope, target)
@@ -867,10 +878,10 @@ func check_group(entry:const ReachedText in N, path:const Active in N, site:Body
     }
 }
 
-# Each invocation has a separate full scope. Its dynamic provider stays
+# Each invocation, including a fallthrough group, keeps its provider
 # active even when the lexical supplier is several calls further out.
 func invocation_effects(scope:Actions in N, group:const Actions in N) -> bool ∀[owner N] {
-    if (!needs_view(scope, group.facts.installation)) return false
+    if (!providers(scope, group)) return false
     case group.outward of {
         null -> { return true }
         ref target:const ExitHandler in N -> {
@@ -1199,6 +1210,8 @@ func independent(frame:const Trail in N) -> bool ∀[const owner N] {
     if (!frame.independent) return false
     case frame.root of { null -> {}; _ -> { return false } }
     const ref scope = frame.scope
+    case scope.initialization of { null -> {}; _ -> { return false } }
+    case scope.facts.value_provider of { null -> {}; _ -> { return false } }
     case scope.facts.supply of { null -> {}; _ -> { return false } }
     case scope.continuation of { null -> {}; _ -> { return false } }
     case scope.handler of { null -> {}; _ -> { return false } }

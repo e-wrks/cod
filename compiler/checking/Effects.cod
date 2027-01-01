@@ -4,9 +4,9 @@ default {}
 using "cod/operators" (==)
 using "pcl" ByteSpan
 using "./../Syntax.cod" { Expression, ExpressionKind }
-using "./../Formation.cod" { EntryNames, EffectRead, ExitInstallation, ViewInstallation, same_key }
+using "./../Formation.cod" { EntryNames, EffectRead, ExitInstallation, ValueInstallation, ViewInstallation, same_key }
 using "./../formation" DefinitionKey
-using "./Calls.cod" { Actions, ExitHandler, ExitUse }
+using "./Calls.cod" { Computation, InstalledValue, Actions, ExitHandler, ExitUse }
 using "./Definitions.cod" Active
 
 export func effect_read(ptr uses:const EffectRead in N, symbol:const Expression in N)
@@ -48,6 +48,12 @@ export func installing_scope(ptr dynamic:const Active in N, read:const EffectRea
                                 if (selects(read, site.capability, site.declaration)) return scope
                             }
                         }
+                        case scope.initialization of {
+                            null -> {}
+                            ref value:const InstalledValue in N -> {
+                                if (selects(read, value.site.capability, value.site.declaration)) return scope
+                            }
+                        }
                         case scope.handler of {
                             null -> {}
                             ref exit:const ExitHandler in N -> {
@@ -61,6 +67,15 @@ export func installing_scope(ptr dynamic:const Active in N, read:const EffectRea
         }
     }
     return null in N
+}
+
+# The installed product and lexical view can both be live. Each
+# intervening call must retain the particular product activation.
+export func needs_value(facts:Computation in N, site:const Actions in N) -> bool ∀[owner N] {
+    case facts.value_provider of {
+        null -> { facts.value_provider = site; return true }
+        ref prior:const Actions in N -> { return prior is site }
+    }
 }
 
 export func departure(names:const EntryNames in N, dynamic:const Active in N, expr:const Expression in N,

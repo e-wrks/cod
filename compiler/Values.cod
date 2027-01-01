@@ -2538,6 +2538,7 @@ func local_loan(facts:const Computation in N, loan:const RequiredLoan in N) -> b
 # Builder and lexical scratch use separate storage. Release scratch
 # after saving the scalar or immediate pair selected for return.
 func activation(graph:Functions in G, fn:Function in G, actions:const Actions in N) -> bool ∀[owner G, const owner N] {
+    case actions.initialization of { null -> {}; _ -> { return false } }
     case actions.link of {
         null -> {}
         ref link:const ProductReceipt in N -> {
@@ -2707,6 +2708,7 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
             }
         }
     }
+    case facts.value_provider of { null -> {}; _ -> { return null in G } }
     # An installed record can be needed only by the next call.
     case facts.installation of {
         null -> {}
@@ -2933,6 +2935,7 @@ func reusable_body(entry:const ReachedText in N, ptr implementation:const Method
         }
     }
     case facts.supply of { null -> {}; _ -> { return false } }
+    case facts.value_provider of { null -> {}; _ -> { return false } }
     case facts.installation of { null -> {}; _ -> { return false } }
 
     # The same source interpreted in another world needs a separate
