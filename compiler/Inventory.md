@@ -13,6 +13,58 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Retire the local parse run
+
+[Factory lookahead](Parser.cod#L2026-L2036) may return before opening
+the probe. It may also fail to acquire the probe after allocating
+a token. A direct allocation failure return here would skip release
+of the token. CoD v0.13.1 [Storage](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement)
+leaves release responsibility with the owning variable.
+
+At [da92a2aa](https://github.com/e-wrks/cod/commit/da92a2aad4d82b4d2df5f98c1e9fa2a43491c216)
+[prepare the declaration](Values.cod#L1716-L1735) only for its
+own checked acquisition. Reuse the [region layout](RegionStorage.cod#L87-L151)
+and [initial stores](TreeEmission.cod#L35-L76). Root positions
+follow declaration order, writes follow construction order.
+The layout reads checked facts directly, avoiding a dependency
+back on function preparation. The [supported activation](Values.cod#L2547-L2569)
+has one outer acquisition and a scalar result, optionally with
+lexical scratch, without a delayed group or handler.
+
+Start with an empty controller. [Acquire](ValueEmission.cod#L1075-L1088)
+at the declaration, including the header and fields at the selected
+width. On failure leave the controller empty and go to the ordinary
+failure path. Hold the result across [cleanup](ValueEmission.cod#L1400-L1414).
+Release the current backing if present, then the lexical storage.
+A skipped acquisition needs no release.
+
+The private observer now takes 129 sources (`ec90ab02`). It kept
+the factory prefix and used the returned Boolean to count publication
+instead of parsing a declaration. Seven cuts covered the prefix
+alone, 64-bit and 32-bit runs, returning false or failing an assertion
+after acquisition, acquisition without local scratch, and a later
+lexical allocation. The 12 inputs included each early return,
+a multibyte name and a damaged operand. The prefix alone establishes
+no decision about the suffix or cause.
+
+Packaged `-O0` and `-O2` passed 14,256 comparisons across both
+external widths, shared and separate input and three leading trivia
+variants. The harness moved storage on growth and refused each allocation
+in turn. The observer checked the Boolean effect or preserved
+delivery sentinel, each allocation and retirement, and the live
+bytes just before release. A 32-bit ParseRun used 144 bytes and
+a 64-bit one 160. Both retained their header, zero fields, absent
+links and EmptySuccess. The lexical token used its own storage.
+Restoring the call to probe_factory still withheld output at 203.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `1c7bbf1d` and cod `307586e4`.
+They read 137 sources each including 24 pcl files to EOF at
+2,432,611 and 2,432,593 bytes respectively. Both stopped at
+preparation with status 1 and no successor. Both shortened protected
+saves passed at both widths. The command inputs matched after
+[#1354](https://github.com/e-wrks/cod/pull/1354).
+
 ### Pass the roots of the factory probe
 
 [Factory lookahead](Parser.cod#L2026-L2051) must distinguish
