@@ -4,12 +4,34 @@ default {}
 using "bytes" { ByteOffset, ByteLength, (+) }
 using "cod/operators" { (==), (<) }
 using "string/Builder.cod" StringBuilder
-using "pcl" { SourceBytes, ByteSpan }
+using "pcl" { SourceBytes, ByteSpan, Diagnostic, UnexpectedKind, Expectation }
 using "compiler/Concrete.cod" {
     RevisionId, ConcreteRead { Complete, MisplacedItems, Damaged }, read_concrete,
-    Lexical, Piece, PieceRole, TokenKind, lexical, replay_bytes,
+    Finding, findings, Lexical, Piece, PieceRole, TokenKind, lexical, replay_bytes,
 }
 using "compiler/Spelling.cod" text_bytes
+
+# Observe the parser separately from the copy and layout assertions.
+# These samples expect a label on the input's own semicolon.
+export func check_finding(read:const ConcreteRead in N, semi:ByteOffset, label:const String in T)
+    -> void ∀[const owner N, const owner T] {
+    ptr cursor:const Finding in N = findings(read)
+    while (true) {
+        case cursor of {
+            null -> { assert false; return }
+            ref entry:const Finding in N -> {
+                const ref report = entry.issue
+                if (report.offset == semi) {
+                    assert report.unexpected == (UnexpectedBytes:UnexpectedKind)
+                    assert report.unexpected_past == semi + 1:ByteLength
+                    assert report.expects_only(Label:Expectation, label)
+                    return
+                }
+                cursor = entry.next
+            }
+        }
+    }
+}
 
 enum Outcome:UInt8 { Clean, Placement, Failed }
 
