@@ -13,6 +13,47 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Run nested progress installations
+
+A [syntax note](grammar/Progress.cod#L37-L44) needs both the current
+parser session and the current module’s progress. A callback supplied
+by a parent can run with a different installation active. See CoD
+v0.13.1 [Symbol declarations and installations](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#symbol-declarations-and-installations).
+
+At [85b7cf8f](https://github.com/e-wrks/cod/commit/85b7cf8f1e2eafc20284e7cc9875fe13f4637566)
+[preparation](Values.cod#L1758-L1774) uses the checked constructor
+writes and the declared field positions. The first statement installs
+the pair in [activation storage](ValueEmission.cod#L944-L952).
+Each [dependent call](Values.cod#L2769-L2784) takes the invoking
+function’s storage separately from the parser view. A [write](ValueEmission.cod#L913-L928)
+replaces just the selected word. The caller retains its own pair
+across a nested installation. This covers synchronous calls with one
+plain provider and up to two Boolean fields.
+
+The 129-source private observer `0dd43eec` produced nine modules for
+a void counterpart to [with_progress](grammar/Progress.cod#L24-L27).
+At both packaged optimization levels (`-O0`, `-O2`) and both owner
+widths, 4,320 comparisons observed the pair and its address on each
+store. Reversing constructor writes preserved field order. A group
+supplied outside the child saw the child’s dependency flag and set
+its local flag. A later parent read still saw only its earlier local
+report. Assertions failed before the setter, inside the child and
+after resumption as intended. The syntax note distinguished zero
+from one and 8,589,934,621 retained registrations.
+
+The [bounded declaration](#forward-the-received-request) kept
+`note_syntax` at the request, omitted the next notification and
+returned false for factory lookahead. Another 13,200 comparisons
+checked publication, links and spans through movement and refused
+reservations. The actual generic return through `with_progress`
+remained pending, even for a supplied body returning its input.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `64f355c7` and cod `dc9b2671`. Each
+read 137 sources including 24 pcl files through EOF (2,463,239 and
+2,463,221 bytes), then returned 1 at preparation without a successor.
+Both shortened protected saves passed at both widths.
+
 ### Check the active diagnostic flags
 
 [read_module](Revision.cod#L130-L166) installs diagnostic progress
