@@ -1,17 +1,17 @@
-"""Bound an unfinished binding by the committed items on either side."""
+"""Bound an unfinished statement by the committed items on either side."""
 default {}
 
 using "bytes" ByteOffset
 using "cod/operators" { (==), (<) }
 using "pcl" { ByteSpan, SourceBytes, Diagnostic, Expectation, UnexpectedKind }
 using "./Lexer.cod" TokenKind
-using "./Spelling.cod" { named, copy_span }
+using "./Spelling.cod" { named, copy_span, value_transfer }
 using "./ConcreteLexical.cod" { Piece, PieceRole }
 using "./Syntax.cod" { Unit, Routine, Statement, StatementKind, Transfer, Expression, ExpressionKind }
 
 # The fragment owns both separating gaps. A consumer must stop before
 # site.first and resume at following without emitting either gap again.
-export data ProtectedBinding {
+export data ProtectedStatement {
     site:ByteSpan, const ref bytes:const SourceBytes,
     const ref statement:const Statement, const ref missing:const Expression,
     const ref finding:const Diagnostic, const ref following:const Piece,
@@ -80,7 +80,7 @@ func bounded(unit:const Unit in N, first:ByteOffset, past:ByteOffset)
 
 func surround(unit:const Unit in N, item:const Statement in N, missing:const Expression in N,
     ptr start:const Piece in N, source:const SourceBytes in N, issue:const Diagnostic in P)
-    -> ptr const ProtectedBinding in N ∀[owner N, const owner P] {
+    -> ptr const ProtectedStatement in N ∀[owner N, const owner P] {
     val first <- item.first
     ptr cursor:const Piece in N = start
     while (true) {
@@ -100,7 +100,7 @@ func surround(unit:const Unit in N, item:const Statement in N, missing:const Exp
                             if (next.role != (Token:PieceRole) ||
                                 next.kind == (TripleQuoted:TokenKind) ||
                                 !bounded(unit, first, next.site.first)) return null in N
-                            return make ProtectedBinding in N {
+                            return make ProtectedStatement in N {
                                 site <- make ByteSpan { first <- first; past <- next.site.first }
                                 bytes = copy_span(source, first, next.site.first) where [N -> S]
                                 statement = item; missing = missing; following = next
@@ -117,29 +117,35 @@ func surround(unit:const Unit in N, item:const Statement in N, missing:const Exp
 }
 
 # Reference assignment and value transfer both have a MissingSource.
-# Check the selected statement and its written marker before accepting
-# an assignment finding. A transfer has its own diagnostic role.
-func binding_gap(item:const Statement in N, gap:const Expression in N,
+# Classify the whole retained marker with the same operation as the
+# parser. A comment beside the marker can contain another spelling.
+func statement_gap(item:const Statement in N, gap:const Expression in N,
     source:const SourceBytes in N, issue:const Diagnostic in P)
     -> bool ∀[const owner N, const owner P] {
     if (item.kind == (ValueBinding:StatementKind)) {
         return gap.kind == (MissingInitializer:ExpressionKind) &&
             issue.expects_only(Label:Expectation, "initializer")
     }
-    if (item.kind != (ReferenceAssignment:StatementKind) ||
-        gap.kind != (MissingSource:ExpressionKind)) return false
+    if (gap.kind != (MissingSource:ExpressionKind)) return false
     case item.transfer of {
         null -> { return false }
         ref write:const Transfer in N -> {
-            return named(source, write.marker.first, write.marker.past, "=") &&
-                issue.expects_only(Label:Expectation, "assignment source")
+            val first <- write.marker.first
+            val past <- write.marker.past
+            if (item.kind == (ReferenceAssignment:StatementKind)) {
+                return named(source, first, past, "=") &&
+                    issue.expects_only(Label:Expectation, "assignment source")
+            }
+            return item.kind == (ValueTransfer:StatementKind) &&
+                value_transfer(source, first, past) &&
+                issue.expects_only(Label:Expectation, "transfer source")
         }
     }
 }
 
-export func protect_binding(unit:const Unit in N, ptr start:const Piece in N,
+export func protect_statement(unit:const Unit in N, ptr start:const Piece in N,
     source:const SourceBytes in N, issue:const Diagnostic in P)
-    -> ptr const ProtectedBinding in N ∀[owner N, const owner P] {
+    -> ptr const ProtectedStatement in N ∀[owner N, const owner P] {
     if (issue.unexpected != (UnexpectedBytes:UnexpectedKind)) return null in N
     ptr cursor:const Statement in N = unit.statements
     while (true) {
@@ -151,7 +157,7 @@ export func protect_binding(unit:const Unit in N, ptr start:const Piece in N,
                         null -> { return null in N }
                         ref gap:const Expression in N -> {
                             if (gap.first != gap.past || gap.first != issue.offset ||
-                                !binding_gap(item, gap, source, issue)) return null in N
+                                !statement_gap(item, gap, source, issue)) return null in N
                             return surround(unit, item, gap, start, source, issue)
                         }
                     }
