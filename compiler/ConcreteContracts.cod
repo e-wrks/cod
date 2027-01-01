@@ -50,9 +50,9 @@ func parameters(parts:ContractParts in N, ptr first:const Parameter in N)
 }
 
 # Follow ordinary statement lists and their explicit group and alternative
-# blocks. Installations in expression bodies, handlers and arms need other
-# entrances. Never infer a qualification from a bracket in those bodies.
-func installations(parts:ContractParts in N, ptr first:const Statement in N)
+# blocks. The committed case sites supply each arm body independently.
+# Do not descend into another case list or its misplaced statements here.
+export func installations(parts:ContractParts in N, ptr first:const Statement in N)
     -> void ∀[owner N] {
     ptr cursor:const Statement in N = first
     while (true) {

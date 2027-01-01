@@ -115,11 +115,17 @@ retain their line boundaries. If the group exceeds a whole line, keep
 The projection visits routine inputs, grouped constructor inputs and
 knowhow operations. It descends through `here` inputs and follows local
 methods on module and ordinary body statement lists, including explicit
-group and alternative blocks. This leaves installations reached only
-through case arms, grouped result-bearing method arms, handlers and
-expression bodies outside the traversal. For example, the two spellings
-of a qualification on `effect @g` inside a case arm can still format
-differently. Committed case sites provide a next entry point.
+group and alternative blocks. For each [committed case list](#keep-case-boundaries),
+send every present arm body to the same statement walk. Each nested
+list supplies its own site, even when two arms bind the same spelling.
+Installations reachable only through grouped result-bearing method arms,
+handlers or expression bodies remain outside this walk.
+
+A list can close before a later syntax error. The [concrete reader](../compiler/Concrete.cod)
+checks for success at exact EOF with at most placement findings before
+indexing the arms and again before constructing occurrences. A case inside
+a misplaced `audit(...);` can have its own site. The preview copies the
+whole statement unchanged while formatting a sibling arm's local method.
 
 Two current reader limits precede formatting. [Cap input checks](../compiler/formation/contracts/Inputs.cod)
 require plain named inputs, rejecting action parameters and nested

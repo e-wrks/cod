@@ -5,6 +5,7 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "compiler/Syntax.cod" {
     Unit, Routine, Parameter, HereInput, ArgumentDemand, ActionContract,
+    Statement, CaseItems, CaseArm, Block, BlockForm, InstallationSite, LocalMethod,
 }
 using "compiler/Concrete.cod" { RevisionId, ConcreteTree, parse_concrete, reconstruct }
 using "compiler/Spelling.cod" { named, text_bytes, same }
@@ -72,6 +73,59 @@ func scopes(routine:const Routine in N, input:const SourceBytes in N, inserted:b
     }
 }
 
+# One local installation per case. The second case follows the first
+# installation inside its arm, with a different scope and another P.
+func arm_body(ptr first:const Statement in N, form:BlockForm) -> ptr const Statement in N
+    ∀[const owner N] {
+    case first of {
+        null -> { assert false }
+        ref match:const Statement in N -> {
+            case match.arms of {
+                null -> { assert false }
+                ref list:const CaseItems in N -> {
+                    case list.first of {
+                        null -> { assert false }
+                        ref arm:const CaseArm in N -> {
+                            case arm.body of {
+                                null -> { assert false }
+                                ref block:const Block in N -> {
+                                    assert block.form == form
+                                    return block.body
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+func installed(ptr item:const Statement in N, input:const SourceBytes in N,
+    inserted:bool, inner:bool) -> void ∀[const owner N] {
+    case item of {
+        null -> { assert false }
+        ref stmt:const Statement in N -> {
+            case stmt.installation of {
+                null -> { assert false }
+                ref site:const InstallationSite in N -> {
+                    case site.signature of {
+                        null -> { assert false }
+                        ref method:const LocalMethod in N -> {
+                            qualified(method.parameters, input, !inner || inserted, inner)
+                        }
+                    }
+                }
+            }
+            if (!inner) {
+                ptr nested:const Statement in N = arm_body(stmt.next, FullScope:BlockForm)
+                installed(nested, input, inserted, true)
+            }
+        }
+    }
+}
+
 proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool)
     -> ref const SourceBytes in N ∀[owner N] {
     const ref errors = make StringBuilder()
@@ -84,7 +138,11 @@ proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool)
             const ref exact = text_bytes(text) where [here -> W]
             assert same(input, exact)
             case tree.syntax.first of {
-                null -> { assert false }
+                null -> {
+                    ptr outer:const Statement in N = arm_body(tree.syntax.statements,
+                        Group:BlockForm)
+                    installed(outer, input, inserted, false)
+                }
                 ref routine:const Routine in N -> { scopes(routine, input, inserted) }
             }
             case format(tree) of {
@@ -100,14 +158,24 @@ proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool)
     return input
 }
 
-export proc check_contracts() -> void {
-    const ref source = make StringBuilder()
-    source.append("proc combine(here nested([arg P, A -> P] action k:[P -> B] in G) -> B,\n")
-    source.append("    ∃[arg P, C -> P] action z:[P -> D] in G) -> D\n")
-    source.append("    ∀[view A, view B, view C, view D, const owner G] { return z(x) }")
+proc compare(source:StringBuilder in T) -> void ∀[owner T] {
     const ref text = make String(source)
     const ref input = text_bytes(text) where [here -> W]
     const ref first = checked(input, 1:RevisionId, false)
     const ref second = checked(first, 2:RevisionId, true)
     assert same(first, second)
+}
+
+export proc check_contracts() -> void {
+    const ref source = make StringBuilder()
+    source.append("proc combine(here nested([arg P, A -> P] action k:[P -> B] in G) -> B,\n")
+    source.append("    ∃[arg P, C -> P] action z:[P -> D] in G) -> D\n")
+    source.append("    ∀[view A, view B, view C, view D, const owner G] { return z(x) }")
+    compare(source)
+    const ref arms = make StringBuilder()
+    arms.append("case x of { true -> { ")
+    arms.append("effect @h(∃[arg P, C -> P] action z:[P -> D] in G) -> D {}; ")
+    arms.append("case y of { ; false -> {{ effect @g([arg P, A -> P] action k:[P -> B] in G) ")
+    arms.append("-> B {} }} } } }")
+    compare(arms)
 }
