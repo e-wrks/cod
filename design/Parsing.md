@@ -205,7 +205,13 @@ In `return {{ ... }}` the full scope supplies the return value.
 Use `return ({ ... })` for a plain group. In
 `return {{ ... } -> x }` the first brace opens a
 [named result list](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#lexical-record-results).
-Local contracts inside `NamedReturn.arguments` can still lack the marker.
+Follow `NamedReturn.arguments` in written order. Each operand keeps
+its own arrow and label. In `return { a -> x, {{ ... }} -> y }` the
+second operand supplies a full scope. Keep a comment between the
+list opener and the first operand. The list has no trailing callback.
+A missing later label damages the read and withholds the whole replacement.
+
+The elements of `[7, {{ ... }}]` can still lack the local marker.
 Calls outside the returned chains also remain outside this traversal.
 
 A list can close before a later syntax error. The [concrete reader](../compiler/Concrete.cod)
