@@ -154,7 +154,10 @@ export proc check_lexical() -> void {
     const ref empty = example("", Clean:Outcome) where [here -> N]
     case empty.first of { null -> {}; _ -> { assert false } }
     const ref arms = example("case n of { 0 -> {} ; 1 -> {} }", Clean:Outcome) where [here -> N]
-    const ref block = example("proc f() {\nval count   <-   ; # 界\nwork()\n}", Protected:Outcome) where [here -> N]
+    expect(arms, Token:PieceRole, Delimiter:TokenKind, 20:ByteOffset, 21:ByteOffset)
+    const ref block = example("proc f() {\nval count   <-   ; # 界\nwork()\n}",
+        Protected:Outcome) where [here -> N]
+    expect(block, Token:PieceRole, Delimiter:TokenKind, 28:ByteOffset, 29:ByteOffset)
     const ref pair = example("pair( 7, # 界\r\n 7 ) # end\r", Clean:Outcome) where [here -> N]
     expect(pair, Token:PieceRole, Digits:TokenKind, 6:ByteOffset, 7:ByteOffset)
     expect(pair, Comment:PieceRole, End:TokenKind, 9:ByteOffset, 14:ByteOffset)

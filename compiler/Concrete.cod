@@ -292,7 +292,8 @@ export func matches(item:const Occurrence in N, text:const String in T)
 
 export func append_spelling(item:const Occurrence in N, out:StringBuilder in R)
     -> void ∀[const owner N, owner R] {
-    val copied <- try_append_utf8_span(out, item.snapshot.bytes, item.piece.site.first, item.piece.site.past)
+    val copied <- try_append_utf8_span(out, item.snapshot.bytes,
+        item.piece.site.first, item.piece.site.past)
     assert copied
 }
 
@@ -308,7 +309,8 @@ export func append_item(item:const Occurrence in N, out:StringBuilder in R)
     case item.preserved of {
         null -> { append_spelling(item, out) }
         ref kept:const Preserved in N -> {
-            val copied <- try_append_utf8_span(out, item.snapshot.bytes, item.piece.site.first, kept.past)
+            val copied <- try_append_utf8_span(out, item.snapshot.bytes,
+                item.piece.site.first, kept.past)
             assert copied
         }
     }
@@ -892,7 +894,9 @@ func attach(item:Occurrence in N, section:ProtectedSection in N,
             case parent of {
                 null -> { return false }
                 ref opening:const Occurrence in N -> {
-                    if (opening.piece.site.first != block.first || !matches(opening, "{")) return false
+                    if (opening.piece.site.first != block.first || !matches(opening, "{")) {
+                        return false
+                    }
                 }
             }
         }

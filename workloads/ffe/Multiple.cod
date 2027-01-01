@@ -57,7 +57,10 @@ func sections(read:const ConcreteRead in N, bytes:const SourceBytes in N,
     }
     case before.editable of {
         null -> { assert false }
-        ref item:const Occurrence in N -> { assert item.piece.site.first == before.fragment.site.past }
+        ref item:const Occurrence in N -> {
+            assert item.piece is before.fragment.following
+            assert item.piece.site.first == before.fragment.site.past
+        }
     }
     case before.next of {
         null -> { assert false }
