@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Limit the [search for reusable functions](compiler/Values.cod#L2541) to eligible bodies as more statement paths enter the same graph.
+- **In progress** `prod-compiler` — Read the [exception loop](workloads/projects/prepare.sh#L858) through its generator assignment and preserve an empty body after a missing generator.
+- **Delivered** `prod-compiler` — The [nested throw reader](compiler/Inventory.md#search-only-reusable-functions) emits the same code while searching only reusable functions. A failed preparation restores the earlier list.
 - **Delivered** `prod-compiler` — A [nested call in a thrown exception](compiler/Inventory.md#report-gaps-in-their-own-argument-list) reports its own missing arguments before the constructor reports its gaps.
-- **Delivered** `prod-compiler` — The bounded [handler reader](compiler/Inventory.md#keep-the-first-catch-clause) keeps the first catch when later clauses follow and distinguishes an absent deferred group from an empty one.
 
 ### Proof
 
@@ -25,7 +25,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [671ae36c](compiler/Inventory.md#report-gaps-in-their-own-argument-list) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [6e45c3b8](compiler/Inventory.md#search-only-reusable-functions) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
 | [Two commands](design/Building.md#one-compiler-two-entries) | [Both entries](workloads/launch/commands.py) compile [guarded exits](design/Building.md#keep-the-launch-count-at-execution), the [root and entry checks](design/Building.md#run-the-entry-name-check) and the checked [usage branch](design/Building.md#run-the-protected-usage-branch) through LLVM. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |

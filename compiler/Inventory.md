@@ -13,6 +13,44 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Search only reusable functions
+
+The [throw reader](#report-gaps-in-their-own-argument-list) with
+transfers emitted 94,800 prepared functions and seven support definitions.
+Looking for one earlier body
+walked past every intervening function, even those with no key.
+In separate private samples stopped at 28,000 body entries, the
+same 29,615 queries inspected the same 2,377,704 keys. Including
+end checks, the old walk took 407,991,719 steps and the new one
+2,377,822. These counts describe this caller.
+
+Keep the [same eligibility and key](#share-completed-functions-in-one-read)
+within one interpretation. [Search](Values.cod#L2558) a list of keys
+and their prepared functions in the graph owner. Both [body](Values.cod#L2358)
+and [decision](Values.cod#L2683) inherit that list at
+[publication](Values.cod#L2277), after any descendants have finished.
+Only a [reusable ordinary call](Values.cod#L2598) adds a key. No
+earlier head changes, so restoring the completed function list also
+removes all the keys that could refer to an unfinished ancestor.
+Checking, input evaluation and lexical storage still belong to their
+existing operations. See CoD v0.13.1 [Callable selection and storage](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#callable-selection-and-storage).
+
+At [6e45c3b8](https://github.com/e-wrks/cod/commit/6e45c3b8fe6965eb7021d29db336edc11500475b)
+a rebuilt 128-source observer reproduced the positional, transfer
+and combined handler modules byte for byte (`7b4163ba`, `a540e044`,
+`b08ae210`). The positional and combined readers passed 5,152
+comparisons at packaged `-O0` and `-O2` and 2,576 at `-O0` respectively.
+In a separate private build, forcing activation to fail after preparing
+the wide root’s descendants preserved the narrow root. Retrying the
+wide root in that graph gave new function numbers and passed another
+5,152 comparisons (`1927bcf7`). Intact collect stopped at 184.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `5922eb4b` and cod `ee39d90b` at `-O2`. Both read 137 sources
+including 24 pcl files to EOF, 2,316,759 and 2,316,741 bytes respectively.
+Both stopped at preparation with status 1.
+
+
 ### Report gaps in their own argument list
 
 In `throw E(,f(,x)) ;` the [constructor](Parser.cod#L2981) enters
