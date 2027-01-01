@@ -238,7 +238,19 @@ The same applies to `=`. The first argument has no separate field
 label or marker. Leave its `Ungrouped` expression intact and visit
 the second operand. A lone named write before the close instead gives
 `Construction`. A semicolon or successive writes give `FieldWrites`.
-Their local contracts can still lack the marker.
+
+For `Construction` and `FieldWrites`, follow each argument's value and
+keep the field name in `label` and the written `<-` or `=` in `marker`.
+An empty initializer has no such arguments. A lone write in
+`make Box { x <- {{ ... }} }` retains both sites even though selection
+can still affect its interpretation. In `make Box { x <- {{ ... }}; y = { ... }; }`
+the two blocks keep independent scopes and parameter lists. Preserve
+each semicolon and leave adjacent writes without a separator when
+written that way.
+
+In `make Box { x <- {{ ... }}, 7 }` the block is inside the first
+ungrouped operand described above. The marker can still be absent
+there, in a region option or inside a conditional expression's branch.
 
 A list can close before a later syntax error. The [concrete reader](../compiler/Concrete.cod)
 checks for success at exact EOF with at most placement findings before
