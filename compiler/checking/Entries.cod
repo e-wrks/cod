@@ -250,6 +250,7 @@ export func supplied(check:Checking in N, inputs:CallInputs in N, value:const Ex
                             const ref slots = make CapturedSlots in N {
                                 invocation = env.invocation; slots = env.slots; borrowed = env.borrowed;
                                 link = env.link; acquired = env.acquired; loan = env.loan; records = env.records
+                                bytes = env.bytes
                             }
                             case slots.acquired of { null -> { slots.acquired = env.enclosing }; _ -> {} }
                             input.captured = slots

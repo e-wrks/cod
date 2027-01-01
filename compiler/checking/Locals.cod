@@ -380,6 +380,31 @@ export func field_owner(env:const Environment in N, ptr owner_input:const CallIn
     }
 }
 
+# A captured fixed array can supply an argument without becoming
+# the receiving group's own array declaration.
+func array_at(env:const Environment in N, site:ByteSpan) -> ptr const ArrayLoan in N ∀[const owner N] {
+    case env.bytes of {
+        null -> {}
+        ref bytes:const ArrayLoan in N -> { if (bound_by(bytes.declaration, site)) return bytes }
+    }
+    case env.invocation of {
+        null -> { return null in N }
+        ref invocation:const BodyInvocation in N -> {
+            case invocation.input.captured of {
+                null -> { return null in N }
+                ref saved:const CapturedSlots in N -> {
+                    case saved.invocation of { null -> {}; _ -> { return null in N } }
+                    case saved.bytes of {
+                        null -> {}
+                        ref loan:const ArrayLoan in N -> { if (bound_by(loan.declaration, site)) return loan }
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
 export func fixed_input(env:const Environment in N, value:const Expression in N, site:ByteSpan)
     -> ptr CallInput in N ∀[owner N] {
     case env.borrowed of {
@@ -400,6 +425,14 @@ export func fixed_input(env:const Environment in N, value:const Expression in N,
                 input.workspace = workspace
                 return input
             }
+        }
+    }
+    case array_at(env, site) of {
+        null -> {}
+        ref bytes:const ArrayLoan in N -> {
+            const ref input = prepared_input(value, ArrayInput:InputForm)
+            input.bytes = bytes
+            return input
         }
     }
     case fixed_at(env.loan, site) of {
@@ -479,16 +512,6 @@ func forward(env:Environment in N, actuals:CallInputs in N, value:const Expressi
             if (bound_by(buffer.site.declaration, site)) {
                 const ref input = supply(actuals, value, ArrayStorage:InputForm)
                 input.buffer = buffer
-                return true
-            }
-        }
-    }
-    case env.bytes of {
-        null -> {}
-        ref bytes:const ArrayLoan in N -> {
-            if (bound_by(bytes.declaration, site)) {
-                const ref input = supply(actuals, value, ArrayInput:InputForm)
-                input.bytes = bytes
                 return true
             }
         }
