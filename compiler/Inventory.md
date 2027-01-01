@@ -13,6 +13,53 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Save the publication lookup in a local pointer
+
+[The first lookup](Discovery.cod#L226-L236) compares package and
+path through [find](Discovery.cod#L50-L64). The local `known`
+must keep the selected target or absence until reassigned. Reloading
+the source list after a change could lose that target. Saving a
+backing address would lose it on growth. See CoD v0.13.1 § [Binding,
+access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement)
+and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
+
+[Checking](checking/Links.cod#L255-L298) already records the
+selected input at the [declaration](checking/Links.cod#L199-L211).
+[Nullable result preparation](Values.cod#L3051-L3113) accepts the
+ordinary call beside the existing field initialization. It matches
+the exact initializer, requires the input’s forwarded formal in
+this activation and keeps the single pointer limit. The existing
+[declaration step](Values.cod#L4826-L4873) evaluates the call
+once and [prepares its operands](Values.cod#L783-L841) in order.
+
+At [f9063267](https://github.com/e-wrks/cod/tree/f9063267b0df50ba1b4f4b133bffd48895f5a28d)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `849f9a6f` and cod `8fa404bc`.
+Both read 137 sources including 24 pcl through EOF (2,513,271
+and 2,513,253 bytes), stopped at preparation with status 1 and
+wrote no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
+
+The [shortened reader](#supply-the-filename-array-to-discovery)
+saved nine variants per entry. Each set passed 729 executions.
+Three variants used the actual entry notification. The [filename
+rule](Discovery.cod#L183-L202) excludes `__main__.cod` from
+dependency paths. To exercise a hit in this one-file comparison,
+six private variants supplied the third launch string as the path
+to [note_source](Discovery.cod#L68-L91) on a successful read.
+The input file still had the required entry name.
+
+At packaged `-O0` and `-O2` the 32-bit modules passed 17,796
+checks combined. Instrumentation saw the notified offset at the
+local store and through both returns for matching names including
+`lib/名.cod`. Another package, a different name or an empty list
+gave zero. Clearing the list after lookup kept the saved target.
+Reordering the inputs or moving D before the match preserved the
+answer. Refusing each allocation in turn left no live blocks.
+A different receiving owner, the request with an empty callback,
+the complete `obtain` with that callback and the complete resolver
+in this shortened caller withheld output. The [request and second
+lookup](Discovery.cod#L237-L247) remain separate.
+
 ### Return the selected publication or absence
 
 [The resolver](Discovery.cod#L301-L336) can return the result of
@@ -72,8 +119,8 @@ and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1
 the [fixed text lookup](checking/Locals.cod#L408-L439).
 [Check the branch declaration](https://github.com/e-wrks/cod/blob/d9f4a9ec2e8d25238e6f4dcf60517f6e167b2520/compiler/checking/Sequence.cod#L1169-L1186)
 against its own [array receipt](checking/Regions.cod#L664-L675).
-[Preparation](Values.cod#L3485-L3545) uses the same counted
-[snapshot read](Values.cod#L4684-L4701) as an ordinary argument
+[Preparation](https://github.com/e-wrks/cod/blob/8b94f70ab7b765f4e4f6cb2e36941b5952e07e73/compiler/Values.cod#L3485-L3545) uses the same counted
+[snapshot read](https://github.com/e-wrks/cod/blob/8b94f70ab7b765f4e4f6cb2e36941b5952e07e73/compiler/Values.cod#L4684-L4701) as an ordinary argument
 and obtains the destination separately from the selected formal.
 The [copy](ValueEmission.cod#L572-L597) reads the current base
 after allocating the array. Creating the query can move it again.
