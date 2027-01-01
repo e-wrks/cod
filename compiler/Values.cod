@@ -165,7 +165,7 @@ func supplied_slots(graph:Functions in G, fn:Function in G, actions:const Action
 
 func unpack_slot(graph:Functions in G, fn:Function in G, facts:const Computation in N,
     supply:const CallInput in N, slot:const ValueSlot in N) -> bool ∀[owner G, const owner N] {
-    if (unpacked(fn.captures, slot.binder.first)) return true
+    if (slot is facts.parameter || unpacked(fn.captures, slot.binder.first)) return true
     val origin <- SuppliedSlot:LoanSource
     case slot.input of {
         null -> {
@@ -422,7 +422,7 @@ func slots(graph:Functions in G, fn:Function in G, facts:const Computation in N,
                 val formal <- case item.input of { null -> false; _ -> true }
                 # Supplier parameters are captured. The explicit group
                 # argument and the locals belong to this invocation.
-                if (!closed && !(formal && fn.result == (GroupResult:ResultForm))) {
+                if (!closed && (item is facts.parameter || !formal || fn.result != (GroupResult:ResultForm))) {
                     fn.slots = make Slot in G {
                         passing <- passing; pair <- pair; binder <- item.binder.first; parameter <- formal || item is facts.parameter; counted <- counted(item.target)
                         managed <- formal && !pair && managed(item.target, edge); next = fn.slots
@@ -2123,11 +2123,29 @@ func full_group(graph:Functions in G, entry:const ReachedText in N, site:const B
     scope:const Actions in N, group:const SuppliedGroup in N, package:Package, filename:const SourceBytes in N, edge:ByteLength,
     ptr provider:const Actions in N)
     -> ptr Function in G ∀[owner G, const owner N] {
-    # A reference argument needs both its controller and its offset.
-    # The current group entry passes only a scalar argument.
+    # A fixed argument arrives as the caller's controller and offset.
+    # Its local parameter is distinct from the supplier's captured inputs.
     case scope.facts.parameter of {
         null -> {}
-        ref param:const ValueSlot in N -> { case param.input of { null -> {}; _ -> { return null in G } } }
+        ref param:const ValueSlot in N -> {
+            case param.input of {
+                null -> {}
+                ref input:const CallInput in N -> {
+                    if (edge == 0:ByteLength || graph.captured_edge != edge) return null in G
+                    if (input.form != (RequiredLoanInput:InputForm) || param.writable) return null in G
+                    case site.argument of {
+                        null -> { return null in G }
+                        ref actual:const CheckedValue in N -> {
+                            if (actual.operation_kind != (ReadRecord:ValueAction)) return null in G
+                            case actual.loan of {
+                                null -> { return null in G }
+                                ref loan:const RequiredLoan in N -> { if (loan is not input.loan) return null in G }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     case site.result of {
         VoidType -> {}
@@ -4073,6 +4091,12 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
                                     if (arg.form != (RequiredLoanInput:InputForm) ||
                                         input.form != arg.form || input.loan is not loan) return null in G
                                     case product_role(input) of { null -> { return null in G }; _ -> {} }
+                                    case facts.parameter of {
+                                        null -> {}
+                                        ref parameter:const ValueSlot in N -> {
+                                            if (parameter.input is input) return loan_input(graph, facts, arg)
+                                        }
+                                    }
                                     return supplied_parameter(graph, supply, input)
                                 }
                             }
