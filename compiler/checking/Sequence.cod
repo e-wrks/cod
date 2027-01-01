@@ -1712,13 +1712,14 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                 if (group && !method && item.kind == (ExpressionStatement:StatementKind)) {
                                     if (!positional_call(ctx, check, env, expr)) return null in N
                                     case void_call(check) of { null -> { return null in N }; _ -> {} }
-                                    # A parser can test the outcome before using
-                                    # a result from the supplied group.
+                                    # On normal completion the parser can start a pointer
+                                    # walk. Check its declaration and source in step.
                                     more <- case item.next of {
                                         null -> false
                                         ref next:const Statement in N ->
                                             next.kind == (Return:StatementKind) || next.kind == (ValueTransfer:StatementKind) ||
-                                            next.kind == (FixedReference:StatementKind) || next.kind == (Branch:StatementKind)
+                                            next.kind == (FixedReference:StatementKind) || next.kind == (Branch:StatementKind) ||
+                                            next.kind == (PointerBinding:StatementKind)
                                     }
                                 } else {
                                     case item.kind of {

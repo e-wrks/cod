@@ -204,11 +204,11 @@ proc parse_source(here request_file(ref query:const FileRequest in N) -> void, b
                 }
             }
         }
-    }, (entry) => {
+    }, (entry) => {{
         scratch.custom_failure(entry.first, "A direct case item must be an arm. Move this statement into an arm.")
         run.register_diagnostic(scratch)
         note_local()
-    }, unit, source, lines, run, issue)
+    }}, unit, source, lines, run, issue)
     const ref scope = form((dest, request) => {
         deliver((entries, parent, origin) => {
             # Delivery consumes this answer even when neither selection

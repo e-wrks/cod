@@ -13,6 +13,52 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Visit misplaced statements after parsing
+
+[read_declarations](Parser.cod#L5116-L5144) leaves the installed
+parser before loading `pending.misplaced`. A rejected token can
+return normally with a diagnostic. That still permits the walk.
+A failed call must bypass it. After a checked void call with a
+supplied body, [checking](checking/Sequence.cod#L1712-L1724) can
+now continue at a pointer declaration. The [ordinary step](checking/Sequence.cod#L1305-L1316)
+still selects the exact declaration and checks its source.
+
+Each [misplacement report](Revision.cod#L207-L211) now has a full
+callback scope. It fills the same scratch diagnostic, registers it
+in the live session and marks the current module. There is no
+supplier return, loop transfer or cleanup to redirect. The
+[request callback](Revision.cod#L190-L207) still uses single braces.
+See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+A private 76-source seed client called the intact collector on
+`case x of { 1 -> lo ..; audit(); true -> 1; log(  ); }` and
+again with the same spelling for both statements. It checked the
+two identities, visits at bytes 44 and 24, the change to
+[local progress](grammar/Progress.cod#L24-L52) and two sorted
+reports at 24 and 44. Both brace forms returned 86 at packaged
+`-O0` and `-O2`. With [only the scope change](https://github.com/e-wrks/cod/commit/1360f54aac9c780c38c41f0a249a286e9dba80a1)
+the saved production walk ran in isolation but still stopped
+after `during`.
+
+At [389db0b5](https://github.com/e-wrks/cod/tree/389db0b55d96a5921a5570560f946000b177ac65)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `c9a11a0f` and cod `aabd23af`.
+Both read 137 sources including 24 pcl through EOF (2,500,295
+and 2,500,277 bytes). Both stopped at preparation with status 1
+and no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
+
+Thirteen private 32-bit saves per entry passed 728 checks each.
+The combined cuts replaced the declaration rule with a token
+expectation for `proc` and optionally constructed two misplaced
+statements. Ten modules passed 17,500 instrumented checks at
+packaged `-O0` and `-O2`. The observer made the head available
+only on normal return, forced movement between visits and
+checked restoration of nonzero cuts. All 720 failures of
+the preceding call skipped both visits. Five controls withheld
+output including the earlier single braces and unequal widths.
+The bounded rule did not invoke discovery. Restoring the full
+collector still withheld output in the shortened command.
+
 ### Pass the misplaced statement to the callback
 
 [read_declarations](Parser.cod#L5132-L5144) calls `misplaced(check.item)`.
@@ -57,9 +103,9 @@ received target with the corresponding statement allocation.
 A writable parameter, a different target, a nullable field and
 a wider run each withheld output.
 
-The three [reporting operations](Revision.cod#L207-L211) ran
+The three [reporting operations](https://github.com/e-wrks/cod/blob/f5901464b5b19f7ee19223d4be11aebe110821e8/compiler/Revision.cod#L207-L211) ran
 in a private full scope. The original single braces still stop
-at [the fallthrough check](checking/Sequence.cod#L1935-L1977).
+at [the fallthrough check](https://github.com/e-wrks/cod/blob/f5901464b5b19f7ee19223d4be11aebe110821e8/compiler/checking/Sequence.cod#L1935-L1977).
 A separate cut kept `during`, `item` and a token expectation but
 stopped when followed by the pointer declaration, even without
 the callback. The intact reader and successor remain pending.
@@ -75,7 +121,7 @@ CoD v0.13.1 [Binding, access and placement](https://github.com/e-wrks/cod-lang/b
 After checking the [selected owner](checking/Links.cod#L259-L293),
 all three call paths [declare the slot](checking/Links.cod#L199-L219).
 Only [a supplied body](checking/Sequence.cod#L1594-L1611) can start
-with an inherited pointer. [Checking the next statement](checking/Sequence.cod#L1813-L1831)
+with an inherited pointer. [Checking the next statement](https://github.com/e-wrks/cod/blob/bec44e76dee7aed8ac6ffe464d530ca2c7984207/compiler/checking/Sequence.cod#L1813-L1831)
 keeps that boundary. [Preparation](https://github.com/e-wrks/cod/blob/bec44e76dee7aed8ac6ffe464d530ca2c7984207/compiler/Values.cod#L4667-L4709) admits
 an ordinary call alongside one earlier local with an owner input.
 Placed and specialized results keep their existing restrictions.
@@ -315,7 +361,7 @@ destination is a formal of this activation and the widths agree.
 [Operand preparation](https://github.com/e-wrks/cod/blob/6f7db63226871663da3ec583d9766c30bf1a30a2/compiler/Values.cod#L3557-L3614) passes the allocator's
 controller and retains the returned offset. A placement alone does
 not supply a formal. The intrinsic string copy still uses its own
-counted bytes. [Checking](checking/Sequence.cod#L1793-L1812) now
+counted bytes. [Checking](https://github.com/e-wrks/cod/blob/6f7db63226871663da3ec583d9766c30bf1a30a2/compiler/checking/Sequence.cod#L1793-L1812) now
 reaches a return immediately after the fixed module result. A
 following assertion or the actual revision case stays pending.
 
