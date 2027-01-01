@@ -677,6 +677,8 @@ and structured expectation together.
 | `ptr count:T = ;` | `PointerBinding` | `MissingInitializer` | `initializer` | Yes |
 | `const ptr count:T = ;` | `FixedPointer` | `MissingInitializer` | `initializer` | Yes |
 | `view it := ;` or `view it:RuneIter[O] := ;` | `ViewBinding` | `MissingInitializer` | `initializer` | Yes |
+| `region count = ;` or `region count:const Module in pkg = ;` | `RegionBinding` | `MissingInitializer` | `initializer` | Yes |
+| `own region count:T <- ;` | `OwnedRegion` | `MissingInitializer` | `initializer` | No |
 
 For [reference assignment](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#reference-assignment-and-swap),
 the [parser](../compiler/Parser.cod) retains the destination and the
@@ -729,6 +731,17 @@ in place of `:=`, the reader expects the marker itself. Withhold the
 layout in that case. An ordinary `it = ;` still lacks an assignment
 source. Checking a producer's nominal result and owner bindings remains
 the compiler's responsibility.
+
+For a [borrowed region](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#borrowed-region-fields),
+the [statement](../compiler/Syntax.cod) retains both `RegionBorrow.keyword`
+and `RegionBorrow.marker`. The same walk that bounds the fragment keeps
+the token immediately after the leading gap. Match its span and spelling
+to the recorded `region`. Match the last token before the missing child to
+the recorded `=`. In `region count:const Module in pkg = ;` the type
+extends through `pkg`. Checking the child's actual containment belongs to
+the compiler. A field declaration and a later write to that field have
+their own syntax. An unfinished `own region` declaration can have the same
+initializer finding but has no borrow sites. It remains outside this path.
 
 For [value transfer](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#symbolic-tokens-and-operations),
 use [value_transfer](../compiler/Spelling.cod) on the entire retained

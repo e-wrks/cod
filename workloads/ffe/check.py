@@ -539,6 +539,11 @@ def bracket_closes(command, path):
 
 def initializer_boundary(command, path):
     for source, expected in [
+        ("data Parent { region tree:const Module }", b"data Parent { region tree:const Module }\n"),
+        ("region count:const Module in pkg = parent.tree;",
+         b"region count:const Module in pkg = parent.tree;\n"),
+        ("parent.tree = child;", b"parent.tree = child;\n"),
+        ("parent.tree <- child;", b"parent.tree <- child;\n"),
         ("producer( );", b"producer();\n"),
         ("it = producer( );", b"it = producer();\n"),
         ("view it := producer( );", b"view it := producer();\n"),
@@ -568,6 +573,11 @@ def initializer_boundary(command, path):
             ("view it := ;", 12, "initializer"),
             ("view it:RuneIter[O] := ;", 24, "initializer"),
             ("it = ;", 6, "assignment source"),
+            ("region count = ;", 16, "initializer"),
+            ("region count:const Module in pkg = ;", 36, "initializer"),
+            ("own region count:T <- ;", 23, "initializer"),
+            ("parent.tree = ;", 15, "assignment source"),
+            ("parent.tree <- ;", 16, "transfer source"),
         ]:
             middle = statement + " # still working" + extra
             path.write_bytes(ending.join((before, middle, after, "")).encode())
@@ -581,6 +591,12 @@ def initializer_boundary(command, path):
         assert result.returncode == 1 and not result.stdout, result
         assert result.stderr.startswith(b"2:17: error") and b'expected "<-"' in result.stderr, result
         assert b'unexpected "<-:+"' in result.stderr, result
+
+        path.write_bytes(ending.join((before, "region count:T <- ;", after, "")).encode())
+        result = invoke(command, path)
+        assert result.returncode == 1 and not result.stdout, result
+        assert result.stderr.startswith(b"2:16: error") and b'expected "="' in result.stderr
+        assert b'unexpected "<-"' in result.stderr, result
 
         for marker in ("=", ":=+"):
             line = f"view it:RuneIter[O] {marker} ;"
