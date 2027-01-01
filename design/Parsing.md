@@ -672,20 +672,28 @@ and structured expectation together.
 | `count <- ;` or `count <-:+ ;` | `ValueTransfer` | `MissingSource` | `transfer source` | Yes |
 | `ref count = ;` or `ref count:T = ;` | `ReferenceBinding` | `MissingInitializer` | `initializer` | Yes |
 | `ref count:T;` | `ReferenceBinding` | None | None | No |
-| `const ref count = ;` | `FixedReference` | `MissingInitializer` | `initializer` | No |
+| `const val count <- ;` | `FixedValue` | `MissingInitializer` | `initializer` | Yes |
+| `const ref count = ;` | `FixedReference` | `MissingInitializer` | `initializer` | Yes |
 
 For [reference assignment](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#reference-assignment-and-swap),
 the [parser](../compiler/Parser.cod) retains the destination and the
 written `=` on `Statement.transfer`. Match that marker at its exact site.
 Leave the destination's admissibility to checking.
 
-A [reference declaration](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement)
-has a binding name and optional type. It has no `Statement.transfer`.
-During the same lexical walk that finds the semicolon, keep the last
-piece before the gap, skipping only whitespace and comments. Require a
-symbolic `=` after the name or the end of the entire type. This includes
-any written owner in the type. The separate `const ref` declaration fixes
-the slot and remains outside this projection.
+A value or reference declaration has a binding name and optional type.
+It has no `Statement.transfer`. During the same lexical walk that finds
+the semicolon, keep the last piece before the gap, skipping only whitespace
+and comments. Check the complete symbolic marker following the name or
+the entire type, including any written owner. The [reader's value_binding](../compiler/grammar/heads/bindings/Bindings.cod)
+identifies both `val` and `const val`. Both require exactly `<-`.
+An augmented transfer such as `<-:+` cannot introduce an initializer.
+
+Both `ref` and `const ref` require exactly `=` to introduce an initializer.
+Keep [slot and target access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement)
+separate. In `const ref count:T = ;`, `FixedReference` records the fixed
+slot. In `ref count:const T = ;`, `ReferenceBinding` keeps the ordinary
+slot and `TypeUse.readonly` records the target qualifier. In
+`const ref count:const T = ;` both qualifiers are present.
 
 In [a typed slot declaration](../workloads/projects/types/CreateNode.cod)
 such as `ref count:T;`, the statement has no value. No initializer was
@@ -693,6 +701,8 @@ requested. An equals sign in a comment cannot change that. Writing
 `ref count:T = ;` requests an initializer and leaves an empty child at
 the semicolon. Only the second form needs protection. This is a syntax
 distinction. A successful read alone cannot authorize using the slot.
+For `const ref count:T;` the reader expects the marker itself. Leave the
+protected view absent.
 
 For [value transfer](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#symbolic-tokens-and-operations),
 use [value_transfer](../compiler/Spelling.cod) on the entire retained
