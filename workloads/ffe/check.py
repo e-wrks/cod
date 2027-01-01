@@ -639,7 +639,7 @@ def multiple_findings(command, path):
 
 
 def routine_findings(command, path):
-    def check(source, unexpected, locations):
+    def check(source, unexpected, locations, role="initializer"):
         path.write_bytes(source.encode())
         result = invoke(command, path)
         assert result.returncode == 1 and not result.stdout, result
@@ -647,8 +647,18 @@ def routine_findings(command, path):
         for row, column in locations:
             line = source.split("\n")[row - 1].replace("\r", "\\r")
             expected.append(f'{row}:{column}: error\n  {line}\n  unexpected "{unexpected}"\n'
-                            '  expected label "initializer"\n')
+                            f'  expected label "{role}"\n')
         assert result.stderr == "".join(expected).encode(), result
+
+    for line, column, role in [
+        ("ref count = ;", 13, "initializer"),
+        ("count = ;", 9, "assignment source"),
+        ("count <- ;", 10, "transfer source"),
+        ("count <-:+ ;", 12, "transfer source"),
+        ("count <-:++ ;", 13, "operand"),
+        ("items[名].value <-:+ ;", 23, "transfer source"),
+    ]:
+        check("proc f() {\n" + line + "\n}", ";", [(2, column)], role)
 
     for before, after in [("", "val z <- 2;"), ("val a <- 1;", "val z <- 2;"), ("val a <- 1;", "")]:
         left = "proc f() {" + before

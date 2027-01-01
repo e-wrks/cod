@@ -248,12 +248,30 @@ The copy keeps both CRLF gaps and the UTF-8 comment.
 
 Within a procedure the parser returns `Complete` for `ref count:T;`
 even with an equals sign in a comment before the terminator. This
-checks syntax only. A commented-out pointer type,
-a missing marker or `const val count <-:+ ;` cannot supply the required
-sites. A missing assignment or transfer source is a separate role.
-These controls yield no protected layout.
+checks syntax only. A commented-out pointer type, a missing marker or
+`const val count <-:+ ;` cannot supply the required sites. These controls
+yield no protected layout.
 
-For `count = ;`, check the destination, the written `=` and the empty
+On the same pair of procedure revisions check the destination and
+complete marker on `Statement.transfer`, including `parent.tree` and
+`items[名].value`. Check each transfer spelling with a UTF-8 comment
+containing other markers. For field and indexed writes, the leading
+word and full destination have different extents. Both must survive
+reparse.
+
+The [CLI controls](ffe/check.py) put each line at the start of line 2
+in a procedure. Compare the entire stderr message, status 1 and empty
+stdout. The in-memory layout is available for the first four forms.
+
+| Line | Semicolon byte column | Expected label |
+| --- | --- | --- |
+| `ref count = ;` | 13 | `initializer` |
+| `count = ;` | 9 | `assignment source` |
+| `count <- ;` | 10 | `transfer source` |
+| `count <-:+ ;` | 12 | `transfer source` |
+| `count <-:++ ;` | 13 | `operand` |
+
+At module level for `count = ;`, check the destination, the written `=` and the empty
 `MissingSource` with its `assignment source` label on both reads. With
 LF the semicolon moves from byte 45 to 44. With CRLF it moves from
 46 to 45. Also put `# 界 <-` and a line break between the marker and
@@ -551,7 +569,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [da4ad416](https://github.com/e-wrks/cod/tree/da4ad416809f27998a9b333dc4f39afbae084deb)
+At [5a458336](https://github.com/e-wrks/cod/tree/5a4583361b73a2a20e80f918051c3bac6190d8bc)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained
