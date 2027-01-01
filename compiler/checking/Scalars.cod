@@ -13,7 +13,7 @@ using "./../formation" { DefinitionKey, ArrayShape, octets, MemberMethod, Receiv
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" { view_input, formal_component }
-using "./Locals.cod" { Environment, matches_owner, visible_slot, field_owner, local_input, fixed_input, relay }
+using "./Locals.cod" { Environment, matches_local_role, visible_slot, field_owner, local_input, fixed_input, relay }
 using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
@@ -642,12 +642,16 @@ func actual(ctx:Context in N, inputs:CallInputs in N, expr:const Expression in N
 
 # A nested call can supply a link without introducing a source local.
 # Check the result at the selected declaration before using its placement.
-export func required_result(ctx:Context in N, call:const Application in N)
+export func product_result(ctx:Context in N, call:const Application in N, allow_absence:bool)
     -> ptr const CheckedValue in N ∀[owner N] {
     case selected_result(call) of {
         null -> { return null in N }
         ref result:const MethodType in N -> {
-            case result of { RequiredProduct -> {}; _ -> { return null in N } }
+            case result of {
+                RequiredProduct -> {}
+                NullableProduct -> { if (!allow_absence) return null in N }
+                _ -> { return null in N }
+            }
             const ref read = record(ctx, call.expression, PendingCall:ValueAction, result)
             read.call = call
             return read
@@ -674,7 +678,7 @@ export func placed_value(ctx:Context in N, check:Checking in N, env:Environment 
     env.current = ctx.local
     case check.last_call of {
         null -> { return null in N }
-        ref call:const Application in N -> { return required_result(ctx, call) }
+        ref call:const Application in N -> { return product_result(ctx, call, true) }
     }
 }
 
@@ -744,15 +748,15 @@ func needs_sequence(ctx:const Context in N, inputs:const CallInputs in N) -> boo
             null -> { return false }
             ref arg:const CallInput in N -> {
                 if (arg.form == (SelectedFunction:InputForm)) return true
-                # A predicate over an incoming product can itself place
-                # scratch and pass that loan into the next predicate.
+                # A predicate can place scratch for a product or call
+                # methods on its incoming view under its own formals.
                 case scope(ctx) of {
                     null -> {}
                     _ -> {
                         case arg.formal of {
                             null -> {}
                             ref slot:const FormalInput in N -> {
-                                case slot.target of { ProductType -> { return true }; _ -> {} }
+                                case slot.target of { ProductType -> { return true }; ViewResult -> { return true }; _ -> {} }
                             }
                         }
                     }
@@ -1012,7 +1016,7 @@ func select_answer(ctx:Context in N, names:const EntryNames in N, expr:const Exp
                     case nullable_owner(value, binding) of {
                         null -> { return null in N }
                         ref origin:const CallInput in N -> {
-                            if (!matches_owner(ctx.source, origin, binding.owner_name)) return null in N
+                            if (!matches_local_role(ctx.facts, ctx.source, origin, binding.owner_name)) return null in N
                             return arm_results(ctx, expr, binding, value, origin)
                         }
                     }

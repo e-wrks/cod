@@ -435,6 +435,23 @@ export func matches_owner(source:const SourceBytes in N, arg:const CallInput in 
     }
 }
 
+# A result placement can forward a grant across several sources.
+# Only the local result binder or a formal of this activation has
+# a spelling here. Keep the original input for storage and authority.
+export func matches_local_role(facts:const Computation in N, source:const SourceBytes in N, input:const CallInput in N, role:ByteSpan)
+    -> bool ∀[const owner N] {
+    case facts.destination of {
+        null -> {}
+        ref dest:const ResultOwner in N -> {
+            if (dest.allocator is input) {
+                return same_word(source, role.first, role.past, dest.binder.first, dest.binder.past)
+            }
+        }
+    }
+    case formal(facts, input) of { null -> { return false }; _ -> {} }
+    return matches_owner(source, input, role)
+}
+
 # Borrow the actual role. A grant held by the supplier stays with it.
 export func borrow_owner(source:const SourceBytes in N, caller:const Application in N, word:ByteSpan)
     -> ptr const CallInput in N ∀[const owner N] {
