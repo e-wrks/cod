@@ -129,6 +129,46 @@ def cases(command, path):
         assert failed.returncode == 74 and not failed.stdout, failed
 
 
+def generics(command, path):
+    def check(source, expected):
+        path.write_text(source)
+        round_trip(command, path, source, (expected + "\n").encode())
+
+    call = "\nval answer <- identity(42) where [UInt64]"
+    nested = "\nval f <- forward(s) where [UInt64 -> R]"
+    for marker in ("forall ", "∀", "∀  ", "forall\n"):
+        check("func identity(x:T) -> T " + marker + "[T] { return x }" + call,
+              "func identity(x:T) -> T ∀[T] { return x }" + call)
+        check("func forward(h:func(UInt64)->R) -> func(UInt64)->R " + marker
+              + "[# result\n view R] { return h }" + nested,
+              "func forward(h:func(UInt64) -> R) -> func(UInt64) -> R ∀[ # result\n"
+              "    view R] { return h }" + nested)
+        check("func f(x:T) -> Box[T]" + marker + "[T, U] { return x }",
+              "func f(x:T) -> Box[T] ∀[T, U] { return x }")
+        # When the bracket would land in column 101, break before the marker.
+        prefix = "func " + "界" * (97 - len("func (x:T) -> T")) + "(x:T) -> T"
+        check(prefix + " " + marker + "[T] { return x }", prefix + " ∀[\n    T] { return x }")
+        prefix = prefix.replace("func ", "func a")
+        check(prefix + " " + marker + "[T] { return x }", prefix + "\n    ∀[T] { return x }")
+
+    check("func f(x:T)->T # intro\nforall # gap\n[T] {return x}",
+          "func f(x:T) -> T # intro\n    ∀ # gap\n[T] { return x }")
+    check("export knowhow H[T] { func do_it(a:const T in N) -> bool forall[const owner N] }",
+          "export knowhow H[T] { func do_it(a:const T in N) -> bool ∀[const owner N] }")
+    check("proc @forall(x:T) -> void forall [T]", "proc @forall(x:T) -> void ∀[T]")
+    for text in ['symbol from "forall" @forall', 'val forallExtra <- "forall [T]" # forall [U]',
+                 'func f(x:T) -> Box[T] { return x }',
+                 """proc f() -> void { ' unless (opt "forall") {' x <- "forall [T]" '} ' }"""]:
+        check(text, text)
+    for source, finding in [("func f(x:T) -> T where [T] { return x }", b'expected "forall"'),
+                            ("func f(x:T) -> Box[T] [T] { return x }", b'unexpected "["'),
+                            ("call() forall [T]", b'expected "where"'),
+                            ("call() ∀[T]", b'expected "where"')]:
+        path.write_text(source)
+        result = invoke(command, path)
+        assert result.returncode == 1 and not result.stdout and finding in result.stderr, result
+
+
 def focused(command, probe, work):
     path = work / "input.cod"
     original = "pair(  7   ,   # 界\r\r\n\t 7 ) \t# end\r".encode()
@@ -167,6 +207,7 @@ def focused(command, probe, work):
         round_trip(command, path, source, expected.encode())
     sums(command, path)
     cases(command, path)
+    generics(command, path)
     header = "func rate(n:UInt64) -> UInt64 of { "
     for body in [
         "(0:UInt64) => read_fee(); (x:UInt64) => { x + 1:UInt64 }",
