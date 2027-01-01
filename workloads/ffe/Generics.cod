@@ -12,6 +12,7 @@ using "compiler/Spelling.cod" { named, same, text_bytes }
 using "compiler/Syntax.cod" {
     Unit, Routine, Parameter, Binder, BinderKind, TypeUse, FunctionType,
     CallClause, Argument, Expression, ResultMarker, Block, Statement, StatementKind, HereInput,
+    TypeDeclaration, Member, ActionContract, Knowhow, KnowhowOperation,
 }
 using "ffe/Format.cod" { FormatResult { Replacement, Preview, TooWide }, format }
 
@@ -245,7 +246,87 @@ proc choice(first:const String in T, missing:bool) -> void ∀[const owner T] {
     }
 }
 
+func action_element(ptr contract:const ActionContract in N, bytes:const SourceBytes in N,
+    missing:bool) -> void ∀[const owner N] {
+    case contract of {
+        null -> { assert false }
+        ref call:const ActionContract in N -> {
+            assert named(bytes, call.owner_name.first, call.owner_name.past, "G")
+            case call.view_mode of {
+                null -> { assert false }
+                ref mode:const ByteSpan in N -> {
+                    assert named(bytes, mode.first, mode.past, "view")
+                    assert call.arrow.past < mode.first && mode.past < call.output.first
+                }
+            }
+            assert named(bytes, call.output.past, call.signature.past, "]")
+            if (missing) { assert call.output.first == call.output.past }
+            else { assert named(bytes, call.output.first, call.output.past, "E") }
+        }
+    }
+}
+
+func actions(unit:const Unit in N, bytes:const SourceBytes in N, missing:bool)
+    -> void ∀[const owner N] {
+    case unit.types of {
+        null -> { assert false }
+        ref data_type:const TypeDeclaration in N -> {
+            case data_type.members of {
+                null -> { assert false }
+                ref member:const Member in N -> {
+                    case member.field_type of { null -> {}; _ -> { assert false } }
+                    action_element(member.contract, bytes, missing)
+                }
+            }
+        }
+    }
+    case unit.heads of {
+        null -> { assert false }
+        ref head:const Knowhow in N -> {
+            case head.operations of {
+                null -> { assert false }
+                ref op:const KnowhowOperation in N -> {
+                    case op.action_result of {
+                        null -> { assert false }
+                        ref outer:const ActionContract in N -> {
+                            case outer.view_mode of { null -> {}; _ -> { assert false } }
+                            assert named(bytes, outer.output.first, outer.output.past, "action")
+                            assert named(bytes, outer.owner_name.first, outer.owner_name.past, "S")
+                            action_element(outer.nested, bytes, false)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+proc stored(element:const String in T, missing:bool) -> void ∀[const owner T] {
+    const ref out = make StringBuilder()
+    out.append("data Store[E, owner G] { action read:[-> view ")
+    out.append(element)
+    out.append("] with Parsing in G }\n")
+    out.append("export knowhow K[M] { export proc ask() -> action[-> ")
+    out.append("action[-> view E] with M in G] with M in S ∀[E, owner S, owner G] }")
+    const ref text = make String(out)
+    const ref bytes = text_bytes(text) where [here -> W]
+    const ref read = read_revision(bytes, 6:RevisionId)
+    case read of {
+        Damaged { const ref part = partial } -> {
+            assert missing
+            actions(part.syntax, bytes, true)
+        }
+        Complete { const ref item = tree } -> {
+            assert missing == false
+            actions(item.syntax, bytes, false)
+        }
+        MisplacedItems {} -> { assert false }
+    }
+}
+
 export proc check_generics() -> void {
+    stored("E", false)
+    stored("", true)
     choice("E", false)
     choice("", true)
     compare("forall ")

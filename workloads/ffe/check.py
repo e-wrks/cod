@@ -232,6 +232,12 @@ def generics(command, path):
           "proc choice(here first() -> view E, here second() -> view E) -> view E ∀[E] { return first() }")
     check("proc f(here p()->view bool throws X)->bool{return p()}",
           "proc f(here p() -> view bool throws X) -> bool { return p() }")
+    check("proc ask(action read:[->view E] with Parsing in G)->view E forall[E,owner G]{return read()}",
+          "proc ask(action read:[-> view E] with Parsing in G) -> view E ∀[E, owner G] { return read() }")
+    check("proc f(action r:[action[->view E] in G->view T] in S)->void forall[E,T,owner S,owner G]{}",
+          "proc f(action r:[action[-> view E] in G -> view T] in S) -> void ∀[E, T, owner S, owner G] {}")
+    check("proc f(action r:[->action[->view E] in G] in S)->void forall[E,owner S,owner G]{}",
+          "proc f(action r:[-> action[-> view E] in G] in S) -> void ∀[E, owner S, owner G] {}")
     check("cap C { export here @quit() -> ⊥ }", "cap C { export here @quit() -> ⊥ }")
     body = b'expected label "bodyless declaration or generic routine"'
     for source, finding in [
@@ -240,6 +246,7 @@ def generics(command, path):
         ("func pick(x:E) -> view E of { (x) => x }", body),
         ("const func Box.pick() -> view E", b'expected "{"'),
         ("proc f(here p() -> view ) -> bool { return p() }", b'expected label "callback result"'),
+        ("data Store[E, owner G] { action read:[-> view ] with Parsing in G }", b'expected label "identifier"'),
         ("cap C { export here @quit() -> view E }", 'expected "⊥"'.encode()),
         ("cap C { export proc @quit(here p() -> view E) }", b'plain named cap procedure inputs'),
         ("const func Box.pick() -> view ;", b'expected label "identifier"'),

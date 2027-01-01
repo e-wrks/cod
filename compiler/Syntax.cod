@@ -274,6 +274,8 @@ export data ActionInput {
 export data ActionContract {
     signature:ByteSpan, ptr inputs:ActionInput, arrow:ByteSpan, output:ByteSpan,
     ptr nested:const ActionContract, ptr capability:const ByteSpan, ptr exits:const ContractSet, ptr incoming:const ContractSet, owner_name:ByteSpan,
+    # The result marker belongs to this invocation. owner_name places the receiver.
+    ptr view_mode:const ByteSpan,
 }
 
 export data ArgumentDemand {
