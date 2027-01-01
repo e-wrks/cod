@@ -273,6 +273,26 @@ This bypassed member indexing. A separate `read_byte` returning
 The three generic outcomes above remain to be demonstrated. Keep this
 work independent of the existing byte clients and bootstrap.
 
+### Keep a failed result private
+
+In an isolated [digit choice](../workloads/context/Grammar.cod) on
+[f6932823](https://github.com/e-wrks/cod/tree/f6932823e9f947fbe36d6d1c21245d4701d0ba6e),
+seed `bde5ba90` stopped at the comma of `where [ByteSpan -> T, P -> O]`
+on the assignment. With a fresh `const ref` in the void procedure,
+[scopeReader](../translator/src/CoD/Calls.hs) could not use P as
+the enclosing result destination.
+
+A private `select_digit(commit:bool) -> ref ByteSpan in P ∀[owner P]`
+received the same `choose` call with a fresh `const ref` and returned
+that name. Inside `item` the caller assigned the helper result with
+`where [P -> P]`. The original two callback bodies ran with
+`text_bytes("a界 ++ 3:界")`, `source_lines` and `during`. Both
+32-bit and 64-bit parse runs preserved the sentinel after a cut and
+delivered the retry span otherwise at packaged `-O0` and `-O2`.
+This tests [writable reference choice](../bundled/pcl/Parsing.cod)
+with adapted reception. The original example entry also stops at
+`behave @print`. No result under `-> view E` was executed.
+
 ## Prepare the value or the loan
 
 [CoD v0.12.1](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#argument-binding-and-defaults)

@@ -1039,6 +1039,72 @@ cleanup. Neither rejection nor an exceptional exit delivers an element.
 These are unreleased requirements. The production reader and seed
 translator need separate checks before claiming delivery.
 
+### Keep the producer’s result through choice
+
+The unreleased [synchronous producer rule](https://github.com/e-wrks/cod-lang/blob/main/spec/Calls.md#view-results-of-here-producers)
+lets pcl express the following head. `E` is an ordinary type parameter.
+It cannot tell a byte value from a readonly loan of a byte.
+
+```cod
+proc choice(here first() -> view E, here second() -> view E) -> view E ∀[E]
+```
+
+Each supplier independently establishes its delivery mode, access,
+owner relationship and lifetime. A caller may receive different modes
+separately. Every specialization returning their results through one
+`-> view E` must have one definite mode. A direct value and loan join
+requires explicit reconciliation. Do not read a loan into bits, create
+a target for a value or switch modes at runtime to make a join work.
+
+For compatible required readonly loans use the existing
+[producer bounds](https://github.com/e-wrks/cod-lang/blob/main/spec/Calls.md#collecting-producer-bounds)
+and [join](https://github.com/e-wrks/cod-lang/blob/main/spec/ResultsAndCleanup.md#joining-results-of-here-producers)
+their full published sets. X with X keeps X. X with Y gives the
+equivalent of `[const owner N within (X,Y)] ref const E in N`.
+A producer admitting both X and Y contributes both even on a run
+that selects X. Deliver one actual owner and its original target
+on success. The union grants no storage or longer lifetime.
+
+**Invocation and publication.** Keep the [existing brace rule](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces).
+In `() => { return e }` the return targets the supplier. In
+`() => {{ return e }}` it completes the callback. Forward the actual
+result through fresh reception and cleanup at the correct destination.
+A returned target alone does not establish success. In
+[choose_digit](../workloads/context/Grammar.cod) the rejected first
+arm still returns `[8,8)`. With a cut the caller keeps its sentinel
+`[7,8)`. Without a cut retry at 8 delivers `[8,9)`. Cancellation,
+rejection and exceptional departure cannot publish a pending element.
+
+**Stored producers.** In
+[`action read:[-> view E] with Parsing in G`](https://github.com/e-wrks/cod-lang/blob/main/spec/Calls.md#view-results-of-action-invocations)
+G owns the receiver. A loan may belong to another owner introduced
+at invocation. Preserve the complete established contract through
+preparation, storage, each permitted rebind and composition. Different
+successes can select different actual owners within the bound.
+Preserve target access, lifetime, cap and checked departures.
+
+Keep the [published operators](../bundled/monad/Operations.cod).
+`∀[view A]` still binds a complete result contract. In
+[Bound](../bundled/pcl/Rules.cod), check the established A against P
+in the written direction `A -> P` before passing the received value
+or loan. In `Branch`, preserve the common result of `<|>`, including
+owner collection for compatible loans. Preserve the return to the
+enclosing invocation around each full scope. Its delivery flag alone
+cannot substitute for the parser outcome and completed cleanup.
+Neither operator needs an overload for the new spelling.
+
+**Current limits.** At [4f3b9219](https://github.com/e-wrks/cod/commit/4f3b9219cdf610283f6d2c615d65fdac1969e4b9)
+the head above stops at byte column 29. In
+`proc ask(action read:[-> view E] with Parsing in G) -> view E ∀[E, owner G] { return read() }`
+the [action reader](../compiler/grammar/signatures/actions/Action.cod)
+stops at 26. Both expect an identifier at the inner marker.
+Check [these two syntax paths](GrammarRules.md#read-a-producer-result)
+independently of storage and execution. The current
+[reference choice](../bundled/pcl/README.md#choose-a-reference)
+still serves writable results in one owner. Its
+[isolated comparison](HaskellSeed.md#keep-a-failed-result-private)
+does not execute either new mode.
+
 ### Retain the written bytes first
 
 `lexical(read)` returns the revision and the first read-only
