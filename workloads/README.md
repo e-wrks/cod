@@ -150,6 +150,26 @@ second output. Repeat the CLI comparison with an additional error inside
 a routine. All findings must still appear in order on stderr. An unrelated
 finding or a standalone comment at the join withholds the in-memory layout.
 
+The [routine observer](ffe/Blocks.cod) checks [block membership](../design/Parsing.md#observe-a-missing-initializer-inside-a-routine)
+on revision 90. Compare a first, interior and last `val x <- ;` with
+ordinary gaps and with braces in comments. In the comment cases the
+whitespace pieces include CRLF and any indentation. The `# }` and
+`# {` comments exclude both line-ending bytes.
+
+| Position | Plain semicolon offset | With comments and CRLF |
+| --- | --- | --- |
+| First | 19 | 27 |
+| Between two clean bindings | 33 | 38 |
+| Last | 33 | 38 |
+
+Check replay, the zero-width child, the actual delimiter sites and the
+absence of a protected layout. Compare adjacent and separated openings,
+a closing brace in place of a semicolon, and repeated missing roles in
+the outer and inner blocks. The CoD observer checks the rendered role
+after the read. The [CLI comparisons](ffe/check.py) check each location,
+unexpected token, full message and order. No structured finding for
+these routine-local errors is published on the returned tree.
+
 For `count = ;`, check the destination, the written `=` and the empty
 `MissingSource` with its `assignment source` label on both reads. With
 LF the semicolon moves from byte 45 to 44. With CRLF it moves from
@@ -448,7 +468,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [583d0ba9](https://github.com/e-wrks/cod/tree/583d0ba91c1367fdfc251a86bd491e7e3326bee4)
+At [bbc29678](https://github.com/e-wrks/cod/tree/bbc29678e41531ccc43345b3b4b347a329e94b78)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained
