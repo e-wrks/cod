@@ -965,14 +965,19 @@ func nullable_owner(ctx:const Context in N, value:const CheckedValue in N, bindi
             }
         }
     }
-    # A result role belongs to the selected routine. Its actual argument
-    # identifies the corresponding owner in the scope of the arm.
+    return nullable_call(value, binding.target, binding.readonly)
+}
+
+# A result role belongs to the selected routine. Its actual argument
+# identifies the corresponding owner in the scope of the arm.
+export func nullable_call(value:const CheckedValue in N, target:const DefinitionKey in N, limited:bool)
+    -> ptr const CallInput in N ∀[const owner N] {
     case value.call of {
         null -> { return null in N }
         ref call:const Application in N -> {
             case value.target of {
                 NullableProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
-                    if (!same_key(key, binding.target) || (readonly && !binding.readonly)) return null in N
+                    if (!same_key(key, target) || (readonly && !limited)) return null in N
                     case result_input(call, role) of {
                         null -> { return null in N }
                         ref arg:const CallInput in N -> { return arg.forwarded }

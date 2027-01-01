@@ -13,6 +13,49 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Match the leading statement operand
+
+[before_statement](Parser.cod#L4737-L4757) walks the chains from
+newest to oldest. A chain starting later than the statement does
+not decide the answer. At the same start, the suffix test decides
+whether to return the chain’s value. Even if this link is absent,
+the walk ends. [after_path](Parser.cod#L4797-L4806) only checks the
+kind and bounds of a present result. See CoD v0.13.1
+[Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#matching-and-control)
+and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+[Check a projected nullable result](checking/Sequence.cod#L874-L897)
+against the declared key, access and local role. A call with a
+[presence binding](checking/Sequence.cod#L1084-L1097) uses the same
+[actual input](checking/Scalars.cod#L971-L992) as an expression
+match. The [checked subject](Values.cod#L1511-L1520) identifies
+the controller for [binding the returned offset](ValueEmission.cod#L802-L816).
+A failed call reaches neither arm.
+
+At [5c2fa4da](https://github.com/e-wrks/cod/commit/5c2fa4dabd6e38597f81f581f605604b361ca20c)
+the private 128-source observer used a quoted path and a one-token
+statement with two chains. It returned the value directly at equal
+starts, omitting the suffix test. It recorded the arm and comparison
+on the request in place of reporting ambiguity, with a further
+allocation before reading the matched name.
+
+The older chain supplied the name (`0befd311`), including with
+the draft and statement inputs exchanged (`f6db3318`). Moving just
+the name start changed the comparison (`6a3f8312`). A matching
+newer chain with no operand returned absence (`5d10f8ec`). An
+assertion before return bypassed both arms (`da6ddd7e`). All
+28,992 comparisons passed at packaged `-O0` and `-O2` across both
+link widths, separate and shared storage, movement and each refused
+reservation. Restoring the suffix test stopped at 203 without output.
+Intact collection stopped at 184.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `69efd611` and cod `756eafe7` at packaged `-O2`. Both read
+137 sources including 24 pcl files through EOF (2,338,025 and
+2,338,007 bytes respectively), returned 1 pending preparation and
+produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+passed at both widths.
+
 ### Release lookahead on void exits
 
 [after_path](Parser.cod#L4790-L4806) returns before acquiring scratch

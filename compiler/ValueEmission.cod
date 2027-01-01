@@ -802,12 +802,12 @@ func branch(out:StringBuilder in O, step:const Step in G, condition:ValueId, hol
     val terminal <- false
     if (step.kind == (Match:StatementKind)) {
         out.append(":\n")
-        # A present field supplies a fixed offset under the original
-        # controller. The next access can follow a backing movement.
+        # A stored link or a returned loan supplies a fixed offset under
+        # its original controller, even across a later backing movement.
         case step.value of {
             null -> { assert false }
             ref subject:const Term in G -> {
-                if (subject.operation_kind == (ReadField:ValueAction)) {
+                if (subject.operation_kind == (ReadField:ValueAction) || subject.operation_kind == (Invoke:ValueAction)) {
                     bind_target(out, step.binder, subject.binder, condition)
                 } else {
                     case step.match_owner of {
