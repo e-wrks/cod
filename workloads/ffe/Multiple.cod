@@ -1,0 +1,141 @@
+"""Observe two initializer gaps with an optional adjacent assignment."""
+default {}
+
+using "bytes" { ByteOffset, ByteLength, (+) }
+using "cod/operators" (==)
+using "pcl" { SourceBytes, Expectation, UnexpectedKind, Diagnostic }
+using "string/Builder.cod" StringBuilder
+using "compiler/Concrete.cod" {
+    RevisionId, ConcreteRead { Damaged }, PartialTree, read_concrete, replay_bytes,
+    ProtectedStatement, ProtectedLayout, ProtectedSection, protected_layout, Occurrence,
+    lexical, TokenKind, PieceRole,
+}
+using "compiler/Syntax.cod" { Statement, StatementKind, Expression, ExpressionKind }
+using "compiler/Spelling.cod" { text_bytes, same, named, matches }
+using "./Lexical.cod" expect
+using "ffe/Format.cod" { ProtectedResult { ProtectedOutput, ProtectedWidth }, format_protected }
+
+func finding(read:const ConcreteRead in N, bytes:const SourceBytes in N,
+    kept:const ProtectedStatement in N, semi:ByteOffset, assignment:bool)
+    -> void ∀[const owner N] {
+    assert matches(kept.bytes, bytes, kept.site.first, kept.site.past)
+    assert kept.missing.first == semi && kept.missing.past == semi
+    assert kept.statement.past == semi + 1:ByteLength
+    assert named(bytes, semi, kept.statement.past, ";")
+    expect(lexical(read), Token:PieceRole, Delimiter:TokenKind, semi, kept.statement.past)
+    const ref report = kept.finding
+    assert report.offset == semi && report.unexpected_past == kept.statement.past
+    assert report.unexpected == (UnexpectedBytes:UnexpectedKind)
+    if (assignment) {
+        assert kept.statement.kind == (ReferenceAssignment:StatementKind)
+        assert kept.missing.kind == (MissingSource:ExpressionKind)
+        assert report.expects_only(Label:Expectation, "assignment source")
+    } else {
+        assert kept.statement.kind == (ValueBinding:StatementKind)
+        assert kept.missing.kind == (MissingInitializer:ExpressionKind)
+        assert report.expects_only(Label:Expectation, "initializer")
+    }
+}
+
+func sections(read:const ConcreteRead in N, bytes:const SourceBytes in N,
+    first:const ProtectedSection in N, shifted:bool, triple:bool) -> void ∀[const owner N] {
+    # The left routine shrinks by one byte. The clean middle loses
+    # another five. Neither change belongs to a protected statement.
+    val left <- if (shifted) { 24:ByteOffset } else { 25:ByteOffset }
+    val right <- if (shifted) { 58:ByteOffset } else { 64:ByteOffset }
+    finding(read, bytes, first.fragment, left, false)
+    ref before = first
+    if (triple) {
+        right <- if (shifted) { 196:ByteOffset } else { 202:ByteOffset }
+        case first.editable of { null -> {}; _ -> { assert false } }
+        case first.next of {
+            null -> { assert false }
+            ref second:const ProtectedSection in N -> {
+                assert second.fragment.site.first == first.fragment.site.past
+                assert second.fragment.site.first == second.fragment.statement.first
+                finding(read, bytes, second.fragment, left + 137:ByteLength, true)
+                before = second
+            }
+        }
+    }
+    case before.editable of {
+        null -> { assert false }
+        ref item:const Occurrence in N -> { assert item.site.first == before.fragment.site.past }
+    }
+    case before.next of {
+        null -> { assert false }
+        ref last:const ProtectedSection in N -> {
+            finding(read, bytes, last.fragment, right, false)
+            case last.next of { null -> {}; _ -> { assert false } }
+            case last.editable of { null -> { assert false }; _ -> {} }
+            val start <- before.fragment.site.past
+            val past <- last.fragment.site.first
+            if (shifted) { assert named(bytes, start, past, "val good <- 7;") }
+            else { assert named(bytes, start, past, "val    good  <-  7;") }
+        }
+    }
+}
+
+func render(read:const ConcreteRead in N, input:const SourceBytes in N,
+    id:RevisionId, shifted:bool, triple:bool) -> ref const SourceBytes in N ∀[owner N] {
+    case read of {
+        Damaged { const ref parsed = partial } -> { assert parsed.revision == id }
+        _ -> { assert false }
+    }
+    const ref copy = replay_bytes(read) where [here -> R]
+    assert same(input, copy)
+    case protected_layout(read) of {
+        null -> { assert false }
+        ref parts:const ProtectedLayout in N -> {
+            case format_protected(parts) of {
+                ProtectedWidth {} -> { assert false }
+                ProtectedOutput { val revision <-, const ref bytes = output,
+                    const ref head = first } -> {
+                    assert revision == id
+                    sections(read, input, head, shifted, triple)
+                    return bytes
+                }
+            }
+        }
+    }
+    return input
+}
+
+proc sample(triple:bool) -> void {
+    const ref kept = make StringBuilder()
+    kept.append("\r\nval x   <- ; # 界")
+    if (triple) {
+        for (i in 0:UInt64 .. 120:UInt64) { kept.append("x") }
+        kept.append("\r\ncount = ; # kept")
+    }
+    const ref source = make StringBuilder()
+    source.append("proc  a( ){}")
+    source.append(kept)
+    source.append("\r\nval    good  <-  7;\r\nval y <- ; # tail\r\nproc  b( ){}")
+    const ref expected = make StringBuilder()
+    expected.append("proc a() {}")
+    expected.append(kept)
+    expected.append("\r\nval good <- 7;\r\nval y <- ; # tail\r\nproc b() {}\n")
+    const ref text = make String(source)
+    const ref wanted = make String(expected)
+    const ref input = text_bytes(text) where [here -> W]
+    const ref result = text_bytes(wanted) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(input, 80:RevisionId, errors)
+    const ref once = render(read, input, 80:RevisionId, false, triple)
+    assert same(once, result)
+    const ref next = read_concrete(once, 81:RevisionId, errors)
+    const ref twice = render(next, once, 81:RevisionId, true, triple)
+    assert same(once, twice)
+    case protected_layout(read) of {
+        null -> { assert false }
+        ref original:const ProtectedLayout in here -> {
+            sections(read, input, original.first, false, triple)
+        }
+    }
+}
+
+export proc check_multiple() -> void {
+    sample(false)
+    sample(true)
+}
