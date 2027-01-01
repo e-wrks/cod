@@ -858,19 +858,9 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                             }
                         }
                         const ref invoke = operation(graph, Invoke:ValueAction)
-                        case call.reentry of {
-                            null -> {}
-                            ref target:const Actions in N -> {
-                                case value.target of {
-                                    RequiredProduct -> { invoke.called = product_target(graph, call, target, edge, ScalarResult:ResultForm) }
-                                    ProductType -> { invoke.called = product_target(graph, call, target, edge, ImmediateResult:ResultForm) }
-                                    _ -> { invoke.called = self_target(graph, target, facts, ScalarResult:ResultForm) }
-                                }
-                                return operands(invoke, graph, entry, source, facts, edge, call.inputs, false)
-                            }
-                        }
+                        # A case on a nullable answer needs this call's
+                        # controller even when the callee is already active.
                         case value.target of {
-                            VoidType -> { invoke.called = prepare_update(graph, entry, call, edge, facts.installation) }
                             NullableProduct { const ref role = role } -> {
                                 case result_input(call, role) of {
                                     null -> { return null in G }
@@ -882,7 +872,24 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                                     }
                                 }
                                 invoke.called = nullable_result(graph, entry, call, edge, facts.installation)
+                                case invoke.called of { null -> { return null in G }; _ -> {} }
+                                return operands(invoke, graph, entry, source, facts, edge, call.inputs, false)
                             }
+                            _ -> {}
+                        }
+                        case call.reentry of {
+                            null -> {}
+                            ref target:const Actions in N -> {
+                                case value.target of {
+                                    RequiredProduct -> { invoke.called = ancestor_target(graph, call, target, edge, ScalarResult:ResultForm) }
+                                    ProductType -> { invoke.called = ancestor_target(graph, call, target, edge, ImmediateResult:ResultForm) }
+                                    _ -> { invoke.called = self_target(graph, target, facts, ScalarResult:ResultForm) }
+                                }
+                                return operands(invoke, graph, entry, source, facts, edge, call.inputs, false)
+                            }
+                        }
+                        case value.target of {
+                            VoidType -> { invoke.called = prepare_update(graph, entry, call, edge, facts.installation) }
                             ProductType -> { invoke.called = routine_body(graph, entry, call, edge, ImmediateResult:ResultForm, facts.installation) }
                             _ -> { invoke.called = active_result(graph, entry, call, edge, facts.installation) }
                         }
@@ -1466,7 +1473,7 @@ func match_binding(step:Step in G, graph:Functions in G, facts:const Computation
 # Checking matched this call to an ordinary ancestor in the same
 # interpretation. Locate its private function on this preparation
 # path, before the result or any descendant can be reused elsewhere.
-func product_target(graph:const Functions in G, call:const Application in N,
+func ancestor_target(graph:const Functions in G, call:const Application in N,
     target:const Actions in N, edge:ByteLength, result:ResultForm)
     -> ptr const Function in G ∀[const owner G, const owner N] {
     case call.method of {
@@ -2356,6 +2363,10 @@ func nullable_result(graph:Functions in G, entry:const ReachedText in N, call:co
             case target of { NullableProduct -> {}; _ -> { return null in G } }
         }
     }
+    case call.reentry of {
+        null -> {}
+        ref active:const Actions in N -> { return ancestor_target(graph, call, active, edge, ScalarResult:ResultForm) }
+    }
     case call.actions of {
         null -> { return null in G }
         ref actions:const Actions in N -> {
@@ -2835,7 +2846,7 @@ func anchored_call(graph:Functions in G, entry:const ReachedText in N, source:co
         null -> {
             case call.reentry of {
                 null -> { invoke.called = routine_body(graph, entry, call, edge, ScalarResult:ResultForm, facts.installation) }
-                ref target:const Actions in N -> { invoke.called = product_target(graph, call, target, edge, ScalarResult:ResultForm) }
+                ref target:const Actions in N -> { invoke.called = ancestor_target(graph, call, target, edge, ScalarResult:ResultForm) }
             }
         }
         _ -> { invoke.called = routine_body(graph, entry, call, edge, PlacedResult:ResultForm, facts.installation) }
@@ -3597,7 +3608,12 @@ export func prepare_update(graph:Functions in G, entry:const ReachedText in N, c
         null -> { return null in G }
         ref result:const MethodType in N -> {
             case result of {
-                VoidType -> { return routine_body(graph, entry, call, edge, VoidResult:ResultForm, provider) }
+                VoidType -> {
+                    case call.reentry of {
+                        null -> { return routine_body(graph, entry, call, edge, VoidResult:ResultForm, provider) }
+                        ref active:const Actions in N -> { return ancestor_target(graph, call, active, edge, VoidResult:ResultForm) }
+                    }
+                }
                 BottomType -> { return routine_body(graph, entry, call, edge, BottomResult:ResultForm, provider) }
                 _ -> { return null in G }
             }

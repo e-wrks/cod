@@ -13,6 +13,55 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Resume field writes after a nested construction
+
+In `- make T {x <- - make U {y <- z}; w <- h} ;` the two minus signs
+belong to different expressions. Removing either still leaves `y` in
+`U` and `w` in `T`. In `a + make T {x <- y + z; w <- h} + b ;`
+the inner right operand is `z`. The outer chain receives the completed
+construction and then `b`. Rejection inside `U` skips the outer attachment.
+
+The [first field](Parser.cod#L837) can call three active procedures.
+[initial_atom](Parser.cod#L1665) can succeed without an atom. The
+[local pointer](Values.cod#L3567) receives the result under its checked
+owner. Absence runs [operand](Parser.cod#L1397). Both paths can run
+[suffixes](Parser.cod#L1647) before deciding whether a comma changes the
+grouping. Preserve each call's ordered inputs and fresh invocation.
+See CoD v0.13.1 [Callable selection and storage](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#callable-selection-and-storage)
+and [Scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#scalar-result-reception).
+
+[Checking](checking/Bodies.cod#L405) now admits matching nullable results
+and ordinary void calls back to an ancestor. Check the product key,
+result role and access separately from nullability. Keep the selected
+body, formal correspondence and [path checks](checking/Bodies.cod#L477).
+[Preparation](Values.cod#L1476) finds that ancestor with its own result
+form, storage width and required installation and departure inputs.
+A void call can occur inside a routine that returns a link.
+The direct self call still has its own check.
+
+At [1df1f100](https://github.com/e-wrks/cod/commit/1df1f100f63ff4407aaf25b20ea1465b0fbf6721)
+the private 128-source [comparison](#keep-the-selected-spelling-through-nested-choices)
+restored all of [primary](Parser.cod#L1230). It kept the shorter type,
+return payload, statement and entry rules. Both builds emitted the same
+module `459d4e41`. Its first root reaches all three calls back through
+construction and the first initializer. 10,864 comparisons at packaged
+`-O0` and `-O2` covered both matching widths, shared and separate source
+storage, movement at every growth, each failed reservation and inner
+and outer rejections. Intact collect still stopped at 184 without output.
+
+A separate recursive `last_operand` called itself once before matching
+the answer. Using the scalar self call without the [selected controller](Values.cod#L861)
+left an undefined `%data0` on the present arm at [d05b2b9d](https://github.com/e-wrks/cod/commit/d05b2b9d861042244bcd5010d29e5ba7d7efeda0).
+Resolve the result input and its owner before selecting the ordinary
+or recursive nullable function. At both widths and levels 288 direct
+checks distinguished the initial value from a later step's operand,
+including absence and equal or different bounds above 2³².
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `4ba03ba6` and cod `06952f96` at `-O2`. Each read 137 sources
+including 24 pcl files through EOF, 2,309,237 and 2,309,219 bytes
+respectively. Both stopped at preparation with status 1.
+
 ### Keep the selected spelling through nested choices
 
 In `M::( + ) (x)` the [qualified name](grammar/qualifications/Qualifications.cod#L21)
@@ -1146,8 +1195,9 @@ role and access. It records the intervening scopes, including the
 supplied element. After the remaining calls have been checked, a
 single visit to those scopes passes on the required installation
 and rejection destination. This lets a later sibling supply evidence
-without checking the statements twice. Direct Boolean and void
-recursion retain their earlier restriction to self calls.
+without checking the statements twice. At that revision Boolean and void
+recursion were limited to self calls. The [first field](#resume-field-writes-after-a-nested-construction)
+now needs an earlier void invocation.
 
 [Values](Values.cod#L1280) finds the private function on the active
 preparation path. Each call still prepares its own ordered inputs and
