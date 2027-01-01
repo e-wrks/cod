@@ -13,6 +13,46 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Append one transfer field
+
+[One element](Parser.cod#L3488-L3509) reads a field and appends
+it under the list’s owner. The comma rule still owns the separator
+and tests for an outside item. The new procedure takes the list
+as an ordinary input. This keeps the grant and current offset
+together across the read. The earlier inline write through the
+captured record stopped at 203. [Preparing that projection](Values.cod#L3173-L3198)
+looks for the construction in the invocation, but the supplying
+procedure made the record.
+
+[Link the policy](Parser.cod#L3510-L3521) only after the closing
+span and policy are available. This is syntax for CoD v0.13.1
+[Transfer declarations](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#transfer-declarations).
+[Mapping selected edges](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Transfer.md#mapping-selected-edges)
+is a later operation.
+
+At [002f89b2](https://github.com/e-wrks/cod/commit/002f89b224fa6c18da69db50538cb799d4692fb1)
+a 76-source seed client ran the original declarations loop at
+packaged `-O0` with both widths (exit 95). It read `transfer Entry { tree, next }`,
+two complete policies with two rejected paths in the first,
+and a second policy stopped at the dot in `next. }`. The last
+case left the first policy as the only publication.
+
+The separate 128-source observer `9698d1c0` shortened collection
+to one or two calls. Direct policy reads (`55aca8ec`, `4651b623`)
+and [declaration prefixes](Parser.cod#L4284-L4340) through transfer
+(`0359dac1`, `314549f2`) passed 34,816 comparisons at packaged
+`-O0` and `-O2`. They checked both link widths, shared and separate
+input, field order, missing entries, rejected paths, failed closes,
+the previous tail, publication count, relocation and every refused
+reservation. Intact collection stopped at 184 without output.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `3acd16b2` and cod `c66b9786` at packaged `-O2`.
+Both read 137 sources including 24 pcl files to EOF (2,348,676
+and 2,348,658 bytes), returned 1 pending preparation and produced
+no successor. Both [shortened saves](../workloads/launch/commands.py#L532-L582)
+passed at both widths.
+
 ### Return the original transfer field
 
 A [transfer declaration](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#transfer-declarations)
