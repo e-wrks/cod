@@ -548,6 +548,8 @@ def initializer_boundary(command, path):
             *((f"count <-:{op} ;", 12, "transfer source") for op in "+-*/%"),
             ("count <-:++ ;", 13, "operand"),
             ("ref count = ;", 13, "initializer"),
+            ("ref count:T = ;", 15, "initializer"),
+            ("const ref count = ;", 19, "initializer"),
         ]:
             middle = statement + " # still working" + extra
             path.write_bytes(ending.join((before, middle, after, "")).encode())

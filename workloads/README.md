@@ -109,8 +109,9 @@ the CLI still locates the missing initializer at `2:18` and the missing
 assignment source at `2:9`. The [current comparison](ffe/check.py)
 also checks `count <- ;` at `2:10` and the five augmented transfers at
 `2:12` for a transfer source. At `2:13`, `count <-:++ ;` expects an
-operand and `ref count = ;` expects an initializer. All these CLI
-cases withhold output.
+operand and `ref count = ;` expects an initializer. For `ref count:T = ;`
+the initializer diagnostic moves to `2:15`. For `const ref count = ;` it
+appears at `2:19`. All these CLI cases withhold output.
 
 After the parse session ends, compare the [protected fragment](../compiler/ConcreteProtection.cod)
 with the original bytes from the first routine's end to the next
@@ -140,8 +141,16 @@ check the complete operator on both reads. Put `# 界 = <-:%` between
 the operator and the semicolon, then extend the trailing comment by
 120 letters. Check the `transfer source` expectation, both routines and
 byte-identical second output. A longer operator, a written integer, a
-reference declaration with `=` or a second missing source leaves the
+fixed reference declaration or a second missing source leaves the
 protected view absent.
+
+Compare `ref count = ;` with `ref count:T = ;` and with a CRLF comment
+containing `==` and `<-` after the marker. Check the name, optional type,
+separate `=` token and missing initializer before and after formatting.
+Keep the original finding and exact bytes. On `ref count:T;` and on
+`ref count:T` followed by `# =`, a line break and `;`, check that the
+read succeeds with an absent value. The ordinary formatter handles the
+typed slot without adding an initializer.
 
 Compare each side independently with ordinary formatting. Include sums
 on both sides, a prefixed case, a trailing callback and extra clean
@@ -383,7 +392,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [7f823372](https://github.com/e-wrks/cod/tree/7f823372e3f7b0d9e15ed90e4091d316eb5252bf)
+At [dc9b7947](https://github.com/e-wrks/cod/tree/dc9b79475a5e26e7e74154317b9f322cd444d8bc)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained
