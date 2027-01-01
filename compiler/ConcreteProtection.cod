@@ -9,7 +9,7 @@ using "./grammar/heads/bindings" value_binding
 using "./Spelling.cod" { named, copy_span, value_transfer }
 using "./ConcreteLexical.cod" { Piece, PieceRole }
 using "./Syntax.cod" {
-    Unit, Routine, Statement, StatementKind, TypeUse, Transfer, Expression, ExpressionKind,
+    Unit, Routine, Statement, StatementKind, TypeUse, Transfer, RegionBorrow, Expression, ExpressionKind,
 }
 
 # The fragment owns both separating gaps. A consumer must stop before
@@ -81,12 +81,33 @@ func bounded(unit:const Unit in N, first:ByteOffset, past:ByteOffset)
     return false
 }
 
+# A borrowed region carries both sites. Match them to the first
+# token of the statement and the last token before the missing child.
+func borrow_sites(item:const Statement in N, ptr head:const Piece in N,
+    marker:const Piece in N, source:const SourceBytes in N) -> bool ∀[const owner N] {
+    case item.borrow of {
+        null -> { return false }
+        ref site:const RegionBorrow in N -> {
+            if (site.marker.first != marker.site.first || site.marker.past != marker.site.past ||
+                !named(source, marker.site.first, marker.site.past, "=")) return false
+            case head of {
+                null -> { return false }
+                ref word:const Piece in N -> {
+                    return word.role == (Token:PieceRole) && word.kind == (Word:TokenKind) &&
+                        site.keyword.first == word.site.first && site.keyword.past == word.site.past &&
+                        named(source, word.site.first, word.site.past, "region")
+                }
+            }
+        }
+    }
+}
+
 # A declaration keeps its name and optional type, but has no Transfer.
 # Only the last nontrivia occurrence before the gap can introduce its
 # missing initializer. Declaration markers are exact, even when a
 # longer token with the same prefix could be a value transfer.
-func declaration_marker(item:const Statement in N, ptr previous:const Piece in N,
-    source:const SourceBytes in N) -> bool ∀[const owner N] {
+func declaration_marker(item:const Statement in N, ptr head:const Piece in N,
+    ptr previous:const Piece in N, source:const SourceBytes in N) -> bool ∀[const owner N] {
     case item.binding of {
         null -> { return false }
         ref name:const ByteSpan in N -> {
@@ -109,6 +130,9 @@ func declaration_marker(item:const Statement in N, ptr previous:const Piece in N
                     if (marker.role != (Token:PieceRole) || marker.kind != (Symbolic:TokenKind) ||
                         first < past) return false
                     if (value_binding(item.kind)) return named(source, first, marker.site.past, "<-")
+                    if (item.kind == (RegionBinding:StatementKind)) {
+                        return borrow_sites(item, head, marker, source)
+                    }
                     if (item.kind == (ViewBinding:StatementKind)) {
                         return named(source, first, marker.site.past, ":=")
                     }
@@ -127,6 +151,7 @@ func surround(unit:const Unit in N, item:const Statement in N, missing:const Exp
     ptr start:const Piece in N, source:const SourceBytes in N, issue:const Diagnostic in P)
     -> ptr const ProtectedStatement in N ∀[owner N, const owner P] {
     val first <- item.first
+    ptr head:const Piece in N = null
     ptr previous:const Piece in N = null
     ptr cursor:const Piece in N = start
     while (true) {
@@ -135,13 +160,14 @@ func surround(unit:const Unit in N, item:const Statement in N, missing:const Exp
             ref part:const Piece in N -> {
                 if (part.site.past == item.first && line_break(part, source)) {
                     first <- part.site.first
+                    head = part.next
                 }
                 if (part.site.first == missing.first) {
                     if (first == item.first || part.role != (Token:PieceRole) ||
                         part.kind != (Delimiter:TokenKind) || part.site.past != item.past ||
                         !named(source, part.site.first, part.site.past, ";")) return null in N
                     if (missing.kind == (MissingInitializer:ExpressionKind) &&
-                        !declaration_marker(item, previous, source)) return null in N
+                        !declaration_marker(item, head, previous, source)) return null in N
                     case after_line(part.next, source) of {
                         null -> { return null in N }
                         ref next:const Piece in N -> {
