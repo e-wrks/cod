@@ -12,8 +12,8 @@ using "./Spelling.cod" { text_bytes, copy_bytes, same }
 using "./Syntax.cod" { CallbackLiteral, BlockForm, Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
 using "./Revision.cod" { ReachedText, Revision }
 using "./Formation.cod" { RegionLocal, LocalUse, BuilderLocal, ViewInstallation, ViewSchema, SuppliedGroup, EntryNames, ExitInstallation, SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
-using "./formation" { DefinitionKey, ArrayShape, octets, BodyOrdinal, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { RuneType, HereType, EnumType, BoolType, RequiredProduct, ViewResult, SumType, RunePredicate, UInt8Type, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, BottomType, StringType, ArrayType } }
-using "./RegionStorage.cod" region_storage
+using "./formation" { RegionField, DefinitionKey, ArrayShape, octets, BodyOrdinal, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { RuneType, HereType, EnumType, BoolType, RequiredProduct, ViewResult, SumType, RunePredicate, UInt8Type, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, BottomType, StringType, ArrayType } }
+using "./RegionStorage.cod" { region_storage, root_position }
 using "./Tree.cod" TreeLayout
 using "./ProductStorage.cod" { FieldLocation, locate, stored_field, projected_position, scalar_fields }
 using "./Project.cod" reached_file
@@ -1718,17 +1718,13 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     -> bool ∀[owner G, const owner N] {
     val result <- fn.result
     if (item.kind == (OwnedRegion:StatementKind)) {
-        case routine of {
+        case facts.acquired of {
             null -> { return false }
-            ref actions:const Actions in N -> {
-                case actions.acquired of {
-                    null -> { return false }
-                    ref region_start:const Acquisition in N -> {
-                        if (region_start.local.declaration is not item) return false
-                        step.layout = region_storage(region_start) where [G -> G]
-                        return case step.layout of { null -> false; _ -> true }
-                    }
-                }
+            ref region_start:const Acquisition in N -> {
+                if (region_start.local.declaration is not item) return false
+                step.binder <- item.first
+                step.layout = region_storage(region_start) where [G -> G]
+                return case step.layout of { null -> false; _ -> true }
             }
         }
     }
@@ -2544,7 +2540,7 @@ func activation(graph:Functions in G, fn:Function in G, actions:const Actions in
             }
         }
     }
-    case actions.acquired of {
+    case actions.facts.acquired of {
         null -> {}
         _ -> {
             if (fn.result != (ScalarResult:ResultForm)) return false
@@ -3889,6 +3885,36 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
     }
 }
 
+# Forwarded roots travel through their parameter. Only a direct
+# projection uses the controller opened in this activation.
+func acquired_term(graph:Functions in G, facts:const Computation in N, arg:const CallInput in N, edge:ByteLength)
+    -> ptr Term in G ∀[owner G, const owner N] {
+    case facts.acquired of {
+        null -> { return null in G }
+        ref opened:const Acquisition in N -> {
+            case arg.acquisition of {
+                null -> { return null in G }
+                ref actual:const Acquisition in N -> { if (actual is not opened) return null in G }
+            }
+            case arg.root of {
+                null -> { return null in G }
+                ref field:const RegionField in N -> {
+                    case root_position(opened, field, edge) where [G -> G] of {
+                        null -> { return null in G }
+                        ref cell:const FieldLocation in G -> {
+                            const ref pass = operation(graph, Number:ValueAction)
+                            pass.managed <- true
+                            pass.binder <- opened.local.declaration.first
+                            pass.magnitude <- cell.at:UInt64
+                            return pass
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func actual_term(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, arg:const CallInput in N, edge:ByteLength, captured:bool)
     -> ptr Term in G ∀[owner G, const owner N] {
@@ -4089,6 +4115,10 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
     # holds this immutable copy of the builder.
     case arg.forwarded of {
         null -> {
+            if (arg.form == (RootLoan:InputForm)) {
+                if (captured) return null in G
+                return acquired_term(graph, facts, arg, edge)
+            }
             case arg.text of {
                 null -> {}
                 ref copy:const TextCopy in N -> {

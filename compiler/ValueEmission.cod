@@ -1105,7 +1105,11 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                                     OwnedRegion -> {
                                         case step.layout of {
                                             null -> { assert false }
-                                            ref tree:const TreeLayout in G -> { open_region(out, tree) }
+                                            ref tree:const TreeLayout in G -> {
+                                                open_region(out, tree)
+                                                numbered(out, "  %data", step.binder)
+                                                out.append(" = getelementptr i8, ptr %owned, i64 0\n")
+                                            }
                                         }
                                     }
                                     Deferred -> { out.append("  store i1 true, ptr %registered\n") }
