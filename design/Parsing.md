@@ -251,8 +251,24 @@ contract. Preserve each semicolon and leave adjacent writes without
 a separator when written that way.
 
 In `make Box { x <- {{ ... }}, 7 }` the block is inside the first
-ungrouped operand described above. The marker can still be absent
-there or in a region option.
+ungrouped operand described above. The marker can still be absent there.
+
+In `make region(32 -> ptr_bits, {{ ...; 64 }} -> capacity_hint) { x <- 7 }`,
+visit `Expression.options.entries` in written order before the roots in
+`Expression.arguments`. Keep each arrow and label with its value. The
+reader starts a nonempty option list when the first written value has
+a label. A later label on its own leaves a positional constructor for
+a type named `region`. Preserve the explicit empty options in
+`make region() {}`, the omitted list in `make region {}` and the
+positional constructor in `make region()`.
+
+Formatting establishes syntax only. Under the [region construction rules](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#region-construction-options),
+unknown or repeated labels are invalid. A width other than 32 or 64
+fails before later options, acquisition or root initialization.
+[Exception construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#exception-construction-and-propagation)
+has a separate `FreshRegion` for `in region (bytes -> capacity)`.
+Local contracts in that capacity and in the exception payload can
+still lack the marker.
 
 In a conditional expression, follow the test in `Conditional.child`
 and both operands in `Alternatives`. Format all three written expressions
