@@ -828,18 +828,28 @@ are unreleased. CoD v0.13.1 keeps its existing byte API.
 Reuse indexed read and `input.size` of type `I`. Add only the readonly
 member `input.byte_offset(i)` returning `ByteOffset`. Each provider
 promises a dense zero-based integer axis. Read an element only in
-`[0,size)`. A session's
-one cursor can be anywhere in `[0,size]`. At `size`, map directly
+`[0,size)`. The session cursor ranges over `[0,size]`. At `size`, map
 to the original `source.size`, zero on empty input. Never read
 `input[size]`. Keep the compiler's `Piece` and `PieceIndex` out of pcl.
 
-Keep `I` an ordinary type parameter. Add no bound, constraint or
-knowhow requirement to it. A generic reader that only maps a supplied
-position needs no arithmetic. Where a loop forms zero, compares indices
+Keep both `E` and `I` ordinary type parameters. Add no constraint,
+nominal bound or knowhow requirement to either. The input itself
+must supply the nominal capability. Mapping a supplied position
+requires no arithmetic on its index. Where a loop forms zero, compares indices
 or advances one step, check those operations at specialization under
 ordinary operator selection and [numeric brand rules](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#numeric-brands).
 The next position must have type `I`. The nominal input conformance
 alone cannot make an arbitrary type support addition.
+
+Resolve the indexed read and its result contract before considering
+reception. In `view element := input[i]` evaluate the read once.
+`SourceBytes` gives independent `UInt8` bits. The compiler sequence
+lends its original immutable `Piece` by readonly reference, retaining
+target identity, owner, access and lifetime. Check operations on `E`
+only where demanded. Requiring every element to be copyable would
+lose leaf identity. Requiring every element to be addressable would
+exclude a byte value. See the [two concrete results and current
+seed limits](HaskellSeed.md#receive-the-selected-element-once).
 
 Read and map without advancing. Consume one element by advancing one
 in the index's own domain while below the bound. For bytes use the
@@ -885,9 +895,10 @@ points inside it. Keep the exact byte separately from the [retry and
 recovery indices](#read-tokens-with-one-session-cursor).
 
 The current reader still refreshes token scratch. First compare the
-same generic read through both nominal views, including the exclusive
-end and a retry across a comment. Check whole-leaf selection and
-committed recovery before removing synchronization. Coordinate shared
+[same EOF query](HaskellSeed.md#map-the-end-of-an-indexed-input) through
+both nominal views, then an indexed read and a retry across a comment.
+Check whole-leaf selection and committed recovery before removing
+synchronization. Coordinate shared
 changes separately. The byte clients and independent self-hosting
 continue without waiting for this migration.
 
