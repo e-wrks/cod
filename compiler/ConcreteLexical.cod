@@ -1,0 +1,100 @@
+"""Keep written occurrences independent of delimiter matching and parser recovery."""
+default {}
+
+using "bytes" { ByteOffset, ByteLength, (+), (-) }
+using "cod/operators" { (==), (<), (<=) }
+using "pcl" { SourceBytes, ByteSpan }
+using "./Lexer.cod" { TokenKind, Lexeme, scan, skip }
+using "./TokenReader.cod" new_lexeme
+
+export enum PieceRole:UInt8 { Whitespace, Comment, Token, Unclassified }
+
+# TokenKind describes tokens. Elsewhere End means no token, except
+# that a comment can itself be Malformed. The first bad byte can be
+# strictly inside the spelling. It never replaces the spelling's start.
+export data Piece {
+    role:PieceRole, site:ByteSpan, kind:TokenKind,
+    ptr bad_byte:const ByteSpan, ptr next:const Piece,
+}
+
+data Pieces { ptr first:const Piece, ptr last:Piece }
+
+func append(list:Pieces in N, role:PieceRole, first:ByteOffset, past:ByteOffset,
+    kind:TokenKind, ptr bad:const ByteSpan in N) -> void ∀[owner N] {
+    assert first < past
+    const ref item = make Piece in N {
+        role <- role; site <- make ByteSpan { first <- first; past <- past }
+        kind <- kind; bad_byte = bad; next = null
+    }
+    case list.last of {
+        null -> { list.first = item }
+        ref prior:Piece in N -> { prior.next = item }
+    }
+    list.last = item
+}
+
+func bad_byte(at:ByteOffset) -> ref const ByteSpan in N ∀[owner N] {
+    return make ByteSpan in N { first <- at; past <- at + 1:ByteLength }
+}
+
+# The lexer already determined the extent of the trivia. Split only
+# that prefix. Several whole comments can precede the damaged one.
+func trivia(list:Pieces in N, source:const SourceBytes in N, start:ByteOffset,
+    limit:ByteOffset, token:const Lexeme in L) -> void ∀[owner N, const owner L] {
+    val at <- start
+    while (at < limit) {
+        val first <- at
+        if (source[at] == 35) {
+            while (at < limit && source[at] != 10) { at <- at + 1:ByteLength }
+            if (token.kind == (Malformed:TokenKind) && token.first < at) {
+                const ref bad = bad_byte(token.first) where [N -> N]
+                append(list, Comment:PieceRole, first, at, Malformed:TokenKind, bad)
+            } else {
+                # Every trailing CR belongs to the next gap, even at EOF.
+                while (first < at && source[at - 1:ByteLength] == 13) { at <- at - 1:ByteLength }
+                append(list, Comment:PieceRole, first, at, End:TokenKind, null)
+            }
+        } else {
+            while (at < limit && source[at] != 35) { at <- at + 1:ByteLength }
+            append(list, Whitespace:PieceRole, first, at, End:TokenKind, null)
+        }
+    }
+}
+
+func scan_piece(list:Pieces in N, source:const SourceBytes in N, at:ByteOffset,
+    token:Lexeme in L) -> ByteOffset ∀[owner N, const owner L] {
+    scan(source, at, source.size, token)
+    val first <- token.first
+    ptr bad:const ByteSpan in N = null
+    if (token.kind == (Malformed:TokenKind)) {
+        # Repeat skip at the original cursor. A nonempty span starts
+        # at damage inside a comment. Otherwise recover the opening quote or the
+        # standalone bad byte before looking for any comment.
+        val boundary <- skip(source, at, source.size)
+        if (boundary.first != boundary.past) {
+            trivia(list, source, at, boundary.past, token)
+            return boundary.past
+        }
+        first <- boundary.first
+        bad = bad_byte(token.first) where [N -> N]
+    }
+    trivia(list, source, at, first, token)
+    if (token.kind == (End:TokenKind) || token.past <= first) {
+        if (first < source.size) {
+            append(list, Unclassified:PieceRole, first, source.size, End:TokenKind, null)
+        }
+        return source.size
+    }
+    append(list, Token:PieceRole, first, token.past, token.kind, bad)
+    return token.past
+}
+
+export func lexical_pieces(source:const SourceBytes in N) -> ptr const Piece in N ∀[owner N] {
+    const ref list = make Pieces in N { first = null; last = null }
+    const ref token = new_lexeme() where [here -> L]
+    val at <- 0:ByteOffset
+    while (at < source.size) {
+        at <- scan_piece(list, source, at, token)
+    }
+    return list.first
+}

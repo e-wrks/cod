@@ -80,10 +80,18 @@ initializer at `2:18`, returned 1 and wrote no replacement. The same
 held when the comment contained 120 letters. In `f(x[y[界)` it reported
 two missing closers at `1:10`. Diagnostic columns count bytes here.
 
-When adding [damaged occurrences](../design/Parsing.md#retain-the-written-bytes-first),
-compare replay with the original bytes, including a bad byte inside
-a quote, a comment outside it, CRLF and any tail after recovery.
-Check two distinct missing children before the same written `)`.
+The [lexical observer](ffe/Lexical.cod) now checks [byte replay](../design/Parsing.md#retain-the-written-bytes-first)
+after overwriting the caller's buffer on clean, placement-only and
+damaged reads. It compares roles and byte bounds independently. In
+`# one` followed by two CR bytes, LF, two spaces and `# pre`, byte
+`0xFF`, `#tail`, CRLF and a later call, the damaged comment occupies
+`[10,22)`. Its bad byte occupies `[15,16)`. The first comment ends at
+5 and the later call begins at 23. A damaged quote keeps both internal
+hashes. A standalone bad byte has its own site. An unmatched closer
+and an unfinished quote leave later tokens available.
+
+In `f(x[y[界)` the lexical observer checks one written `)` at `[9,10)`.
+Next check two distinct missing children before that same token.
 For layout, format both routines and copy the entire broken statement
 and comment, including the long version. Reparse to verify both routines
 and the still missing initializer. Compare the second output byte for
@@ -323,10 +331,10 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [8b831690](https://github.com/e-wrks/cod/tree/8b8316902d2ffa6ad0338571cca8c8ee07392172)
+At [ba3a688d](https://github.com/e-wrks/cod/tree/ba3a688d785befadadbbadef37af2232a887d2fe)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
-(`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
-181 reparsed and formatted identically on the second pass. Ten contained
+(`bde5ba90`). Of 117 compiler, 69 bundled and six formatter sources,
+182 reparsed and formatted identically on the second pass. Ten contained
 an indivisible spelling over 100 columns. The run reports their sites.
 Only the focused examples independently check the resulting syntax.
 At [2e2506e4](https://github.com/e-wrks/cod/tree/2e2506e4bd5669697c7e9a6f8ed0de7cacdd334a)
