@@ -1,0 +1,273 @@
+"""Read one in-memory revision for tools that need every spelling and comment."""
+default {}
+
+using "bytes" { ByteOffset, ByteLength, (+), (-) }
+using "cod/operators" { (==), (<), (<=), (+) }
+using "std:text-storage" try_append_utf8_span
+using "string/Builder.cod" StringBuilder
+using "pcl" {
+    SourceBytes, SourceLines, ByteSpan, ParseRun, fresh_run, ParseSession,
+    Diagnostic, DiagnosticBundle, render_diagnostic, ParseOutcome,
+    SourcePosition, locate_source_position, render_position,
+}
+using "./SourcePosition.cod" source_lines
+using "./Lexer.cod" { TokenKind, Lexeme, scan, spells }
+using "./Spelling.cod" { named, copy_bytes }
+using "./TokenReader.cod" new_lexeme
+using "./Parser.cod" { collect, new_unit }
+using "./grammar" with_progress
+using "./Syntax.cod" {
+    Unit, Request, Statement, CallbackLiteral, CallbackHead, Argument, CallClause,
+}
+using "./Grouping.cod" { Chain, Arguments, visit_calls }
+
+export TokenKind
+export type Columns =: UInt64
+export type RevisionId =: UInt64
+export enum Gap:UInt8 { Adjacent, Space, Line, Blank }
+export enum Form:UInt8 { Token, Comment, Open, Close }
+
+array CallbackHeads[ByteOffset]:UInt8
+data Snapshot {
+    const ref bytes:const SourceBytes, const ref lines:const SourceLines,
+    ptr chains:const Chain,
+}
+
+# Count Unicode scalars on each physical line, including lines inside a literal.
+export data Extent { first:Columns, last:Columns, longest:Columns, multiline:bool }
+
+func measure(source:const SourceBytes in N, first:ByteOffset, past:ByteOffset)
+    -> ref const Extent in N ∀[owner N] {
+    val width <- 0:Columns
+    val head <- 0:Columns
+    val longest <- 0:Columns
+    val multiline <- false
+    for (i in first .. past) {
+        val byte <- source[i]
+        if (byte == 10) {
+            if (!multiline) { head <- width }
+            multiline <- true
+            width <- 0:Columns
+        } else {
+            if (byte < 128 || 192 <= byte) {
+                width <- (width:UInt64 + 1):Columns
+                if (longest < width) { longest <- width }
+            }
+        }
+    }
+    if (!multiline) { head <- width }
+    return make Extent in N {
+        first <- head; last <- width; longest <- longest; multiline <- multiline
+    }
+}
+
+# Each opening delimiter owns a list ending with its matching close.
+# Comments occupy their own sites. A quoted token is always one leaf.
+export data Occurrence {
+    site:ByteSpan, gap:Gap, form:Form, kind:TokenKind, supplied_head:bool,
+    const ref snapshot:const Snapshot, before:ByteSpan, const ref extent:const Extent,
+    ptr children:const Occurrence, ptr next:Occurrence,
+}
+
+# A call is identified by its own opening parenthesis, even in a chain
+# like unit(k,)(). Only written call suffixes enter this list.
+export data CallSite {
+    parentheses:ByteSpan, past:ByteOffset, ptr arguments:const Argument,
+    ptr clause:const CallClause, ptr trailing:const CallbackLiteral, ptr next:const CallSite,
+}
+
+data Calls { ptr first:const CallSite }
+
+export data ConcreteTree {
+    ptr calls:const CallSite,
+    revision:RevisionId, const ref syntax:const Unit, ptr first:const Occurrence,
+    const ref snapshot:const Snapshot, trailing:ByteSpan,
+}
+
+export func matches(item:const Occurrence in N, text:const String in T)
+    -> bool ∀[const owner N, const owner T] {
+    return named(item.snapshot.bytes, item.site.first, item.site.past, text)
+}
+
+export func append_spelling(item:const Occurrence in N, out:StringBuilder in R)
+    -> void ∀[const owner N, owner R] {
+    val copied <- try_append_utf8_span(out, item.snapshot.bytes, item.site.first, item.site.past)
+    assert copied
+}
+
+export func write_position(item:const Occurrence in N, out:StringBuilder in R)
+    -> void ∀[const owner N, owner R] {
+    const ref pos = make SourcePosition { line <- 0:UInt64; byte_column <- 0:UInt64 }
+    locate_source_position(item.snapshot.bytes, item.snapshot.lines, item.site.first, pos)
+    render_position(out, pos)
+}
+
+func replay(ptr start:const Occurrence in N, out:StringBuilder in R)
+    -> void ∀[const owner N, owner R] {
+    ptr cursor:const Occurrence in N = start
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref item:const Occurrence in N -> {
+                val copied <- try_append_utf8_span(out, item.snapshot.bytes,
+                    item.before.first, item.before.past)
+                assert copied
+                append_spelling(item, out)
+                replay(item.children, out)
+                cursor = item.next
+            }
+        }
+    }
+}
+
+export func reconstruct(tree:const ConcreteTree in N, out:StringBuilder in R)
+    -> void ∀[const owner N, owner R] {
+    replay(tree.first, out)
+    val copied <- try_append_utf8_span(out, tree.snapshot.bytes,
+        tree.trailing.first, tree.trailing.past)
+    assert copied
+}
+
+data Cursor {
+    at:ByteOffset, const ref snapshot:const Snapshot, const ref heads:const CallbackHeads,
+}
+
+# scan already found the next significant token. Only its leading trivia
+# can contain comments. Never interpret a # inside the token itself.
+func occurrence(cursor:Cursor in N, token:Lexeme in L)
+    -> ptr Occurrence in N ∀[owner N, const owner L] {
+    const ref source = cursor.snapshot.bytes
+    val gap <- Adjacent:Gap
+    val first <- cursor.at
+    while (first < token.first && source[first] != 35) {
+        if (gap == (Adjacent:Gap)) { gap <- Space:Gap }
+        if (source[first] == 10) {
+            if (gap == (Line:Gap)) { gap <- Blank:Gap }
+            if (gap == (Space:Gap)) { gap <- Line:Gap }
+        }
+        first <- first + 1:ByteLength
+    }
+    if (first == source.size) return null in N
+    val past <- token.past
+    val form <- Token:Form
+    val kind <- token.kind
+    if (first < token.first) {
+        form <- Comment:Form
+        kind <- End:TokenKind
+        past <- first
+        while (past < token.first && source[past] != 10) { past <- past + 1:ByteLength }
+        if (past < token.first && source[past - 1:ByteLength] == 13) {
+            past <- past - 1:ByteLength
+        }
+    } else {
+        if (spells(source, token, "(") || spells(source, token, "[") ||
+            spells(source, token, "{")) { form <- Open:Form }
+        if (spells(source, token, ")") || spells(source, token, "]") ||
+            spells(source, token, "}")) { form <- Close:Form }
+    }
+    const ref item = make Occurrence in N {
+        supplied_head <- cursor.heads[first] == 1
+        site <- make ByteSpan { first <- first; past <- past }
+        gap <- gap; form <- form; kind <- kind; snapshot = cursor.snapshot
+        before <- make ByteSpan { first <- cursor.at; past <- first }
+        extent = measure(source, first, past)
+        children = null; next = null
+    }
+    cursor.at <- past
+    if (form != (Comment:Form)) { scan(source, past, source.size, token) }
+    if (form == (Open:Form)) { item.children = sequence(cursor, token) }
+    return item
+}
+
+func sequence(cursor:Cursor in N, token:Lexeme in L)
+    -> ptr const Occurrence in N ∀[owner N, const owner L] {
+    ptr first:Occurrence in N = null
+    ptr tail:Occurrence in N = null
+    while (true) {
+        case occurrence(cursor, token) of {
+            null -> { return first }
+            ref item:Occurrence in N -> {
+                case tail of {
+                    null -> { first = item }
+                    ref prior:Occurrence in N -> { prior.next = item }
+                }
+                if (item.form == (Close:Form)) return first
+                tail = item
+            }
+        }
+    }
+    return first
+}
+
+func remember(calls:Calls in N, heads:CallbackHeads in N,
+    args:const Arguments in N, past:ByteOffset)
+    -> void ∀[owner N] {
+    case args.label of {
+        null -> { assert false }
+        ref site:const ByteSpan in N -> {
+            const ref call = make CallSite in N {
+                parentheses <- make ByteSpan { first <- site.first; past <- site.past }
+                past <- past; arguments = args.first; clause = args.clause
+                trailing = args.trailing; next = calls.first
+            }
+            calls.first = call
+            case args.trailing of {
+                null -> {}
+                ref literal:const CallbackLiteral in N -> {
+                    case literal.head of {
+                        null -> {}
+                        ref head:const CallbackHead in N -> {
+                            heads[head.parameters.first] <- 1
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+proc read_syntax(unit:Unit in N, snapshot:Snapshot in N,
+    run:ParseSession in P, issue:Diagnostic in P)
+    -> ref const DiagnosticBundle in P ∀[owner N, owner P] {
+    return with_progress() where [DiagnosticBundle -> T, P -> O] {{
+        ptr pending:Chain in N = collect((request) => {}, (entry) => {
+            issue.custom_failure(entry.first, "A direct case item must be an arm.")
+            run.register_diagnostic(issue)
+        }, unit, snapshot.bytes, snapshot.lines, run, issue)
+        snapshot.chains = pending
+        return run.finish_diagnostics(issue)
+    }}
+}
+
+export proc parse_concrete(input:const SourceBytes in N, revision:RevisionId,
+    errors:StringBuilder in M) -> ptr const ConcreteTree in N ∀[owner N, owner M] {
+    const ref source = copy_bytes(input) where [N -> S]
+    own region run:ParseRun <- fresh_run(64)
+    const ref lines = source_lines(source) where [N -> B]
+    const ref unit = new_unit() where [N -> N]
+    const ref snapshot = make Snapshot in N {
+        bytes = source; lines = lines; chains = null
+    }
+    const ref reports = read_syntax(unit, snapshot, run.session, run.issue)
+    val success <- run.session.outcome == (ConsumedSuccess:ParseOutcome) ||
+        run.session.outcome == (EmptySuccess:ParseOutcome)
+    if (!success || reports.size != 0 || run.session.state.offset != source.size) {
+        reports.visit() (issue) => {
+            val rendered <- render_diagnostic(errors, issue, source, lines)
+            assert rendered
+        }
+        return null in N
+    }
+    # Join callback heads by position. The visitor's order is immaterial.
+    const ref calls = make Calls in N { first = null }
+    const ref heads = make CallbackHeads(source.size, 0) in N
+    visit_calls((args, past) => { remember(calls, heads, args, past) }, snapshot.chains)
+    const ref cursor = make Cursor in N { at <- 0:ByteOffset; snapshot = snapshot; heads = heads }
+    const ref token = new_lexeme() where [here -> L]
+    scan(source, cursor.at, source.size, token)
+    ptr first:const Occurrence in N = sequence(cursor, token)
+    return make ConcreteTree in N {
+        revision <- revision; syntax = unit; calls = calls.first; first = first; snapshot = snapshot
+        trailing <- make ByteSpan { first <- cursor.at; past <- source.size }
+    }
+}
