@@ -78,6 +78,12 @@ on both success and terminal failure. See the
 
 ## Recover a committed item
 
+Keep this [one-cursor comparison](../../design/Parsing.md#read-tokens-with-one-session-cursor)
+when adding native token streams. The current example exercises the
+byte path. In the stream client check the leaf observed on entry to
+recovery and again on return or refusal, independently of the position
+rendered for the diagnostic.
+
 [Recovery.cod](Recovery.cod) keeps a prior span from a successful
 producer. A second producer commits, registers a tentative report at
 byte 2, leaves a failed outcome and returns a different span. Recovery
