@@ -13,6 +13,59 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Relay the recovery callbacks
+
+[read_request](grammar/Selections.cod#L352-L375) needs a Request
+in the unit’s region. [recover_committed](../bundled/pcl/Parsing.cod#L165-L199)
+passes both callbacks to `recover_one`. Its session and working
+diagnostic share P. Choosing P for the result would make a request
+offset refer to the wrong storage. The producer must return a target
+on normal delivery even if its parse failed. Successful recovery
+can then return null. Rejection must leave the receiving slot alone.
+See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Committing to a production](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#committing-to-a-production).
+
+[Look for P](formation/Methods.cod#L614-L658) on the formals after
+checking the result parameters. In `T -> T, O -> O` the labels name
+the candidate’s parameters and the values name the caller’s.
+[Check the correspondence](checking/Calls.cod#L1321-L1405) during
+selection, including the producer’s access and the synchronizer’s
+numeric brand. After selection, [use the same label lookup](checking/Substitution.cod#L13-L79)
+to bind the selected product and actual owner under the callee’s own
+role. [Check the nullable return](checking/Sequence.cod#L1000-L1047)
+against the caller’s key, access, binder and borrowed input.
+Forwarding gives no new allocation permission.
+
+At [fe3467e8](https://github.com/e-wrks/cod/commit/fe3467e8a5f594d542cfba1806d877e2437ae716)
+the private 128-source observer `bbf1bdd7` kept the
+[short declaration](#check-the-committed-request). Both recovery
+procedures had checked actions. Each relay kept its original supplier
+and argument. Both substitutions shared the Request key and unit input
+under distinct binders. Reversing the clause, renaming either side,
+renaming both including P and exchanging T and O gave the same result
+as the original (87). A different synchronizer brand, changed producer
+access or unrelated owner or type withheld the outer actions (77).
+Stopping [with_recovery](../bundled/pcl/Choice.cod#L420-L448) after
+`succeed(session)` on line 446 gave checked actions there (88).
+Adding just `recover(failure)` left them pending. The request branch
+still withheld emission (203). The five earlier member list modules
+matched byte for byte and passed 34,416 comparisons across both
+widths and packaged optimization levels.
+
+Separately, the [seed clients](#receive-a-recovered-request) passed
+again at packaged `-O0` and `-O2` (85), with the original names and
+with independently renamed and reordered bindings. They saw null
+and findings 1, 3, 5 after synchronization, the prior target and
+findings 1, 3 on refusal, and no synchronizer visit before a cut.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+built cfe `7b66b63f` and cod `cbcd565f` at packaged `-O2`.
+Both read 137 files including 24 pcl files through EOF (2,400,292
+and 2,400,274 bytes), returned 1 pending preparation and produced
+no successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths.
+
+
 ### Check the committed request
 
 [read_request](grammar/Selections.cod#L352-L375) calls `committed(list)`
@@ -29,7 +82,7 @@ as for the Boolean callback. For a reference, use the
 owner against the formal’s binder in this activation. The ordinary
 [match check](checking/Calls.cod#L872-L876) covers the product key,
 access and allocation permission. [Record the call](checking/Installations.cod#L205-L267)
-with that slot read. A [scalar parameter](checking/Sequence.cod#L1882-L1898)
+with that slot read. A [scalar parameter](checking/Sequence.cod#L1903-L1919)
 alone cannot supply the reference’s controller.
 
 At [db16a324](https://github.com/e-wrks/cod/commit/db16a3249617704f5754da8709807b7d57d78ce8)
@@ -77,7 +130,7 @@ alone. See CoD v0.13.1 [Committing to a production](https://github.com/e-wrks/co
 Keep [the declared result mode](formation/Methods.cod#L679-L690) on
 the generic header. The [producer](formation/Methods.cod#L367-L388)
 shares its product, role and access and still requires a target.
-[Specialize both](checking/Substitution.cod#L12-L37) from one selected
+[Specialize both](checking/Substitution.cod#L13-L26) from one selected
 key and borrowed owner. Use the [required type](checking/Installations.cod#L139-L158)
 for the supplied call and the procedure’s own type for the caller.
 [Receiving the pointer](checking/Links.cod#L234-L263) retains the
