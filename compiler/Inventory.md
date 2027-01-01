@@ -13,6 +13,51 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Lend the current query to the file request callback
+
+[obtain](Discovery.cod#L226-L247) writes the demand, then invokes
+`request_file(query)`. Another query can have the same owner
+and path. Reading the first construction would miss the write on
+the second. See CoD v0.13.1 § [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
+
+[Check the record formal](checking/Installations.cod#L179-L207)
+in this application and keep its [slot as the operand](checking/Installations.cod#L468-L497).
+The [relay](checking/Installations.cod#L220-L294) establishes only
+the owner. Follow the query’s construction in `discover` back to
+the received request. Its forwarded slot must still be the same
+one. The request’s owner leads to the unit in
+[read_module](Revision.cod#L130-L141). The placement of `new_unit`
+must select an actual allocator in that supplier. The
+[callback](Project.cod#L78-L82) comes from `analyze`, a different
+activation. Keep the [callback’s own access](checking/Installations.cod#L319-L370)
+and [pass the checked argument](Values.cod#L2484-L2526) at each invocation.
+
+At [6cca1584](https://github.com/e-wrks/cod/tree/6cca1584b05f7e4880964076bc7ce7382da920ad)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `045ec601` and cod `c7b6b716`.
+Each read 137 sources including 24 pcl through EOF (2,515,255
+and 2,515,237 bytes), stopped at preparation with status 1 and
+wrote no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
+
+The [shortened reader](#supply-the-filename-array-to-discovery)
+saved ten variants per command. Each set passed 810 executions.
+A private empty callback isolated delivery, including after the
+first lookup missed. A full callback asserted the new demand in
+CoD. Another caller changed the demand between two invocations.
+The 32-bit modules passed 19,890 instrumented checks across
+packaged `-O0` and `-O2`. At callback entry the controller, offset,
+path and demand identified the requested record in either
+declaration order. Its sibling kept the original demand. Moving
+the backing after the write preserved the target. Refusing that
+growth skipped the call. Each allocation was refused in turn
+and no blocks remained live.
+
+Changing the owner or product of the callback parameter withheld
+output. So did two private constructions using `path = query.path`
+and the complete `obtain` with an empty callback. The second
+lookup and the actual file service remain open.
+
 ### Save the publication lookup in a local pointer
 
 [The first lookup](Discovery.cod#L226-L236) compares package and
@@ -481,10 +526,10 @@ and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1
 
 [Field selection](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Scalars.cod#L1632-L1660) and
 [loan checks](checking/Calls.cod#L841-L857) are shared with ordinary
-reads and arguments. The [callback](checking/Installations.cod#L405-L457)
+reads and arguments. The [callback](https://github.com/e-wrks/cod/blob/25579387a4d3a1ad3c2c5e25f3ba0a8896fb2037/compiler/checking/Installations.cod#L405-L457)
 requires a visible binding in this arm, the selected product,
 the declared access and the actual owner. If the owner input
-was [created by the relay](checking/Installations.cod#L215-L254),
+was [created by the relay](https://github.com/e-wrks/cod/blob/25579387a4d3a1ad3c2c5e25f3ba0a8896fb2037/compiler/checking/Installations.cod#L215-L254),
 its [creation](checking/Calls.cod#L152-L165) must belong to that
 activation and its allocator must be one of the relay inputs.
 [Preparation](https://github.com/e-wrks/cod/blob/1554ad98dd59abbeee6dd684d98a84b17ceda039/compiler/Values.cod#L2284-L2317) checks the identical field
@@ -1276,7 +1321,7 @@ to another activation. Its slot cannot serve as a local of this
 callback. See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
 
 At [47fd18f5](https://github.com/e-wrks/cod/commit/47fd18f523c50469c48eccf1df5c7e862823b3fe)
-[checking](checking/Installations.cod#L174-L198) uses the current
+[checking](https://github.com/e-wrks/cod/blob/25579387a4d3a1ad3c2c5e25f3ba0a8896fb2037/compiler/checking/Installations.cod#L174-L198) uses the current
 invocation parameter. It checks the [received target and rights](https://github.com/e-wrks/cod/blob/47fd18f523c50469c48eccf1df5c7e862823b3fe/compiler/checking/Calls.cod#L896-L920)
 even if the original grant was stronger. The [owner witness](https://github.com/e-wrks/cod/blob/47fd18f523c50469c48eccf1df5c7e862823b3fe/compiler/checking/Installations.cod#L227-L338)
 follows the same relay as the supplied group. Its role has a
@@ -1361,7 +1406,7 @@ request also have different offsets. See CoD v0.13.1
 and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Regions.md#graph-edges-and-backing-movement).
 
 At [2ae3ae73](https://github.com/e-wrks/cod/commit/2ae3ae73e37bbb8c2fefcb887758598b604afb42)
-[checking](checking/Installations.cod#L174-L186) uses the selected
+[checking](https://github.com/e-wrks/cod/blob/25579387a4d3a1ad3c2c5e25f3ba0a8896fb2037/compiler/checking/Installations.cod#L174-L186) uses the selected
 binding and owner. The [owner and callback](https://github.com/e-wrks/cod/blob/2ae3ae73e37bbb8c2fefcb887758598b604afb42/compiler/checking/Installations.cod#L197-L241)
 follow the same checked applications back to the supplier.
 Only there does the owner have its local spelling. The
@@ -1554,7 +1599,7 @@ and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v
 
 At [d781b990](https://github.com/e-wrks/cod/commit/d781b990afc7204d45e550be238b50f93cdf26f9)
 [preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2122-L2149) requires a nonwritable
-[received parameter](checking/Installations.cod#L235-L254) and
+[received parameter](https://github.com/e-wrks/cod/blob/25579387a4d3a1ad3c2c5e25f3ba0a8896fb2037/compiler/checking/Installations.cod#L235-L254) and
 the identical fixed loan on the argument, with matching storage
 widths. [Invocation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2238-L2272) passes its controller
 and offset. The [entry slot](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L416-L431) belongs to this
@@ -2335,7 +2380,7 @@ succeeds, [recover_one](../bundled/pcl/Parsing.cod#L184-L190)
 registers that snapshot with the session. Registering the live
 diagnostic instead could report a different token.
 
-[The received input](checking/Installations.cod#L197-L254)
+[The received input](https://github.com/e-wrks/cod/blob/25579387a4d3a1ad3c2c5e25f3ba0a8896fb2037/compiler/checking/Installations.cod#L197-L254)
 keeps the fixed loan checked at the invocation. Its anchor leads
 through the forwarded diagnostic to the supplying routine's own
 formal. Only the owner binder changes with that context. The selected
@@ -2685,11 +2730,11 @@ The fixed binding keeps the selected target even as its region grows.
 See CoD v0.13.1 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement)
 and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
 
-[Find the fixed declaration](checking/Installations.cod#L157-L225)
+[Find the fixed declaration](https://github.com/e-wrks/cod/blob/25579387a4d3a1ad3c2c5e25f3ba0a8896fb2037/compiler/checking/Installations.cod#L157-L225)
 in the current activation. Check its [grant](checking/Locals.cod#L247-L257)
 against the callback’s own role. [Ordinary calls and supplied bodies](checking/Calls.cod#L878-L927)
 share the checks on the product, target access and allocation permission.
-Keep the exact loan on the record read. [Consume the two uses together](checking/Installations.cod#L236-L268)
+Keep the exact loan on the record read. [Consume the two uses together](https://github.com/e-wrks/cod/blob/25579387a4d3a1ad3c2c5e25f3ba0a8896fb2037/compiler/checking/Installations.cod#L236-L268)
 only once the argument matches. A typed arm still reads its saved slot.
 
 At [b56e743f](https://github.com/e-wrks/cod/commit/b56e743fa3354ed0e56003a15def76f6f33d9133)
@@ -2789,10 +2834,10 @@ and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec
 The [resolved local callee](checking/Locals.cod#L36-L56) supplies
 the signature. Check the [one positional argument](checking/Scalars.cod#L704-L729)
 as for the Boolean callback. For a reference, use the
-[matched slot](checking/Installations.cod#L157-L186) and check its
+[matched slot](https://github.com/e-wrks/cod/blob/25579387a4d3a1ad3c2c5e25f3ba0a8896fb2037/compiler/checking/Installations.cod#L157-L186) and check its
 owner against the formal’s binder in this activation. The ordinary
 [match check](checking/Calls.cod#L872-L876) covers the product key,
-access and allocation permission. [Record the call](checking/Installations.cod#L227-L296)
+access and allocation permission. [Record the call](https://github.com/e-wrks/cod/blob/25579387a4d3a1ad3c2c5e25f3ba0a8896fb2037/compiler/checking/Installations.cod#L227-L296)
 with that slot read. A [scalar parameter](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Sequence.cod#L1903-L1919)
 alone cannot supply the reference’s controller.
 
@@ -3042,7 +3087,7 @@ the same owner as O. Its result binder has a position in a different
 source. See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
 and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
 
-Keep the [selected substitution](checking/Installations.cod#L260-L268)
+Keep the [selected substitution](https://github.com/e-wrks/cod/blob/25579387a4d3a1ad3c2c5e25f3ba0a8896fb2037/compiler/checking/Installations.cod#L260-L268)
 on this invocation. On [entry to the group](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Sequence.cod#L1855-L1875)
 use the written owner argument in the supplier's source. Match the
 [actual input](checking/Substitution.cod#L70-L115) and retain the
@@ -3092,7 +3137,7 @@ CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.1
 and [Backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#backtracking-at-choice).
 
 Consume the [captured destination](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1231-L1241)
-before selecting the [bound invocation](checking/Installations.cod#L271-L296).
+before selecting the [bound invocation](https://github.com/e-wrks/cod/blob/25579387a4d3a1ad3c2c5e25f3ba0a8896fb2037/compiler/checking/Installations.cod#L271-L296).
 Check the [specialized result](checking/Sequence.cod#L384-L409)
 against the slot's product key, access and local owner. The two
 spellings of O belong to choose. The caller binds N to O through

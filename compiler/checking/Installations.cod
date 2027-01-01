@@ -7,7 +7,7 @@ using "./../Syntax.cod" { ExpressionKind, InstallationSite, BlockForm, CallbackH
 using "./../Spelling.cod" { named, same_word }
 using "./../Formation.cod" { SuppliedGroup, ExitInstallation, LocalUse, EntryNames, ValueInstallation, ProductField, RootProduct }
 using "./../formation" { BodySignature, FormalInput, MethodType { BoolType, ProductType, ParameterLoan, VoidType } }
-using "./Calls.cod" { InstalledValue, Projection, Actions, RecordBuild, local_record, accepts_field, accepts_received, CapturedSlots, Application, BodyInvocation, Substitution, formal, prepared_input, callback_signature, accepts_match, accepts_loan, RequiredLoan, Computation, ValueSlot, FieldMatch, ValueAction, ExitHandler, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
+using "./Calls.cod" { InstalledValue, Projection, Actions, ResultOwner, RecordBuild, local_record, accepts_field, accepts_received, CapturedSlots, Application, BodyInvocation, Substitution, formal, prepared_input, callback_signature, accepts_match, accepts_loan, RequiredLoan, Computation, ValueSlot, FieldMatch, ValueAction, ExitHandler, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
 using "./Locals.cod" { Environment, direct_field, actual, local_call, visible_slot, fixed_at, loan_anchor, owner_role, matches_local_role }
 using "./Entries.cod" Checking
 using "./Scalars.cod" { Context, checked_operand, sole_argument, record, matched_projection, read_matched }
@@ -174,29 +174,32 @@ func argument_role(ctx:const Context in N, formal:const FormalInput in N, ptr ow
     }
 }
 
-# Both the match and a group receiving its loan have saved the
-# target in a slot. Only the owner witness follows the relay.
-func accepts_reference(ctx:const Context in N, slot:const ValueSlot in N, formal:const FormalInput in N)
-    -> bool ∀[const owner N] {
-    if (slot is ctx.facts.parameter) {
-        case slot.input of {
-            null -> { return false }
-            ref input:const CallInput in N -> {
+# The current slot holds the actual target. Follow the relay only
+# for the owner that gives this callback its local spelling.
+func accepts_reference(ctx:const Context in N, caller:const Application in N, slot:const ValueSlot in N,
+    needed:const FormalInput in N) -> bool ∀[const owner N] {
+    case slot.input of {
+        null -> {}
+        ref input:const CallInput in N -> {
+            if (slot is ctx.facts.parameter) {
                 if (input.form != (PresentLoan:InputForm)) return false
-                if (!argument_role(ctx, formal, input.link_owner)) return false
-                return case formal.target of {
-                    ProductType { const ref key = product } -> accepts_received(input, key, formal)
-                    _ -> false
-                }
+                if (!argument_role(ctx, needed, input.link_owner)) return false
+            } else {
+                if (input.form != (RecordLoan:InputForm) || formal(ctx.facts, input) is not slot) return false
+                if (relay_input(caller, input) is not input || !argument_role(ctx, needed, input)) return false
+            }
+            return case needed.target of {
+                ProductType { const ref key = product } -> accepts_received(input, key, needed)
+                _ -> false
             }
         }
     }
     case slot.matched_field of {
         null -> { return false }
         ref match:const FieldMatch in N -> {
-            if (!argument_role(ctx, formal, match.owner_input)) return false
-            return case formal.target of {
-                ProductType { const ref key = product } -> accepts_match(match, key, formal)
+            if (!argument_role(ctx, needed, match.owner_input)) return false
+            return case needed.target of {
+                ProductType { const ref key = product } -> accepts_match(match, key, needed)
                 _ -> false
             }
         }
@@ -229,13 +232,49 @@ func relay_input(relay:const Application in N, ptr wanted:const CallInput in N)
     return null in N
 }
 
+# A local such as unit can be placed by a call inside a supplied
+# body. Follow that body's supplier, not the callback being relayed.
+func placed_owner(relay:const Application in N, loan:const RequiredLoan in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    case loan.lexical.supply of {
+        null -> { return null in N }
+        ref body:const CallInput in N -> { if (body.supplier is not relay) return null in N }
+    }
+    case loan.source.destination of {
+        null -> { return null in N }
+        ref dest:const ResultOwner in N -> {
+            if (dest.caller is not relay || dest.allocator is not loan.owner_input) return null in N
+            return relay_input(relay, dest.allocator)
+        }
+    }
+}
+
 # The relay may have constructed the record itself. Its checked
 # allocator witnesses the owner, never the offset of the field.
 func relay_owner(relay:const Application in N, input:const CallInput in N)
     -> ptr const CallInput in N ∀[const owner N] {
     case input.forwarded of {
         null -> {}
-        _ -> { return relay_input(relay, input.forwarded) }
+        ref earlier:const CallInput in N -> {
+            case relay_input(relay, earlier) of {
+                null -> {}
+                ref prior:const CallInput in N -> { return prior }
+            }
+            # The immediate group parameter belongs to this invocation,
+            # not to the formals of the procedure supplying its body.
+            if (input.form != (PresentLoan:InputForm) || earlier.form != (PresentLoan:InputForm)) return null in N
+            case earlier.slot of {
+                null -> { return null in N }
+                ref original:const ValueSlot in N -> { if (original is not input.slot) return null in N }
+            }
+            return relay_input(relay, earlier.link_owner)
+        }
+    }
+    if (input.form == (RequiredLoanInput:InputForm)) {
+        case input.loan of {
+            null -> { return null in N }
+            ref loan:const RequiredLoan in N -> { return placed_owner(relay, loan) }
+        }
     }
     if (input.form != (RecordLoan:InputForm)) return null in N
     case input.record of {
@@ -343,6 +382,7 @@ func argument_owner(site:const BodyInvocation in N, value:const CheckedValue in 
                             case slot.input of {
                                 null -> { return null in N }
                                 ref input:const CallInput in N -> {
+                                    if (input.form == (RecordLoan:InputForm)) return input
                                     if (input.form != (PresentLoan:InputForm)) return null in N
                                     return input.link_owner
                                 }
@@ -446,7 +486,7 @@ func reference_argument(ctx:Context in N, env:const Environment in N, local:cons
             case visible_slot(ctx.facts, local.binder) of {
                 null -> { return null in N }
                 ref slot:const ValueSlot in N -> {
-                    if (!accepts_reference(ctx, slot, formal)) return null in N
+                    if (!accepts_reference(ctx, env.caller, slot, formal)) return null in N
                     const ref read = record(ctx, arg, ReadSlot:ValueAction, slot.target)
                     read.slot = slot
                     return read
