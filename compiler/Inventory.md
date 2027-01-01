@@ -13,6 +13,54 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Advance the live reference list tail
+
+In [reference_group](Parser.cod#L3025-L3045) the header needs
+`first` after the list. Each element needs the latest `last`.
+Copying the initial offset into the callback on every invocation
+would overwrite `first.next` on the third name. CoD v0.13.1
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement)
+allows writing through the fixed binding. [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+keeps the supplying activation's mutable slot live.
+
+At [2c1afbaa](https://github.com/e-wrks/cod/commit/2c1afbaaa08666821b8d65c7244e127fc1a73fa5)
+[bind the reference](checking/Initialization.cod#L390) from the
+selected earlier fixed record. Save its offset in a required slot.
+[Rebinding](checking/Initialization.cod#L430) requires a matching
+product and owner and changes only that slot. The [controller](Values.cod#L260)
+comes from the original grant even when the supplied element never
+names that parameter. The [field access](Values.cod#L570) reads the
+current offset. This handles fixed record sources in the same
+activation. It does not generalize to nullable sources.
+
+The [supply positions](GroupCalls.cod#L202) leave the three unused
+copied spans empty. The type, reader and draft retain their original
+positions. Changing the later name to the outer copied label needs
+a capture that is still unsupported. That case stopped at 203
+without output.
+
+The private 128-source client kept the [first-slot cut](#keep-the-first-reference-comma)
+in the surrounding statement reader. It restored the loop with the
+written comma span in place of the missing-token choice. Three
+modules passed 6,144 comparisons at packaged `-O0` and `-O2`, both
+matching widths, shared and separate input storage, movement at
+every growth and each failed reservation.
+
+- In `ref a:Node, b:Node, c:Node, {}` (`062f1fd7`) the header kept a,
+  a linked to b and b to c. The final link stayed empty.
+- An additional span allocation before linking (`4db3e54b`) or
+  between linking and rebinding (`9c08ffa6`) moved the backing.
+  Failure there preserved precisely the links already written.
+
+The full comma choice and restored statement reader stopped at
+203, intact collection at 184. The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `040e1cae` and cod `df1e085e` at packaged `-O2`. Each
+read 137 files including 24 pcl sources through EOF (2,329,697 and
+2,329,679 bytes respectively). Both reported pending preparation
+with status 1 and no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+returned 37 on local input at both widths.
+
+
 ### Keep the first reference comma
 
 In the [reference header](Parser.cod#L3181-L3184) the comma after
