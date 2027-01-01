@@ -53,14 +53,17 @@ There is no CLI line range, selection or IDE range formatting. An editor
 may apply a minimal set of edits that gives exactly the full result on
 the same document revision.
 
-**Current command behavior**
+**Current command behavior.** At [39e5aca2](https://github.com/e-wrks/cod/tree/39e5aca2dd0f79a79295cef1b1a293042deed559)
+the command reads a regular file. A lone `-` names a file in the current
+directory. It does not select stdin yet.
 
 | Outcome | Exit | Delivery |
 | --- | --- | --- |
-| Formatted | 0 | Complete replacement on stdout |
+| Formatted, including unchanged or empty | 0 | Complete replacement on stdout |
 | Only misplaced direct case items | 1 | Located findings on stderr and complete preview on stdout |
 | Syntax damage or width refusal | 1 | Findings on stderr, empty stdout |
-| I/O or delivery failure | 74 | A write can leave a prefix. Discard the output. |
+| Missing file or wrong argument count | 1 | Error or usage on stderr, empty stdout |
+| Input exception or delivery failure | 74 | A write can leave a prefix. Discard the output. |
 
 ```bash
 work="$(mktemp -d)"
@@ -70,9 +73,25 @@ python3 -EB workloads/ffe/check.py "$exe" --corpus
 rm -r "$work"
 ```
 
+**Planned CLI comparisons.** Under the [approved contract](../design/Parsing.md#deliver-a-formatted-document),
+compare `ffe FILE` and `ffe -` on the same bytes. Supply stdin in short
+chunks through EOF. Check an empty stream, unchanged output, a split
+UTF-8 spelling and an incomplete edit. Compare the full stdout bytes,
+stderr and exit status for each pair.
+
+- Expect 0 for a complete applicable result. In the [two-routine example](../design/Parsing.md#format-safe-parts-of-a-damaged-revision)
+  keep the unfinished binding and comment verbatim. Expect the original
+  diagnostic on stderr, the formatted document alone on stdout and the
+  same missing role on reparse. Check a second formatting byte for byte.
+- Check that a preview is safe to apply before accepting it. A genuine
+  formatting refusal stays nonzero with no source output.
+- Try a missing file and a stream read failure after a prefix. Separately
+  force short stdout and diagnostic writes. Expect 74 for each I/O failure.
+  Check that a written prefix occurs only once and discard it. A failed
+  diagnostic write before source delivery must leave stdout empty.
+
 **Damage during editing.** The following checks distinguish today's
 refusals from the [target behavior](../design/Parsing.md#format-safe-parts-of-a-damaged-revision).
-They do not assign an exit status to a future damaged replacement.
 At [edec242a](https://github.com/e-wrks/cod/tree/edec242a202fc0d1be42251b6a1fedd7178cb5db)
 the two example routines each formatted in isolation. Together with
 the unfinished middle statement the command reported a missing

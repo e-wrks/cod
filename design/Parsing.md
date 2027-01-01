@@ -13,7 +13,7 @@ of a literal would conflate the arguments. Reading the path again could
 attach the comment to a different call. The editor supplies a fresh
 `RevisionId` for each document revision. Keep that identity distinct from
 a byte offset, and apply a whole-document replacement only to that same
-document and revision. The CLI reads once using the bundled file library.
+document and revision. The [CLI](#deliver-a-formatted-document) reads once using the bundled file library.
 
 **Whole documents only.** Apply one canonical style across the file.
 For example, [wrapping a sum](#align-wrapped-sum-alternatives) can move
@@ -82,6 +82,54 @@ translator's representation alone and can proceed alongside
 [independent self-hosting](Bootstrap.md#what-each-build-establishes).
 The [first workload](../workloads/README.md#format-a-file) does not establish
 complete recovery trees, canonical layout or IDE integration.
+
+### Deliver a formatted document
+
+**Adopted contract.** An editor needs to format an unsaved buffer and
+decide whether it can replace that exact revision. `ffe FILE` reads one
+file. `ffe -` borrows standard input and reads through EOF, including
+from a pipe of unknown size. A short positive read can be followed by
+more input. Preserve bytes across chunk boundaries, including split
+UTF-8, CRLF and malformed spellings.
+Keep the [input owner](Native.md#file-pipe-or-table-export) alive through
+acquisition. Give either complete input to the same concrete reader.
+A read error after a prefix leaves no document to format.
+
+Write only the complete, applicable whole-document result to stdout.
+Send lexical and syntax diagnostics for the input revision to stderr.
+Return 0 when both deliveries succeed. Unchanged
+output counts as success, including an empty document. A lexical or
+syntax finding alone cannot veto a safe replacement. The read can
+remain `Damaged` and compilation can still fail. A preview qualifies
+only if the whole result is safe to apply. If no safe result exists,
+report failure with a nonzero exit and no source output.
+
+For the [unfinished initializer](#format-safe-parts-of-a-damaged-revision)
+between two routines, format both routines and copy the statement,
+comment and surrounding gaps exactly. The missing expression remains
+at the semicolon. Report its **input** position on stderr even if the
+prefix changes length. A fresh read of stdout locates the same role
+in the new revision. The applying editor must still check its revision
+before replacing the buffer.
+
+Prepare the full layout before writing source. Send input diagnostics
+first so a failed diagnostic write can prevent output. An I/O failure
+on input, stdout or stderr takes status 74. This includes a missing
+input file and a positive short write. A failed write can leave a prefix.
+Never replay it. Callers must discard output on failure. Keep these
+delivery rules in the CLI
+and [bundled I/O](../bundled/os/file/StandardWrite.h). CoD v0.13.1
+[standard exceptions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/BuiltinModules.md#standard-exceptions-and-output)
+define the checked `IOException` used at that boundary.
+
+**Delivery today.** The [file command](../ffe/__main__.cod) still treats
+`-` as a path. It reports a missing path with status 1, emits a
+placement-only `Preview` with status 1 and withholds stdout for a
+`Damaged` read even when in-memory formatting succeeds. See the
+[current outcomes and planned comparisons](../workloads/README.md#format-a-file).
+Stage file delivery and stream acquisition independently. Defer
+`--check` and any corresponding status convention until a CI caller
+needs it. Neither compiler entry depends on this work.
 
 ### Format a written generic declaration
 
@@ -859,7 +907,7 @@ read of the output check the corresponding roles and occurrences, even
 if earlier formatting shifted offsets. Verify every protected byte,
 the surviving good syntax and a byte-identical second format. Run these
 [comparisons](../workloads/README.md#format-a-file) outside production.
-This decision assigns no new CLI status.
+The [command contract](#deliver-a-formatted-document) governs successful delivery separately.
 
 ### Observe a missing initializer inside a routine
 
