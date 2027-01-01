@@ -16,7 +16,7 @@ export CustomMessage
 export Diagnostic
 
 export func diagnostic_scratch(ref related:const Diagnostic in P) -> ref Diagnostic in P ∀[owner P] {
-    ref scratch = make Diagnostic in P {
+    const ref scratch = make Diagnostic in P {
         offset <- 0:ByteOffset; unexpected <- NoUnexpected:UnexpectedKind; unexpected_past <- 0:ByteOffset;
         expected = null; custom = null
     };

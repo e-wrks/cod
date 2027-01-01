@@ -11,7 +11,7 @@ using "./ResultSlots.cod" { ComponentIndex, component_index, AlternativeIndex, P
 using "./Spelling.cod" { text_bytes, copy_bytes, same }
 using "./Syntax.cod" { CallbackLiteral, BlockForm, Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
 using "./Revision.cod" { ReachedText, Revision }
-using "./Formation.cod" { LocalUse, BuilderLocal, ViewInstallation, DelayedTransfer, ViewSchema, SuppliedGroup, EntryNames, ExitInstallation, SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
+using "./Formation.cod" { LocalUse, BuilderLocal, ViewInstallation, ViewSchema, SuppliedGroup, EntryNames, ExitInstallation, SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
 using "./formation" { DefinitionKey, ArrayShape, octets, BodyOrdinal, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { RuneType, HereType, EnumType, BoolType, RequiredProduct, ViewResult, SumType, RunePredicate, UInt8Type, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, BottomType, StringType, ArrayType } }
 using "./ProductStorage.cod" { FieldLocation, locate, stored_field, projected_position, scalar_fields }
 using "./Project.cod" reached_file
@@ -1465,7 +1465,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                 if (item.kind == (Deferred:StatementKind)) {
                     return case actions.delayed of {
                         null -> false
-                        ref delayed:const DelayedTransfer in N -> delayed.registration is item
+                        ref delayed:const Statement in N -> delayed is item
                     }
                 }
                 case actions.borrowed of {
@@ -2003,6 +2003,57 @@ func restoration(write:const Step in G) -> bool ∀[const owner G] {
     }
 }
 
+# The drain is also reached from failures before registration. It
+# can read slots available on entry, or call a producer there. A
+# second outward transfer would need a separate destination.
+func drain_terms(ptr first:const Term in G) -> bool ∀[const owner G] {
+    ptr cursor:const Term in G = first
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref item:const Term in G -> {
+                case item.operation_kind of {
+                    ReadSlot -> {}
+                    Complement -> {}
+                    Invoke -> {
+                        case item.called of {
+                            null -> { return false }
+                            ref target:const Function in G -> { if (target.transfer) return false }
+                        }
+                    }
+                    _ -> { return false }
+                }
+                if (!drain_terms(item.first)) return false
+                cursor = item.next
+            }
+        }
+    }
+    return false
+}
+
+func reporting(test:const Step in G) -> bool ∀[const owner G] {
+    if (test.kind != (Branch:StatementKind) || !drain_terms(test.value)) return false
+    case test.next of { null -> {}; _ -> { return false } }
+    case test.alternative of { null -> {}; _ -> { return false } }
+    case test.group of {
+        null -> { return false }
+        ref report:const Step in G -> {
+            if (report.kind != (ExpressionStatement:StatementKind)) return false
+            case report.next of { null -> {}; _ -> { return false } }
+            if (!drain_terms(report.value)) return false
+            case report.value of {
+                null -> { return false }
+                ref call:const Term in G -> {
+                    case call.called of {
+                        null -> { return false }
+                        ref target:const Function in G -> { return target.result == (VoidResult:ResultForm) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 # A binder identifies local storage only in the placing activation.
 # A callback must use its captured loan instead.
 func local_loan(facts:const Computation in N, loan:const RequiredLoan in N) -> bool ∀[const owner N] {
@@ -2071,7 +2122,7 @@ func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const 
         }
     }
     case actions.delayed of { null -> { return true }; _ -> {} }
-    case actions.installed of { null -> { return false }; _ -> {} }
+    case actions.handler of { null -> {}; _ -> { return false } }
     case actions.returned of { null -> {}; _ -> { return false } }
     if (fn.installed || fn.result != (VoidResult:ResultForm)) return false
     ptr cursor:const Step in G = fn.body
@@ -2083,7 +2134,10 @@ func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const 
                     case step.group of {
                         null -> { return false }
                         ref write:const Step in G -> {
-                            if (!restoration(write)) return false
+                            case actions.installed of {
+                                null -> { if (!reporting(write)) return false }
+                                _ -> { if (!restoration(write)) return false }
+                            }
                             fn.cleanup = write
                             return true
                         }

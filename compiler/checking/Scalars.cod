@@ -1809,16 +1809,6 @@ func transfer(ctx:Context in N, dest:const Expression in N, rhs:const Expression
     }
 }
 
-export func delayed_write(ctx:Context in N, check:Checking in N, env:Environment in N,
-    write:const Operation in N) -> bool ∀[owner N] {
-    ctx.local = env.current
-    ctx.free = check.current
-    if (!transfer(ctx, write.left, write.right)) return false
-    env.current = ctx.local
-    check.current = ctx.free
-    return true
-}
-
 # Replacing a nullable edge needs write access to the containing
 # place. It does not write through the old target.
 func clear_link(ctx:Context in N, dest:const Expression in N, rhs:const Expression in N) -> bool ∀[owner N] {

@@ -351,9 +351,6 @@ export data ValueInstallation {
     const ref symbol:const SourceBytes, declaration:ByteSpan,
     const ref product:const DefinitionKey, const ref constructor:const Routine,
 }
-# Registration captures the activation. Both operands belong to the
-# delayed group and are evaluated only when that activation drains.
-export data DelayedTransfer { const ref registration:const Statement, const ref write:const Operation }
 export data EffectRead {
     const ref expression:const Expression, const ref capability:const DefinitionKey,
     declaration:ByteSpan, ptr next:const EffectRead,
@@ -378,7 +375,7 @@ export data EntryNames {
     ptr candidates:const CaseCandidate,
     ptr handler_site:const ExitInstallation,
     ptr installed:const ViewInstallation, ptr views:const EffectRead, ptr exits:const EffectRead,
-    ptr delayed:const DelayedTransfer,
+    ptr delayed:const Statement,
     ptr installation:const ValueInstallation,
     ptr groups:const SuppliedGroup, ptr handle:const DefinitionKey,
     ptr allocated:const ArraySlot, ptr pointer:const ArraySlot, ptr link:const ProductSlot, ptr records:const RecordLocal, ptr parameters:const ReceiverParameter,
