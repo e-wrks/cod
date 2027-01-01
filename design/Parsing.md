@@ -171,12 +171,22 @@ In `outer(init target() (x) => {{ ... }}) (y) => {{ ... }}`, the head
 trailing body before continuing with the next outer argument. A direct
 `Callback` argument has its own body but supplies no trailing head.
 
+In argument position follow `Group.child` through each written pair of
+[parentheses](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#user-defined-infix-fixity).
+Keep the groups in the tree. In `wrap(((init t() (x) => {{ ... }})))`,
+the initialization still owns `(x)` and both inner groups stay inside the
+outer argument list. Only a Group supplies this path. For
+example, in `wrap(((cb -> state)) -> arena)` the owner projection and
+the outer label have distinct roles. Stop at names, owner projections
+and ungrouped chains.
+
 With a postfix call the initialization itself can be inside an ungrouped
 chain. The suffix still has its own call site. This walk leaves the
-initialization's attachments within that chain alone. An extra pair of
-parentheses around a callback or initialization, calls outside the
-returned chains and a final block value can
-leave a local method's marker omitted. For example, the inner block in
+initialization's attachments within that chain alone. A parenthesized
+statement value such as `val result <- (init t() (x) => {{ ... }})` still
+misses the space before `(x)` and can leave the local marker omitted.
+Calls outside the returned chains and final block values also remain
+outside this traversal. For example, the inner block in
 `visit() { {{ ... }} }` can supply an expression where the one before
 `; work()` above supplies a statement.
 
