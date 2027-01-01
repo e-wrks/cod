@@ -1,0 +1,297 @@
+"""Locate a missing initializer inside the block that actually owns it."""
+default {}
+
+using "bytes" { ByteOffset, ByteLength, (+), (-) }
+using "cod/operators" (==)
+using "string/Builder.cod" StringBuilder
+using "pcl" SourceBytes
+using "compiler/Concrete.cod" {
+    RevisionId, ConcreteRead { Damaged }, PartialTree, read_concrete, replay_bytes, lexical,
+    Lexical, PieceRole, TokenKind, protected_layout,
+}
+using "compiler/Syntax.cod" {
+    Unit, Routine, Block, BlockForm, Statement, StatementKind, Expression, ExpressionKind,
+    CallbackLiteral,
+}
+using "compiler/Spelling.cod" { text_bytes, named, same, matches }
+using "./Lexical.cod" expect
+
+enum Example:UInt8 {
+    First, Middle, Last, AtClose, Full, Separated, Nested, FinalValue, BeforeValue,
+}
+
+func delimiter(written:const Lexical in N, at:ByteOffset) -> void ∀[const owner N] {
+    expect(written, Token:PieceRole, Delimiter:TokenKind, at, at + 1:ByteLength)
+}
+
+# Match written tokens at both block edges. The two closes of a full
+# scope need not be adjacent, even when its two openings are.
+func braces(block:const Block in N, written:const Lexical in N, bytes:const SourceBytes in N,
+    open:ByteOffset, close:ByteOffset, inner_close:ByteOffset) -> void ∀[const owner N] {
+    assert block.first == open && block.past == close + 1:ByteLength
+    delimiter(written, open)
+    delimiter(written, close)
+    assert named(bytes, open, open + 1:ByteLength, "{")
+    assert named(bytes, close, block.past, "}")
+    if (inner_close == close) { assert block.form == (Group:BlockForm); return }
+    assert block.form == (FullScope:BlockForm)
+    delimiter(written, open + 1:ByteLength)
+    delimiter(written, inner_close)
+    assert named(bytes, open, open + 2:ByteLength, "{{")
+    assert named(bytes, inner_close, inner_close + 1:ByteLength, "}")
+}
+
+func missing(item:const Statement in N, written:const Lexical in N, bytes:const SourceBytes in N,
+    offset:ByteOffset) -> void ∀[const owner N] {
+    assert item.kind == (ValueBinding:StatementKind)
+    if (item.past == offset) {
+        assert named(bytes, item.first, offset, "val x <- ")
+        assert named(bytes, offset, offset + 1:ByteLength, "}")
+    } else {
+        assert item.past == offset + 1:ByteLength && named(bytes, item.first, item.past, "val x <- ;")
+    }
+    delimiter(written, offset)
+    case item.value of {
+        null -> { assert false }
+        ref gap:const Expression in N -> {
+            assert gap.kind == (MissingInitializer:ExpressionKind)
+            assert gap.first == offset && gap.past == offset
+        }
+    }
+}
+
+func last_item(block:const Block in N, at:ByteOffset) -> void ∀[const owner N] {
+    case block.last of {
+        null -> { assert false }
+        ref last:const Statement in N -> {
+            assert last.first == at
+            case last.next of { null -> {}; _ -> { assert false } }
+        }
+    }
+}
+
+# The comments contain braces. The CR on each line belongs to
+# whitespace, outside the comment.
+func gap(written:const Lexical in N, start:ByteOffset, past:ByteOffset, comment:bool)
+    -> void ∀[const owner N] {
+    if (start == past) { assert !comment; return }
+    val at <- start
+    if (comment) {
+        expect(written, Whitespace:PieceRole, End:TokenKind, start, start + 1:ByteLength)
+        at <- start + 4:ByteLength
+        expect(written, Comment:PieceRole, End:TokenKind, start + 1:ByteLength, at)
+    }
+    expect(written, Whitespace:PieceRole, End:TokenKind, at, past)
+}
+
+func position(block:const Block in N, written:const Lexical in N, bytes:const SourceBytes in N,
+    example:Example, comments:bool, offset:ByteOffset) -> void ∀[const owner N] {
+    val close <- bytes.size - 1:ByteLength
+    braces(block, written, bytes, 9:ByteOffset, close, close)
+    val left <- block.first + 1:ByteLength
+    ptr cursor:const Statement in N = block.body
+    if (example != (First:Example)) {
+        case cursor of {
+            null -> { assert false }
+            ref prior:const Statement in N -> {
+                assert prior.first == left && named(bytes, left, prior.past, "val a <- 1;")
+                left <- prior.past
+                cursor = prior.next
+            }
+        }
+    }
+    case cursor of {
+        null -> { assert false }
+        ref item:const Statement in N -> {
+            missing(item, written, bytes, offset)
+            gap(written, left, item.first, comments)
+            if (example == (Last:Example)) {
+                last_item(block, item.first)
+                gap(written, item.past, close, comments)
+            } else {
+                case item.next of {
+                    null -> { assert false }
+                    ref later:const Statement in N -> {
+                        assert later.past == close && named(bytes, later.first, close, "val z <- 2;")
+                        last_item(block, later.first)
+                        gap(written, item.past, later.first, comments)
+                    }
+                }
+            }
+        }
+    }
+}
+
+func numeral(ptr tail:const Statement in N, at:ByteOffset) -> void ∀[const owner N] {
+    case tail of {
+        null -> { assert false }
+        ref last:const Statement in N -> {
+            assert last.kind == (ExpressionStatement:StatementKind) && last.first == at
+            case last.value of {
+                null -> { assert false }
+                ref value:const Expression in N -> {
+                    assert value.kind == (Integer:ExpressionKind)
+                    assert value.first == at && value.past == at + 1:ByteLength
+                }
+            }
+        }
+    }
+}
+
+func inner(block:const Block in N, written:const Lexical in N, bytes:const SourceBytes in N,
+    example:Example) -> void ∀[const owner N] {
+    val offset <- 42:ByteOffset
+    case example of {
+        Separated -> {
+            braces(block, written, bytes, 11:ByteOffset, 22:ByteOffset, 22:ByteOffset)
+            offset <- 21:ByteOffset
+        }
+        Nested -> {
+            braces(block, written, bytes, 21:ByteOffset, 32:ByteOffset, 32:ByteOffset)
+            offset <- 31:ByteOffset
+        }
+        _ -> { braces(block, written, bytes, 31:ByteOffset, 46:ByteOffset, 45:ByteOffset) }
+    }
+    case block.body of {
+        null -> { assert false }
+        ref item:const Statement in N -> {
+            missing(item, written, bytes, offset)
+            if (block.form == (Group:BlockForm)) { last_item(block, item.first) }
+            else {
+                numeral(item.next, 44:ByteOffset)
+                last_item(block, 44:ByteOffset)
+            }
+        }
+    }
+}
+
+# The same inner literal is an expression at the end of a function,
+# but becomes a scoped statement when another expression follows.
+func nested(item:const Statement in N, written:const Lexical in N, bytes:const SourceBytes in N,
+    example:Example) -> void ∀[const owner N] {
+    if (example == (FinalValue:Example)) {
+        assert item.kind == (ExpressionStatement:StatementKind)
+        case item.group of { null -> {}; _ -> { assert false } }
+        case item.value of {
+            null -> { assert false }
+            ref value:const Expression in N -> {
+                assert value.kind == (Immediate:ExpressionKind)
+                case value.literal of {
+                    null -> { assert false }
+                    ref literal:const CallbackLiteral in N -> {
+                        case literal.head of { null -> {}; _ -> { assert false } }
+                        inner(literal.body, written, bytes, example)
+                    }
+                }
+            }
+        }
+    } else {
+        assert item.kind == (Scoped:StatementKind)
+        case item.value of { null -> {}; _ -> { assert false } }
+        case item.group of {
+            null -> { assert false }
+            ref group:const Block in N -> { inner(group, written, bytes, example) }
+        }
+    }
+}
+
+func scope(block:const Block in N, written:const Lexical in N, bytes:const SourceBytes in N,
+    example:Example, offset:ByteOffset) -> void ∀[const owner N] {
+    val close <- bytes.size - 1:ByteLength
+    val function <- example == (FinalValue:Example) || example == (BeforeValue:Example)
+    val open <- if (function) { 19:ByteOffset } else { 9:ByteOffset }
+    if (example == (Full:Example)) {
+        braces(block, written, bytes, 9:ByteOffset, close, 21:ByteOffset)
+    } else { braces(block, written, bytes, open, close, close) }
+    case block.body of {
+        null -> { assert false }
+        ref first:const Statement in N -> {
+            if (example == (Separated:Example)) {
+                assert first.past == offset + 2:ByteLength
+                nested(first, written, bytes, example)
+                last_item(block, 11:ByteOffset)
+                gap(written, 10:ByteOffset, 11:ByteOffset, false)
+                gap(written, 23:ByteOffset, 24:ByteOffset, false)
+                return
+            }
+            missing(first, written, bytes, offset)
+            if (example == (Full:Example) || example == (AtClose:Example)) {
+                last_item(block, first.first)
+                return
+            }
+            case first.next of {
+                null -> { assert false }
+                ref item:const Statement in N -> {
+                    nested(item, written, bytes, example)
+                    if (example == (BeforeValue:Example)) {
+                        assert item.past == 48:ByteOffset
+                        delimiter(written, 47:ByteOffset)
+                        numeral(item.next, 49:ByteOffset)
+                        last_item(block, 49:ByteOffset)
+                    } else { last_item(block, item.first) }
+                }
+            }
+        }
+    }
+}
+
+proc sample(text:const String in T, example:Example, comments:bool, offset:ByteOffset)
+    -> void ∀[const owner T] {
+    const ref bytes = text_bytes(text) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(bytes, 90:RevisionId, errors)
+    # The caller keeps the rendered message. The returned syntax
+    # publishes no structured diagnostic for this routine body.
+    const ref message = make String(errors)
+    const ref rendered = text_bytes(message) where [here -> W]
+    const ref role = text_bytes("  expected label \"initializer\"\n") where [here -> W]
+    assert matches(role, rendered, rendered.size - role.byte_length, rendered.size)
+    const ref copy = replay_bytes(read) where [here -> R]
+    assert same(bytes, copy)
+    const ref written = lexical(read)
+    assert written.revision == 90:RevisionId
+    case protected_layout(read) of { null -> {}; _ -> { assert false } }
+    case read of {
+        Damaged { const ref parsed = partial } -> {
+            assert parsed.revision == written.revision
+            case parsed.syntax.statements of { null -> {}; _ -> { assert false } }
+            case parsed.syntax.first of {
+                null -> { assert false }
+                ref routine:const Routine in here -> {
+                    case routine.block of {
+                        null -> { assert false }
+                        ref block:const Block in here -> {
+                            assert block.past == routine.past && routine.past == bytes.size
+                            case example of {
+                                First -> { position(block, written, copy, example, comments, offset) }
+                                Middle -> { position(block, written, copy, example, comments, offset) }
+                                Last -> { position(block, written, copy, example, comments, offset) }
+                                _ -> { scope(block, written, copy, example, offset) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        _ -> { assert false }
+    }
+}
+
+export proc check_blocks() -> void {
+    sample("proc f() {val x <- ;   val z <- 2;}", First:Example, false, 19:ByteOffset)
+    sample("proc f() {val a <- 1;   val x <- ;   val z <- 2;}",
+        Middle:Example, false, 33:ByteOffset)
+    sample("proc f() {val a <- 1;   val x <- ;}", Last:Example, false, 33:ByteOffset)
+    sample("proc f() { # }\r\n  val x <- ; # {\r\n  val z <- 2;}", First:Example, true, 27:ByteOffset)
+    sample("proc f() {val a <- 1; # }\r\n  val x <- ; # {\r\n  val z <- 2;}",
+        Middle:Example, true, 38:ByteOffset)
+    sample("proc f() {val a <- 1; # }\r\n  val x <- ; # {\r\n}", Last:Example, true, 38:ByteOffset)
+    sample("proc f() {val x <- }", AtClose:Example, false, 19:ByteOffset)
+    sample("proc f() {{val x <- ;} }", Full:Example, false, 20:ByteOffset)
+    sample("proc f() { {val x <- ;} }", Separated:Example, false, 21:ByteOffset)
+    sample("proc f() {val x <- ; {val x <- ;} }", Nested:Example, false, 19:ByteOffset)
+    sample("func f() -> UInt64 {val x <- ; {{val x <- ; 7}} }",
+        FinalValue:Example, false, 29:ByteOffset)
+    sample("func f() -> UInt64 {val x <- ; {{val x <- ; 7}}; 8 }",
+        BeforeValue:Example, false, 29:ByteOffset)
+}

@@ -854,6 +854,44 @@ the surviving good syntax and a byte-identical second format. Run these
 [comparisons](../workloads/README.md#format-a-file) outside production.
 This decision assigns no new CLI status.
 
+### Observe a missing initializer inside a routine
+
+The [routine observer](../workloads/ffe/Blocks.cod) reads the damaged
+revision after the parse session retires. Follow `Routine.block`, its
+`body` and the statements' `next` links. Check the final member against
+`Block.last`. These bindings are absent from `Unit.statements`.
+[Module-level protection](#format-safe-parts-of-a-damaged-revision)
+therefore offers no layout for these examples.
+
+In `proc f() {val x <- ;   val z <- 2;}` the first binding starts just
+after the opener. Its empty initializer is at byte 19. The semicolon is
+part of the statement and the three spaces after it are a separate gap.
+In `proc f() {val x <- }` the empty initializer is also at 19. Here the
+statement ends at 19 and the block owns the closing brace at `[19,20)`.
+A future copy cannot include the unexpected token unconditionally.
+
+Match `Block.first` and `Block.past` to the written [delimiter pieces](#retain-the-written-bytes-first)
+on the same revision. Under [CoD v0.13.1 adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces),
+`proc f() {{val x <- ;} }` has one full scope. Its two closes at 21 and
+23 are separate tokens. In `proc f() { {val x <- ;} }` the routine has
+a group containing a scoped statement with its own group. A brace in
+a comment supplies neither delimiter.
+
+The [reader](../compiler/Parser.cod) also retains the role of a nested
+block in a function's final expression. Compare these two inputs.
+
+```cod
+func f() -> UInt64 {val x <- ; {{val x <- ; 7}} }
+func f() -> UInt64 {val x <- ; {{val x <- ; 7}}; 8 }
+```
+
+In each input the empty initializers at 29 and 42 belong to different
+blocks. In the first, `ExpressionStatement.value` is an `Immediate`
+with a headless literal whose body ends in `7`. In the second, the same
+full scope is on `Scoped.group`. The separator extends that statement
+through byte 47 and the outer final expression is `8`. Preserve this
+membership before considering any local layout.
+
 ## Highlight a damaged revision
 
 An editor must be able to color what the author has written while a
