@@ -638,6 +638,35 @@ def multiple_findings(command, path):
                 f'  expected label "{role}"'.encode() for _, _, role in expected], result
 
 
+def routine_findings(command, path):
+    def check(source, unexpected, locations):
+        path.write_bytes(source.encode())
+        result = invoke(command, path)
+        assert result.returncode == 1 and not result.stdout, result
+        expected = []
+        for row, column in locations:
+            line = source.split("\n")[row - 1].replace("\r", "\\r")
+            expected.append(f'{row}:{column}: error\n  {line}\n  unexpected "{unexpected}"\n'
+                            '  expected label "initializer"\n')
+        assert result.stderr == "".join(expected).encode(), result
+
+    for before, after in [("", "val z <- 2;"), ("val a <- 1;", "val z <- 2;"), ("val a <- 1;", "")]:
+        left = "proc f() {" + before
+        right = after + "}"
+        check(left + ("   " if before else "") + "val x <- ;" + ("   " if after else "") + right,
+              ";", [(1, 34 if before else 20)])
+        for end in ("\n", "\r\n"):
+            check(left + " # }" + end + "  val x <- ; # {" + end + ("  " if after else "") + right,
+                  ";", [(2, 12)])
+    check("proc f() {{val x <- ;} }", ";", [(1, 21)])
+    check("proc f() { {val x <- ;} }", ";", [(1, 22)])
+    check("proc f() {val x <- ; {val x <- ;} }", ";", [(1, 20), (1, 32)])
+    for tail in ("", "; 8"):
+        check("func f() -> UInt64 {val x <- ; {{val x <- ; 7}}" + tail + " }",
+              ";", [(1, 30), (1, 43)])
+    check("proc f() {val x <- }", "}", [(1, 20)])
+
+
 def focused(command, probe, work):
     path = work / "input.cod"
     original = "pair(  7   ,   # 界\r\r\n\t 7 ) \t# end\r".encode()
@@ -679,6 +708,7 @@ def focused(command, probe, work):
     bracket_closes(command, path)
     initializer_boundary(command, path)
     multiple_findings(command, path)
+    routine_findings(command, path)
     generics(command, path)
     contracts(command, path)
     # The trusted seed can accept a reserved local name in an observer.
