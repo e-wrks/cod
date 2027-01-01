@@ -131,6 +131,16 @@ group and alternative blocks. For each [committed case list](#keep-case-boundari
 send every present arm body to the same statement walk. Each nested
 list supplies its own site, even when two arms bind the same spelling.
 
+For a [transfer](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Transfer.md#selecting-the-operation)
+or [reference assignment](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#reference-assignment-and-swap),
+follow `Statement.transfer.destination` and `Statement.value` separately.
+In `({{ ...; dst }}) <- ({{ ...; src }})` the two full scopes can contain
+identical local installations. Keep both occurrences and the written
+marker between them, including `=` for assignment. Checking determines
+whether the destination is admissible. An indexed destination such as
+`table[{{ ...; 1 }}]` remains an ungrouped chain and can still lack a
+marker on the inner contract.
+
 For a [parameter default](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults),
 follow `Parameter.default_value` to `FormalDefault.value`. In
 `a:T { {{ ...; 7 }} }`, the outer braces enclose a definition-context

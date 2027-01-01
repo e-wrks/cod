@@ -312,13 +312,18 @@ The next two have adjacent openings. Check their `caller` records for
 group, a missing definition-context expression and missing caller
 returns or values.
 
+On both reads check the parenthesized destination and source around
+`<-` and `=`. Verify the statement kind, marker spelling and order of
+the two scopes. Vary their markers independently. Omitting the source
+gives `transfer source` or `assignment source` and withholds output.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [33f872b2](https://github.com/e-wrks/cod/tree/33f872b2286f7c4ad9f99614275ffc2c021cc9a6)
+At [8b831690](https://github.com/e-wrks/cod/tree/8b8316902d2ffa6ad0338571cca8c8ee07392172)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained
