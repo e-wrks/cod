@@ -184,6 +184,31 @@ The current generic producer path supports one type binder. This
 caller needs the relation between three. Duplicating the operation
 for each input would leave that relation untested.
 
+**Isolated formation comparison.** On a private copy of
+[#1387](https://github.com/e-wrks/cod/pull/1387), a declaration and
+formation experiment retained the abstract parameters in order.
+It represented each applied parent by its defining family and
+ordered actual heads. Reconnecting the family alone would leave
+the arguments in the source world. Reconnect each actual in the
+receiving world as well.
+
+Two clean builds of the private observer gave the same results under
+`using` and `import`. Selecting `IndexedInput as Access` preserved the
+definition. A second declaration with the spelling `IndexedInput`
+stayed distinct. The renamed receivers and axes gave these exact
+parents in the receiving scope and its definition view.
+
+| Selected receiver | Applied parent |
+| --- | --- |
+| `Bytes` as `Wire`, also reached by `SourceBytes` | `Access[UInt8,ByteOffset]` |
+| `One` as `Borrowed` | `Access[Piece,Ordinal]` with `PieceIndex` as `Ordinal` |
+
+Both concrete `byte_offset` headers survived separately. The observer
+found all three abstract member names but could not prepare their
+generic headers or that of `byte_end`. No generic call ran. The probe
+changes are outside the seed. Next check specialization and the
+two byte ends through the selected views.
+
 ### Receive the selected element once
 
 Use the [result mode of the selected producer](Parsing.md#index-the-input-in-its-own-domain).
@@ -193,10 +218,10 @@ leaf spanning [0,2) as `ref const Piece in O`, with O the actual
 receiver owner. Check identity with the retained leaf. Preserve
 its lifetime and access. The generic consumer writes
 `view element := input[i]` once. The receiving declaration cannot choose
-the producer contract. A `view A` binder would still need independent
-evidence for A. The spelling of a single bodyless declaration that
-admits both results remains open. Keep `E` ordinary and add no result
-parameter or new syntax here. See the CoD v0.13.1 [view result rules](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#results-admitted-by-the-view-kind).
+the producer contract. The [bodyless requirement](Parsing.md#require-a-view-result-on-a-bodyless-read)
+is now `-> view E`. It introduces no binder. The CoD v0.13.1
+[view result binder](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#results-admitted-by-the-view-kind)
+has a separate role.
 
 **Separate translation limits.** In private concrete calls on the
 same pin, both `view element := bytes[0:ByteOffset]` and
