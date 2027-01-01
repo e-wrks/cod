@@ -51,22 +51,28 @@ func parameters(parts:ContractParts in N, ptr first:const Parameter in N)
     }
 }
 
-# Initialization and block values can also carry a literal. Visit only
-# a callback supplied directly as this argument, without grouping a chain.
-func inline_contracts(parts:ContractParts in N, ptr first:const Argument in N)
+# A direct callback starts at the argument. An initialization owns a
+# separate argument list and may have its own trailing callback. Leave
+# ungrouped chains for the defining vocabulary.
+func argument_contracts(parts:ContractParts in N, ptr first:const Argument in N)
     -> void ∀[owner N] {
     ptr cursor:const Argument in N = first
     while (true) {
         case cursor of {
             null -> { return }
             ref arg:const Argument in N -> {
-                if (arg.value.kind == (Callback:ExpressionKind)) {
-                    case arg.value.literal of {
-                        null -> { assert false }
-                        ref literal:const CallbackLiteral in N -> {
-                            installations(parts, literal.body.body)
+                const ref value = arg.value
+                case value.kind of {
+                    Callback -> {
+                        case value.literal of {
+                            null -> { assert false }
+                            ref literal:const CallbackLiteral in N -> {
+                                installations(parts, literal.body.body)
+                            }
                         }
                     }
+                    Initialization -> { callback_contracts(parts, value.arguments, value.literal) }
+                    _ -> {}
                 }
                 cursor = arg.next
             }
@@ -78,7 +84,7 @@ func inline_contracts(parts:ContractParts in N, ptr first:const Argument in N)
 # needs space after the preceding ')' or ']'. Inline heads start arguments.
 export func callback_contracts(parts:ContractParts in N, ptr first:const Argument in N,
     ptr trailing:const CallbackLiteral in N) -> void ∀[owner N] {
-    inline_contracts(parts, first)
+    argument_contracts(parts, first)
     case trailing of {
         null -> {}
         ref literal:const CallbackLiteral in N -> {

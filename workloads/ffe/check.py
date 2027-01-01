@@ -244,6 +244,11 @@ def contracts(command, path):
                      "init target() where [T -> R] (x) => {{ LOCAL }}",
                      "val value <- init target() {{ LOCAL }}",
                      "init target()(() => {{ LOCAL }})",
+                     "outer(7, init t() {{ LOCAL }}, 8)",
+                     "outer(init t((y) => {{ LOCAL }}, 7))",
+                     "outer(init t() (x) => {{ LOCAL }} -> op)",
+                     "outer(init t() (x) => {{ LOCAL }})(y)",
+                     "init top(init t() (x) => {{ LOCAL }})",
                      "visit() { {{ LOCAL }}; work() }", "visit() {{{ LOCAL }; work() }}"):
             check(call.replace("LOCAL", local), call.replace("LOCAL", marked))
 
@@ -266,7 +271,8 @@ def contracts(command, path):
     # Each inline and trailing body has its own marker site.
     bare = marked.replace("∃", "")
     for template in ("visit(() => {{ %s }}, () => {{ %s }}) {{ %s }}",
-                     "init target(() => {{ %s }}, 7) {{ %s }}"):
+                     "init target(() => {{ %s }}, 7) {{ %s }}",
+                     "outer(init target() (x) => {{ %s }}) (y) => {{ %s }}"):
         count = template.count("%s")
         expected = None
         for methods in product((bare, marked), repeat=count):
@@ -279,6 +285,9 @@ def contracts(command, path):
                 assert expected.decode().count(canonical) == count, result
 
     # Parentheses after a call or initialization can start another call.
+    check("outer(init t() where [T -> A](x)=>{{7}})(y)=>{{8}}",
+          "outer(init t() where [T -> A] (x) => {{ 7 }}) (y) => {{ 8 }}")
+    check("outer(init t() (x)) (y)", "outer(init t()(x))(y)")
     check("init target() (x)", "init target()(x)")
     check("init target()(x)=>{{7}}", "init target() (x) => {{ 7 }}")
     check("init target() # 界\r\n (x) => {{ 7 }}", "init target() # 界\n(x) => {{ 7 }}")
@@ -299,6 +308,8 @@ def contracts(command, path):
                            ("defer catch (e) { " + marked + " } finally {", b"unexpected end of input"),
                            ("visit(() => {{ " + bare + " }}, (x:) => {{ " + bare + " }})",
                             b'expected label "parameter type"'),
+                           ("outer(init t() (x:) => {{ 7 }}) (y) => {{ 8 }}", b'expected label "parameter type"'),
+                           ("outer(init t() (x) => {{ 7 }}) (y:) => {{ 8 }}", b'expected label "parameter type"'),
                            ("init target((x:) => {{ " + bare + " }})", b'expected label "parameter type"'),
                            ("init target() (x:) => {{ " + bare + " }}", b'expected label "parameter type"'),
                            ("visit() (x:) => { " + marked + " }", b'expected label "parameter type"'),
