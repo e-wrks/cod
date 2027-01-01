@@ -52,11 +52,11 @@ receives just the tree. It obtains spellings and locations through tree
 operations. The parse run can retire before either operation. The
 [command and in-memory formatter](#format-safe-parts-of-a-damaged-revision)
 can format around multiple missing initializers, assignment sources
-and transfer sources in bounded module statements. It can also format
-around [adjacent or separated statements in one procedure group](#observe-a-missing-initializer-inside-a-routine).
-Findings in different procedures still withhold the replacement.
-The [recursive traversal](#format-by-visiting-the-cst) is the next
-step for these already bounded fragments.
+and transfer sources. Bounded module statements and statements in
+[separate or nested groups](#observe-a-missing-initializer-inside-a-routine)
+share [one recursive traversal](#format-by-visiting-the-cst). The
+[transitional reader](#derive-protection-from-committed-syntax)
+still consults reports before supplying that tree.
 
 Follow CoD v0.13.1 [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision),
 [adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces)
@@ -723,19 +723,15 @@ diagnostic, protected span, exact bytes and the leading and following
 lexical pieces together.
 [protected_sections(read)](../compiler/Concrete.cod) returns the ordered
 matches. `protected_statement(read)` projects the first fragment.
-A null `block` identifies a module statement. Otherwise all fragments
-belong to the same [procedure group](#observe-a-missing-initializer-inside-a-routine).
-Use `protected_layout(read)` to obtain editable occurrences when available.
-The read stays `Damaged` even after a successful replacement.
+A null `block` identifies a module statement. Each other fragment keeps
+its own enclosing [group](#observe-a-missing-initializer-inside-a-routine).
+Use `protected_layout(read)` to obtain the whole occurrence tree when
+available. The read stays `Damaged` even after a successful replacement.
 
-Require successful grammar completion at EOF. Visit the
-[finished bundle](../bundled/pcl/DiagnosticBundles.cod) in byte order.
-Each finding must identify a distinct statement. Match the offset to
-the empty child and the unexpected span to the written semicolon ending
-that statement. Check the statement kind and structured expectation
-together. The first match selects the committed statement list. Resume
-from the previous statement's successor in that list. If any match
-fails, discard all sections and continue reporting diagnostics.
+The [temporary adapter](#derive-protection-from-committed-syntax) matches
+the reported offset to an empty child and the unexpected span to the
+written semicolon ending its statement. The kind, marker and child
+determine the role. The labels here describe current diagnostics.
 
 | Written statement | Committed kind | Missing child | Expected label | Protected |
 | --- | --- | --- | --- | --- |
@@ -846,7 +842,7 @@ the semicolon or its same-line comment. Match the outer edges to
 committed routines or statements. A clean statement can bound either
 side without entering the copy. A standalone comment, doclet,
 intervening type declaration or same-line neighbor can leave a boundary
-uncertain. The module walk stops at routine boundaries. Retain
+uncertain. A statement at byte zero has no preceding join yet. Retain
 the [lexical sequence](#retain-the-written-bytes-first) and diagnostics
 even when there is no replacement.
 
@@ -859,23 +855,19 @@ the piece already found after the line break. Begin the second copy at
 `count`. Both semicolons and both zero-width children keep separate
 sites. No editable space remains between the copies.
 
-**Module layout.** For module statements [protected_layout(read)](../compiler/Concrete.cod)
-offers a prefix and a list starting at `ProtectedLayout.first`. Each
-`ProtectedSection` pairs its fragment with the following editable root
-occurrences up to the next fragment or EOF. Stop at the exact left edge
-of each copy and resume at its recorded following piece. Keep the head
-of the committed case lists until all findings have matched. Then follow
-`CaseSite.prior` and mark the same case and argument sites as on an
-ordinary read. Mark sums independently on every editable list. An earlier
-sum cannot consume the first occurrence of a later list.
+**Shared layout.** The [concrete reader](../compiler/Concrete.cod)
+builds one occurrence tree over the revision, including every protected
+statement. Mark sums on the whole root list. Follow `CaseSite.prior`
+and mark the same case and argument sites as on an ordinary read.
+Validate each copy and resume against its direct siblings. Publish
+the links only after the full traversal succeeds. `ProtectedLayout.root`
+keeps the complete tree and `first` supplies the ordered findings.
 
-[format_protected](../ffe/Format.cod) uses ordinary layout on the prefix
-and each nonempty editable list. An empty list between adjacent copies
-produces no newline or column adjustment. Only the final editable list
-gets the document's final LF. The formatter collects the formatted bytes
-and the raw copies in order. A separate pass copies them once into the
-exact-sized result. This keeps protected bytes out of text conversion
-and avoids rebuilding the preceding output at each join.
+[format](../ffe/Format.cod) and `format_protected` both call `document`.
+Each editable run contributes text to the result. A protected child
+contributes its actual bytes. A separate pass joins those chunks in
+one exact allocation. This avoids decoding protected bytes or rebuilding
+the prefix at each join. Only the document supplies the final LF.
 
 The last protected line break resets the column. Count any indentation
 after it toward the next spelling. At 96 spaces, `proc` fits exactly.
@@ -960,26 +952,63 @@ Preserve undecodable bytes directly. Never invent a missing expression
 or closer. Keep independently bounded siblings editable, including
 siblings inside a nested group.
 
-**Migration.** At [#1355](https://github.com/e-wrks/cod/pull/1355)
-the [concrete reader](../compiler/Concrete.cod) still matches reported
-findings to committed statements. It can retain both sections in the
-example, but layout splits module lists or resumes inside one procedure.
-Start by attaching the verified boundaries to the ordinary occurrence
-tree. Validate joins against the owning lists before exposing a layout.
-Reuse the [formatter’s byte chunks](../ffe/Format.cod) for raw copies.
-Retire the separate layout paths as the recursive traversal covers
-their callers. Move protection decisions to committed syntax as the
-[lossless CST](#keep-one-lossless-tree-through-damage) gains missing and
-rejected nodes. Diagnostics remain evidence for the user. They must
-not become a dispatch table for combinations of errors.
+**Delivery.** At [#1355](https://github.com/e-wrks/cod/pull/1355) the
+reader retained the two sections but still split module lists or
+resumed inside one procedure. The [shared traversal](../ffe/Format.cod)
+now handles the three procedures, nested statement groups and mixed
+module and procedure statements. The [checks](../workloads/README.md#format-a-file)
+repeat a damaged child among clean siblings, including a sum, a
+callback and a final procedure. The [whole-document contract](#deliver-a-formatted-document)
+still requires input positions, independent compilation failure and
+the revision check at application. Neither compiler command depends
+on this migration.
 
-A new supported child should compose with other supported children in
-the same list, across procedures and at module level. Verify this by
-moving and repeating the same damaged child among clean siblings.
-Keep the [whole-document contract](#deliver-a-formatted-document),
-including input locations, independent compilation failure and the
-revision check at application. Neither compiler command depends on
-this migration.
+### Derive protection from committed syntax
+
+**Required invariant.** Holding the source revision and concrete
+structure fixed must fix both eligibility and output bytes. This
+includes the construction of the layout view. Renaming, suppressing,
+reordering, combining or splitting diagnostics, changing their severity
+or rendering them differently cannot change either answer. Global
+parse success and CoD IR have no role in choosing layout. See the
+[language decision](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#derive-layout-from-the-cst-alone).
+
+The production grammar can use pcl failure evidence to choose a branch
+and recover. Keep the selected syntax, missing roles, skipped extents
+and uncertain remainder on the CST even when no message will be shown.
+Determine protection from that structure and its lexical joins. Keep
+the CLI responsible for delivering diagnostics for the input revision
+separately from the formatted bytes. One displayed message for both
+missing brackets in `f(x[y[界)` must leave both children available.
+
+**Transition at [0d14924b](https://github.com/e-wrks/cod/tree/0d14924ba2d146983b237fa7c61ab884e865cbaf).**
+[statement_gap](../compiler/ConcreteProtection.cod) no longer tests the
+expectation label. Changing `initializer` to `binding value` preserves
+the output in the two-routine example. The empty child, declaration
+kind, written marker, terminator and verified joins still have to match.
+
+**Suppression still changes bytes.** In a disposable parser build,
+suppressing registration for `MissingInitializer` alone left the
+`ValueBinding` and its missing child intact at byte 54. The command
+returned 0 but changed `val count   <-   ;` to `val count <-;`.
+The [comparison](../workloads/README.md#format-a-file) exposes a
+remaining dependency before layout.
+
+Full independence is unfinished. [read_concrete](../compiler/Concrete.cod)
+still uses `completed`, `intact`, the report count and
+`reports.visit` → `add_section` to decide which candidates reach layout.
+The adapter still takes positions and unexpected spans from the
+[finished bundle](../bundled/pcl/DiagnosticBundles.cod), in visit order.
+A failed match discards the sections. Placement handling also consults
+registration state. The CLI still dispatches on the read outcome.
+Removing these checks alone would expose syntax whose recovery extent
+has no reliable structural representation yet.
+
+Next enumerate missing children in committed syntax and retain evidence
+of any unclassified recovery before publishing a layout view. Replace
+the report walk and global gates with local coverage checks. Compare
+the same CST with reports present and absent, including a later
+unsupported edit. A missing report cannot establish a safe join.
 
 ### Observe a missing initializer inside a routine
 
@@ -996,8 +1025,7 @@ ordinary free procedure's single-brace group. Check the written braces
 against that block. For a declaration apply the
 [module declaration checks](#format-safe-parts-of-a-damaged-revision)
 to the committed kind, name, type and exact initializer marker. Match
-the empty `MissingInitializer` and the declaration's own semicolon to
-the structured `initializer` expectation and unexpected bytes. Detach
+the empty `MissingInitializer` to the declaration's own semicolon. Detach
 the finding into the revision owner while the parse session is live.
 
 | Written declaration | Initializer marker |
@@ -1015,8 +1043,7 @@ the [CoD v0.13.1 requirement to bind a reference](https://github.com/e-wrks/cod-
 For an assignment or transfer, use the committed destination and
 marker on `Statement.transfer`. The leading occurrence in
 `items[名].value <-:+ ;` is `items`. The destination extends through
-`value`. Match `MissingSource` to the entire marker and the structured
-expectation. A reference assignment with `=` expects `assignment source`.
+`value`. Match `MissingSource` to the operation and the entire marker. A reference assignment with `=` expects `assignment source`.
 A value transfer with `<-` or one of the five augmented markers expects
 `transfer source`. In `count <-:++ ;` the longer operator lacks an
 operand. That finding withholds layout. See CoD v0.13.1
@@ -1039,8 +1066,8 @@ token must then be the group's own closing brace ending at `Block.past`.
 For a sole statement, the first member at `Block.body` and the last
 member have the same written bounds. Apply both checks. The copy
 begins just after the opener and ends just before the closer, leaving
-both braces editable. A standalone comment at either join or a finding
-inside a nested block withholds the view.
+both braces editable. A standalone comment at either join withholds
+the view. A nested statement group needs its own verified joins.
 
 **Several findings in one group.** The [routine observer](../workloads/ffe/Blocks.cod)
 follows four direct members of the same block. The first two each have
@@ -1060,8 +1087,8 @@ own closer when the member is last.
 Copying through the last finding as one span would freeze the clean
 binding. The [three spans](../workloads/README.md#format-a-file) leave
 that binding outside the copies. Each finding is detached into the
-revision owner with its own statement. A later operand error or a
-mixture of module and procedure findings invalidates the whole set.
+revision owner with its own statement. An unsupported later operand
+error still invalidates the whole set.
 
 **Findings in separate procedures.** In the [three-procedure example](../workloads/README.md#format-a-file)
 the first and last blocks each contain an empty child. Each block,
@@ -1070,58 +1097,38 @@ Follow the committed routine list and each block’s own direct statements.
 The initializer belongs to the first procedure and the assignment source
 to the third. The braces in the trailing comments close neither block.
 
-The [search](../compiler/ConcreteProtection.cod) resumes at the previous
-statement’s successor within its block. Only when the next finding lies
-beyond that block can a later committed procedure supply a new direct
-statement list. Require a disjoint block and check its own written
-braces and both lexical joins. The lexical walk continues from the
-previous following token. A shared gap requires direct successors in
-one list, so it cannot cross a procedure boundary.
+The [adapter](../compiler/ConcreteProtection.cod) locates each committed
+statement independently. It follows module statements or an ordinary
+free procedure’s block and descends through `Statement.group` and
+`alternative` when they contain the site. The immediate group must
+have verified single braces. A final block expression, a callback
+body or a case arm does not become a statement group by resemblance.
+The lexical walk continues from the previous following token. Only
+direct successors on the same list can share a gap.
 
-Retain each section with its own block, copied bytes and detached finding.
-The earlier closer, clean procedure and later opener stay outside both
-copies. A third unrelated finding discards the whole candidate while
-all diagnostics remain available. Sections are in source order. If the
-last copy extends past the first group’s closer, withhold layout before
-building editable links. Each group will need its own verified resume
-sites before a single document replacement can cover both.
+**Joining and writing.** Match the leading occurrence, its preceding
+gap, the written semicolon and the following token on the same list.
+At a shared gap, use the next leading token directly. A module fragment
+must meet the root. A block fragment must meet its actual parent opener
+and that list’s matching close at `Block.past`. Stage all joins privately.
+A later mismatch must leave no published resume links.
 
-**Procedure layout.** Splitting at the module root would separate an
-opener from its children and lose the indentation for the next statement.
-`ProtectedLayout.prefix` keeps the whole occurrence tree. Join the
-opening to `Block.first`. Walk its direct children, matching each
-statement's leading gap, leading token, semicolon and following token.
-A preceding call can own its own close. Use the gap after that close.
+Each verified leading occurrence receives a `Copy` with the bytes,
+ending column and next sibling. A resume can itself carry a copy.
+[write_items](../ffe/Format.cod) handles that instruction before
+ordinary spacing or separator decisions. Flush any preceding text,
+append the copy once, clear the prior token and carry the actual
+column forward. Each child list keeps its indentation and sum style.
+Returning through its closer preserves the real preceding occurrence
+and column for the parent. A width failure anywhere leaves no result.
 
-When one copy ends at the next copy's start, match the next leading
-token directly at the previous following occurrence. Otherwise walk
-past the clean siblings to the next leading gap. Check each token's
-entire spelling span. Verify the group's written close against
-`Block.past` before publishing any resume link. A second pass over
-direct siblings then assigns each run's last section its `editable`
-link. This keeps the section list usable if a later join fails.
-Earlier sections in a run have no editable interval.
-
-[write_items](../ffe/Format.cod) reaches the first leading gap at the
-active group depth and flushes the prefix builder once. Append each
-exact copy in order, with no additional layout between adjacent copies.
-Each section keeps its own detached finding. Between runs, use a fresh
-local builder and the ordinary traversal at the current indentation.
-Stop before the next verified leading gap on this sibling list. Visit
-each nested list through its own close. A width failure there returns
-the original occurrence and withholds the entire replacement.
-
-Resume after the final run in the original group. Its own closing
-brace and later routines use the suffix builder. At each resume,
-clear the previous token and carry the preceding copy's ending column.
 The next spelling can start immediately. If it would overflow, add LF
 outside the span and use the current indentation if it fits, otherwise
 start at column zero. The next read includes any added bytes in the
 protected gap. A subsequent ordinary break uses the group indentation
 and a break before the closer uses the parent margin. When resuming
 directly at the closer, any indentation already in the protected gap
-stays intact. Returning to the root keeps the suffix builder active for
-later routines.
+stays intact.
 
 The [observer](../workloads/README.md#format-a-file) checks both
 revisions and identical second output. The CLI reports the original
