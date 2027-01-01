@@ -5,7 +5,7 @@ using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" matches
 using "bytes" { ByteOffset, ByteLength }
 using "cod/operators" (==)
-using "./../Syntax.cod" { CaseArm, Receiver, CallbackLiteral, CallbackHead, Expression, ExpressionKind, Operation, Argument, Statement }
+using "./../Syntax.cod" { Member, FieldMode, CaseArm, Receiver, CallbackLiteral, CallbackHead, Expression, ExpressionKind, Operation, Argument, Statement }
 using "./../Formation.cod" { SumCase, SumSchema, EffectRead, ExitInstallation, ViewInstallation, ViewSchema, Facility, ProductSlot, ArraySlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, SuppliedGroup, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
 using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { WordReference, ViewResult, RunePredicate, RuneType, HereType, RequiredProduct, NullableProduct, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
@@ -581,7 +581,7 @@ export func permits_owner(inputs:const CallInputs in N, binder:const ByteSpan in
 # A received array, an allocation and an anchored record can all
 # witness the same owner while retaining different target permissions.
 func witness(arg:const CallInput in N) -> ptr const CallInput in N ∀[const owner N] {
-    if (arg.form == (NestedCall:InputForm)) {
+    if (arg.form == (NestedCall:InputForm) || arg.form == (LinkInput:InputForm)) {
         case arg.forwarded of { null -> {}; _ -> { return arg.forwarded } }
     }
     case arg.nested of {
@@ -774,18 +774,19 @@ func grants(input:const CallInput in N, slot:const FormalInput in N) -> bool ∀
     }
 }
 
-# A nullable field contributes its current offset. Its owner comes
-# from the receiver even if that offset turns out to be zero.
+# A stored link contributes its current offset. Its owner comes
+# from the receiver even if a nullable link is absent.
 func link_input(arg:const CallInput in N, target:const DefinitionKey in N, slot:const FormalInput in N)
     -> bool ∀[const owner N] {
     if (arg.form != (LinkInput:InputForm)) return false
-    # A written null takes the candidate's target. Fields and slots
-    # have their own target and access even at offset zero.
+    # A written null takes a nullable candidate's target. A required
+    # input needs the field's own evidence of presence.
     case arg.computed of {
-        null -> {}
+        null -> { case slot.target of { NullableProduct -> {}; _ -> { return false } } }
         ref value:const CheckedValue in N -> {
             case value.projection of {
                 null -> {
+                    case slot.target of { NullableProduct -> {}; _ -> { return false } }
                     case value.target of {
                         NullableProduct { const ref key = product, val readonly <-, } -> {
                             if (!same_key(key, target) || (readonly && !slot.readonly)) return false
@@ -794,6 +795,10 @@ func link_input(arg:const CallInput in N, target:const DefinitionKey in N, slot:
                     }
                 }
                 ref source:const Projection in N -> {
+                    case slot.target of {
+                        ProductType -> { if (source.field.declaration.mode != (Required:FieldMode)) return false }
+                        _ -> { if (source.field.declaration.mode != (Nullable:FieldMode)) return false }
+                    }
                     if (source.readonly && !slot.readonly) return false
                     if (!links_to(source.field, target)) return false
                     return case witness(arg) of {
@@ -831,9 +836,9 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
         null -> {}
         ref prior:const CallInput in N -> {
             if (!grants(prior, slot)) return false
-            # A nested result has already been delivered to this formal.
-            # Forward that loan without repeating its producing call.
-            if (arg.form == (NestedCall:InputForm)) {
+            # Forward the delivered loan without repeating its producing
+            # call or reloading a field of the original receiver.
+            if (arg.form == (NestedCall:InputForm) || arg.form == (LinkInput:InputForm)) {
                 return case prior.formal of {
                     null -> false
                     ref received:const FormalInput in N -> case received.target of {
@@ -869,6 +874,7 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
             return required_input(loan.source, target, slot)
         }
     }
+    if (arg.form == (LinkInput:InputForm)) { return link_input(arg, target, slot) }
     if (arg.form == (NestedCall:InputForm)) {
         case arg.nested of {
             null -> { return false }

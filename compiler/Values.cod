@@ -1458,7 +1458,8 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     -> bool ∀[owner G, const owner N] {
     val result <- fn.result
     if (item.kind == (Installation:StatementKind) || item.kind == (Deferred:StatementKind)) {
-        if (result != (VoidResult:ResultForm)) return false
+        if (result != (VoidResult:ResultForm) &&
+            (item.kind != (Deferred:StatementKind) || result != (ImmediateResult:ResultForm))) return false
         case routine of {
             null -> { return false }
             ref actions:const Actions in N -> {
@@ -2123,8 +2124,12 @@ func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const 
     }
     case actions.delayed of { null -> { return true }; _ -> {} }
     case actions.handler of { null -> {}; _ -> { return false } }
-    case actions.returned of { null -> {}; _ -> { return false } }
-    if (fn.installed || fn.result != (VoidResult:ResultForm)) return false
+    case actions.returned of {
+        null -> { if (fn.result != (VoidResult:ResultForm)) return false }
+        ref terminal:const Statement in N -> {
+            if (fn.result != (ImmediateResult:ResultForm) || terminal.kind != (Return:StatementKind)) return false
+        }
+    }
     ptr cursor:const Step in G = fn.body
     while (true) {
         case cursor of {
@@ -2136,7 +2141,7 @@ func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const 
                         ref write:const Step in G -> {
                             case actions.installed of {
                                 null -> { if (!reporting(write)) return false }
-                                _ -> { if (!restoration(write)) return false }
+                                _ -> { if (fn.installed || !restoration(write)) return false }
                             }
                             fn.cleanup = write
                             return true

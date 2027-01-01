@@ -896,7 +896,17 @@ func assign(out:StringBuilder in O, dest:const Term in G, value:const Term in G)
     }
 }
 
-func deliver(out:StringBuilder in O, step:const Step in G, answer:const PlainResult in G)
+func publish_pair(out:StringBuilder in O, step:const Step in G, hold:bool, prefix:const String in T, id:ValueId)
+    -> void ∀[owner O, const owner G, const owner T] {
+    val local <- step.kind == (ValueBinding:StatementKind)
+    out.append(if (local || hold) { "  store %Plain " } else { "  ret %Plain " })
+    tag(out, prefix, id)
+    if (local) { numbered(out, ", ptr %slot", step.binder) }
+    else { if (hold) { out.append(", ptr %answer\n  br label %normal") } }
+    out.append("\n")
+}
+
+func deliver(out:StringBuilder in O, step:const Step in G, answer:const PlainResult in G, hold:bool)
     -> void ∀[owner O, const owner G] {
     val id <- step.id
     case answer.saved of {
@@ -904,14 +914,13 @@ func deliver(out:StringBuilder in O, step:const Step in G, answer:const PlainRes
         ref read:const Term in G -> {
             if (read.operation_kind == (Invoke:ValueAction)) {
                 invoke(out, read)
-                tag(out, "  ret %Plain %answer", read.id)
-                out.append("\n")
+                publish_pair(out, step, hold, "%answer", read.id)
                 return
             }
             tag(out, "  %saved", id)
             numbered(out, " = load %Plain, ptr %slot", read.binder)
-            tag(out, "\n  ret %Plain %saved", id)
             out.append("\n")
+            publish_pair(out, step, hold, "%saved", id)
             return
         }
     }
@@ -924,14 +933,10 @@ func deliver(out:StringBuilder in O, step:const Step in G, answer:const PlainRes
     while (true) {
         case cursor of {
             null -> {
-                val local <- step.kind == (ValueBinding:StatementKind)
-                out.append(if (local) { "  store %Plain " } else { "  ret %Plain " })
                 case last of {
-                    null -> { tag(out, "%tag", id) }
-                    ref final:const Component in G -> { tag(out, "%part", final.value.id) }
+                    null -> { publish_pair(out, step, hold, "%tag", id) }
+                    ref final:const Component in G -> { publish_pair(out, step, hold, "%part", final.value.id) }
                 }
-                if (local) { numbered(out, ", ptr %slot", step.binder) }
-                out.append("\n")
                 return
             }
             ref item:const Component in G -> {
@@ -1054,7 +1059,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                                 }
                             }
                             ref answer:const PlainResult in G -> {
-                                deliver(out, step, answer)
+                                deliver(out, step, answer, hold)
                                 if (step.kind == (Return:StatementKind)) return true
                             }
                         }
@@ -1292,20 +1297,26 @@ func literals(out:StringBuilder in O, graph:const Functions in G) -> void ∀[ow
 func drain(out:StringBuilder in O, finished:bool, hold:bool, fn:const Function in G) -> void ∀[owner O, const owner G] {
     if (!finished) { out.append("  br label %normal\n") }
     out.append("normal:\n")
-    if (hold) { out.append("  %held = load %Scalar, ptr %answer\n") }
-    # Ordinary helpers leave their result undelivered on both paths.
-    # Only a reached behavior marks the group's single checked target.
-    out.append("  br label %drain\nfailure:\n")
-    if (owns_transfer(fn)) {
-        out.append("  %taken = load i1, ptr %transfer\n  br i1 %taken, label %outward, label %drain\n")
-    } else { out.append("  br label %drain\n") }
-    out.append("outward:\n  br label %drain\n")
-    out.append("drain:\n  %pending = phi %Scalar [ zeroinitializer, %failure ], [ ")
-    if (hold) { out.append("%held") }
-    else { out.append("{ i1 true, i64 0 }") }
-    out.append(", %normal ], [ { i1 true, i64 ")
-    case fn.handler of { null -> { out.append("0") }; ref handler:const Handler in G -> { decimal(out, handler.id:UInt64) } }
-    out.append(" }, %outward ]\n")
+    val plain <- fn.result == (ImmediateResult:ResultForm)
+    if (plain) {
+        out.append("  %held = load %Plain, ptr %answer\n  br label %drain\nfailure:\n  br label %drain\n")
+        out.append("drain:\n  %pending = phi %Plain [ zeroinitializer, %failure ], [ %held, %normal ]\n")
+    } else {
+        if (hold) { out.append("  %held = load %Scalar, ptr %answer\n") }
+        # Ordinary helpers leave their result undelivered on both paths.
+        # Only a reached behavior marks the group's single checked target.
+        out.append("  br label %drain\nfailure:\n")
+        if (owns_transfer(fn)) {
+            out.append("  %taken = load i1, ptr %transfer\n  br i1 %taken, label %outward, label %drain\n")
+        } else { out.append("  br label %drain\n") }
+        out.append("outward:\n  br label %drain\n")
+        out.append("drain:\n  %pending = phi %Scalar [ zeroinitializer, %failure ], [ ")
+        if (hold) { out.append("%held") }
+        else { out.append("{ i1 true, i64 0 }") }
+        out.append(", %normal ], [ { i1 true, i64 ")
+        case fn.handler of { null -> { out.append("0") }; ref handler:const Handler in G -> { decimal(out, handler.id:UInt64) } }
+        out.append(" }, %outward ]\n")
+    }
     case fn.cleanup of {
         null -> {}
         ref write:const Step in G -> {
@@ -1330,7 +1341,7 @@ func drain(out:StringBuilder in O, finished:bool, hold:bool, fn:const Function i
         out.append("  br i1 %acquired, label %release, label %done\nrelease:\n")
         out.append("  call void @free(ptr %live)\n  br label %done\ndone:\n")
     }
-    out.append("  ret %Scalar %pending\n}\n")
+    out.append(if (plain) { "  ret %Plain %pending\n}\n" } else { "  ret %Scalar %pending\n}\n" })
 }
 
 export func functions(out:StringBuilder in O, graph:const Functions in G) -> void ∀[owner O, const owner G] {
@@ -1368,8 +1379,8 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
                     out.append("  %transfer = alloca i1\n  store i1 false, ptr %transfer\n")
                 }
                 if (cleanup) { out.append("  %registered = alloca i1\n  store i1 false, ptr %registered\n") }
-                val hold <- fn.storage != (NoStorage:StorageUse) || fn.result == (GroupResult:ResultForm)
-                if (hold) { out.append("  %answer = alloca %Scalar\n") }
+                val hold <- fn.storage != (NoStorage:StorageUse) || fn.result == (GroupResult:ResultForm) || (plain && cleanup)
+                if (hold) { out.append(if (plain) { "  %answer = alloca %Plain\n" } else { "  %answer = alloca %Scalar\n" }) }
                 if (fn.result == (GroupResult:ResultForm)) { out.append("  store %Scalar { i1 true, i64 0 }, ptr %answer\n") }
                 if (fn.storage != (NoStorage:StorageUse)) { out.append("  %scratch = alloca %Owner\n  store %Owner zeroinitializer, ptr %scratch\n") }
                 if (fn.storage == (BuilderAndText:StorageUse)) {

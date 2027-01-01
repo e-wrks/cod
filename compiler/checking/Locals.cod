@@ -492,6 +492,7 @@ export func relay(ptr caller:const Application in N, actuals:CallInputs in N, va
         ArrayInput -> {}
         RequiredLoanInput -> {}
         NestedCall -> {}
+        LinkInput -> {}
         ViewReference -> {}
         LexicalView -> {}
         SuppliedBody -> { case caller of { null -> { return false }; _ -> {} } }
