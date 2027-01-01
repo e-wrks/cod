@@ -1,10 +1,10 @@
 """The two parameters each bind P, with different source and result roles."""
 default {}
 
-using "cod/operators" (==)
+using "cod/operators" { (==), (<) }
 using "pcl" { SourceBytes, ByteSpan }
 using "compiler/Syntax.cod" {
-    StatementKind, Expression, ExpressionKind, CallbackLiteral, Argument,
+    StatementKind, Expression, ExpressionKind, Alternatives, CallbackLiteral, Argument,
     Unit, Routine, Parameter, HereInput, ArgumentDemand, ActionContract,
     Statement, CaseItems, CaseArm, Block, BlockForm, InstallationSite, LocalMethod,
 }
@@ -128,7 +128,7 @@ func installed(ptr item:const Statement in N, input:const SourceBytes in N,
 }
 
 enum Example:UInt8 {
-    Here, Arms, InnerScope, OuterScope, Results, Arrays, Round, Braced, Lone, Writes,
+    Here, Arms, InnerScope, OuterScope, Results, Arrays, Round, Braced, Lone, Writes, Choice,
 }
 
 func headless(ptr body:const CallbackLiteral in N, form:BlockForm)
@@ -192,11 +192,11 @@ func operands(ptr first:const Statement in N, statement:StatementKind, kind:Expr
     return null in N
 }
 
-func block_operand(item:const Argument in N, form:BlockForm, input:const SourceBytes in N,
+func block_operand(value:const Expression in N, form:BlockForm, input:const SourceBytes in N,
     inserted:bool) -> void ∀[const owner N] {
-    if (form == (Group:BlockForm)) { assert item.value.kind == (BlockValue:ExpressionKind) }
-    else { assert item.value.kind == (Immediate:ExpressionKind) }
-    installed(headless(item.value.literal, form), input, inserted, true)
+    if (form == (Group:BlockForm)) { assert value.kind == (BlockValue:ExpressionKind) }
+    else { assert value.kind == (Immediate:ExpressionKind) }
+    installed(headless(value.literal, form), input, inserted, true)
 }
 
 func spelling(ptr site:const ByteSpan in N, input:const SourceBytes in N,
@@ -220,7 +220,7 @@ func delivered(ptr current:const Argument in N, input:const SourceBytes in N,
             if (first) { spelling(item.label, input, "x") }
             else { spelling(item.label, input, "y") }
             val form <- if (first) { Group:BlockForm } else { FullScope:BlockForm }
-            block_operand(item, form, input, inserted)
+            block_operand(item.value, form, input, inserted)
             return item.next
         }
     }
@@ -243,7 +243,7 @@ func make_inputs(ptr first:const Argument in N, input:const SourceBytes in N,
                 case item.next of {
                     null -> { assert false }
                     ref last:const Argument in N -> {
-                        block_operand(last, FullScope:BlockForm, input, inserted)
+                        block_operand(last.value, FullScope:BlockForm, input, inserted)
                         case last.next of { null -> {}; _ -> { assert false } }
                     }
                 }
@@ -266,14 +266,14 @@ func fields(ptr first:const Argument in N, input:const SourceBytes in N,
         ref item:const Argument in N -> {
             spelling(item.label, input, "x")
             spelling(item.marker, input, "<-")
-            block_operand(item, FullScope:BlockForm, input, inserted)
+            block_operand(item.value, FullScope:BlockForm, input, inserted)
             case item.next of {
                 null -> { assert lone }
                 ref last:const Argument in N -> {
                     assert !lone
                     spelling(last.label, input, "y")
                     spelling(last.marker, input, "=")
-                    block_operand(last, Group:BlockForm, input, inserted)
+                    block_operand(last.value, Group:BlockForm, input, inserted)
                     case last.next of { null -> {}; _ -> { assert false } }
                 }
             }
@@ -302,14 +302,38 @@ func arrays(call:const CallSite in N, input:const SourceBytes in N, inserted:boo
     case elements(call.arguments) of {
         null -> { assert false }
         ref outer:const Argument in N -> {
-            block_operand(outer, FullScope:BlockForm, input, inserted)
+            block_operand(outer.value, FullScope:BlockForm, input, inserted)
             case elements(outer.next) of {
                 null -> { assert false }
                 ref inner:const Argument in N -> {
-                    block_operand(inner, Group:BlockForm, input, inserted)
+                    block_operand(inner.value, Group:BlockForm, input, inserted)
                     case inner.next of { null -> {}; _ -> { assert false } }
                 }
             }
+        }
+    }
+}
+
+# The fixed outer braces belong to the conditional. Even with adjacent
+# openings, the yes operand is a group and only the no operand opens
+# a full scope. The test has its own immediate scope.
+func choice(value:const Expression in N, input:const SourceBytes in N, inserted:bool)
+    -> void ∀[const owner N] {
+    assert value.kind == (Conditional:ExpressionKind)
+    case value.child of {
+        null -> { assert false }
+        ref test:const Expression in N -> {
+            block_operand(test, FullScope:BlockForm, input, inserted)
+        }
+    }
+    case value.alternatives of {
+        null -> { assert false }
+        ref arms:const Alternatives in N -> {
+            assert arms.then_span.first < arms.yes.first && arms.yes.past < arms.then_span.past
+            assert arms.then_span.past < arms.else_span.first
+            assert arms.else_span.first < arms.no.first && arms.no.past < arms.else_span.past
+            block_operand(arms.yes, Group:BlockForm, input, inserted)
+            block_operand(arms.no, FullScope:BlockForm, input, inserted)
         }
     }
 }
@@ -364,6 +388,18 @@ proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool, example
                     ptr args:const Argument in N = operands(tree.syntax.statements,
                         ValueBinding:StatementKind, FieldWrites:ExpressionKind)
                     fields(args, input, inserted, false)
+                }
+                Choice -> {
+                    case operands(tree.syntax.statements, Return:StatementKind,
+                        NamedReturn:ExpressionKind) of {
+                        null -> { assert false }
+                        ref item:const Argument in N -> {
+                            spelling(item.marker, input, "->")
+                            spelling(item.label, input, "x")
+                            choice(item.value, input, inserted)
+                            case item.next of { null -> {}; _ -> { assert false } }
+                        }
+                    }
                 }
                 Results -> {
                     case tree.calls of { null -> {}; _ -> { assert false } }
@@ -438,4 +474,9 @@ export proc check_contracts() -> void {
     writes.append("in G) -> B {} }}; y = { effect @g([arg P, A -> P] action k:[P -> B] ")
     writes.append("in G) -> B {} }; }")
     compare(writes, Writes:Example)
+    const ref result = make StringBuilder()
+    result.append("return { if ({{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} }}) ")
+    result.append("{{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} }} else ")
+    result.append("{{{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} }}} -> x }")
+    compare(result, Choice:Example)
 }
