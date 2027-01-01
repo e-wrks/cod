@@ -1,0 +1,105 @@
+"""Read the selected arguments independently of any delivered diagnostics."""
+default {}
+
+using "bytes" { ByteOffset, ByteLength, (+) }
+using "cod/operators" (==)
+using "pcl" { ByteSpan, SourceBytes }
+using "compiler/Concrete.cod" {
+    RevisionId, ConcreteRead { Complete, Damaged }, PartialTree, CallSite,
+    read_revision, replay_bytes, protected_layout,
+}
+using "compiler/Spelling.cod" { text_bytes, same, named }
+using "compiler/Syntax.cod" { Argument, Expression, ExpressionKind }
+
+func empty_label(input:const SourceBytes in N, item:const Argument in N,
+    arrow:ByteOffset, at:ByteOffset) -> void ∀[const owner N] {
+    case item.marker of {
+        null -> { assert false }
+        ref marker:const ByteSpan in N -> {
+            assert marker.first == arrow && marker.past == arrow + 2:ByteLength
+            assert named(input, marker.first, marker.past, "->")
+        }
+    }
+    case item.label of {
+        null -> { assert false }
+        ref label:const ByteSpan in N -> { assert label.first == at && label.past == at }
+    }
+}
+
+func arguments(input:const SourceBytes in N, ptr first:const Argument in N)
+    -> void ∀[const owner N] {
+    ptr cursor:const Argument in N = first
+    case cursor of {
+        null -> { assert false }
+        ref supplied:const Argument in N -> {
+            assert supplied.value.kind == (Integer:ExpressionKind)
+            empty_label(input, supplied, 14:ByteOffset, 18:ByteOffset)
+            cursor = supplied.next
+        }
+    }
+    case cursor of {
+        null -> { assert false }
+        ref gap:const Argument in N -> {
+            assert gap.value.kind == (MissingArgument:ExpressionKind)
+            assert gap.value.first == 22:ByteOffset && gap.value.past == 22:ByteOffset
+            case gap.label of { null -> {}; _ -> { assert false } }
+            case gap.marker of { null -> {}; _ -> { assert false } }
+            cursor = gap.next
+        }
+    }
+    case cursor of {
+        null -> { assert false }
+        ref request:const Argument in N -> {
+            assert request.value.kind == (DefaultRequest:ExpressionKind)
+            empty_label(input, request, 24:ByteOffset, 41:ByteOffset)
+            case request.next of { null -> {}; _ -> { assert false } }
+        }
+    }
+}
+
+proc nested() -> void {
+    const ref input = text_bytes("outer(visit(7 ->  ,   , -> # -> , 界\r\n  ))") where [here -> W]
+    const ref read = read_revision(input, 118:RevisionId)
+    case protected_layout(read) of { null -> {}; _ -> { assert false } }
+    const ref copy = replay_bytes(read) where [here -> R]
+    assert same(input, copy)
+    ptr cursor:const CallSite in here = null
+    case read of {
+        Damaged { const ref parsed = partial } -> { cursor = parsed.calls }
+        _ -> { assert false }
+    }
+    val inner <- false
+    val outer <- false
+    while (true) {
+        case cursor of {
+            null -> { assert inner && outer; return }
+            ref call:const CallSite in here -> {
+                if (call.parentheses.first == 11:ByteOffset) {
+                    assert !inner && call.parentheses.past == 42:ByteOffset
+                    arguments(copy, call.arguments)
+                    inner <- true
+                } else {
+                    assert !outer && call.parentheses.first == 5:ByteOffset
+                    assert call.parentheses.past == 43:ByteOffset
+                    outer <- true
+                }
+                cursor = call.next
+            }
+        }
+    }
+}
+
+export proc check_call_arguments() -> void {
+    nested()
+    const ref valid = text_bytes("visit(-> result, )") where [here -> W]
+    const ref complete = read_revision(valid, 119:RevisionId)
+    case complete of { Complete {} -> {}; _ -> { assert false } }
+    const ref head = text_bytes("visit(-> ) => { work() }") where [here -> W]
+    const ref rejected = read_revision(head, 120:RevisionId)
+    case rejected of {
+        Damaged { const ref parsed = partial } -> {
+            case parsed.calls of { null -> {}; _ -> { assert false } }
+        }
+        _ -> { assert false }
+    }
+}
