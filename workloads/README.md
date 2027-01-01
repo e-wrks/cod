@@ -264,13 +264,20 @@ and payload independently. Compare `rethrow from(7)` with the located
 refusal at column 7 in `throw from(7)`. Missing causes and an unclosed
 group withhold the replacement.
 
+For `effect init @slot()`, verify that both reads retain the constructor
+parentheses and an empty list. With arguments, check `7` followed by a
+full scope labeled `y`. Also format a qualified symbol, a block initializer
+and an ordinary installation. Keep a trailing comma and a written default
+request. A doubled comma, a missing operand before the close or a missing
+label withholds the replacement.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [d46f598f](https://github.com/e-wrks/cod/tree/d46f598f446df1272d89162d7edcbd3a5b79a000)
+At [69f51081](https://github.com/e-wrks/cod/tree/69f51081e1f49ba23d12f8be388e9f16caf5139b)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained
