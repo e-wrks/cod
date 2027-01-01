@@ -132,6 +132,24 @@ Reparse the output as revision 63. The missing initializer moves from
 keeps its offset. Require byte-identical second formatting even with
 the long comment.
 
+The [multiple-statement observer](ffe/Multiple.cod) compares two missing
+initializers around `val    good  <-  7;` with a second run that inserts
+an unfinished `count = ;` directly after the first broken declaration.
+Keep CRLF, the UTF-8 comment and its 120 extra bytes. Compare each
+retained role, semicolon, span and finding with the bytes of its own
+revision. The assignment starts at the first fragment's exclusive end.
+Only the clean middle becomes `val good <- 7;`.
+
+| Case | Input offsets on revision 80 | Reparsed offsets on revision 81 |
+| --- | --- | --- |
+| Two initializers | 25, 64 | 24, 58 |
+| Initializer, assignment source, initializer | 25, 162, 202 | 24, 161, 196 |
+
+Check the original findings again after reparsing and require identical
+second output. Repeat the CLI comparison with an additional error inside
+a routine. All findings must still appear in order on stderr. An unrelated
+finding or a standalone comment at the join withholds the in-memory layout.
+
 For `count = ;`, check the destination, the written `=` and the empty
 `MissingSource` with its `assignment source` label on both reads. With
 LF the semicolon moves from byte 45 to 44. With CRLF it moves from
@@ -142,8 +160,8 @@ For all six [transfer markers](../design/Parsing.md#format-safe-parts-of-a-damag
 check the complete operator on both reads. Put `# 界 = <-:%` between
 the operator and the semicolon, then extend the trailing comment by
 120 letters. Check the `transfer source` expectation, both routines and
-byte-identical second output. A longer operator, a written integer or
-a second missing source leaves the protected view absent.
+byte-identical second output. A longer operator or a written integer
+does not qualify. A second bounded missing source gets its own section.
 
 Compare `ref count = ;` with `ref count:T = ;` and with a CRLF comment
 containing `==` and `<-` after the marker. Check the name, optional type,
@@ -430,7 +448,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [45542d7d](https://github.com/e-wrks/cod/tree/45542d7d11bb44cc7a1fbe1228ed477d3fbe42f3)
+At [583d0ba9](https://github.com/e-wrks/cod/tree/583d0ba91c1367fdfc251a86bd491e7e3326bee4)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained

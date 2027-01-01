@@ -619,6 +619,25 @@ def initializer_boundary(command, path):
                 assert roles == [f"  expected {role}".encode() for _, role in findings], result
 
 
+def multiple_findings(command, path):
+    for end in ("\n", "\r\n"):
+        for middle in ("val    good  <-  7;", "proc q() { val z <- ; }"):
+            source = end.join(("proc  a( ){}", "val x   <- ; # 界", "count = ;",
+                               middle, "val y <- ; # tail", "proc  b( ){}"))
+            path.write_bytes(source.encode())
+            result = invoke(command, path)
+            assert result.returncode == 1 and not result.stdout, result
+            lines = result.stderr.splitlines()
+            expected = [(2, 12, "initializer"), (3, 9, "assignment source")]
+            if middle.startswith("proc"):
+                expected.append((4, 21, "initializer"))
+            expected.append((5, 10, "initializer"))
+            assert [line for line in lines if line.endswith(b": error")] == [
+                f"{row}:{col}: error".encode() for row, col, _ in expected], result
+            assert [line for line in lines if line.startswith(b"  expected ")] == [
+                f'  expected label "{role}"'.encode() for _, _, role in expected], result
+
+
 def focused(command, probe, work):
     path = work / "input.cod"
     original = "pair(  7   ,   # 界\r\r\n\t 7 ) \t# end\r".encode()
@@ -659,6 +678,7 @@ def focused(command, probe, work):
     cases(command, path)
     bracket_closes(command, path)
     initializer_boundary(command, path)
+    multiple_findings(command, path)
     generics(command, path)
     contracts(command, path)
     # The trusted seed can accept a reserved local name in an observer.
