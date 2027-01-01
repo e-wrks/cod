@@ -13,6 +13,50 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Read the saved path in both alternatives
+
+The [wildcard and explicit list](grammar/Selections.cod#L201-L222)
+each call `new_request` with the [same saved path](#save-the-quoted-path-before-advancing)
+as the ungrouped request. Each call copies the two words when it
+runs. The choice body reads the slot belonging to the supplying
+activation under CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+[Local lookup](checking/Locals.cod#L119-L136) accepts a fixed
+product initialized by BuildBits, with no incoming formal.
+The [initialization check](checking/Initialization.cod#L762-L778)
+has already established the pair layout. [Preparing an argument](checking/Sequence.cod#L40-L72)
+looks up the visible slot for a name or the base of a field.
+The [existing supply](Values.cod#L3643-L3660) passes the slot,
+preserving its read access. No additional copy or new owner is
+needed at capture.
+
+At [5025bc14](https://github.com/e-wrks/cod/commit/5025bc143348bb27b483b6477428196b671cc5c9)
+the 128-source checker observer `41730901` reached both producer
+scopes in a shortened declaration reader. It followed all three
+selected `new_request` calls and found a BitsInput reading the very
+same nonwritable slot (78). The full request branch still withheld
+emission (203).
+
+The separate bounded [member list](grammar/Selections.cod#L84-L106)
+observer `e622d404` passed 52,608 native comparisons. Eight variants
+read the pair in one or both producers, changed the name and passed
+both a whole value and a field. Two pairs one byte apart stayed
+distinct in both declaration orders. The [received level](#use-the-received-level-in-a-list-element)
+and [list and export](#capture-the-inner-list) controls passed
+65,760 and 34,416 more. These comparisons used packaged `-O0` and
+`-O2`, both widths, shared and separate input, moving storage and
+each refused reserve. Capturing a writable pair or a pair initialized
+by a conditional stayed pending. An assertion immediately after the
+supplied comma group also stayed pending, even with `true`.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `5afc97c7` and cod `f0504493`.
+Both reached EOF on 137 sources including 24 pcl files at 2,409,131
+and 2,409,113 bytes and stopped at preparation (1) without a successor.
+Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths.
+
+
 ### Save the quoted path before advancing
 
 [Selection](grammar/Selections.cod#L184-L195) saves the two bounds
