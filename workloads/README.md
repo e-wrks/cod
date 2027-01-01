@@ -100,13 +100,22 @@ a three-mode binder, comments, a doclet, a multiline payload and a
 following independent declaration. The longest variant names exercise
 the common margin at 96, 98 and 100 columns.
 
-At [2e2506e4](https://github.com/e-wrks/cod/tree/2e2506e4bd5669697c7e9a6f8ed0de7cacdd334a)
+The [generic clause observer](ffe/Generics.cod) compares `forall [view R]`
+and `∀[view R]` inside a declaration with callable input and result types.
+Each read reconstructs its own source. Both nested types still return R,
+the outer routine still declares it and the call supplies `UInt64 -> R`.
+The CLI checks [the marker and bracket](../design/Parsing.md#format-a-written-generic-declaration)
+at columns 100 and 101, comments, knowhow heads, an applied result type,
+symbol names, quoted text and rejected introducers.
+
+At [4348d38b](https://github.com/e-wrks/cod/tree/4348d38bcb772304c5281ab8ae14d011af903b87)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 115 compiler, 69 bundled and five formatter sources,
 179 reparsed and formatted identically on the second pass. Ten contained
 an indivisible spelling over 100 columns. The run reports their sites.
 Only the focused examples independently check the resulting syntax.
-Both seed-built compiler commands read their own entries through to the
+At [2e2506e4](https://github.com/e-wrks/cod/tree/2e2506e4bd5669697c7e9a6f8ed0de7cacdd334a)
+both seed-built compiler commands read their own entries through to the
 pending preparation diagnostic. Neither produced a successor.
 
 With the [compiler changes](https://github.com/e-wrks/cod/commit/7acb4fdd5aa77552880879316b1c74203c778a18)
@@ -115,8 +124,8 @@ on their respective entries. In the focused [billing checks](launch/commands.py)
 adding a result-bearing group before or after the ordinary sibling
 made the aliased use report the unsupported header at the group.
 The inline typed callback stopped at its colon and the trailing one at
-the call. Selection of grouped methods, checking annotations and quantifier
-insertion remain open.
+the call. Selection of grouped methods, checking annotations and inserting
+the optional argument contract marker remain open.
 
 ## Retained CoD examples
 

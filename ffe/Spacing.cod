@@ -18,7 +18,9 @@ func after_word(item:const Occurrence in N) -> bool ∀[const owner N] {
 
 export func between(left:const Occurrence in N, right:const Occurrence in N)
     -> Gap ∀[const owner N] {
+    if (left.declaration_marker && matches(right, "[")) return Adjacent:Gap
     if (right.gap == (Blank:Gap) || right.gap == (Line:Gap)) return right.gap
+    if (right.declaration_marker) return Space:Gap
     if (right.sum == (Head:SumPart)) return Line:Gap
     if (right.sum == (Marker:SumPart)) return Space:Gap
     if (left.form == (Comment:Form)) return Line:Gap
@@ -45,7 +47,7 @@ export func between(left:const Occurrence in N, right:const Occurrence in N)
         if (right.supplied_head) return Space:Gap
         if (left.kind == (Word:TokenKind) && !after_word(left)) return Adjacent:Gap
         if (left.kind == (SymbolName:TokenKind) || matches(left, ")") ||
-            matches(left, "]") || matches(left, "∀") || matches(left, "∃")) return Adjacent:Gap
+            matches(left, "]") || matches(left, "∃")) return Adjacent:Gap
     }
     return Space:Gap
 }
