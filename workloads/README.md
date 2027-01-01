@@ -234,13 +234,22 @@ conditional result and next arm. Preserve the name used in the
 guard and result. Contrast a bare bar before the arrow with an
 incomplete test ending in `&&` or a missing result.
 
+Check both orders of `ptr_bits` and `capacity_hint` with independently
+written markers in the hint and a root. With `ptr_bits` first, verify the
+option span, values, arrows and labels on both reads. Check the separate
+root write.
+Compare omitted options, explicit empty options before roots and a
+positional constructor named `region`. An unknown label or a width of
+16 can still format. A missing label, arrow or root initializer
+withholds output.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [a00a126f](https://github.com/e-wrks/cod/tree/a00a126f3f3b2cd262e7f8b2547bf87b66b60515)
+At [71156c7a](https://github.com/e-wrks/cod/tree/71156c7abad6aa3b294e9a94eb5ed118ea01f67f)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained
