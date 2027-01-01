@@ -248,6 +248,7 @@ func fragment(read:const ConcreteRead in N, input:const SourceBytes in N,
     case protected_statement(read) of {
         null -> { assert false }
         ref kept:const ProtectedStatement in N -> {
+            case kept.block of { null -> {}; _ -> { assert false } }
             assert kept.site.first == 36:ByteOffset && kept.site.past == later
             assert kept.statement.first == first && kept.statement.past == semi + 1:ByteLength
             assert kept.missing.kind == expected
@@ -560,6 +561,18 @@ proc adjacent_pair(text:const String in T) -> void ∀[const owner T] {
 }
 
 export proc check_boundaries() -> void {
+    boundary("proc f() {\nval x <- ;\nval z <- 2;}", false)
+    boundary("proc f() {val a <- 1;\nval x <- ;\n}", false)
+    boundary("proc f() {val a <- 1;\nval x <- }", false)
+    boundary("proc f() {val a <- 1;\nval x <- ;\nval z <- 2;", false)
+    boundary("proc f() {val a <- 1;\nval x <- ;\nval z <- ;}", false)
+    boundary("proc f() {val a <- 1;\nval x <- ;\nval z <- 2;}\nval y <- ;", false)
+    boundary("proc f() {val a <- 1;\n# pre\nval x <- ;\nval z <- 2;}", false)
+    boundary("proc f() {val a <- 1;\nval x <- ;\n# post\nval z <- 2;}", false)
+    boundary("proc f() {val a <- 1;\ncount = ;\nval z <- 2;}", false)
+    boundary("proc f() {{val a <- 1;\nval x <- ;\nval z <- 2;}}", false)
+    boundary("proc f() { {val a <- 1;\nval x <- ;\nval z <- 2;} }", false)
+    boundary("func f() -> UInt64 {val a <- 1;\nval x <- ;\n7}", false)
     boundary("proc a() {}\nregion count:const Module in pkg # =\r\n ;\nproc b() {}", false)
     boundary("proc a() {}\nregion count:T <- ;\nproc b() {}", false)
     boundary("proc a() {}\nown region count <- ;\nproc b() {}", false)

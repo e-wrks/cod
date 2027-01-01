@@ -9,14 +9,15 @@ using "./grammar/heads/bindings" value_binding
 using "./Spelling.cod" { named, copy_span, value_transfer }
 using "./ConcreteLexical.cod" { Piece, PieceRole }
 using "./Syntax.cod" {
-    Unit, Routine, Statement, StatementKind, TypeUse, Transfer, RegionBorrow, Expression, ExpressionKind,
+    Unit, Routine, Block, BlockForm, Statement, StatementKind, TypeUse, Transfer, RegionBorrow,
+    Expression, ExpressionKind,
 }
 
 # The preceding fragment already owns a shared gap, including any
 # same-line comment. Otherwise this fragment owns both separating gaps.
 export data ProtectedStatement {
     site:ByteSpan, const ref bytes:const SourceBytes,
-    const ref statement:const Statement, const ref missing:const Expression,
+    ptr block:const Block, const ref statement:const Statement, const ref missing:const Expression,
     const ref finding:const Diagnostic, const ref following:const Piece,
 }
 
@@ -167,7 +168,35 @@ func adjacent(left:const ProtectedStatement in N, item:const Statement in N)
     }
 }
 
-func surround(unit:const Unit in N, item:const Statement in N, missing:const Expression in N,
+# The block's own statement list supplies both neighbors. Starting
+# at body.next excludes a first binding even if its leading gap is
+# indistinguishable from the one after a clean statement.
+func interior(block:const Block in N, item:const Statement in N, first:ByteOffset, past:ByteOffset)
+    -> bool ∀[const owner N] {
+    case item.next of {
+        null -> { return false }
+        ref right:const Statement in N -> { if (right.first != past) return false }
+    }
+    ptr cursor:const Statement in N = block.body
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref left:const Statement in N -> {
+                cursor = left.next
+                case cursor of {
+                    null -> { return false }
+                    ref next:const Statement in N -> {
+                        if (next.first == item.first) return left.past == first
+                    }
+                }
+            }
+        }
+    }
+    return false
+}
+
+func surround(unit:const Unit in N, ptr block:const Block in N,
+    item:const Statement in N, missing:const Expression in N,
     ptr start:const Piece in N, ptr prior:const ProtectedStatement in N,
     source:const SourceBytes in N, issue:const Diagnostic in P)
     -> ptr const ProtectedStatement in N ∀[owner N, const owner P] {
@@ -206,12 +235,16 @@ func surround(unit:const Unit in N, item:const Statement in N, missing:const Exp
                         null -> { return null in N }
                         ref next:const Piece in N -> {
                             if (next.role != (Token:PieceRole) ||
-                                next.kind == (TripleQuoted:TokenKind) ||
-                                !bounded(unit, first, next.site.first, shared)) return null in N
+                                next.kind == (TripleQuoted:TokenKind)) return null in N
+                            val safe <- case block of {
+                                null -> bounded(unit, first, next.site.first, shared)
+                                ref body:const Block in N -> interior(body, item, first, next.site.first)
+                            }
+                            if (!safe) return null in N
                             return make ProtectedStatement in N {
                                 site <- make ByteSpan { first <- first; past <- next.site.first }
                                 bytes = copy_span(source, first, next.site.first) where [N -> S]
-                                statement = item; missing = missing; following = next
+                                block = block; statement = item; missing = missing; following = next
                                 finding = issue.retain_diagnostic() where [N -> N]
                             }
                         }
@@ -254,12 +287,15 @@ func statement_gap(item:const Statement in N, gap:const Expression in N,
     }
 }
 
-export func protect_statement(unit:const Unit in N, ptr start:const Piece in N,
+func match_statement(unit:const Unit in N, ptr block:const Block in N, ptr start:const Piece in N,
     ptr prior:const ProtectedStatement in N, source:const SourceBytes in N,
-    issue:const Diagnostic in P)
-    -> ptr const ProtectedStatement in N ∀[owner N, const owner P] {
+    issue:const Diagnostic in P) -> ptr const ProtectedStatement in N ∀[owner N, const owner P] {
     if (issue.unexpected != (UnexpectedBytes:UnexpectedKind)) return null in N
     ptr cursor:const Statement in N = unit.statements
+    case block of {
+        null -> {}
+        ref body:const Block in N -> { cursor = body.body }
+    }
     case prior of {
         null -> {}
         ref left:const ProtectedStatement in N -> { cursor = left.statement.next }
@@ -274,7 +310,16 @@ export func protect_statement(unit:const Unit in N, ptr start:const Piece in N,
                         ref gap:const Expression in N -> {
                             if (gap.first != gap.past || gap.first != issue.offset ||
                                 !statement_gap(item, gap, source, issue)) return null in N
-                            return surround(unit, item, gap, start, prior, source, issue)
+                            case block of {
+                                null -> {}
+                                _ -> {
+                                    if (item.kind != (ValueBinding:StatementKind) ||
+                                        gap.kind != (MissingInitializer:ExpressionKind)) {
+                                        return null in N
+                                    }
+                                }
+                            }
+                            return surround(unit, block, item, gap, start, prior, source, issue)
                         }
                     }
                 }
@@ -283,4 +328,73 @@ export func protect_statement(unit:const Unit in N, ptr start:const Piece in N,
         }
     }
     return null in N
+}
+
+export func protect_statement(unit:const Unit in N, ptr start:const Piece in N,
+    ptr prior:const ProtectedStatement in N, source:const SourceBytes in N,
+    issue:const Diagnostic in P) -> ptr const ProtectedStatement in N ∀[owner N, const owner P] {
+    return match_statement(unit, null in N, start, prior, source, issue)
+}
+
+# Use the group already selected by the grammar. A brace in a comment
+# or a nested literal cannot stand in for either outer delimiter.
+func written_group(block:const Block in N, ptr start:const Piece in N,
+    source:const SourceBytes in N) -> bool ∀[const owner N] {
+    if (block.form != (Group:BlockForm)) return false
+    val opened <- false
+    ptr cursor:const Piece in N = start
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref part:const Piece in N -> {
+                if (part.site.first == block.first || part.site.past == block.past) {
+                    if (part.role != (Token:PieceRole) || part.kind != (Delimiter:TokenKind)) {
+                        return false
+                    }
+                    if (part.site.past == block.past) {
+                        return opened && named(source, part.site.first, part.site.past, "}")
+                    }
+                    opened <- named(source, part.site.first, part.site.past, "{")
+                }
+                cursor = part.next
+            }
+        }
+    }
+    return false
+}
+
+func routine_body(unit:const Unit in N, at:ByteOffset)
+    -> ptr const Block in N ∀[const owner N] {
+    ptr cursor:const Routine in N = unit.first
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref routine:const Routine in N -> {
+                if (routine.first < at && at < routine.past) {
+                    if (!routine.procedure || routine.operator_name || routine.symbol_method) {
+                        return null in N
+                    }
+                    case routine.receiver of { null -> {}; _ -> { return null in N } }
+                    case routine.owned of { null -> {}; _ -> { return null in N } }
+                    case routine.native of { null -> {}; _ -> { return null in N } }
+                    case routine.symbol of { null -> {}; _ -> { return null in N } }
+                    return routine.block
+                }
+                cursor = routine.next
+            }
+        }
+    }
+    return null in N
+}
+
+export func protect_interior(unit:const Unit in N, ptr start:const Piece in N,
+    source:const SourceBytes in N, issue:const Diagnostic in P)
+    -> ptr const ProtectedStatement in N ∀[owner N, const owner P] {
+    case routine_body(unit, issue.offset) of {
+        null -> { return null in N }
+        ref block:const Block in N -> {
+            if (!written_group(block, start, source)) return null in N
+            return match_statement(unit, block, start, null in N, source, issue)
+        }
+    }
 }

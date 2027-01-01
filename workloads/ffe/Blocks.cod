@@ -4,10 +4,10 @@ default {}
 using "bytes" { ByteOffset, ByteLength, (+), (-) }
 using "cod/operators" (==)
 using "string/Builder.cod" StringBuilder
-using "pcl" SourceBytes
+using "pcl" { SourceBytes, Expectation, UnexpectedKind, Diagnostic }
 using "compiler/Concrete.cod" {
     RevisionId, ConcreteRead { Damaged }, PartialTree, read_concrete, replay_bytes, lexical,
-    Lexical, PieceRole, TokenKind, protected_layout,
+    Lexical, Piece, PieceRole, TokenKind, ProtectedStatement, protected_statement, protected_layout,
 }
 using "compiler/Syntax.cod" {
     Unit, Routine, Block, BlockForm, Statement, StatementKind, Expression, ExpressionKind,
@@ -240,8 +240,8 @@ proc sample(text:const String in T, example:Example, comments:bool, offset:ByteO
     const ref bytes = text_bytes(text) where [here -> W]
     const ref errors = make StringBuilder()
     const ref read = read_concrete(bytes, 90:RevisionId, errors)
-    # The caller keeps the rendered message. The returned syntax
-    # publishes no structured diagnostic for this routine body.
+    # None of these samples has two clean neighbors and both LF gaps.
+    case protected_statement(read) of { null -> {}; _ -> { assert false } }
     const ref message = make String(errors)
     const ref rendered = text_bytes(message) where [here -> W]
     const ref role = text_bytes("  expected label \"initializer\"\n") where [here -> W]
@@ -277,7 +277,90 @@ proc sample(text:const String in T, example:Example, comments:bool, offset:ByteO
     }
 }
 
+func interior_sites(read:const ConcreteRead in N, bytes:const SourceBytes in N,
+    kept:const ProtectedStatement in N, semi:ByteOffset, following:ByteOffset)
+    -> void ∀[const owner N] {
+    const ref written = lexical(read)
+    assert written.revision == 91:RevisionId
+    assert kept.statement.kind == (ValueBinding:StatementKind)
+    assert kept.statement.first == semi - 13:ByteLength
+    assert kept.statement.past == semi + 1:ByteLength
+    assert kept.missing.kind == (MissingInitializer:ExpressionKind)
+    assert kept.missing.first == semi && kept.missing.past == semi
+    delimiter(written, semi)
+    assert named(bytes, semi, kept.statement.past, ";")
+    const ref report = kept.finding
+    assert report.offset == semi && report.unexpected_past == kept.statement.past
+    assert report.unexpected == (UnexpectedBytes:UnexpectedKind)
+    assert report.expects_only(Label:Expectation, "initializer")
+    assert kept.following.site.first == following
+    assert named(bytes, following, kept.following.site.past, "val")
+    case kept.block of {
+        null -> { assert false }
+        ref block:const Block in N -> {
+            val close <- bytes.size - 1:ByteLength
+            braces(block, written, bytes, 9:ByteOffset, close, close)
+            last_item(block, following)
+            case block.body of {
+                null -> { assert false }
+                ref left:const Statement in N -> {
+                    assert left.past == kept.site.first
+                    case left.next of {
+                        null -> { assert false }
+                        ref item:const Statement in N -> {
+                            assert item.first == kept.statement.first && item.past == kept.statement.past
+                            case item.next of {
+                                null -> { assert false }
+                                ref right:const Statement in N -> { assert right.first == following }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+proc interior(ending:const String in T, crlf:bool, long:bool) -> void ∀[const owner T] {
+    const ref span = make StringBuilder()
+    span.append(ending)
+    span.append("  val x   <-   ; # }; 界")
+    if (long) {
+        for (i in 0:UInt64 .. 120:UInt64) { span.append("x") }
+    }
+    span.append(ending)
+    span.append("    ")
+    const ref source = make StringBuilder()
+    source.append("proc f() {val a <- 1;")
+    source.append(span)
+    source.append("val z <- 2;}")
+    const ref text = make String(source)
+    const ref wanted = make String(span)
+    const ref input = text_bytes(text) where [here -> W]
+    const ref expected = text_bytes(wanted) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(input, 91:RevisionId, errors)
+    case read of { Damaged {} -> {}; _ -> { assert false } }
+    case protected_layout(read) of { null -> {}; _ -> { assert false } }
+    const ref copy = replay_bytes(read) where [here -> R]
+    assert same(copy, input)
+    val semi <- if (crlf) { 38:ByteOffset } else { 37:ByteOffset }
+    val following <- if (crlf) { 54:ByteOffset } else { 52:ByteOffset }
+    if (long) { following <- following + 120:ByteLength }
+    case protected_statement(read) of {
+        null -> { assert false }
+        ref kept:const ProtectedStatement in here -> {
+            assert kept.site.first == 21:ByteOffset && kept.site.past == following
+            assert same(kept.bytes, expected)
+            interior_sites(read, copy, kept, semi, following)
+        }
+    }
+}
+
 export proc check_blocks() -> void {
+    interior("\n", false, false)
+    interior("\r\n", true, false)
+    interior("\r\n", true, true)
     sample("proc f() {val x <- ;   val z <- 2;}", First:Example, false, 19:ByteOffset)
     sample("proc f() {val a <- 1;   val x <- ;   val z <- 2;}",
         Middle:Example, false, 33:ByteOffset)
