@@ -805,7 +805,11 @@ Today the after-separator action synchronizes the borrowed lexeme
 with the byte cursor. When [pcl reads the token stream](Parsing.md#read-tokens-with-one-session-cursor),
 the grammar still owns trivia policy and the closer predicate. Advancing
 or restoring the session must suffice to observe the correct leaf.
-Keep the current refresh until the stream supplies that behavior.
+In the [indexed example](Parsing.md#index-the-input-in-its-own-domain),
+the comma advances from piece 4 to 5. Consuming the space, comment
+and CRLF with indentation advances to 8. Restoring 5 must expose
+the same space. Keep the current refresh until the stream supplies
+that behavior.
 
 ```cod
 proc Reader[I,P,L].commas(here element() -> void,
