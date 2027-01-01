@@ -13,6 +13,56 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Scan from the supplied argument end
+
+[statement_suffix](Grouping.cod#L193-L215) asks whether the token
+after the single argument is a close. [before_statement](Parser.cod#L4737-L4757)
+supplies the source and the full callback. In `unit(k,)()` the
+comma is absent from the argument list but still at the end of
+`k`. Scanning from the enclosing parentheses would lose it.
+
+The [formal](formation/Methods.cod#L382-L435) establishes one
+branded word and a Boolean answer. [Check the actual](checking/Scalars.cod#L695-L732)
+against that brand and keep it on the invocation. Bind the literal’s
+[own parameter](checking/Sequence.cod#L1770-L1800) in that scope.
+[Pass the evaluated word](Values.cod#L2015-L2052) after the hidden
+arguments. Only the source comes from the supplier in this callback.
+
+The [lexical placement](checking/Entries.cod#L648-L656) retains the
+specific invocation as well as the application. While checking,
+[compare those identities](checking/Calls.cod#L515-L586) before the
+invocation’s scope is complete. [During preparation](Values.cod#L2213-L2260)
+require that scope’s facts for the local loan. Stop the search for
+local scratch at inherited loans. Each full call saves its answer
+and releases its own lookahead, including on failure. See CoD
+v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+At [78081dd5](https://github.com/e-wrks/cod/commit/78081dd5b20e2ab02f780003c91a8a7e6868bd0c)
+the private 128-source observer kept the [bounded call builder](#return-the-single-grouping-input)
+and request marker. It restored both the call and the supplied
+scan (`dcc2e2ee`). A comment containing `界` before the close
+preserved the answer. A comma after that comment changed it.
+Renaming the parameter (`414e1e25`) preserved the answer. Passing
+the start (`bf36fd5c`) instead of the end changed it.
+
+Two written calls took the end twice (`834f07fc`) or the end then
+the start (`c06d262d`) under short circuit. A loop (`75d7c1b1`)
+reached the same site twice. The first scratch was released before
+the next opened. A failed second opening suppressed success and
+preserved the supplying cursor. All 31,008 comparisons passed at
+packaged `-O0` and `-O2` across both link widths, separate and shared
+storage, movement and each refused reservation. Adding a failing
+assertion between scan and return still stopped at 203 without
+output, as did restoring `mark_unresolved`. Intact collection
+stopped at 184.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `d949d095` and cod `f9311c52` at packaged `-O2`. Both read
+137 sources including 24 pcl files through EOF (2,345,348 and
+2,345,330 bytes respectively), returned 1 pending preparation and
+produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+passed at both widths.
+
 ### Return the single grouping input
 
 [statement_suffix](Grouping.cod#L193-L215) needs the expression
