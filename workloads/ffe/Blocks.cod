@@ -280,21 +280,29 @@ func member(ptr cursor:const Statement in N, written:const Lexical in N,
     }
 }
 
-# Check the detached diagnostic against its own statement after the
-# session has retired. No editable occurrence list exists for this group.
+# Check each detached diagnostic after the session has retired.
+# Only the final section of a contiguous run can supply a resume.
 func section(ptr head:const ProtectedSection in N, bytes:const SourceBytes in N,
     first:ByteOffset, past:ByteOffset, leading:ByteOffset, semi:ByteOffset,
-    kind:StatementKind, label:const String in T) -> ptr const ProtectedSection in N
-    ∀[const owner N, const owner T] {
+    kind:StatementKind, label:const String in T, open:ByteOffset, end:ByteOffset, resumes:bool)
+    -> ptr const ProtectedSection in N ∀[const owner N, const owner T] {
     case head of {
         null -> { assert false; return null in N }
         ref current:const ProtectedSection in N -> {
-            case current.editable of { null -> {}; _ -> { assert false } }
             const ref kept = current.fragment
+            case current.editable of {
+                null -> { assert !resumes }
+                ref item:const Occurrence in N -> {
+                    assert resumes && item.site.first == past
+                    assert item.site.past == kept.following.site.past
+                    if (item.site.past == end) { assert item.form == (Close:Form) }
+                    else { assert item.form != (Close:Form) }
+                }
+            }
             case kept.block of {
                 null -> { assert false }
                 ref body:const Block in N -> {
-                    assert body.first == 9:ByteOffset && body.past == bytes.size
+                    assert body.first == open && body.past == end
                 }
             }
             assert kept.site.first == first && kept.site.past == past
@@ -350,11 +358,11 @@ func several(read:const ConcreteRead in N, block:const Block in N, written:const
     # The clean statement stays outside both surrounding fragments.
     ptr next:const ProtectedSection in N = section(protected_sections(read), bytes,
         10:ByteOffset, transfer, first, assignment, ReferenceAssignment:StatementKind,
-        "assignment source")
+        "assignment source", block.first, block.past, false)
     next = section(next, bytes, transfer, good, transfer, semi,
-        ValueTransfer:StatementKind, "transfer source")
+        ValueTransfer:StatementKind, "transfer source", block.first, block.past, false)
     next = section(next, bytes, good + 19:ByteLength, close, last, last + 9:ByteLength,
-        ValueBinding:StatementKind, "initializer")
+        ValueBinding:StatementKind, "initializer", block.first, block.past, false)
     case next of { null -> {}; _ -> { assert false } }
 }
 
@@ -696,7 +704,99 @@ proc group_findings(ending:const String in T, semi:ByteOffset) -> void ∀[const
     sample(text, Several:Example, true, semi)
 }
 
+func run_sites(first:const ProtectedSection in N, bytes:const SourceBytes in N,
+    edge:ByteOffset, end:ByteOffset, resume:ByteOffset) -> void ∀[const owner N] {
+    val open <- edge - 1:ByteLength
+    val second <- edge + 27:ByteLength
+    val third <- edge + 55:ByteLength
+    ptr next:const ProtectedSection in N = section(first, bytes, edge, second,
+        edge + 4:ByteLength, edge + 12:ByteLength, ReferenceAssignment:StatementKind,
+        "assignment source", open, end, false)
+    next = section(next, bytes, second, third, second, edge + 49:ByteLength,
+        ValueTransfer:StatementKind, "transfer source", open, end, false)
+    next = section(next, bytes, third, resume, third, edge + 64:ByteLength,
+        ValueBinding:StatementKind, "initializer", open, end, true)
+    case next of { null -> {}; _ -> { assert false } }
+}
+
+func run_output(read:const ConcreteRead in N, bytes:const SourceBytes in N, id:RevisionId,
+    edge:ByteOffset, end:ByteOffset, resume:ByteOffset) -> ref const SourceBytes in N ∀[owner N] {
+    case read of {
+        Damaged { const ref parsed = partial } -> { assert parsed.revision == id }
+        _ -> { assert false }
+    }
+    case protected_layout(read) of {
+        null -> { assert false }
+        ref parts:const ProtectedLayout in N -> {
+            assert parts.revision == id
+            case format_protected(parts) of {
+                ProtectedWidth {} -> { assert false }
+                ProtectedOutput { val revision <-, const ref output = output,
+                    const ref head = first } -> {
+                    assert revision == id
+                    run_sites(head, bytes, edge, end, resume)
+                    return output
+                }
+            }
+        }
+    }
+    return bytes
+}
+
+proc adjacent(spaces:UInt64, sibling:bool) -> void {
+    const ref span = make StringBuilder()
+    span.append("\r\n  count = ; # } ; 界\r\n  items[名].value <-:+ ;\r\n   val x <- ; # {\r\n")
+    for (i in 0:UInt64 .. spaces) { span.append(" ") }
+    const ref source = make StringBuilder()
+    const ref result = make StringBuilder()
+    source.append("proc   f( )  {")
+    source.append(span)
+    result.append("proc f() {")
+    result.append(span)
+    val resume <- 85:ByteOffset + (spaces:ByteLength)
+    val shifted <- 81:ByteOffset + (spaces:ByteLength)
+    if (sibling) {
+        source.append("val   z   <-  2;\n  work(  );\n  ")
+        if (spaces == 97) { result.append("val\n    z <- 2;") }
+        else {
+            result.append("\n    val z <- 2;")
+            shifted <- shifted + 5:ByteLength
+        }
+        result.append("\n    work();\n")
+    } else {
+        if (spaces == 100) {
+            result.append("\n")
+            shifted <- shifted + 1:ByteLength
+        }
+    }
+    source.append("}\n   proc  after( ){ }")
+    result.append("}\nproc after() {}\n")
+    const ref text = make String(source)
+    const ref expected = make String(result)
+    const ref bytes = text_bytes(text) where [here -> W]
+    const ref wanted = text_bytes(expected) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(bytes, 94:RevisionId, errors)
+    val end <- bytes.size - 21:ByteLength
+    const ref once = run_output(read, bytes, 94:RevisionId, 14:ByteOffset, end, resume)
+    assert same(once, wanted)
+    const ref next = read_concrete(once, 95:RevisionId, errors)
+    const ref twice = run_output(next, once, 95:RevisionId, 10:ByteOffset,
+        once.size - 17:ByteLength, shifted)
+    assert same(once, twice)
+    case protected_sections(read) of {
+        null -> { assert false }
+        ref first:const ProtectedSection in here -> {
+            run_sites(first, bytes, 14:ByteOffset, end, resume)
+        }
+    }
+}
+
 export proc check_blocks() -> void {
+    adjacent(97, true)
+    adjacent(98, true)
+    adjacent(99, false)
+    adjacent(100, false)
     group_findings("\n", 21:ByteOffset)
     group_findings("\r\n", 22:ByteOffset)
     closing("proc   f( )  {", 13:ByteOffset, false, 0)

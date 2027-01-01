@@ -260,6 +260,25 @@ revision. A missing semicolon or closer, a missing line break or a
 separate comment at either end withholds layout. The CLI continues
 to withhold output on these syntax errors.
 
+On revisions 94 and 95 the [same observer](ffe/Blocks.cod) checks
+three adjacent statements with CRLF and two comments containing false
+delimiters. The original procedure head is `proc   f( )  {`. Formatting
+moves the end of its opening brace from byte 14 to byte 10.
+
+| Statement | Original missing site | After formatting |
+| --- | --- | --- |
+| `count = ;` | 26 | 22 |
+| `items[名].value <-:+ ;` | 63 | 59 |
+| `val x <- ;` | 78 | 74 |
+
+Compare all three exact copies, their expectations and the original
+revision again after reparsing. Only the last section has an editable
+successor. Repeat with 97 or 98 preserved spaces before `val` and 99
+or 100 before the close. Check the extra LF and any margin on overflow,
+the next ordinary break, the following routine and byte-identical second
+output. The earlier example with `val    good  <-  7;` between findings
+still retains all three sections without a layout.
+
 **Seed coverage.** The formatter passes two local builders through
 the recursive walk. With `data Writer { ref text:StringBuilder }`
 and a local `const ref out = make StringBuilder()` in a procedure,
@@ -601,7 +620,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [1593ef4b](https://github.com/e-wrks/cod/tree/1593ef4b2cfff1cb14a59ebb75dba640b8bf1295)
+At [9a7187d3](https://github.com/e-wrks/cod/tree/9a7187d32516641cc343ad3fa3c0418982c1b56d)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained
