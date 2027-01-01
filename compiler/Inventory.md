@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Read a direct case arm
+
+In `case x of { T { val x } -> ; B -> b }` the [direct arm](Parser.cod#L2531)
+reports a missing case result at the first semicolon. Delete the
+first arrow too and it reports only the missing arrow. Both leave
+the separator and the next arm to the enclosing rule.
+
+For `_ | -> throw;` the [fallback](Parser.cod#L2517) spans just
+`throw`. The guard is present but has no test. With `_ | ok -> throw;`
+the test rules out the fallback before any lookahead allocation.
+The ordinary expression reader rejects the [reserved word](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#reserved-words).
+See CoD v0.13.1 [case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#case-heads-and-control)
+and the [syntax workload](../workloads/syntax/README.md#distinguish-an-explicit-throwing-fallback).
+A separate 76-source seed client confirmed the missing result,
+omitted arrow and fallback distinctions through the original parser.
+
+At [d7d5eb07](https://github.com/e-wrks/cod/tree/d7d5eb070c1232ff3b74ee1db98cb669e1b3a076)
+the [nullable parameter](checking/Sequence.cod#L962) has a slot
+even on absence. [Check](checking/Links.cod#L18) the same key,
+access and owner as for a local copy. On presence the arm borrows
+that offset and controller to test the stored link. The binding
+ends with the arm. A local pointer still has its own rebindable slot.
+
+The private 128-source [receipt comparison](#keep-the-arrow-on-the-case-receipt)
+restored all of `read_arm`, keeping the shorter type reader and
+surrounding cuts. Moving the guard to the last parameter preserved
+the decisions. Reversing the inner test then changed only the
+present-guard decisions. All three modules matched on rebuild.
+18,240 checks at packaged `-O0` and `-O2` covered both matching
+widths, shared and separate source storage, moving growth and each
+failed reservation. Restoring `named_type` or `primary` separately
+stopped at 203 without output, as did adding a second absent guard
+argument. Intact collect stopped at 184.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `f3764320` and cod `2a7a803f` at packaged `-O2`. Both read
+137 sources including 24 pcl through EOF, 2,307,956 and 2,307,938 bytes
+respectively. Both stopped at preparation with status 1.
+
 ### Keep the arrow on the case receipt
 
 In `case x of { T { val x, val y <- kind, val z }  -> a } ;`

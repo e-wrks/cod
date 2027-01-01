@@ -557,8 +557,10 @@ See [CoD v0.11.0 Numeric literals](https://github.com/e-wrks/cod-lang/blob/v0.11
 
 The [visitor](Infix.cod) prints `<throw>` for the direct fallback leaf
 and reads its semicolon from the arm. A written bar with no test
-still allows this form. A predicate, a call named `throw` or a bare
-name before the closing brace leaves the ordinary expression in place.
+still allows this form. With a predicate, `throw(x)` or a bare
+`throw` before the closing brace, the parser takes the ordinary
+expression path. It rejects `throw` there because it is a
+[reserved word](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#reserved-words).
 The braced `{ throw; }` has a different obligation to propagate the
 current exception. See [Explicit throwing fallback](https://github.com/e-wrks/cod-lang/blob/v0.11.0/design/DomainLanguageDesign.md#L816-L828).
 
