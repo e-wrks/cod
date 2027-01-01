@@ -50,7 +50,7 @@ export data Lexical { revision:RevisionId, ptr first:const Piece }
 data Snapshot {
     const ref lexical:const Lexical,
     const ref bytes:const SourceBytes, const ref lines:const SourceLines,
-    ptr chains:const Chain, ptr brackets:const BracketSite,
+    ptr chains:const Chain, ptr brackets:const BracketSite, ptr listed:const CaseSite,
 }
 
 # Count Unicode scalars on each physical line, including lines inside a literal.
@@ -123,11 +123,18 @@ export data ConcreteTree {
     const ref snapshot:const Snapshot, trailing:ByteSpan,
 }
 
+# These two root lists end and start at the edges of the binding's
+# own gaps. The suffix inherits any indentation after the last LF.
+export data ProtectedLayout {
+    revision:RevisionId, const ref binding:const ProtectedBinding,
+    const ref prefix:const Occurrence, const ref suffix:const Occurrence, column:Columns,
+}
+
 # Temporary until every revision has one lossless CST. A failed read
 # must retain written and rejected bytes as well as missing roles.
 # Keep separate gaps even when two missing closers share one byte offset.
 export data PartialTree {
-    ptr protected_binding:const ProtectedBinding,
+    ptr protected_binding:const ProtectedBinding, ptr layout:const ProtectedLayout,
     revision:RevisionId, const ref syntax:const Unit, ptr calls:const CallSite,
     const ref snapshot:const Snapshot,
 }
@@ -158,6 +165,14 @@ export func protected_binding(read:const ConcreteRead in N)
     -> ptr const ProtectedBinding in N ∀[const owner N] {
     case read of {
         Damaged { const ref parsed = partial } -> { return parsed.protected_binding }
+        _ -> { return null in N }
+    }
+}
+
+export func protected_layout(read:const ConcreteRead in N)
+    -> ptr const ProtectedLayout in N ∀[const owner N] {
+    case read of {
+        Damaged { const ref parsed = partial } -> { return parsed.layout }
         _ -> { return null in N }
     }
 }
@@ -271,7 +286,7 @@ export func reconstruct(tree:const ConcreteTree in N, out:StringBuilder in R)
 }
 
 data Cursor {
-    at:ByteOffset, ptr remaining:const Piece, const ref snapshot:const Snapshot,
+    at:ByteOffset, limit:ByteOffset, ptr remaining:const Piece, const ref snapshot:const Snapshot,
     const ref cases:const CaseIndex, const ref contracts:const ContractParts,
 }
 
@@ -282,6 +297,7 @@ func next_item(cursor:Cursor in N) -> ptr const Piece in N ∀[owner N] {
         case cursor.remaining of {
             null -> { return null in N }
             ref part:const Piece in N -> {
+                if (cursor.limit <= part.site.first) return null in N
                 cursor.remaining = part.next
                 if (part.role != (Whitespace:PieceRole)) return part
             }
@@ -433,8 +449,8 @@ func remember(calls:Calls in N, args:const Arguments in N, past:ByteOffset)
     }
 }
 
-# Damaged reads also keep call sites. Enter their statement lists for
-# layout only after the complete revision has passed the syntax check.
+# Damaged reads also keep call sites. Only enter their statement lists
+# when we can identify the intact syntax for layout.
 func call_contracts(parts:ContractParts in N, ptr first:const CallSite in N)
     -> void ∀[owner N] {
     ptr cursor:const CallSite in N = first
@@ -456,9 +472,8 @@ func completed(run:const ParseSession in P, source:const SourceBytes in N)
     return success && run.state.offset == source.size
 }
 
-# collect_sites delivers closed lists after grammar and placement reports.
-# A committed arm can still contain recovered syntax. Only a complete
-# read or a placement-only preview can index parameter sites for layout.
+# The ordinary whole-tree path excludes syntax damage even if the
+# parser reached EOF after recovering.
 func intact(run:const ParseSession in P, source:const SourceBytes in N, cases:const CaseIndex in N)
     -> bool ∀[const owner P, const owner N] {
     return completed(run, source) &&
@@ -466,16 +481,14 @@ func intact(run:const ParseSession in P, source:const SourceBytes in N, cases:co
 }
 
 proc read_syntax(unit:Unit in N, snapshot:Snapshot in N, cases:CaseIndex in N,
-    parts:Parts in N, boundaries:Boundaries in N, kept:KeptEnds in N,
-    contracts:ContractParts in N, run:ParseSession in P, issue:Diagnostic in P)
+    parts:Parts in N, kept:KeptEnds in N, run:ParseSession in P, issue:Diagnostic in P)
     -> ref const DiagnosticBundle in P ∀[owner N, owner P] {
     return with_progress() where [DiagnosticBundle -> T, P -> O] {{
         const ref placement = diagnostic_scratch(issue)
         ptr pending:Chain in N = collect_sites((site) => {
-            if (intact(run, snapshot.bytes, cases)) {
-                mark(parts, boundaries, contracts, site.items, site.opening, site.closing,
-                    snapshot.bytes)
-            }
+            # collect_sites starts at the last committed list. Keep that
+            # head until all findings and protection boundaries are known.
+            case snapshot.listed of { null -> { snapshot.listed = site }; _ -> {} }
         }, (request) => {}, (entry) => {
             # All grammar registrations precede this walk. Keep the final
             # syntax failure intact while reporting a misplaced item.
@@ -490,6 +503,50 @@ proc read_syntax(unit:Unit in N, snapshot:Snapshot in N, cases:CaseIndex in N,
     }}
 }
 
+func mark_cases(snapshot:const Snapshot in N, parts:Parts in N, boundaries:Boundaries in N,
+    contracts:ContractParts in N) -> void ∀[owner N] {
+    ptr cursor:const CaseSite in N = snapshot.listed
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref site:const CaseSite in N -> {
+                mark(parts, boundaries, contracts, site.items, site.opening, site.closing,
+                    snapshot.bytes)
+                cursor = site.prior
+            }
+        }
+    }
+}
+
+# The committed neighbors bound two intact lists at module depth.
+# Neither sequence consumes the fragment or either of its gaps.
+func split_layout(cursor:Cursor in N, token:Lexeme in L, unit:const Unit in N,
+    kept:const ProtectedBinding in N) -> ptr const ProtectedLayout in N ∀[owner N, const owner L] {
+    cursor.limit <- kept.site.first
+    case sequence(cursor, token) of {
+        null -> { return null in N }
+        ref left:Occurrence in N -> {
+            if (cursor.at != kept.site.first) return null in N
+            cursor.at <- kept.site.past
+            cursor.remaining = kept.following
+            cursor.limit <- cursor.snapshot.bytes.size
+            case sequence(cursor, token) of {
+                null -> { return null in N }
+                ref right:Occurrence in N -> {
+                    case cursor.remaining of { null -> {}; _ -> { return null in N } }
+                    mark_sums(unit, left)
+                    mark_sums(unit, right)
+                    const ref extent = measure(kept.bytes, 0:ByteOffset, kept.bytes.size)
+                    return make ProtectedLayout in N {
+                        revision <- cursor.snapshot.lexical.revision; binding = kept
+                        prefix = left; suffix = right; column <- extent.last
+                    }
+                }
+            }
+        }
+    }
+}
+
 export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
     errors:StringBuilder in M) -> ref const ConcreteRead in N ∀[owner N, owner M] {
     const ref source = copy_bytes(input) where [N -> S]
@@ -500,7 +557,7 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
         revision <- revision; first = lexical_pieces(source)
     }
     const ref snapshot = make Snapshot in N {
-        lexical = written
+        lexical = written; listed = null
         bytes = source; lines = lines; chains = null; brackets = null
     }
     const ref parts = make Parts(source.size, Ordinary:CasePart) in N
@@ -510,8 +567,8 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
         parts = parts; boundaries = boundaries; kept = kept; placement_only <- false
     }
     const ref contracts = make ContractParts(source.size, Ordinary:ContractPart) in N
-    const ref reports = read_syntax(unit, snapshot, cases, parts, boundaries, kept,
-        contracts, run.session, run.issue)
+    const ref reports = read_syntax(unit, snapshot, cases, parts, kept,
+        run.session, run.issue)
     # Only returned chains can publish a site. A failed draft or factory
     # probe cannot add a bracket even if it found a closing delimiter.
     const ref calls = make Calls in N { first = null }
@@ -530,20 +587,32 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
             assert rendered
         }
     }
-    if (!intact(run.session, source, cases)) {
+    val ordinary <- intact(run.session, source, cases)
+    val isolated <- case binding of { null -> false; _ -> true }
+    if (ordinary || isolated) {
+        mark_cases(snapshot, parts, boundaries, contracts)
+        mark_contracts(contracts, unit)
+        call_contracts(contracts, calls.first)
+    }
+    const ref cursor = make Cursor in N {
+        contracts = contracts; limit <- source.size
+        at <- 0:ByteOffset; remaining = written.first; snapshot = snapshot; cases = cases
+    }
+    const ref token = new_lexeme() where [here -> L]
+    if (!ordinary) {
+        ptr layout:const ProtectedLayout in N = null
+        case binding of {
+            null -> {}
+            ref fragment:const ProtectedBinding in N -> {
+                layout = split_layout(cursor, token, unit, fragment)
+            }
+        }
         const ref partial = make PartialTree in N {
-            protected_binding = binding
+            protected_binding = binding; layout = layout
             revision <- revision; syntax = unit; calls = calls.first; snapshot = snapshot
         }
         return make Damaged in N { partial = partial }
     }
-    mark_contracts(contracts, unit)
-    call_contracts(contracts, calls.first)
-    const ref cursor = make Cursor in N {
-        contracts = contracts
-        at <- 0:ByteOffset; remaining = written.first; snapshot = snapshot; cases = cases
-    }
-    const ref token = new_lexeme() where [here -> L]
     ptr first:Occurrence in N = sequence(cursor, token)
     mark_sums(unit, first)
     const ref tree = make ConcreteTree in N {

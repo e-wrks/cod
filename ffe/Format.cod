@@ -3,11 +3,13 @@ default {}
 
 using "cod/operators" { (==), (<), (+), (-) }
 using "compiler/Concrete.cod" {
-    ConcreteTree, Occurrence, RevisionId, append_item, layout_extent, following, matches,
+    ConcreteTree, ProtectedLayout, ProtectedBinding, Occurrence, RevisionId,
+    append_item, layout_extent, following, matches,
     Columns, Extent, Gap, Form, SumPart, CasePart, ContractPart,
 }
 using "string/Builder.cod" StringBuilder
-using "bytes" Bytes
+using "bytes" { Bytes, ByteOffset, ByteLength, (+) }
+using "pcl" Diagnostic
 using "compiler/Spelling.cod" text_bytes
 using "./Spacing.cod" between
 using "./Contracts.cod" contract_width
@@ -18,6 +20,14 @@ export data FormatResult
     = Replacement { revision:RevisionId, const ref output:const Bytes }
     | Preview { revision:RevisionId, const ref output:const Bytes }
     | TooWide { const ref problem:const Occurrence }
+
+# The finding still identifies the input revision. Only a new read can
+# determine the position of the missing role in the formatted document.
+export data ProtectedResult
+    = ProtectedOutput {
+        revision:RevisionId, const ref output:const Bytes, const ref finding:const Diagnostic,
+    }
+    | ProtectedWidth { const ref problem:const Occurrence }
 
 data Layout { ptr prior:const Occurrence, column:Columns }
 
@@ -84,12 +94,18 @@ func emit(item:const Occurrence in N, layout:Layout in N, indent:Columns,
     -> bool ∀[owner N, owner R] {
     val needed <- required(item)
     const ref extent = layout_extent(item)
-    # Today even a misplaced case item must fit. A future protected
-    # error span needs a verbatim byte path before this width check.
-    # Preserve its boundary gaps and never repair a missing token here.
+    # A misplaced case item must fit. The protected binding bypasses
+    # this path, but its final indentation contributes to the next line.
     if (100:Columns < extent.longest || 100:Columns < needed) return false
     case layout.prior of {
-        null -> {}
+        null -> {
+            # A protected gap can leave too little room for the first
+            # editable spelling. Break outside it, keeping every byte.
+            if (100:Columns < plus(layout.column, needed)) {
+                out.append("\n")
+                layout.column <- 0:Columns
+            }
+        }
         ref left:const Occurrence in N -> {
             val gap <- case_gap(left, item, between(left, item))
             if (prefixed && item.direct == (Head:CasePart)) {
@@ -197,4 +213,48 @@ export func format(tree:const ConcreteTree in R) -> ref const FormatResult in R 
         return make Preview in R { revision <- tree.revision; output = bytes }
     }
     return make Replacement in R { revision <- tree.revision; output = bytes }
+}
+
+func append_bytes(target:Bytes in R, start:ByteOffset, source:const Bytes in S)
+    -> ByteOffset ∀[owner R, const owner S] {
+    val at <- start
+    for (i in 0:ByteOffset .. source.size) {
+        target[at] <- source[i]
+        at <- at + 1:ByteLength
+    }
+    return at
+}
+
+export func format_protected(parts:const ProtectedLayout in R)
+    -> ref const ProtectedResult in R ∀[owner R] {
+    const ref left = make StringBuilder()
+    const ref right = make StringBuilder()
+    const ref layout = make Layout in R { prior = null; column <- 0:Columns }
+    case write_items(parts.prefix, layout, 0:Columns, false, left) of {
+        null -> {}
+        ref item:const Occurrence in R -> { return make ProtectedWidth in R { problem = item } }
+    }
+    # Both separating gaps are already in the fragment. Only the end
+    # of the whole document gets a final newline from the formatter.
+    layout.prior = null
+    layout.column <- parts.column
+    case write_items(parts.suffix, layout, 0:Columns, false, right) of {
+        null -> {}
+        ref item:const Occurrence in R -> { return make ProtectedWidth in R { problem = item } }
+    }
+    right.append("\n")
+    const ref before = make String(left)
+    const ref after = make String(right)
+    const ref prefix = text_bytes(before) where [here -> W]
+    const ref suffix = text_bytes(after) where [here -> W]
+    const ref kept = parts.binding.bytes
+    val size <- prefix.size + kept.byte_length + suffix.byte_length
+    const ref bytes = make Bytes(size, 0) in R
+    val at <- append_bytes(bytes, 0:ByteOffset, prefix)
+    at <- append_bytes(bytes, at, kept)
+    at <- append_bytes(bytes, at, suffix)
+    assert at == size
+    return make ProtectedOutput in R {
+        revision <- parts.revision; output = bytes; finding = parts.binding.finding
+    }
 }
