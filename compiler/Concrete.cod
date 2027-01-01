@@ -107,8 +107,9 @@ export data ConcreteTree {
     const ref snapshot:const Snapshot, trailing:ByteSpan,
 }
 
-# A damaged read still owns its committed sites and missing spans.
-# A placement finding alone still permits a preview of the intact syntax.
+# Temporary until every revision has one lossless CST. A failed read
+# must retain written and rejected bytes as well as missing roles.
+# Keep separate gaps even when two missing closers share one byte offset.
 export data PartialTree {
     revision:RevisionId, const ref syntax:const Unit, ptr calls:const CallSite,
     const ref snapshot:const Snapshot,
@@ -204,8 +205,9 @@ data Cursor {
     const ref cases:const CaseIndex, const ref contracts:const ContractParts,
 }
 
-# scan already found the next significant token. Only its leading trivia
-# can contain comments. Never interpret a # inside the token itself.
+# On intact input token.first starts the spelling. On damage quoted
+# can move it to the bad byte. Retain the raw opening before classifying
+# trivia there, or a # inside the quote could become a comment.
 func occurrence(cursor:Cursor in N, token:Lexeme in L)
     -> ptr Occurrence in N ∀[owner N, const owner L] {
     const ref source = cursor.snapshot.bytes

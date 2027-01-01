@@ -85,6 +85,37 @@ has no definition site to visit.
   can eventually retain immutable facts across sessions. Session work
   must neither change an image nor keep a reference into released storage.
 
+### Retain damage without publishing it
+
+**Target.** Give every acquired revision [one lossless CST](Parsing.md#keep-one-lossless-tree-through-damage)
+in its own region. Keep the immutable snapshot, line index, written
+occurrences, syntax and error sites reachable for the lifetime of that
+revision. An empty file and a failed parse each have a tree. Failure to
+open a file supplies no revision. Keep the revision alive through replay, layout,
+diagnostic rendering and the last editor read. Releasing parse scratch
+must leave no borrowed tokens or diagnostic payloads behind.
+
+A syntax node records what the author wrote or where a role is missing.
+Only the selected production can install a request or definition. Consider
+a `using` list with two commas between selections. Keep the malformed
+selection and both commas available for display. Recovery can then reach
+a later valid request. It must never turn the failed group's alias into a
+binding. Check the [damaged selection example](../workloads/worlds/Read.cod),
+[retained results](../workloads/worlds/Score.cod) and
+[request publication](../compiler/grammar/Selections.cod). Restoring
+a pcl checkpoint cannot undo an ordinary link already added to the unit.
+Keep tentative links private until selection succeeds. Even a committed
+request needs its own routing and formation result before a use can
+resolve through it.
+
+Keep the source occurrences when building [CoD IR](CoDIR.md#resolve-each-relationship-in-its-world).
+Group source operators under the defining vocabulary before overload
+selection. Imports retain that grouping. A rejected node can explain
+a diagnostic without supplying an operation for checking or emission.
+A [formatter replacement](Parsing.md#format-safe-parts-of-a-damaged-revision)
+can coexist with a failed read. Applying it creates a new revision and
+cannot retroactively validate either the old syntax or its semantic facts.
+
 ### Display the source module's answer
 
 **Editor design.** Start with [syntax for the entire revision](Parsing.md#highlight-a-damaged-revision),
@@ -126,8 +157,16 @@ by importer. Reusing storage establishes no semantic validity.
    for readers still using it. Reclaim storage only after those reads end.
 
 The [formatter](Parsing.md#format-one-revision) already returns a replacement
-for the supplied text revision. It needs no analysis version. The editor
-session, semantic display fields and their update protocol are planned.
+for the supplied text revision. It needs no analysis version. Offer
+whole-document formatting only. An adapter may compute minimal text
+edits against that revision. Apply them only if the document and revision
+still match and the edits reproduce the complete result byte for byte.
+In the [missing initializer example](Parsing.md#format-safe-parts-of-a-damaged-revision)
+edits to both routines can leave the middle statement untouched.
+A selection inside one routine cannot restrict the operation to that routine.
+
+The editor session, semantic display fields and their update protocol
+are planned.
 At the first semantic display writer, check the source module's authority
 as well as both versions. A current revision alone cannot authorize an
 importer to write.

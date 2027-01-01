@@ -84,6 +84,9 @@ func emit(item:const Occurrence in N, layout:Layout in N, indent:Columns,
     -> bool ∀[owner N, owner R] {
     val needed <- required(item)
     const ref extent = layout_extent(item)
+    # Today even a misplaced case item must fit. A future protected
+    # error span needs a verbatim byte path before this width check.
+    # Preserve its boundary gaps and never repair a missing token here.
     if (100:Columns < extent.longest || 100:Columns < needed) return false
     case layout.prior of {
         null -> {}

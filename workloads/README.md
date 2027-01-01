@@ -48,6 +48,12 @@ Keep the [bootstrap stages](../design/HaskellSeed.md#evidence-for-each-stage) se
 
 With the [same verified seed and native tools](#check-the-production-path),
 build into a new disposable directory. `ffe FILE` leaves the input alone.
+Formatting covers the [whole document](../design/Parsing.md#format-one-revision).
+There is no CLI line range, selection or IDE range formatting. An editor
+may apply a minimal set of edits that gives exactly the full result on
+the same document revision.
+
+**Current command behavior**
 
 | Outcome | Exit | Delivery |
 | --- | --- | --- |
@@ -63,6 +69,27 @@ python3 -EB workloads/ffe/build.py "$exe" "$work"
 python3 -EB workloads/ffe/check.py "$exe" --corpus
 rm -r "$work"
 ```
+
+**Damage during editing.** The following checks distinguish today's
+refusals from the [target behavior](../design/Parsing.md#format-safe-parts-of-a-damaged-revision).
+They do not assign an exit status to a future damaged replacement.
+At [edec242a](https://github.com/e-wrks/cod/tree/edec242a202fc0d1be42251b6a1fedd7178cb5db)
+the two example routines each formatted in isolation. Together with
+the unfinished middle statement the command reported a missing
+initializer at `2:18`, returned 1 and wrote no replacement. The same
+held when the comment contained 120 letters. In `f(x[y[界)` it reported
+two missing closers at `1:10`. Diagnostic columns count bytes here.
+
+When adding [damaged occurrences](../design/Parsing.md#retain-the-written-bytes-first),
+compare replay with the original bytes, including a bad byte inside
+a quote, a comment outside it, CRLF and any tail after recovery.
+Check two distinct missing children before the same written `)`.
+For layout, format both routines and copy the entire broken statement
+and comment, including the long version. Reparse to verify both routines
+and the still missing initializer. Compare the second output byte for
+byte. An adapter using edits must reproduce the same whole document.
+Keep the current refusal checks below until their respective paths
+can deliver that result.
 
 The [CoD observer](ffe/__main__.cod) parses revision 41. Its stdout is
 the same temporary input opened without truncation, so writing `next`
