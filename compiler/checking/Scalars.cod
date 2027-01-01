@@ -13,7 +13,7 @@ using "./../formation" { BodySignature, DefinitionKey, ArrayShape, octets, Membe
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" { view_input, formal_component }
-using "./Locals.cod" { Environment, bound_value, matches_local_role, reference_origin, visible_slot, field_owner, local_input, fixed_input, relay }
+using "./Locals.cod" { Environment, bound_value, matches_local_role, reference_origin, visible_slot, field_owner, local_input, root_input, fixed_input, relay }
 using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
@@ -631,6 +631,22 @@ func actual(ctx:Context in N, inputs:CallInputs in N, expr:const Expression in N
         case ctx.sequence_check of {
             null -> { return false }
             ref check:Checking in N -> { return supplied(check, inputs, expr) }
+        }
+    }
+    if (expr.kind == (Field:ExpressionKind)) {
+        case scope(ctx) of {
+            null -> {}
+            ref env:const Environment in N -> {
+                case ctx.local of {
+                    null -> {}
+                    ref use:const LocalUse in N -> {
+                        if (root_input(env.acquired, ctx.source, inputs, expr, use)) {
+                            ctx.local = use.next
+                            return true
+                        }
+                    }
+                }
+            }
         }
     }
     if (expr.kind == (Name:ExpressionKind)) {
