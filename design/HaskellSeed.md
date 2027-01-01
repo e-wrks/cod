@@ -88,7 +88,7 @@ combinations that reuse the same decisions.
 For example, [the case on `check_calls`](../compiler/Command.cod#L122-L124)
 has a call as its subject and a nullable result. Read the subject and arms
 once. The resolved result distinguishes a nullable loan from a copied
-sum. Likewise [`recover_committed`](../compiler/grammar/Selections.cod#L346-L356)
+sum. Likewise [`recover_committed`](../compiler/grammar/Selections.cod#L358-L366)
 takes two different supplied signatures and returns a nullable target.
 Compose the needed input modes, result, access, owner and destination
 from the selected declaration and specialize the actual call. These

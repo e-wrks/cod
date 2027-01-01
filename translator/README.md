@@ -2253,7 +2253,7 @@ including 24 pcl and stopped at Command.cod 123:22 before C++ emission.
 ## Keep the consumed span while the reader advances
 
 At [6303ac52](https://github.com/e-wrks/cod/tree/6303ac524d5f391975618c769e0243bc4c72a5f2/translator),
-[defaults](../compiler/grammar/Selections.cod#L249-L259) reads
+[defaults](https://github.com/e-wrks/cod/blob/6303ac524d5f391975618c769e0243bc4c72a5f2/compiler/grammar/Selections.cod#L249-L259) reads
 `r.expect("default").first` and `r.expect("}").past` directly from the
 copied results. Each call runs once. The second site uses the saved
 group descriptor for the write. Both the intervening `expect("{")`
@@ -2264,7 +2264,7 @@ In the [delivery client](check-delivery.py) the consumed `using`
 ended at 30 while the new token started at 31.
 
 A separate client kept the [declaration reader](../compiler/Parser.cod#L4337-L4365)
-through [standalone export](../compiler/grammar/Selections.cod#L371-L383).
+through [standalone export](https://github.com/e-wrks/cod/blob/6303ac524d5f391975618c769e0243bc4c72a5f2/compiler/grammar/Selections.cod#L371-L383).
 It stopped other branches and placed an unreached assertion at
 `member_list`. The parser read the following data.
 
@@ -2290,7 +2290,7 @@ Both complete commands still stop at `Command.cod:123:22` on the nullable
 
 ## Keep the target of the successful supplier
 
-In [member_list](../compiler/grammar/Selections.cod#L78-L100) the wildcard
+In [member_list](https://github.com/e-wrks/cod/blob/6303ac524d5f391975618c769e0243bc4c72a5f2/compiler/grammar/Selections.cod#L78-L100) the wildcard
 and the explicit list both produce a writable `SelectedMembers` in N.
 The [call clause](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#declaration-and-call-clauses)
 binds this type to T and N to O. The full callbacks keep the caller's
@@ -3246,7 +3246,7 @@ Two clean builds produced SHA-256
 Source, meaning, launch and delivery passed twice. The `RequireOperand`
 trees and inventories matched, with 101 sources per command including 24 pcl
 files. Both complete commands stopped before C++ output at
-[Selections.cod 351:83](../compiler/grammar/Selections.cod#L351) on
+[Selections.cod 351:83](https://github.com/e-wrks/cod/blob/69892a27f67b0ef3174d6ce34be44724cfe88fef/compiler/grammar/Selections.cod#L351) on
 `where [N]` inside the request producer.
 
 ### Recover a committed item
@@ -3289,16 +3289,16 @@ Two clean builds produced SHA-256
 Source, meaning, launch and delivery passed twice. The `RequireOperand`
 trees and inventories matched, with 101 sources per command including
 24 pcl files. Both complete commands still stopped before output at
-[Selections.cod 351:83](../compiler/grammar/Selections.cod#L351).
+[Selections.cod 351:83](https://github.com/e-wrks/cod/blob/bc19e73a68caddb189e686384d20b5574bb8da1b/compiler/grammar/Selections.cod#L351).
 The private producer exercised recovery independently of that selection reader.
 
 ### Read a nested selection
 
 At [92103ed2](https://github.com/e-wrks/cod/tree/92103ed263c704fd03a267b336584e395777f600/translator)
 the selected header retains the declared binder order, including type
-slots. In [read_request](../compiler/grammar/Selections.cod#L346-L368)
+slots. In [read_request](https://github.com/e-wrks/cod/blob/92103ed263c704fd03a267b336584e395777f600/compiler/grammar/Selections.cod#L346-L368)
 the positional `where [N]` on the producer supplies the first owner of
-[selection](../compiler/grammar/Selections.cod#L177-L226). That owner
+[selection](https://github.com/e-wrks/cod/blob/92103ed263c704fd03a267b336584e395777f600/compiler/grammar/Selections.cod#L177-L226). That owner
 comes from the caller's unit. The independent `const owner R` on
 `ref level` allows the selector to update the enum slot without granting
 allocation. See CoD v0.12.1 [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#declaration-and-call-clauses)
@@ -3315,9 +3315,9 @@ The unchanged compiler and pcl sources gave exit 73 at `-O0` and `-O2`.
   selector and member still started at 14 and 18. The next `using` was current.
 - Replacing `x` with `x as @bad` registered one issue. The selection list
   stayed empty, the published count stayed zero and the callback did not
-  run. [selector](../compiler/grammar/Selections.cod#L164-L174) restores
+  run. [selector](https://github.com/e-wrks/cod/blob/92103ed263c704fd03a267b336584e395777f600/compiler/grammar/Selections.cod#L164-L174) restores
   its earlier level only on normal completion. After rejection
-  [recover_selection](../compiler/grammar/Selections.cod#L302-L344) copied
+  [recover_selection](https://github.com/e-wrks/cod/blob/92103ed263c704fd03a267b336584e395777f600/compiler/grammar/Selections.cod#L302-L344) copied
   the live nested level and passed both closing braces to reach `using`.
 
 Renaming just the producer's destination binder and its uses in a private
