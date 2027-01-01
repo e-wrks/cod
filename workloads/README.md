@@ -129,13 +129,21 @@ Compare the exact bytes twice, including both brace forms and a deferred
 call with a trailing comma. Missing handlers on `try` or a truncated
 finalizer must withhold the replacement.
 
+Check local methods in trailing callbacks inside both kinds of handler.
+In the [method observer](ffe/Methods.cod), the typed head still belongs
+to the call in one method and the callback still has its own full scope.
+Compare exact layout for nested calls, a call with `where` and both orders
+of group and full scope. A misplaced call with its own callback must keep
+its original bytes while the sibling arm gains a marker. A missing type or
+closer withholds the replacement. These checks exercise syntax only.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [1f3eb76e](https://github.com/e-wrks/cod/tree/1f3eb76eae39776880d3d84a857e506fd899862a)
+At [bdd5746d](https://github.com/e-wrks/cod/tree/bdd5746dfaf0d9ee2f2535aadb7463ec226732fd)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained
