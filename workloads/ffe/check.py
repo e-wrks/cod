@@ -29,6 +29,40 @@ def round_trip(command, path, source, expected=None, result=None):
         assert (again.returncode, again.stdout, again.stderr) == (0, result.stdout, b""), source
 
 
+def sums(command, path):
+    def check(source, expected):
+        path.write_text(source)
+        round_trip(command, path, source, expected.encode())
+
+    shipment = "export data Shipment"
+    variants = ["Queued {}", "Dispatched { cartons:UInt64 }"]
+    flat = shipment + " = " + " | ".join(variants)
+    wrapped = shipment + "\n  = " + "\n  | ".join(variants) + "\n"
+    check(flat.replace(" = ", " =\n"), wrapped)
+    check(flat.replace(" | ", "\n| "), wrapped)
+    check(flat.replace(" ", "   "), flat + "\n")
+    check("data X = # first\n A{} # end\n | # second\n B{}",
+          "data X\n  = # first\n    A {} # end\n  | # second\n    B {}\n")
+    check('data X = A{}\n | """second""" B{}',
+          'data X\n  = A {}\n  | """second"""\n    B {}\n')
+    check("data X = A{\nx:UInt64,\n} | B{}\ndata Y=C{}|D{}",
+          "data X\n  = A {\n        x:UInt64,\n    }\n  | B {}\ndata Y = C {} | D {}\n")
+    head = "export data Maybe[(val | ref | ptr) T]"
+    check(head + "= Nothing {}\n| Just { value:T };",
+          head + "\n  = Nothing {}\n  | Just { value:T };\n")
+    # Count the final close and semicolon. A late wrap must move the first marker.
+    name = "界" * (100 - len("data X = A {} |  {};"))
+    exact = "data X = A {} | " + name + " {};"
+    check(exact, exact + "\n")
+    check(exact.replace(name, name + "a"), "data X\n  = A {}\n  | " + name + "a {};\n")
+    # Reduce all margins together. Preserve comment order and the whole identifier.
+    for size, marker, start in [(96, "  ", "    "), (98, "", "  "), (100, "", "")]:
+        name = "X" * size
+        check("data X = # a\n A {} | " + name + " {}",
+              "data X\n" + marker + "= # a\n" + start + "A {}\n" + marker + "|"
+              + (" " if size < 100 else "\n") + name + "\n" + start + "{}\n")
+
+
 def focused(command, probe, work):
     path = work / "input.cod"
     original = "pair(  7   ,   # 界\r\r\n\t 7 ) \t# end\r".encode()
@@ -65,6 +99,7 @@ def focused(command, probe, work):
     ]:
         path.write_text(source)
         round_trip(command, path, source, expected.encode())
+    sums(command, path)
     header = "func rate(n:UInt64) -> UInt64 of { "
     for body in [
         "(0:UInt64) => read_fee(); (x:UInt64) => { x + 1:UInt64 }",
