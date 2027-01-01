@@ -271,13 +271,19 @@ and an ordinary installation. Keep a trailing comma and a written default
 request. A doubled comma, a missing operand before the close or a missing
 label withholds the replacement.
 
+Compare the parenthesized full scope of a bare method result with
+the next arm’s braced body. Verify the separator and both installations
+on each read. Vary the markers independently, including in the test of
+a bare conditional. Check a final bare result after `read_fee();` and a
+comment. A missing separator or missing later result withholds output.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [69f51081](https://github.com/e-wrks/cod/tree/69f51081e1f49ba23d12f8be388e9f16caf5139b)
+At [24ed25b6](https://github.com/e-wrks/cod/tree/24ed25b64e947468102913d79c3a55de0dcf17f4)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained

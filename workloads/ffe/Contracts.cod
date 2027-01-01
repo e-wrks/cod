@@ -8,7 +8,7 @@ using "compiler/Syntax.cod" {
     RegionOptions, ExceptionMake, CauseClause, FreshRegion,
     Unit, Routine, Parameter, HereInput, ArgumentDemand, ActionContract,
     Statement, CaseItems, CaseArm, CaseGuard, Block, BlockForm, InstallationSite, InstallationInputs,
-    LocalMethod,
+    LocalMethod, MethodArms, MethodArm, ArmBody { BareMethod, BracedMethod },
 }
 using "compiler/Concrete.cod" { RevisionId, ConcreteTree, CallSite, parse_concrete, reconstruct }
 using "compiler/Spelling.cod" { named, text_bytes, same }
@@ -143,6 +143,7 @@ enum Example:UInt8 {
     Here, Arms, InnerScope, OuterScope, Results, Arrays,
     Round, Braced, Lone, Writes, Choice, Subject, Options, Factory, Direct,
     ExceptionInputs, ExceptionFields, RethrowCause, FactoryCause, EmptyInit, InitInputs,
+    MethodResults,
 }
 
 func headless(ptr body:const CallbackLiteral in N, form:BlockForm)
@@ -507,6 +508,33 @@ func thrown(ptr first:const Statement in N, input:const SourceBytes in N,
     }
 }
 
+func method_results(ptr arms:const MethodArms in N, input:const SourceBytes in N, inserted:bool)
+    -> void ∀[const owner N] {
+    case arms of {
+        null -> { assert false }
+        ref list:const MethodArms in N -> {
+            const ref first = list.first
+            case first.body of {
+                BareMethod { const ref expr = value } -> { grouped_scope(expr, input, inserted) }
+                BracedMethod {} -> { assert false }
+            }
+            spelling(first.terminator, input, ";")
+            case first.next of {
+                null -> { assert false }
+                ref last:const MethodArm in N -> {
+                    case last.body of {
+                        BareMethod {} -> { assert false }
+                        BracedMethod { const ref body = block } -> {
+                            installed(body.body, input, inserted, true)
+                        }
+                    }
+                    case last.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+        }
+    }
+}
+
 func installation_arguments(ptr first:const Statement in N, input:const SourceBytes in N,
     inserted:bool, empty:bool) -> void ∀[const owner N] {
     case first of {
@@ -602,6 +630,15 @@ proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool, example
                     case statement_value(tree.syntax.statements, ValueBinding:StatementKind) of {
                         null -> { assert false }
                         ref value:const Expression in N -> { subject(value, input, inserted) }
+                    }
+                }
+                MethodResults -> {
+                    case tree.syntax.first of {
+                        null -> { assert false }
+                        ref routine:const Routine in N -> {
+                            case routine.methods of { null -> {}; _ -> { assert false } }
+                            method_results(routine.arms, input, inserted)
+                        }
                     }
                 }
                 EmptyInit -> {
@@ -784,4 +821,9 @@ export proc check_contracts() -> void {
     args.append("effect init @slot(7, {{ effect @g([arg P, A -> P] action k:")
     args.append("[P -> B] in G) -> B {}; 9 }} -> y);")
     compare(args, InitInputs:Example)
+    const ref results = make StringBuilder()
+    results.append("func rate(n:UInt64) -> UInt64 of { (0:UInt64) => ({{ effect @g(")
+    results.append("[arg P, A -> P] action k:[P -> B] in G) -> B {}; 7 }}); (x:UInt64) => { ")
+    results.append("effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {}; 9 } }")
+    compare(results, MethodResults:Example)
 }
