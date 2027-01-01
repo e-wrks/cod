@@ -177,13 +177,20 @@ kind and the local demand on each read. Repeat in the CLI with a following
 `work()`, and compare block values in bindings, arguments and returns.
 Keep the named result's outer braces and withhold output on truncation.
 
+In `return {{ ... } -> x, {{ ... }} -> y }` check the two arrows and
+labels in order on each read. The group delivered to `x` and the full
+scope delivered to `y` have independent marker sites. Compare all four
+spellings, an ordinary first operand, a comment after the list opener
+and an initialization with a trailing callback. A missing later label
+must withhold the replacement.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [3c01f2af](https://github.com/e-wrks/cod/tree/3c01f2afae616f8fa5099fcb0125869097f2db8f)
+At [362f2bbd](https://github.com/e-wrks/cod/tree/362f2bbd2ea63f4150a21eb2869764d4de57fe98)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained
