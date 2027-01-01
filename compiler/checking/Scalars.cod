@@ -8,8 +8,8 @@ using "./../Spelling.cod" { named, matches }
 using "./../Entry.cod" { grouped_write, binding_for }
 using "./Runes.cod" { scalar_literal, decode_inputs, append_inputs }
 using "./../Syntax.cod" { Expression, ExpressionKind, CaseItems, CaseArm, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
-using "./../Formation.cod" { inferred_members, same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
-using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { WordReference, NullableProduct, RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
+using "./../Formation.cod" { CaseCandidate, selected_pattern, inferred_members, same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
+using "./../formation" { DefinitionKey, ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { WordReference, NullableProduct, RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" { view_input, formal_component }
@@ -18,7 +18,7 @@ using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocati
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { fact, BodyInvocation, niladic_result, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { EnumArm, fact, BodyInvocation, niladic_result, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     ptr sequence_check:Checking, ptr current:const Statement, ptr first_site:BodyInvocation, ptr last_site:BodyInvocation,
@@ -124,7 +124,7 @@ func family(ctx:Context in N, first:ByteOffset, past:ByteOffset) -> ptr const Fr
 export func record(ctx:Context in N, expr:const Expression in N, operation_kind:ValueAction, target:const MethodType in N)
     -> ref CheckedValue in N ∀[owner N] {
     const ref checked = make CheckedValue in N {
-        result_build = null; invocation = null; bits = null; variant = null; expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; presence = null; record = null; loan = null; member = null; projection = null; part = null; alternatives = null; slot = null; call = null; next = ctx.facts.values
+        choices = null; result_build = null; invocation = null; bits = null; variant = null; expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; presence = null; record = null; loan = null; member = null; projection = null; part = null; alternatives = null; slot = null; call = null; next = ctx.facts.values
     }
     ctx.facts.values = checked
     return checked
@@ -962,17 +962,59 @@ func nullable_owner(value:const CheckedValue in N, binding:const PresenceBinding
     }
 }
 
-func value_binding(ctx:const Context in N, expr:const Expression in N)
-    -> ptr const PresenceBinding in N ∀[const owner N] {
-    case ctx.path.body.names of {
+# The reached case returns the same enum as its subject. Retain
+# written order and require a direct fallback after the named arms.
+func enum_arms(ctx:Context in N, names:const EntryNames in N, domain:const DefinitionKey in N,
+    arm:const CaseArm in N, target:const MethodType in N) -> ptr EnumArm in N ∀[owner N] {
+    case arm_value(ctx, arm) of {
         null -> { return null in N }
-        ref names:const EntryNames in N -> {
-            case expr.arms of {
-                null -> { return null in N }
-                ref arms:const CaseItems in N -> {
-                    case arms.first of {
+        ref answer:const CheckedValue in N -> {
+            if (!same_scalar(target, answer.target)) return null in N
+            const ref item = make EnumArm in N { code <- 0; answer = answer.expression; next = null }
+            case arm.next of {
+                null -> { if (!named(ctx.source, arm.head.first, arm.head.past, "_")) return null in N }
+                ref following:const CaseArm in N -> {
+                    case selected_pattern(names, arm.head, domain) of {
                         null -> { return null in N }
-                        ref absent:const CaseArm in N -> { return binding_for(names, absent) }
+                        ref member:const CaseCandidate in N -> { item.code <- member.code }
+                    }
+                    item.next = enum_arms(ctx, names, domain, following, target)
+                    case item.next of { null -> { return null in N }; _ -> {} }
+                }
+            }
+            return item
+        }
+    }
+}
+
+func select_answer(ctx:Context in N, names:const EntryNames in N, expr:const Expression in N,
+    value:const CheckedValue in N, ptr first:const CaseArm in N) -> ptr const CheckedValue in N ∀[owner N] {
+    case first of {
+        null -> { return null in N }
+        ref arm:const CaseArm in N -> {
+            case value.target of {
+                EnumType { const ref key = domain } -> {
+                    case arm.next of { null -> { return null in N }; _ -> {} }
+                    case enum_arms(ctx, names, key, arm, value.target) of {
+                        null -> { return null in N }
+                        ref choices:const EnumArm in N -> {
+                            const ref result = record(ctx, expr, Choice:ValueAction, value.target)
+                            result.choices = choices
+                            return result
+                        }
+                    }
+                }
+                _ -> {}
+            }
+            case binding_for(names, arm) of {
+                null -> { return null in N }
+                ref binding:const PresenceBinding in N -> {
+                    case nullable_owner(value, binding) of {
+                        null -> { return null in N }
+                        ref origin:const CallInput in N -> {
+                            if (!matches_owner(ctx.source, origin, binding.owner_name)) return null in N
+                            return arm_results(ctx, expr, binding, value, origin)
+                        }
                     }
                 }
             }
@@ -982,18 +1024,15 @@ func value_binding(ctx:const Context in N, expr:const Expression in N)
 
 func case_answer(ctx:Context in N, expr:const Expression in N, subject:const Expression in N)
     -> ptr const CheckedValue in N ∀[owner N] {
-    case value_binding(ctx, expr) of {
+    case ctx.path.body.names of {
         null -> { return null in N }
-        ref binding:const PresenceBinding in N -> {
-            case operand(ctx, subject) of {
+        ref names:const EntryNames in N -> {
+            case expr.arms of {
                 null -> { return null in N }
-                ref value:const CheckedValue in N -> {
-                    case nullable_owner(value, binding) of {
+                ref arms:const CaseItems in N -> {
+                    case operand(ctx, subject) of {
                         null -> { return null in N }
-                        ref origin:const CallInput in N -> {
-                            if (!matches_owner(ctx.source, origin, binding.owner_name)) return null in N
-                            return arm_results(ctx, expr, binding, value, origin)
-                        }
+                        ref value:const CheckedValue in N -> { return select_answer(ctx, names, expr, value, arms.first) }
                     }
                 }
             }

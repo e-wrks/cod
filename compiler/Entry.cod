@@ -3,7 +3,7 @@ default {}
 
 using "bytes" { ByteOffset, ByteLength, (+) }
 using "pcl" { ByteSpan, SourceBytes }
-using "./Formation.cod" { Bindings, EntryNames, case_candidates, resolve_installation, resolve_exit, resolve_view, resolve_read, SuppliedGroup, arm_binding, PresenceBinding, RecordLocal, pointer_slot, array_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members, retain_receivers }
+using "./Formation.cod" { Bindings, EntryNames, enum_candidates, case_candidates, resolve_installation, resolve_exit, resolve_view, resolve_read, SuppliedGroup, arm_binding, PresenceBinding, RecordLocal, pointer_slot, array_target, handle_key, product_key, DefinitionKey, CatchBinding, handler_type, builtin_string, RegionSource, LocalUse, FreeUse, MethodBody, Bodies, empty_names, enum_literal, annotate, resolve_free, resolve_region, resolve_builder, parameter_members, retain_receivers }
 using "./ByteCopy.cod" array_inputs
 using "./Spelling.cod" { named, same_word }
 using "cod/operators" (==)
@@ -471,6 +471,34 @@ export func first_arm(item:const Statement in N) -> ptr const CaseArm in N ∀[c
     case item.arms of { null -> { return null in N }; ref arms:const CaseItems in N -> { return arms.first } }
 }
 
+# These arms have direct answers, no pattern bindings and one final
+# wildcard. The subject supplies the domain later in checking.
+func enum_arms(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    ptr locals:const Local in N, first:const CaseArm in N) -> bool ∀[owner N, const owner W] {
+    ptr cursor:const CaseArm in N = first
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref arm:const CaseArm in N -> {
+                case arm.guard of { null -> {}; _ -> { return false } }
+                case arm.receipt of { null -> {}; _ -> { return false } }
+                case arm.binding of { null -> {}; _ -> { return false } }
+                case arm.value of {
+                    null -> { return false }
+                    ref value:const Expression in N -> { if (!operand(names, scope, source, locals, value)) return false }
+                }
+                if (named(source, arm.head.first, arm.head.past, "_")) {
+                    return case arm.next of { null -> true; _ -> false }
+                }
+                case local_binding(source, locals, arm.head) of { null -> {}; _ -> { return false } }
+                if (!enum_candidates(names, scope, source, arm.head)) return false
+                cursor = arm.next
+            }
+        }
+    }
+    return false
+}
+
 # The null arm precedes one typed reference arm. Leave the reference
 # out of the subject and out of the null arm's lexical environment.
 # A value arm introduces its receiver only after the subject and
@@ -480,7 +508,7 @@ func case_value(names:EntryNames in N, scope:const Bindings in W, source:const S
     case value.child of {
         null -> { return false }
         ref subject:const Expression in N -> {
-            if (subject.kind != (Call:ExpressionKind) || !operand(names, scope, source, locals, subject)) return false
+            if ((subject.kind != (Call:ExpressionKind) && subject.kind != (Name:ExpressionKind)) || !operand(names, scope, source, locals, subject)) return false
         }
     }
     case value.arms of {
@@ -489,7 +517,7 @@ func case_value(names:EntryNames in N, scope:const Bindings in W, source:const S
             case arms.first of {
                 null -> { return false }
                 ref absent:const CaseArm in N -> {
-                    if (!named(source, absent.head.first, absent.head.past, "null")) return false
+                    if (!named(source, absent.head.first, absent.head.past, "null")) return enum_arms(names, scope, source, locals, absent)
                     case absent.guard of { null -> {}; _ -> { return false } }
                     case absent.receipt of { null -> {}; _ -> { return false } }
                     case absent.value of {

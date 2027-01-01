@@ -589,6 +589,7 @@ func new_array(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O
 func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
     val id <- expr.id
     val kind <- expr.operation_kind
+    if (kind == (SubjectWord:ValueAction)) { return }
     if (kind == (NewWords:ValueAction) || kind == (NewBytes:ValueAction)) { new_array(out, expr) return }
     if (kind == (NewRecord:ValueAction)) { construct(out, expr) return }
     if (kind == (CopyText:ValueAction)) { copy_text(out, expr) return }

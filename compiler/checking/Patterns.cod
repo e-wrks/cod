@@ -5,7 +5,7 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Spelling.cod" { named, matches }
 using "./../Syntax.cod" { CaseItems, CaseArm, Receipt, Receiver, Statement, Expression, ExpressionKind, Argument }
-using "./../Formation.cod" { SumSchema, SumCase, ProductField, EntryNames, CaseCandidate, same_key }
+using "./../Formation.cod" { SumSchema, SumCase, ProductField, EntryNames, selected_pattern, same_key }
 using "./Definitions.cod" declared_sum
 using "./../formation" MethodType { SumType }
 using "./Calls.cod" { Computation, ValueAction, SumBuild, FieldWrite, same_scalar, SumMatch, ArmPattern, ReceivedField, CheckedValue }
@@ -14,24 +14,9 @@ using "./Entries.cod" Checking
 using "./Locals.cod" Environment
 using "./Scalars.cod" { Context, checked_operand, record }
 
-func visible(names:const EntryNames in N, schema:const SumSchema in N, site:ByteSpan)
-    -> bool ∀[const owner N] {
-    ptr cursor:const CaseCandidate in N = names.candidates
-    while (true) {
-        case cursor of {
-            null -> { return false }
-            ref candidate:const CaseCandidate in N -> {
-                if (candidate.site.first == site.first && candidate.site.past == site.past && same_key(candidate.domain, schema.key)) return true
-                cursor = candidate.next
-            }
-        }
-    }
-    return false
-}
-
 func selected(source:const SourceBytes in N, names:const EntryNames in N, schema:const SumSchema in N, name:ByteSpan)
     -> ptr const SumCase in N ∀[const owner N] {
-    if (!visible(names, schema, name)) return null in N
+    case selected_pattern(names, name, schema.key) of { null -> { return null in N }; _ -> {} }
     ptr cursor:const SumCase in N = schema.first
     while (true) {
         case cursor of {

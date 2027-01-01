@@ -14,7 +14,7 @@ using "./Append.cod" append_effect
 using "./Resources.cod" check_provider
 using "./RegionResults.cod" check_construction
 using "./../Formation.cod" { SuppliedGroup, MethodBody, EntryNames, ByteCopy, same_key, FreeUse, DefinitionKey }
-using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, RegionField, ViewRole, MethodType { ViewResult, RequiredProduct, ArrayType, ProductType, VoidType, BoolType, RegionType, ArrayReference, StringType }, FormalInput }
+using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, RegionField, ViewRole, MethodType { ViewResult, RequiredProduct, NullableProduct, ArrayType, ProductType, VoidType, BoolType, RegionType, ArrayReference, StringType }, FormalInput }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
@@ -318,6 +318,9 @@ func same_input(left:const FormalInput in N, right:const FormalInput in N)
         }
     }
     case left.target of {
+        NullableProduct { const ref a = product } -> {
+            return case right.target of { NullableProduct { const ref b = product } -> same_key(a, b); _ -> false }
+        }
         ProductType { const ref a = product } -> {
             return case right.target of { ProductType { const ref b = product } -> same_key(a, b); _ -> false }
         }
