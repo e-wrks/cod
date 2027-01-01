@@ -14,11 +14,13 @@ using "compiler/Syntax.cod" {
     Unit, Routine, MethodArms, MethodArm, ArmBody { BracedMethod, BareMethod },
     MethodPattern, TypeAnnotation, TypeUse, Expression, Block, BlockForm,
     CallbackLiteral, CallbackHead, CallbackParameter, Argument, ExpressionKind, Statement,
+    StatementKind,
 }
 using "ffe/Format.cod" { FormatResult { Replacement, Preview, TooWide }, format }
 
 enum Example:UInt8 {
-    Two, One, Scope, Nested, Constructor, Mixed, InPlace, InitArgument, GroupedInit,
+    Two, One, Scope, Nested, Constructor, Mixed,
+    InPlace, BoundInit, ReturnedInit, InitArgument, GroupedInit,
 }
 
 func annotation(ptr declared:const TypeAnnotation in N, bytes:const SourceBytes in N,
@@ -234,6 +236,11 @@ func compare(list:const MethodArms in N, call:const CallSite in N, bytes:const S
     }
 }
 
+func statement_example(example:Example) -> bool {
+    return example == (InPlace:Example) || example == (BoundInit:Example)
+        || example == (ReturnedInit:Example)
+}
+
 func inspect(tree:const ConcreteTree in N, bytes:const SourceBytes in N, example:Example)
     -> void ∀[const owner N] {
     const ref out = make StringBuilder()
@@ -241,14 +248,23 @@ func inspect(tree:const ConcreteTree in N, bytes:const SourceBytes in N, example
     const ref text = make String(out)
     const ref restored = text_bytes(text) where [here -> W]
     assert same(bytes, restored)
-    if (example == (InPlace:Example)) {
+    if (statement_example(example)) {
         case tree.calls of { null -> {}; _ -> { assert false } }
         case tree.syntax.statements of {
             null -> { assert false }
             ref stmt:const Statement in N -> {
                 case stmt.value of {
                     null -> { assert false }
-                    ref expr:const Expression in N -> { in_place(expr, bytes) }
+                    ref expr:const Expression in N -> {
+                        if (example == (InPlace:Example)) {
+                            in_place(expr, bytes)
+                        } else {
+                            if (example == (BoundInit:Example)) {
+                                assert stmt.kind == (ValueBinding:StatementKind)
+                            } else { assert stmt.kind == (Return:StatementKind) }
+                            in_place(inside(inside(expr)), bytes)
+                        }
+                    }
                 }
             }
         }
@@ -300,9 +316,14 @@ proc replacement(bytes:const SourceBytes in N, example:Example, rev:RevisionId)
 
 proc round_trip(body:const String in T, example:Example) -> void ∀[const owner T] {
     const ref source = make StringBuilder()
-    val arm <- example != (Constructor:Example) && example != (InPlace:Example)
+    val arm <- example != (Constructor:Example) && !statement_example(example)
     if (arm) { source.append("func rate(n:UInt64) -> UInt64 of { ") }
+    if (example == (BoundInit:Example)) { source.append("val op <- ((") }
+    if (example == (ReturnedInit:Example)) { source.append("return ((") }
     source.append(body)
+    if (example == (BoundInit:Example) || example == (ReturnedInit:Example)) {
+        source.append("))")
+    }
     if (arm) { source.append(" }") }
     const ref text = make String(source)
     const ref input = text_bytes(text) where [here -> W]
@@ -339,6 +360,8 @@ export proc check_methods() -> void {
     init_text.append("[arg P, C -> P] action z:[P -> D] in G) -> D {} }}")
     const ref initialization = make String(init_text)
     round_trip(initialization, InPlace:Example)
+    round_trip(initialization, BoundInit:Example)
+    round_trip(initialization, ReturnedInit:Example)
     const ref outer = make StringBuilder()
     outer.append("(_) => { outer(")
     outer.append(initialization)

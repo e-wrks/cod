@@ -53,12 +53,12 @@ func parameters(parts:ContractParts in N, ptr first:const Parameter in N)
 
 # Follow only written parentheses. Other expressions can also have a
 # child. In particular, leave operator chains for the defining vocabulary.
-func argument_value(parts:ContractParts in N, value:const Expression in N) -> void ∀[owner N] {
+func value_contracts(parts:ContractParts in N, value:const Expression in N) -> void ∀[owner N] {
     case value.kind of {
         Group -> {
             case value.child of {
                 null -> { assert false }
-                ref inner:const Expression in N -> { argument_value(parts, inner) }
+                ref inner:const Expression in N -> { value_contracts(parts, inner) }
             }
         }
         Callback -> {
@@ -81,7 +81,7 @@ func argument_contracts(parts:ContractParts in N, ptr first:const Argument in N)
         case cursor of {
             null -> { return }
             ref arg:const Argument in N -> {
-                argument_value(parts, arg.value)
+                value_contracts(parts, arg.value)
                 cursor = arg.next
             }
         }
@@ -151,11 +151,7 @@ export func installations(parts:ContractParts in N, ptr first:const Statement in
                 }
                 case item.value of {
                     null -> {}
-                    ref value:const Expression in N -> {
-                        if (value.kind == (Initialization:ExpressionKind)) {
-                            callback_contracts(parts, value.arguments, value.literal)
-                        }
-                    }
+                    ref value:const Expression in N -> { value_contracts(parts, value) }
                 }
                 case item.group of {
                     null -> {}

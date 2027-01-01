@@ -252,6 +252,12 @@ def contracts(command, path):
                      "wrap(7, (((x) => {{ LOCAL }})), 8)",
                      "wrap(((init t() (x) => {{ LOCAL }})) -> op)",
                      "wrap(((init t() (x) => {{ LOCAL }})))()",
+                     "val op <- ((init t() (x) => {{ LOCAL }}))",
+                     "return ((init t() (x) => {{ LOCAL }}))",
+                     "val op <- ((x) => {{ LOCAL }})",
+                     "return (x) => {{ LOCAL }}",
+                     "return (init t() (x) => { {{ LOCAL }}; f() })",
+                     "return (init t() (x) => {{{ LOCAL }; f() }})",
                      "visit() { {{ LOCAL }}; work() }", "visit() {{{ LOCAL }; work() }}"):
             check(call.replace("LOCAL", local), call.replace("LOCAL", marked))
 
@@ -315,6 +321,8 @@ def contracts(command, path):
                            ("defer catch (e) { " + marked + " } finally {", b"unexpected end of input"),
                            ("visit(() => {{ " + bare + " }}, (x:) => {{ " + bare + " }})",
                             b'expected label "parameter type"'),
+                           ("return (init t() (x:) => {{ 7 }})", b'expected label "parameter type"'),
+                           ("val op <- ((x:) => {{ 7 }})", b'expected label "parameter type"'),
                            ("wrap((((x:) => {{ 7 }})))", b'expected label "parameter type"'),
                            ("wrap(((init t() (x:) => {{ 7 }})))", b'expected label "parameter type"'),
                            ("outer(init t() (x:) => {{ 7 }}) (y) => {{ 8 }}", b'expected label "parameter type"'),
