@@ -179,8 +179,8 @@ export func brackets(read:const ConcreteRead in N) -> ptr const BracketSite in N
     return snapshot.brackets
 }
 
-# Newest committed statement first, including gaps below expressions
-# whose enclosing blocks are not yet projected for layout.
+# Newest committed missing payload first. A named field has an
+# expression but no statement that could authorize a statement copy.
 export func payload_gaps(read:const ConcreteRead in N)
     -> ptr const PayloadSite in N ∀[const owner N] {
     const ref snapshot = snapshot_of(read)
@@ -679,9 +679,9 @@ func collect_sections(draft:Protection in N, unit:const Unit in N, snapshot:cons
     return false
 }
 
-# Both heads point to the latest statement. Restore source order while
-# requiring the same statement and child on both paths. An omitted
-# callback body leaves an unmatched site even with no diagnostics.
+# Restore source order while requiring the same statement and child
+# on both paths. A field or an omitted callback body leaves an
+# unmatched site even with no diagnostics.
 func order_sections(draft:Protection in N, ptr latest:const PayloadSite in N)
     -> bool ∀[owner N] {
     ptr sites:const PayloadSite in N = latest
@@ -696,7 +696,7 @@ func order_sections(draft:Protection in N, ptr latest:const PayloadSite in N)
                     ref site:const PayloadSite in N -> {
                         const ref kept = section.fragment
                         if (site.statement is not kept.statement ||
-                            site.statement.value is not kept.missing) return false
+                            site.missing is not kept.missing) return false
                         sites = site.prior
                     }
                 }

@@ -1037,7 +1037,7 @@ See CoD v0.13.1 [commitment](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spe
 and [reference identity](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#reference-identity).
 
 After collection, `payload_gaps(read)` exposes the committed head,
-latest statement first. The [reader](../compiler/Concrete.cod) also
+latest missing payload first. The [reader](../compiler/Concrete.cod) also
 prepends each proposed section as it walks the source. One pass can
 now restore source order and compare both lists. Require the same
 statement and the same empty child by identity at each step. A
@@ -1047,17 +1047,42 @@ site. Both builds refuse it. A direct `if` group with verified joins
 keeps its protected bytes in both builds. See the [observer](../workloads/ffe/Payloads.cod)
 and [command comparisons](../workloads/README.md#format-a-file).
 
+### Retain the selected field value
+
+In `return make Box { x <- ; }`, `initializer_source` calls `payload`
+without a statement. At [#1363](https://github.com/e-wrks/cod/pull/1363)
+the command refused this input but a private build suppressing
+initializer registration turned `x <- ;` into `x <-;`.
+
+A name and marker alone cannot establish a field. In
+`make Box { x <- 7, 8 }` the comma makes the first input positional.
+[prepend_write](../compiler/Grouping.cod) restores the name and
+operator to the ungrouped chain. Its argument has no label or marker.
+The [grammar](../compiler/Parser.cod) resolves that branch before it
+builds a named argument. Only after appending the named argument does
+`initializer` pass its actual `value` to `remember_payload`. A later
+field and an exception field take the same path.
+
+Use one committed list for statements and fields. Each site requires
+the selected empty expression. For a statement also retain the
+statement itself. A field keeps its name and marker on the argument.
+The [observer](../workloads/ffe/Payloads.cod) compares its value to
+the retained expression by [identity](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#reference-identity).
+An absent statement cannot authorize a statement copy. Both builds
+now withhold output for the missing field, including when it follows
+an otherwise protected declaration. This step leaves the enclosing
+field boundaries unformatted.
+
 **Remaining gates.** A malformed piece, unclassified tail, missing
 postfix bracket close or retained missing routine input close already
 withholds layout structurally. Outside structural coverage, `covered`
 can still veto layout on an unmatched report. `completed` checks the
 parser outcome and EOF. `placement_only` still uses registration state.
 
-In `return make Box { x <- ; }`, `initializer_source` calls `payload`
-without a statement. The field's missing value belongs to an argument.
-It supplies no statement site. The command currently refuses that
-input but suppressing registration can still turn `x <- ;` into
-`x <-;`. Keep the [diagnostic independence requirement](#derive-protection-from-committed-syntax)
+In `make Box { x <- , 7 }` the chain lacks an operand. Suppressing
+only the `MissingOperand` registration in a private build can still
+change the result from refusal to `x <-, 7`. Follow the actual chain
+before grouping. Keep the [diagnostic independence requirement](#derive-protection-from-committed-syntax)
 open until recovery coverage can replace the remaining checks.
 
 ### Observe a missing initializer inside a routine
