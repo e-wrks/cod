@@ -3048,6 +3048,27 @@ export func walk(graph:Functions in G, entry:const ReachedText in N, call:const 
     return nullable_result(graph, entry, call, edge, null in N)
 }
 
+# A lookup like find(sources, query.path, package) keeps its result
+# in a local pointer. Prepare the call once at that declaration.
+func link_initializer(facts:const Computation in N, link:const ProductReceipt in N, initial:const Expression in N)
+    -> bool ∀[const owner N] {
+    case link.call of {
+        null -> { return initial.kind == (Field:ExpressionKind) }
+        ref call:const Application in N -> {
+            if (call.expression is not initial || !unspecialized(call)) return false
+        }
+    }
+    case link.owner_input of {
+        null -> { return false }
+        ref arg:const CallInput in N -> {
+            case arg.forwarded of {
+                null -> { return false }
+                ref input:const CallInput in N -> { return case formal(facts, input) of { null -> false; _ -> true } }
+            }
+        }
+    }
+}
+
 # The nullable result carries an offset in its checked owner. Prepare
 # the full activation so a nested rejection can bypass this result.
 func nullable_result(graph:Functions in G, entry:const ReachedText in N, call:const Application in N,
@@ -3078,10 +3099,11 @@ func nullable_result(graph:Functions in G, entry:const ReachedText in N, call:co
                 null -> {}
                 ref link:const ProductReceipt in N -> {
                     case link.prior of { null -> {}; _ -> { return null in G } }
-                    case link.call of { null -> {}; _ -> { return null in G } }
                     case link.slot.declaration.value of {
                         null -> { return null in G }
-                        ref initial:const Expression in N -> { if (initial.kind != (Field:ExpressionKind)) return null in G }
+                        ref initial:const Expression in N -> {
+                            if (!link_initializer(actions.facts, link, initial)) return null in G
+                        }
                     }
                 }
             }
