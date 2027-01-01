@@ -7,6 +7,7 @@ using "pcl" ByteSpan
 using "./Syntax.cod" {
     Unit, Routine, MethodGroup, Parameter, ArgumentDemand, HereInput, Knowhow, KnowhowOperation,
     Statement, Block, InstallationSite, LocalMethod,
+    MethodArms, MethodArm, ArmBody { BracedMethod, BareMethod },
 }
 
 export enum ContractPart:UInt8 { Ordinary, Written, Insert, Inside, Action, Label }
@@ -84,6 +85,25 @@ export func installations(parts:ContractParts in N, ptr first:const Statement in
     }
 }
 
+# A result-bearing arm has patterns. Only a braced body supplies a
+# statement list here. A bare expression may end in a call before ';'.
+func method_bodies(parts:ContractParts in N, ptr first:const MethodArm in N)
+    -> void ∀[owner N] {
+    ptr cursor:const MethodArm in N = first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref arm:const MethodArm in N -> {
+                case arm.body of {
+                    BareMethod {} -> {}
+                    BracedMethod { const ref body = block } -> { installations(parts, body.body) }
+                }
+                cursor = arm.next
+            }
+        }
+    }
+}
+
 func routines(parts:ContractParts in N, ptr first:const Routine in N) -> void ∀[owner N] {
     ptr cursor:const Routine in N = first
     while (true) {
@@ -97,6 +117,10 @@ func routines(parts:ContractParts in N, ptr first:const Routine in N) -> void �
                         parameters(parts, ctor.parameters)
                         installations(parts, ctor.body.body)
                     }
+                }
+                case routine.arms of {
+                    null -> {}
+                    ref list:const MethodArms in N -> { method_bodies(parts, list.first) }
                 }
                 case routine.block of {
                     null -> {}

@@ -118,8 +118,17 @@ methods on module and ordinary body statement lists, including explicit
 group and alternative blocks. For each [committed case list](#keep-case-boundaries),
 send every present arm body to the same statement walk. Each nested
 list supplies its own site, even when two arms bind the same spelling.
-Installations reachable only through grouped result-bearing method arms,
-handlers or expression bodies remain outside this walk.
+
+For [result-bearing methods](#preserve-the-method-boundary), follow
+`Routine.arms` in source order. Pass each `BracedMethod` block to the same
+walk. A bare call before a semicolon supplies no statement list. Continue
+to the next arm even when it starts with a typed head. Keep constructor
+inputs and bodies on their own `Routine.methods` path.
+
+Installations reachable only through handlers or expression bodies remain
+outside the walk. For example, a local method in a protected `try` block
+gets its marker. The same signature inside `catch` or `finally` can
+still retain an omitted marker.
 
 A list can close before a later syntax error. The [concrete reader](../compiler/Concrete.cod)
 checks for success at exact EOF with at most placement findings before
