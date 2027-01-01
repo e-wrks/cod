@@ -184,13 +184,20 @@ spellings, an ordinary first operand, a comment after the list opener
 and an initialization with a trailing callback. A missing later label
 must withhold the replacement.
 
+For `visit([{{ ... }}, [{ ... }]])` check the single call argument,
+both array literal nodes without a head and each element in order.
+Compare the two independent marker sites, a named return containing
+an array, a final comma and an initialization element. Keep `table[...]`
+and a following `[0]` separate. A missing closing bracket must withhold
+the replacement even before a result label.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [362f2bbd](https://github.com/e-wrks/cod/tree/362f2bbd2ea63f4150a21eb2869764d4de57fe98)
+At [6ca8a10b](https://github.com/e-wrks/cod/tree/6ca8a10bf6c0cfc0e360ece50022fd20de6d3599)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained

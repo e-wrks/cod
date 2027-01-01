@@ -211,8 +211,18 @@ second operand supplies a full scope. Keep a comment between the
 list opener and the first operand. The list has no trailing callback.
 A missing later label damages the read and withholds the whole replacement.
 
-The elements of `[7, {{ ... }}]` can still lack the local marker.
-Calls outside the returned chains also remain outside this traversal.
+For an [array literal](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#choosing-the-subject)
+such as `[7, {{ ... }}]`, the [reader](../compiler/Grouping.cod) supplies
+`ArrayLiteral.arguments` with no preceding head. Follow the same operand
+list walk, including nested arrays. In `visit([{{ ... }}, [{ ... }]])`
+the call has one argument, the outer array has two elements, and the
+inner array has one. Each block keeps its own scope.
+
+In `table[...]` the brackets have a head. Leave the postfix step to
+the existing chain, including a trailing `[0]` on an array literal.
+A local marker can still be missing behind that step or inside
+`make Box({{ ... }}, 7)`. Calls outside the returned chains also remain
+outside this traversal.
 
 A list can close before a later syntax error. The [concrete reader](../compiler/Concrete.cod)
 checks for success at exact EOF with at most placement findings before
