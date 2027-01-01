@@ -10,9 +10,9 @@ None.
 
 - **In progress** `ffe` — [Format a file](workloads/README.md#format-a-file) from its parsed revision. Next preserve the boundary between two methods and a single method with a trailing callback.
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Read and append [each transfer field](compiler/Parser.cod#L3488-L3518) under the list’s owner and publish the policy after closing the list.
-- **Delivered** `prod-compiler` — [Return the original transfer field](compiler/Inventory.md#return-the-original-transfer-field) on incomplete lookahead. A complete path at a list boundary reports the original separator.
-- **Delivered** `prod-compiler` — [Return the leading doclet](compiler/Inventory.md#return-the-leading-doclet) in the caller’s owner. The declaration rule receives its saved span after advancing, or absence without consuming an ordinary token.
+- **In progress** `prod-compiler` — Check the [quiet wildcard expectation](compiler/grammar/Selections.cod#L74-L104) and retain the [choice checkpoints](design/GrammarRules.md#choosing-a-result-and-recovering-a-committed-item) before combining both member alternatives.
+- **Delivered** `prod-compiler` — [Carry alias permission into the explicit member list](compiler/Inventory.md#carry-alias-permission-into-the-member-list). The bounded reader keeps the original name and alias separate or leaves `as` current.
+- **Delivered** `prod-compiler` — [Append each transfer field](compiler/Inventory.md#append-one-transfer-field) under the list’s grant. A rejected second policy leaves the published first policy intact.
 
 ### Proof
 
@@ -26,7 +26,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [5b531884](compiler/Inventory.md#return-the-original-transfer-field) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [6c8cfbdd](compiler/Inventory.md#carry-alias-permission-into-the-member-list) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Format For Ever](design/Parsing.md#format-one-revision) | [At 8bfda9c2](workloads/README.md#format-a-file) a changed path left the original two arguments, comment and revision intact. 176 of 186 sources formatted twice identically. | Read result-bearing method groups and typed callbacks. Ten sources contain overlong spellings. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |

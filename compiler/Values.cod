@@ -3328,6 +3328,7 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
                                     if (!supplied(arg)) return null in G
                                     read.operation_kind <- RelayGroup:ValueAction
                                 }
+                                BoolType -> { if (slot.writable) return null in G }
                                 RuneType -> { if (slot.writable) return null in G }
                                 EnumType -> { if (slot.writable) return null in G }
                                 StringType -> { read.counted <- true }
