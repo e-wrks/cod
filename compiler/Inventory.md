@@ -13,6 +13,53 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Receive the saved diagnostic in recovery
+
+[Recovery](../bundled/pcl/Choice.cod#L420-L449) snapshots a
+diagnostic before calling the recovery group. The group can still
+see the live issue. After a new report, reading the issue in place
+of the snapshot would register the wrong offset and expectation.
+See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Regions.md#graph-edges-and-backing-movement).
+
+At [d781b990](https://github.com/e-wrks/cod/commit/d781b990afc7204d45e550be238b50f93cdf26f9)
+[preparation](Values.cod#L2122-L2149) requires a nonwritable
+[received parameter](checking/Installations.cod#L235-L254) and
+the identical fixed loan on the argument, with matching storage
+widths. [Invocation](Values.cod#L2238-L2272) passes its controller
+and offset. The [entry slot](Values.cod#L416-L431) belongs to this
+invocation. [Unpacking](Values.cod#L166-L169) skips it when restoring
+captures. [Passing it on](Values.cod#L4087-L4104) uses that slot
+even when the issue has the same owner and product type.
+
+A private 129-source observer shortened the declaration loop and
+request producer to cut, require `using` and return a request.
+It omitted the cut restoration and replaced the inner synchronization
+in [recover_one](../bundled/pcl/Parsing.cod#L167-L193) with direct
+registration. Nine emitted variants passed 22,016 comparisons at
+packaged `-O0` and `-O2`, with both owner widths, UTF-8 prefixes,
+shared and separate input, moving storage and each refused reserve.
+On `import`, the original retained the token expectation for
+`using` at the first token even after a custom failure at byte 7.
+Registering both in either order preserved their distinct contents,
+history and count. Successful parsing skipped recovery. Restoring
+the defer alone or the inner synchronization alone still withheld
+output. These are separate remaining uses.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built each pair below. Both commands read all 137
+sources including 24 pcl files through EOF, returned 1 at preparation
+and produced no successor. The shortened protected saves passed at
+both widths. The nine variants ran separately on each revision.
+After the extra pending link, the narrow unit and pending record
+end at 260 bytes and the next request starts at 264.
+
+| Source | Observer | cfe and bytes read | cod and bytes read |
+| --- | --- | --- | --- |
+| [d781b990](https://github.com/e-wrks/cod/commit/d781b990afc7204d45e550be238b50f93cdf26f9) | `bfcfb0e3` | `5a7a2fbc` · 2,441,559 | `0cc8b2f2` · 2,441,541 |
+| [a65829b4](https://github.com/e-wrks/cod/commit/a65829b469ed617a94a2e98375ce8273916b4722) | `f895b49d` | `eb6c673e` · 2,442,782 | `3175fab0` · 2,442,764 |
+| [e0b5fd24](https://github.com/e-wrks/cod/commit/e0b5fd24d61efe6f878bf2273390da9fa3de5794) | `9b01c2f4` | `9579dadb` · 2,443,032 | `4600c478` · 2,443,014 |
+
 ### Forward the draft through a supplied group
 
 [Bracket arguments](Parser.cod#L329-L337) use a draft passed
