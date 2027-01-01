@@ -6,7 +6,7 @@ using "bytes" { ByteOffset, ByteLength }
 using "pcl" { ByteSpan, SourceBytes }
 using "string/Builder.cod" StringBuilder
 using "./Message.cod" literal
-using "./GroupCalls.cod" { product_role, record_role, captures_result, supplier_roles, uses_receipt, call_width, captured_layout, initial_handler, invoked_site, supply_position, view_position, uses_local, saved_link, shares_supply, shared_pointer }
+using "./GroupCalls.cod" { product_role, record_role, captures_result, supplier_roles, discarded_call, uses_receipt, call_width, captured_layout, initial_handler, invoked_site, supply_position, view_position, uses_local, saved_link, shares_supply, shared_pointer }
 using "./ResultSlots.cod" { ComponentIndex, component_index, AlternativeIndex, Part, position, variant_index }
 using "./Spelling.cod" { text_bytes, copy_bytes, same }
 using "./Syntax.cod" { CallbackLiteral, BlockForm, Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
@@ -211,6 +211,10 @@ func unpack_position(graph:Functions in G, fn:Function in G, binder:ByteOffset,
 
 func unpack_binding(graph:Functions in G, fn:Function in G, actions:const Actions in N,
     supply:const CallInput in N, site:ByteSpan) -> bool ∀[owner G, const owner N] {
+    case actions.borrowed of {
+        null -> {}
+        ref receipt:const ViewReceipt in N -> { if (bound_by(receipt.declaration, site)) return true }
+    }
     case supply.captured of {
         null -> { return false }
         ref saved:const CapturedSlots in N -> {
@@ -2167,7 +2171,11 @@ func full_group(graph:Functions in G, entry:const ReachedText in N, site:const B
                                     if (following.kind != (ExpressionStatement:StatementKind)) return null in G
                                     case following.value of {
                                         null -> { return null in G }
-                                        ref expr:const Expression in N -> { if (expr.kind != (Call:ExpressionKind)) return null in G }
+                                        ref expr:const Expression in N -> {
+                                            if (expr.kind != (Call:ExpressionKind)) {
+                                                case discarded_call(receipt) of { null -> { return null in G }; _ -> {} }
+                                            }
+                                        }
                                     }
                                     case following.next of { null -> {}; _ -> { return null in G } }
                                 }
@@ -2647,7 +2655,12 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
             ref actions:const Actions in N -> {
                 case actions.borrowed of {
                     null -> { if (!supplied_slots(graph, fn, actions)) return null in G }
-                    _ -> {}
+                    ref receipt:const ViewReceipt in N -> {
+                        case discarded_call(receipt) of {
+                            null -> {}
+                            _ -> { if (!supplied_slots(graph, fn, actions)) return null in G }
+                        }
+                    }
                 }
             }
         }
@@ -3676,6 +3689,17 @@ func supplied_here(inner:const CallInput in N, facts:const Computation in N) -> 
 }
 
 func supplied_loan(inner:const CallInput in N, loan:const RequiredLoan in N) -> bool ∀[const owner N] {
+    case inner.supplier of {
+        null -> { return false }
+        ref source:const Application in N -> {
+            case source.actions of {
+                null -> {}
+                ref scope:const Actions in N -> {
+                    if (loan.lexical is scope.facts) return loan.declaration.kind == (FixedReference:StatementKind)
+                }
+            }
+        }
+    }
     if (!supplied_here(inner, loan.lexical)) return false
     return case loan.source.destination of {
         null -> false
@@ -3747,6 +3771,7 @@ func supplied_input(graph:Functions in G, facts:const Computation in N, arg:cons
                     if (!supplied(arg)) return null in G
                     read.operation_kind <- RelayGroup:ValueAction
                 }
+                UInt64Brand -> { if (slot.writable) return null in G }
                 BoolType -> { if (slot.writable) return null in G }
                 RuneType -> { if (slot.writable) return null in G }
                 EnumType -> { if (slot.writable) return null in G }
@@ -4211,7 +4236,7 @@ func statement_call(graph:Functions in G, entry:const ReachedText in N, source:c
                         null -> {}
                         ref receipt:const ViewReceipt in N -> {
                             if (!uses_receipt(actions, call, receipt, edge != 0:ByteLength && graph.captured_edge == edge)) return null in G
-                            captured <- true
+                            captured <- case discarded_call(receipt) of { null -> true; _ -> false }
                         }
                     }
                     if (forwarding) {
