@@ -126,7 +126,15 @@ export func bind_target(ctx:Context in N, subject:const ProductReceipt in N, bin
     expr:const Expression in N) -> bool ∀[owner N] {
     case read_slot(ctx, subject, expr) of {
         null -> { return false }
-        ref read:CheckedValue in N -> { read.presence = binding }
+        ref read:CheckedValue in N -> {
+            case local_owner(subject) of {
+                null -> { read.presence = binding }
+                ref input:const CallInput in N -> {
+                    matched_slot(ctx.facts, binding, read, input)
+                    return true
+                }
+            }
+        }
     }
     const ref product = make ProductType in N { product = binding.target }
     local_slot(ctx.facts, binding.name, product, null in N, false)

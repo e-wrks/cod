@@ -1032,10 +1032,12 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                     case selected_link(ctx.facts, env) of {
                         null -> {}
                         ref link:const ProductReceipt in N -> {
-                            if (outer && case ctx.result of { RequiredProduct -> true; _ -> false }) {
-                                return match_product(ctx, check, env, names, link, expr, binding, false)
-                            }
-                            return match_product(ctx, check, env, names, link, expr, binding, outer)
+                            # A match that updates a record can fall through to
+                            # the next statement. Only a final value match
+                            # needs a result on both paths.
+                            val final <- outer && case item.next of { null -> true; _ -> false }
+                            val needs_result <- case ctx.result of { VoidType -> false; RequiredProduct -> false; _ -> true }
+                            return match_product(ctx, check, env, names, link, expr, binding, final && needs_result)
                         }
                     }
                     case item.next of { null -> {}; _ -> { return false } }
@@ -1143,7 +1145,10 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             case env.link of {
                 null -> { if (expr.kind == (PlacedNull:ExpressionKind)) return return_absence(ctx, env, expr) }
                 ref link:const ProductReceipt in N -> {
-                    if (link.lexical is not ctx.facts) return return_link(ctx, env, expr, link)
+                    case ctx.result of {
+                        NullableProduct -> { if (link.lexical is not ctx.facts) return return_link(ctx, env, expr, link) }
+                        _ -> {}
+                    }
                 }
             }
             case env.buffer of {
@@ -1471,11 +1476,12 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                 if (group && !method && item.kind == (ExpressionStatement:StatementKind)) {
                                     if (!positional_call(ctx, check, env, expr)) return null in N
                                     case void_call(check) of { null -> { return null in N }; _ -> {} }
-                                    # Let the ordinary return check handle the following
-                                    # result, including a placed absence or an enum.
+                                    # The list can finish by writing the closing
+                                    # position before returning the same record.
                                     more <- case item.next of {
                                         null -> false
-                                        ref next:const Statement in N -> next.kind == (Return:StatementKind)
+                                        ref next:const Statement in N ->
+                                            next.kind == (Return:StatementKind) || next.kind == (ValueTransfer:StatementKind)
                                     }
                                 } else {
                                     case item.kind of {

@@ -1404,6 +1404,25 @@ func component_read(ctx:Context in N, origin:const CallInput in N)
 # Ordinary parameters use their effective rows. A component already
 # has a read and uses its selected product in the same scope.
 # A stored field and an accessor cannot both provide this name.
+func uncontested(ctx:const Context in N, slot:const ValueSlot in N, label:ByteSpan)
+    -> bool ∀[const owner N] {
+    ptr cursor:const MemberMethod in N = null
+    case receiver_rows(ctx, slot) of {
+        null -> {}
+        ref rows:const ReceiverMethods in N -> { cursor = rows.first }
+    }
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref method:const MemberMethod in N -> {
+                if (method.accessor && matches(method.spelling, ctx.source, label.first, label.past)) return false
+                cursor = method.next
+            }
+        }
+    }
+    return false
+}
+
 func product_read(ctx:Context in N, expr:const Expression in N, base:const Expression in N,
     label:ByteSpan, slot:const ValueSlot in N, arg:const CallInput in N, readonly:bool, ptr read:const CheckedValue in N)
     -> ptr const CheckedValue in N ∀[owner N] {
@@ -1419,21 +1438,8 @@ func product_read(ctx:Context in N, expr:const Expression in N, base:const Expre
                 }
                 _ -> {}
             }
-            ptr cursor:const MemberMethod in N = null
-            case receiver_rows(ctx, slot) of {
-                null -> {}
-                ref rows:const ReceiverMethods in N -> { cursor = rows.first }
-            }
-            while (true) {
-                case cursor of {
-                    null -> { return member_value(ctx, expr, label, product, arg, readonly, null in N, null in N, slot.matched_field) }
-                    ref method:const MemberMethod in N -> {
-                        if (method.accessor && matches(method.spelling, ctx.source, label.first, label.past)) return null in N
-                        cursor = method.next
-                    }
-                }
-            }
-            return null in N
+            if (!uncontested(ctx, slot, label)) return null in N
+            return member_value(ctx, expr, label, product, arg, readonly, null in N, null in N, slot.matched_field)
         }
     }
 }
@@ -1521,9 +1527,18 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
                 null -> {}
                 ref receiver:const ProductMatch in N -> {
                     if (use.binder.first == receiver.binding.name.first && use.binder.past == receiver.binding.name.past) {
-                        ctx.local = use.next
-                        return member_value(ctx, expr, label, receiver.product, receiver.subject.owner_input,
-                            receiver.binding.readonly, null in N, receiver, null in N)
+                        case product_member(ctx.source, receiver.product, label) of {
+                            null -> {}
+                            _ -> {
+                                case visible_slot(ctx.facts, use.binder) of {
+                                    null -> { return null in N }
+                                    ref slot:const ValueSlot in N -> { if (!uncontested(ctx, slot, label)) return null in N }
+                                }
+                                ctx.local = use.next
+                                return member_value(ctx, expr, label, receiver.product, receiver.subject.owner_input,
+                                    receiver.binding.readonly, null in N, receiver, null in N)
+                            }
+                        }
                     }
                 }
             }
@@ -1862,7 +1877,19 @@ func transfer(ctx:Context in N, dest:const Expression in N, rhs:const Expression
             case operand(ctx, rhs) of {
                 null -> { return false }
                 ref right:const CheckedValue in N -> {
-                    if (left.operation_kind != (ReadBits:ValueAction)) return same_scalar(left.target, right.target)
+                    if (left.operation_kind != (ReadBits:ValueAction)) {
+                        case left.target of {
+                            ProductType -> {
+                                case left.projection of {
+                                    null -> { return false }
+                                    ref path:const Projection in N -> {
+                                        if (path.field.declaration.mode != (Plain:FieldMode)) return false
+                                    }
+                                }
+                            }
+                            _ -> { return same_scalar(left.target, right.target) }
+                        }
+                    }
                     if (!copy_source(right) || !word_pair(ctx.entry, left.target)) return false
                     case left.target of {
                         ProductType { const ref a = product } -> {
