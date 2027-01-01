@@ -216,7 +216,8 @@ proc result_type(draft:Draft in N, source:const SourceBytes in I, run:ParseSessi
             draft.result_raw = word
             advance(source, run, token)
         }
-        val mode_word <- spells(source, token, "ref") || spells(source, token, "ptr") || spells(source, token, "val")
+        val mode_word <- spells(source, token, "ref") || spells(source, token, "ptr") ||
+            spells(source, token, "val") || spells(source, token, "view")
         # A type named exception is ordinary unless followed by the
         # owning result colon. Keep that colon with the mode, as for own region.
         val holder <- spells(source, token, "exception")
@@ -4809,6 +4810,21 @@ proc declaration(here committed(ref request:Request in N) -> void,
         }
         if (misplaced || quantifier(r.source, r.token)) {
             binder_clause(r, clause, draft)
+        }
+    }
+    # The clause after the result can establish a generic function.
+    # Keep the written mode separate from its type and from a view binder.
+    case draft.result_mode of {
+        null -> {}
+        ref mode:const ByteSpan in N -> {
+            if (named(r.source, mode.first, mode.past, "view") &&
+                (r.at("{") || r.at("of"))) {
+                val generic <- case draft.binders of { null -> false; _ -> true }
+                if (procedure || !generic) {
+                    reject(r.source, r.run, r.issue, r.token, Label:Expectation,
+                        "bodyless declaration or generic function")
+                }
+            }
         }
     }
     # A direct procedure signature without a body declares the
