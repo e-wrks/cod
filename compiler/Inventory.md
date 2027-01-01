@@ -18,7 +18,7 @@ the seed translator and the production compiler each build and run?
 [read_module](Revision.cod#L130-L166) installs diagnostic progress
 for one module. A child read starts with its own flags. After the
 child returns, its diagnostic must not turn the parent into the
-source of the error. See [module progress](../design/Parsing.md#L2289-L2305)
+source of the error. See [module progress](https://github.com/e-wrks/cod/blob/1f3db47c9522b3ce7fa8178d155f4e0c3de01f54/design/Parsing.md#L2303-L2319)
 and CoD v0.13.1 [Symbol declarations and installations](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#symbol-declarations-and-installations).
 
 At [eaaddeac](https://github.com/e-wrks/cod/commit/eaaddeac0ece6c8895ceae58a5cb9830a38859ad)
