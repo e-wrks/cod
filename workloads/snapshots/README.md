@@ -1,6 +1,6 @@
 # Reusing a working diagnostic
 
-[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 diagnostic operations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#direct-child-selections)
+[Example expectations](../README.md#retained-cod-examples) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 diagnostic operations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#direct-child-selections)
 
 [Save.cod](Save.cod) calls [Diagnostic.snapshot_failure](../../bundled/pcl/DiagnosticStorage.cod)
 before reusing the working header. The method reserves a separate header
@@ -15,7 +15,7 @@ another snapshot through the first readonly result.
 | Working issue | Offset 12 after the caller clears the custom message |
 
 [The program](__main__.cod) prints `1 5 3 9 4 12`, one number per line.
-[The checks](../positions/check.sh) change the final working offset to 16.
+[The checks](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) change the final working offset to 16.
 Only the last result changes.
 
 ## Why the saved header survives

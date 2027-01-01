@@ -1,6 +1,6 @@
 # Look up complete operator tokens
 
-[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.8 byte positions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
+[Example expectations](../README.md#retained-cod-examples) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.8 byte positions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
 
 [Lookup.cod](Lookup.cod) keeps one grammar alive while each call to
 `lookup` copies a separate UTF-8 revision into its own source storage.
@@ -19,7 +19,7 @@ The client prints `1 0 1 2 3 17 41`.
 - Reading back through the table gives ranks 17 and 41. Changing the
   second row leaves the other two ranks and their associativity intact.
 
-The [repeatable checks](../positions/check.sh) change the fill to 29 and
+The [repeatable checks](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) change the fill to 29 and
 expect only the printed 17 to change. A separate edit writes to row 3
 with a division by zero on the right. The [destination bounds check](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Collections.md#bounds-and-indexed-destinations)
 fails before the division runs.

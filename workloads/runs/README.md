@@ -1,6 +1,6 @@
 # Revisit two live parser runs
 
-[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.8 byte positions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
+[Example expectations](../README.md#retained-cod-examples) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.8 byte positions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
 
 [Parse.cod](Parse.cod) checks the terminator of a nonempty record. A missing
 semicolon registers an unexpected end at the byte limit. The grammar then
@@ -13,7 +13,7 @@ After both runs, the caller finishes each session again.
 | α | 32 | 2 | 2 |
 | 界🚀 | 64 | 7 | 7 |
 
-The program prints `2 7 2 7`. [The checks](../positions/check.sh) append
+The program prints `2 7 2 7`. [The checks](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) append
 the semicolon byte to the second input. Its bundle is then empty and the
 program prints `2 0 2 0`. Zero denotes an empty bundle for this client.
 

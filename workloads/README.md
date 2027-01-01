@@ -1,46 +1,60 @@
-# Build and verify the Lean seed and its clients
+# Compiler workloads
 
-> For current [production builds and launch comparisons](../design/Building.md#run-the-seed-built-readers)
-> use the [CoD seed translator](../design/HaskellSeed.md). The Lean material below is historical.
+[Production builds](../design/Building.md#run-the-seed-built-readers) · [Board](../README.md#current-work) · [Reader coverage](../compiler/Inventory.md)
 
-The [Lean seed](../design/LeanSeed.md) translates trusted CoD to C.
-[Run the workloads](#run-the-first-caller) to try it locally or
-[verify a committed change](#verify-a-committed-frontend-change) in a clean archive.
-[Exercise the earlier production entries](https://github.com/e-wrks/cod/blob/360ba09dcacc3d4c5a25a15f8ed6fb5a17af0ccb/design/Building.md#run-the-seed-built-readers) at that revision. See the [project board](../README.md#milestones) for production coverage.
+## Check the production path
 
-The [CoD source-position code](../compiler/SourcePosition.cod) indexes a UTF-8 revision
-and locates both endpoints of a selected span. It uses the [public pcl operations](../bundled/pcl/README.md).
-A [bounded Rune probe](runes/README.md) uses the same source type.
-The [contract client](contracts/README.md) holds a readonly
-reference in a sum and checks the selected payload across region growth.
-The [production reader inventory](../compiler/Inventory.md) records which
-syntax the compiler reads, how its own dependency edit is diagnosed and
-what remains live after a read.
+From the repository root on x86-64 Linux, prepare [the packaged native tools](../tools/README.md)
+and [Stack and GHC](../translator/README.md#prepare-ghc). Use the same environment
+for the following commands. The [trusted input policy](../translator/README.md#acceptance-for-trusted-inputs)
+describes what each comparison establishes.
 
-## Run the first caller
-
-From the repository root, use Elan with the [pinned Lean 4.37.1](../lean-toolchain)
-and a host C11 compiler. The declaration client also needs POSIX file input. No previous CoD compiler is needed.
-
-```sh
-(
-    set -eu
-    work=$(mktemp -d)
-    trap 'rm -rf "$work"' EXIT
-    lake build
-    for example in positions indexed revisions runes predicates unicode lines state expectations snapshots registration bundles runs failures fixities checkpoint choice bytes builder render output display stream context manifest operators slots groups expressions results actions rules syntax worlds; do
-        .lake/build/bin/cod-lean . "workloads/$example/__main__.cod" > "$work/$example.c"
-        cc -std=c11 -O1 "$work/$example.c" -o "$work/$example"
-        "$work/$example"
-    done
-    .lake/build/bin/cod-lean . workloads/declarations/__main__.cod > "$work/state.c"
-    cc -std=c11 -O1 -D_POSIX_C_SOURCE=200809L -include "$work/state.c" \
-        bundled/os/file/InputPosix.c -o "$work/state"
-    "$work/state"
-)
+```bash
+translator/toolchain build
+exe="$(translator/toolchain path --local-install-root)/bin/cod-seed-translator"
+python3 -EB translator/check-sources.py "$exe"
+python3 -EB translator/check-meaning.py "$exe"
+python3 -EB translator/check-launch.py "$exe"
+python3 -EB translator/check-delivery.py "$exe"
+python3 -EB workloads/native-cxx/check.py
+python3 -EB workloads/launch/commands.py "$exe"
 ```
 
-### Expected results
+[Source discovery](../translator/check-sources.py) follows the actual command roots.
+[Meaning](../translator/check-meaning.py) and [launch](../translator/check-launch.py)
+exercise selected calls and providers, including [RequireOperand](projects/types/RequireOperand.cod).
+[Delivery](../translator/check-delivery.py) links [Fault.c](delivery/Fault.c) to test
+partial writes and failures. The [native client](native-cxx/check.py) links
+C11 and C++20 through the same toolchain. The [command comparison](launch/commands.py)
+builds both readers in temporary directories. It checks the full reads and
+then executes bounded inputs through immediate and saved delivery.
+Use [the command build](../design/Building.md#run-the-seed-built-readers)
+to keep the executables. Both commands still stop at preparation when
+asked to compile all their own sources.
+
+At [the retirement revision](https://github.com/e-wrks/cod/tree/7b2513a97043edca08b67efe29cfe518b585492b)
+two clean builds reproduced the [verified translator](../translator/README.md)
+(`567c1add`). At `-O2` the resulting `cfe` and `cod` matched the binaries
+from [the preceding build](https://github.com/e-wrks/cod/pull/1220).
+Each read 137 sources including 24 pcl files through EOF, respectively
+2,307,956 and 2,307,938 bytes. The comparisons above passed.
+
+For grammar work, [prepare project inputs](projects/README.md) or
+[check Unicode data](../bundled/pcl/README.md#unicode-data) separately.
+Run the relevant real callers and compare their expected behavior.
+Keep the [bootstrap stages](../design/HaskellSeed.md#evidence-for-each-stage) separate.
+
+## Retained CoD examples
+
+The examples below describe expected results from the
+[earlier workload suite](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/README.md#expected-results).
+Use the [archived build records](../design/LeanSeed.md) for those measurements.
+At [7b2513a9](https://github.com/e-wrks/cod/tree/7b2513a97043edca08b67efe29cfe518b585492b)
+the verified Haskell translator stopped at the same sites as before removal
+on all 44 retained workload entry files. For example, the Unicode entry
+uses `behave @print` and the positions entry receives several named results.
+These standalone clients remain examples for compiler work. The runnable
+comparisons above use selected sources and their own observers.
 
 Each program prints one number per line. The [original caller](positions/README.md)
 prints `1 5 2 8` from supplied line starts. The [indexed caller](indexed/README.md)
@@ -109,120 +123,5 @@ The [file-backed compiler client](sources/README.md) reads revisions
 of the checkpoint definitions and the actual compiler syntax declarations.
 The [project reader](projects/README.md) follows operator selections
 from disk and prints `10` after a dependency edit.
-The [bootstrap assessment](booter/README.md) changes the source lookup
-caller and a library helper on a fixed translator. The [billing smoke
-test](booter/billing/README.md) separately checks the selected arithmetic.
 The [delivery workload](delivery/README.md) reads two damaged initializers
-and checks both findings after the second diagnostic write fails. Run
-`workloads/positions/check.sh` for two independent builds, edits and failure cases.
-
-## Run all seven LLVM providers
-
-The [approved version](../design/Building.md#llvm-version-policy) is
-23.1.7. To reproduce the linux-64 environment from conda-forge, choose
-a new prefix outside the checkout. From the repository root run
-
-```sh
-prefix="$HOME/.local/cod-llvm-23.1.7"
-micromamba create --no-rc -y -p "$prefix" --override-channels -c conda-forge \
-    llvmdev=23.1.7 llvm-tools=23.1.7 libllvm23=23.1.7 clang=23.1.7 clang-23=23.1.7
-lake build
-LLVM_CONFIG="$prefix/bin/llvm-config" workloads/booter/providers.sh .lake/build/bin/cod-lean
-```
-
-The [launcher](booter/providers.sh) checks the versions of `llvm-config`
-and Clang in its reported binary directory. It rebuilds each provider
-in a fresh directory and fails if any check fails or a tool is missing.
-You can also pass the path to a [verified matching seed](#verify-a-committed-frontend-change).
-To compare two clean seed builds and run the providers on the compared
-translations, use `LLVM_CONFIG="$prefix/bin/llvm-config" workloads/verify.sh HEAD milestone`.
-
-Both commands set the loader path only during provider checks. For
-individual Python clients, put the exports and command in a subshell.
-The system C compiler can link the projection and word hosts even
-when the loader cannot find `libLLVM.so.23.1` at launch.
-
-```sh
-(
-    export LLVM_CONFIG="$prefix/bin/llvm-config"
-    export LD_LIBRARY_PATH="$("$LLVM_CONFIG" --libdir)${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-    python3 workloads/booter/projection/check.py .lake/build/bin/cod-lean
-)
-```
-
-On x86-64 Linux at [f67c5303](https://github.com/e-wrks/cod/tree/f67c5303f49e3cf65eebb2a7baa04ecbd0173a58)
-the launcher ran all seven checks from source with the verified
-[Lean 4.37.1 seed](../design/Bootstrap.md#lean-seed-acceptance-evidence)
-(`4f1b6e35`, SHA-256 prefix). With only `LLVM_CONFIG` set for selection,
-`strace -f -e trace=execve,openat` showed each provider using the selected
-Clang and opening the prefix's `libLLVM-23.so`. The JIT comparison
-checked 4,206 spans at both `-O0` and `-O2` for both cycles and the
-reversed receipt. These checks exercise the individual providers.
-Building a production successor remains [open](../README.md#production-compiler).
-
-## Verify a committed frontend change
-
-From the repository root, select a trusted revision and the
-[scope for the change](../AGENTS.md#choose-verification-for-the-change).
-The launcher reports the resolved commit and tree, extracts a fresh Git
-archive and runs the candidate's own checks. Commit any local edits you
-want to test. The checks use the tools above plus Python 3.9 or newer
-for routine and frontend runs.
-
-```sh
-workloads/verify.sh HEAD routine
-workloads/verify.sh HEAD routine projects declarations syntax
-workloads/verify.sh HEAD frontend
-workloads/verify.sh HEAD milestone
-```
-
-* `routine` defaults to `projects`. An explicit list selects exactly
-  those clients. Add the relevant focused regressions for the change.
-* `frontend` runs `syntax`, `worlds`, `declarations`, `files`, `sources`,
-  `projects` and `roots`. The last uses the bundled reader on each
-  compiler module, workload entry and adjacent workload module as a
-  project root. The clients above exercise live revisions, varying
-  region widths, edits, failure and cleanup. Also inspect the specific
-  layouts and lifetimes affected by the change.
-* `milestone` runs [independent acceptance](positions/check.sh)
-  in the archive, bypassing the cache. The [LLVM projection](booter/projection/README.md),
-  [hand-wired caller](booter/word/README.md), [native lookup](booter/jit/README.md),
-  [line lookup](booter/line/README.md), [position renderer](booter/decimal/README.md),
-  [diagnostic renderer](booter/header/README.md) and
-  [payload copy](booter/payload/README.md) always participate
-  in the translation comparison. Without a configured or discoverable `llvm-config`
-  the script reports those entries as translated only. With one, the
-  [provider checks](#run-all-seven-llvm-providers) require the approved pair.
-  Run the stage's end-to-end callers too.
-
-For a revision from before the move, run its own launcher. It expects
-the scripts inside that revision at their original paths. For example,
-from the current checkout run this command for [#840](https://github.com/e-wrks/cod/pull/840).
-
-```sh
-git show 0432f619:examples/verify.sh | sh -s -- 0432f619 routine worlds
-```
-
-Every selected client is translated again, compiled as strict C11 and
-run with fresh inputs. Only the Lean seed can be reused. The
-[builder](build_seed.py) resolves the candidate's Elan pin and
-keys the build by its Lean sources and configuration, build recipe,
-host and toolchain contents. It builds twice in separate clean roots
-on a miss, compares generated C byte for byte and publishes only after
-the native checks succeed. The two executable digests and original
-paired translation digests remain in the receipt with the originating
-commit. A hit checks the receipt and the copied executable and reports
-the evidence reused. The checksums detect accidental damage in a trusted
-local checkout. Keep the toolchain stable during a run.
-
-The checkout owner can remove `.lake/verified/` after the last check.
-Run [the cache regression](verify-test.sh) to exercise the
-command against real builds in a disposable local clone, including
-uncommitted changes, incomplete evidence, executable damage and failed
-publication.
-
-## Where to look next
-
-- For covered generic instances and dependency limits, see the [pcl inventory](../bundled/pcl/Inventory.md).
-- For the language contract, use the [CoD v0.11.1 specification](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/README.md) and [release notes](https://github.com/e-wrks/cod-lang/releases/tag/v0.11.1).
-- For the [first production milestone](../design/Building.md), follow the [engineering decisions](../design/README.md) and [contributor instructions](../AGENTS.md). The [C++ seed and booter](https://github.com/e-wrks/cod-seed) remain outside the production build.
+and checks both findings after the second diagnostic write fails.

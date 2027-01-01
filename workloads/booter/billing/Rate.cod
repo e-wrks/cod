@@ -1,7 +1,0 @@
-"""A closed UInt64 expression and the one effect which consumes it."""
-default {}
-
-export enum Arithmetic:UInt8 { Add, Multiply, Subtract }
-export data Calculation { op:Arithmetic, const ref left:const Value, const ref right:const Value }
-export data Value { literal:UInt64, ptr calculation:const Calculation }
-export data Print { const ref input:const Value }

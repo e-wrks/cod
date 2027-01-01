@@ -1,6 +1,6 @@
 # A diagnostic excerpt with one line of context
 
-[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.8 byte positions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
+[Example expectations](../README.md#retained-cod-examples) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.8 byte positions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
 
 [Excerpt.cod](Excerpt.cod) indexes the supplied bytes using the compiler's
 [revision helpers](../../compiler/SourcePosition.cod). It asks
@@ -21,7 +21,7 @@ column 5. The rocket starts at offset 5. The final LF is at offset 10.
 | 12, beyond EOF | 0 | 0 | 12 | 12 | 12 |
 
 On a miss the client retains its initial empty span and zero coordinates.
-The [checks](../positions/check.sh) also move just the second lookup past
+The [checks](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) also move just the second lookup past
 EOF. It fails and leaves the already selected end at 4.
 
 This client lends a writable `ref` to a `ByteOffset` slot. Its type is a [numeric brand](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Storage.md#numeric-brands)

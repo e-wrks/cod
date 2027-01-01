@@ -1,6 +1,6 @@
 # Read a damaged routine
 
-[Run the workloads](../README.md#run-the-first-caller) · [Production parser](../../design/Parsing.md#recover-in-the-expected-role) · [CoD v0.12.1 source](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#delimiters-and-literals) · [pcl bounded input](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#bounded-input)
+[Example expectations](../README.md#retained-cod-examples) · [Production parser](../../design/Parsing.md#recover-in-the-expected-role) · [CoD v0.12.1 source](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#delimiters-and-literals) · [pcl bounded input](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#bounded-input)
 
 The [client](__main__.cod) supplies these UTF-8 bytes with LF after each line.
 
@@ -498,7 +498,7 @@ ranks use this type. Only the [pcl table](../../bundled/pcl/Fixities.cod)
 stores ordinals as `UInt64`. The conversion sites are the vocabulary's
 write to `Fixity.rank` and [Grouping.rank_of](../../compiler/Grouping.cod).
 
-The [build checks](../positions/check.sh) substitute the table size for
+The [build checks](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) substitute the table size for
 the prefix ordinal and a byte offset for the postfix ordinal. Both edits
 now fail before C emission. They used to produce the lower column of
 the first two rows below even at equality.

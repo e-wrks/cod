@@ -1,6 +1,6 @@
 # Production source reader
 
-[Parsing decisions](../design/Parsing.md) · [Project client](../workloads/projects/README.md) · [Production reader builds](../translator/README.md#build-both-production-readers) · [Earlier seed builds](../workloads/positions/check.sh) · [Bundled pcl inventory](../bundled/pcl/Inventory.md)
+[Parsing decisions](../design/Parsing.md) · [Project client](../workloads/projects/README.md) · [Production reader builds](../translator/README.md#build-both-production-readers) · [Current checks](../workloads/README.md#check-the-production-path) · [Earlier builds](../design/LeanSeed.md) · [Bundled pcl inventory](../bundled/pcl/Inventory.md)
 
 [CoD v0.12.1](#reserved-words-and-body-openings) · [Symbolic slice steps](#symbolic-slice-steps) · [Earlier survey](#reader-survey-for-cod-v0110) · [Released syntax and current limits](#released-syntax-and-current-limits)
 
@@ -5942,7 +5942,7 @@ also have a separate preparation path.
 The [launch client](../workloads/launch/commands.py) selects `price`
 as `quote`. For `return 0` the list of nested calls is empty and
 successful. Only a checked return completes that body. Starting the
-list in a failed state lost the [stored result](../design/LeanSeed.md#store-the-checked-status-beside-its-expression)
+list in a failed state lost the [stored result](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#store-the-checked-status-beside-its-expression)
 even after the operand passed. In a separate post-read observer at
 [6bd6bab6](https://github.com/e-wrks/cod/tree/6bd6bab632d8337f3cf45f8ff770b5404e1af936),
 both 32- and 64-bit syntax owners kept `0` and `2147483647` with
@@ -5958,7 +5958,7 @@ Both [readers](../design/Parsing.md#read-words-in-their-grammatical-role)
 test the whole identifier after scanning it, including Unicode continuations.
 All 41 words are unavailable as ordinary names, including fields, binders,
 aliases and the name defined by an accessor. Symbols such as `@return`
-remain available. The seed uses its own [Unicode data](../Seed/CharacterData.lean)
+remain available. The seed uses its own [Unicode data](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/CharacterData.lean)
 generated alongside pcl. No declaration pass needs to revisit type
 spellings on account of a later binder.
 
@@ -6208,7 +6208,7 @@ At [38a96a82](https://github.com/e-wrks/cod/tree/38a96a82f048c32e39a4b7b543f228a
 the [selected body](checking/Bodies.cod) of `compile` checks both
 `utf8_size` calls in the first guard. Each [length comparison](checking/Regions.cod)
 retains the measure, equality family, site and expected `ByteLength`.
-[Disjunction](../design/LeanSeed.md#stored-conditions) keeps both
+[Disjunction](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#stored-conditions) keeps both
 conditions. Only a false left operand reaches the right at execution.
 The order of the collected call sites cannot establish that control flow.
 See CoD v0.11.1 [Symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.11.1/spec/Source.md#symbolic-tokens-and-operations).
@@ -6558,7 +6558,7 @@ all 89 texts. The two sets share 88. Changing the billing provider from
 check](../workloads/launch/commands.py) also breaks the dependency,
 checks both findings and the requesting path, then repairs it.
 
-[Frontend verification](../workloads/README.md#verify-a-committed-frontend-change)
+[Frontend verification](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/README.md#verify-a-committed-frontend-change)
 passed all seven groups, including 223 direct reads. The survey below
 on this revision gave clean outlines and EOF for 65 compiler, 158 workload
 and 68 bundled files. The same four bundled files failed in the project role.
@@ -6574,7 +6574,7 @@ self-hosting unless they affect these inputs.
 
 At [c0251270](https://github.com/e-wrks/cod/tree/c02512701aa83587d3c5965da9db9e0c430baec3)
 a disposable CoD caller built with Lean 4.37.1 seed `aa86d1ce` read the
-following inputs. Use the [frontend roots](../workloads/verify.py#L35-L43)
+following inputs. Use the [frontend roots](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/verify.py#L35-L43)
 for the first two rows and add every `.cod` under `bundled/` as a
 **project** entry for the third.
 
@@ -6975,7 +6975,7 @@ each [field](Syntax.cod) retains one required `TypeUse`. The
 leaves the outer comma or close to the result list. The
 output check at that revision waited for binders. Today a reserved
 word fails at the name. See the [project examples](../workloads/projects/README.md#which-type-belongs-to-the-result-field)
-and the [lookup comparison](../workloads/booter/README.md#assumptions-and-refusals)
+and the [lookup comparison](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/booter/README.md#assumptions-and-refusals)
 that needs to distinguish a scalar from a quantity.
 
 A separate comparison tried 14 field and binder variants with and
@@ -8198,7 +8198,7 @@ The [checked callback in the third row](#catch-a-checked-delivery) also builds.
 
 | Author's edit | First refusal and the required check |
 | --- | --- |
-| In [SourceStorage.cod](https://github.com/e-wrks/cod/blob/c02512701aa83587d3c5965da9db9e0c430baec3/bundled/pcl/SourceStorage.cod#L37) write `source_position(low, offset -> offset, lines[low] -> line_start)`. Translate a fresh entry containing only `using "compiler" read_project`. | 37:72, also with just `using "compiler/Syntax.cod" Unit`. Labelling only the final in-position offset stops at 37:84. Labelling all three in order stops at 37:64. Preserve written evaluation order and supply the saved operands to the selected parameters. Check [line start 7 and offset 9](../design/CorePilot.md#why-does-the-reader-need-this-call) give line 2, byte column 3 and that a damaged dependency is still reported. |
+| In [SourceStorage.cod](https://github.com/e-wrks/cod/blob/c02512701aa83587d3c5965da9db9e0c430baec3/bundled/pcl/SourceStorage.cod#L37) write `source_position(low, offset -> offset, lines[low] -> line_start)`. Translate a fresh entry containing only `using "compiler" read_project`. | 37:72, also with just `using "compiler/Syntax.cod" Unit`. Labelling only the final in-position offset stops at 37:84. Labelling all three in order stops at 37:64. Preserve written evaluation order and supply the saved operands to the selected parameters. Check [line start 7 and offset 9](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/CorePilot.md#why-does-the-reader-need-this-call) give line 2, byte column 3 and that a damaged dependency is still reported. |
 | In [Parameters.cod](https://github.com/e-wrks/cod/blob/c02512701aa83587d3c5965da9db9e0c430baec3/compiler/grammar/signatures/Parameters.cod#L53) write `parameter_list(r -> r, inputs -> inputs)`. Use the same `read_project` entry. | 53:36. An [in-position label](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#argument-binding-and-defaults) needs no permutation. Check the retained inputs and closing delimiter. |
 | Give [with_stderr](https://github.com/e-wrks/cod/blob/c02512701aa83587d3c5965da9db9e0c430baec3/bundled/os/file/StandardError.cod#L24) an inner `here deliver() -> void throws IOException` as well as the existing outer clause. Build [delivery](../workloads/delivery/__main__.cod). | 24:48. The [seed parameter reader](https://github.com/e-wrks/cod/blob/c02512701aa83587d3c5965da9db9e0c430baec3/Seed/Read.lean#L415-L431) stops after the result. Its [callback contract](https://github.com/e-wrks/cod/blob/c02512701aa83587d3c5965da9db9e0c430baec3/Seed/Code.lean#L304-L307) lacks the departure. Check propagation through both brace forms, successful flush and [failed delivery](../workloads/delivery/README.md#failure-controls). |
 
@@ -8214,7 +8214,7 @@ deleting just the inner `IOException` and adding LF and `val n <- ;`
 gave findings at 47 and 99 and reached EOF at 100. This experiment
 checks recovery. The delivery edit also exercises the callback at run time.
 
-Track the [five public library checks](../design/Bootstrap.md#open-caller-checks)
+Track the [five public library checks](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/Bootstrap.md#open-caller-checks)
 against actual uses. An unused library operation can need grammar
 coverage without occurring in the parser build.
 
@@ -8256,7 +8256,7 @@ const ref entry = make PositionalField in N { doclet = doc; target = target; nex
 ```
 
 The verified `7affb7fa` seed stopped at `ptr` at 3919:9 with zero C,
-including with `null in N` as the initializer. The [reader](../Seed/Read.lean)
+including with `null in N` as the initializer. The [reader](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Read.lean)
 filters the commands admitted in an explicit full scope. This refusal
 precedes selection of the initializer. Restoring the call produced
 3,222,607 bytes of C for the same project observer. The local pointer
@@ -8264,7 +8264,7 @@ slot belongs to one invocation. Only its selected span in the syntax
 owner can survive in the field.
 
 At [f670317b](https://github.com/e-wrks/cod/tree/f670317b49cc11a355e77c4976b4b3919cbcc15d)
-the [seed](../design/LeanSeed.md#keep-a-pointer-local-to-one-callback)
+the [seed](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#keep-a-pointer-local-to-one-callback)
 accepts that body directly. The previous seed stopped at 4046:9 on
 this source. Each invocation of the supplier gets a new slot.
 The [outline client](../workloads/declarations/README.md#which-payload-has-a-name)
@@ -8289,7 +8289,7 @@ With a checked input the [receiver](../workloads/delivery/Retry.cod)
 can catch and retry a full invocation. A grouped failure passes through
 that receiver to the supplier. On persistent refusal the full case
 prints 2 then 74 and the group prints only 74. See the
-[selection and cleanup boundary](../design/LeanSeed.md#catch-a-checked-callback-at-its-destination).
+[selection and cleanup boundary](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#catch-a-checked-callback-at-its-destination).
 The [three-opening choice](#a-group-starting-with-a-full-scope) remains open.
 
 The new entry and its helper bring the source survey to 288 files.
@@ -8301,9 +8301,9 @@ The frontend run separately checked all 220 direct project inputs.
 
 At [44906ef0](https://github.com/e-wrks/cod/tree/44906ef08537065b164d76e5ee9092e4b38e2274)
 the Lean 4.37.1 seed `be5ab45d` translated both edits above, separately
-and together. The [binder](../design/LeanSeed.md#bind-written-operands-to-a-selected-signature)
+and together. The [binder](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#bind-written-operands-to-a-selected-signature)
 keeps the written evaluation order. The checked-in calls remain positional
-for the earlier [bootstrap comparisons](../design/CorePilot.md#why-does-the-reader-need-this-call).
+for the earlier [bootstrap comparisons](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/CorePilot.md#why-does-the-reader-need-this-call).
 
 In fresh reader builds vary the call on line 37 of
 [SourceStorage](../bundled/pcl/SourceStorage.cod) from the mixed order
@@ -8338,7 +8338,7 @@ The [unit selection](#selecting-a-measurement-unit) needs the first
 selected span. With `here bundle(site:ByteSpan) -> void` in
 [receive_names](Formation.cod), seed `2248594a` refused the pair of
 byte offsets at the formal. At [f4fea344](https://github.com/e-wrks/cod/tree/f4fea344791f309b0221a4a2efb8f51a77b20149)
-the [callback](../design/LeanSeed.md#pass-a-span-to-a-callback-by-value)
+the [callback](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#pass-a-span-to-a-callback-by-value)
 receives the same snapshot as an ordinary value input. Two clean
 Lean 4.37.1 builds agreed at `f31393c1`. All seven frontend groups
 passed, including the [unit requests](../workloads/projects/README.md#select-units-once-in-each-world)
@@ -8378,7 +8378,7 @@ acquires the run even before learning whether the source is present.
 At [53af51d7](https://github.com/e-wrks/cod/tree/53af51d7cca1a87a8cebeb227beedd82e384fe5b)
 [the caller](https://github.com/e-wrks/cod/blob/53af51d7cca1a87a8cebeb227beedd82e384fe5b/workloads/sources/Read.cod#L57-L86) keeps the outline
 in the source owner and checks it **after** the
-[run has been released](../design/LeanSeed.md#release-the-run-in-its-declaring-full-scope).
+[run has been released](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#release-the-run-in-its-declaring-full-scope).
 The old seed stopped at 66:17. The updated seed ran 478 and 31750.
 Repeating the [survey](#baseline-before-the-checked-callback) gave
 286 clean outlines and 286 project reads through EOF. The same four
@@ -8392,8 +8392,8 @@ the [two comparisons](../workloads/sources/Read.cod#L75-L77)
 verify the original arrays after cleanup. Giving `read_outline` a
 fresh copy of the bytes or a separately built line index passed the
 size, start and declaration checks but failed the corresponding
-[identity check](../design/LeanSeed.md#compare-the-arrays-kept-by-an-outline).
-Repair restored 478 and 31750. The [static image and lexical slot checks](../design/LeanSeed.md#distinguish-two-images-and-recognize-one-borrowed-slot)
+[identity check](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#compare-the-arrays-kept-by-an-outline).
+Repair restored 478 and 31750. The [static image and lexical slot checks](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#distinguish-two-images-and-recognize-one-borrowed-slot)
 separate target identity from a coincident offset or temporary access controller.
 See CoD v0.11.0
 [Reference identity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#reference-identity).
@@ -8759,7 +8759,7 @@ before that same `in` retains a separate site at the introducer.
 Missing arrows and missing `in` still stop the rule.
 
 The binder and type argument rules use their `site` parameters directly
-inside the list callback. The [seed](../Seed/Select.lean) preserves the enum
+inside the list callback. The [seed](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Select.lean) preserves the enum
 type when capturing these immutable values. The binder element receives
 the source, session, diagnostic and token explicitly. Type arguments and
 action inputs borrow them through the reader.
@@ -8780,7 +8780,7 @@ the readonly numeric child from the sign through the numeral. The
 annotation keeps its own label and argument list. Grammar callers
 supply a kind and span to the same operation for a default request
 or an empty syntax site. They still decide when to report a gap.
-[The seed](../Seed/Read.lean) recognizes the dot
+[The seed](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Read.lean) recognizes the dot
 boundaries in its trusted subset and refuses decimal fractions and
 exponents at the numeral. See the [grouping examples](../workloads/syntax/README.md#group-after-reading-the-declarations).
 
@@ -9223,7 +9223,7 @@ field as an ordinary argument remains separate.
 
 [CoD v0.8.6 Calls § Owned callables](https://github.com/e-wrks/cod-lang/blob/v0.8.6/spec/Calls.md#owned-callables)
 requires admission even for an unused rule. For the direct zero-input
-procedure used here, [the seed](../Seed/Supply.lean) checks transitive
+procedure used here, [the seed](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Supply.lean) checks transitive
 body requirements against the declared cap. At a call it requires the
 full ceiling, including private and unused symbols.
 
@@ -9317,7 +9317,7 @@ A later child can inherit the whole of C independently of an earlier
 inclusion. Its siblings then join the ceiling once. An inclusion alone
 introduces no parent edge.
 
-Each formed requirement has one [completed contract](../design/LeanSeed.md#represent-a-formed-requirement).
+Each formed requirement has one [completed contract](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#represent-a-formed-requirement).
 Inclusions in the same world share it on distinct list entries.
 [Formation](Formation.cod) copies the active alternative and its
 references into the receiving world. A zero-input exit has its own
@@ -9976,13 +9976,13 @@ the `@` and the identifier separately. The reader requires an empty input
 list and checks the receiver grant. Writable accessor heads and
 production member lookup and execution remain open.
 
-The [seed](../Seed/Select.lean) selects an exported readonly `@name`
+The [seed](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Select.lean) selects an exported readonly `@name`
 function on the receiver's type. A stored field of the same name
 conflicts during formation. Only an array has an intrinsic `size`.
 A borrowed record or array passes its readonly loan, evaluating any
 subscript once. A flat product received as a parameter, local value,
 lexical value slot or direct call result supplies its value once.
-The [C emitter](../Seed/Emit.lean) keeps that copy live through the call
+The [C emitter](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Emit.lean) keeps that copy live through the call
 and cleanup. It checks the displacement of the product and each field
 before graph loads can read it. The receiver grants no allocation and
 only a bits result leaves the call.
@@ -9997,14 +9997,14 @@ borrowed array and flat value paths.
 For the [v0.8.8 byte operations](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Bytes.md#moving-between-endpoints),
 the seed can extend the selected catalog `(+)` and `(-)` with ordinary
 functions of two distinct UInt64 brands returning one branded word.
-The [reader](../Main.lean) carries the original rank through a prefix
-or separate publication mark. [Formation](../Seed/Form.lean) checks
+The [reader](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Main.lean) carries the original rank through a prefix
+or separate publication mark. [Formation](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Form.lean) checks
 the import grant and merges the contributions to the operator family. Two paths to one
 definition agree. Two different bodies for one operand pair conflict
 even without a call.
 
 For `past - first` on two offsets the intrinsic result is still an
-offset. For `past - count` on an offset and a length, [selection](../Seed/Select.lean)
+offset. For `past - count` on an offset and a length, [selection](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Select.lean)
 uses the ordered operand types and passes the two evaluated values to
 the selected body. The expected result cannot select a different
 method. Symbolic renames, general numeric promotion and mixed compound
@@ -10839,7 +10839,7 @@ through the ordinary [resource selection](../workloads/projects/README.md#follow
 path. A rename preserves the builtin declaration. Selection alone
 does not check the v0.11.0 [exception classifications](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/BuiltinModules.md#standard-exceptions-and-output),
 establish `PostPublishSyncException` as a checked subtype of
-`IOException` or implement wrapper construction. The [Lean seed](../design/LeanSeed.md#select-a-standard-exception-by-its-defining-name)
+`IOException` or implement wrapper construction. The [Lean seed](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#select-a-standard-exception-by-its-defining-name)
 can also select the names but handles only `IOException`.
 
 The installed tree and hash indexes read through their original
@@ -10886,8 +10886,8 @@ reports `)` then `]` at the same byte. Each insertion still fails the read.
 
 ### Repeated reads and cost
 
-The [frontend](../workloads/verify.py) passed with the matching pair
-of Lean 4.37.1 builds. [Independent acceptance](../workloads/positions/check.sh)
+The [frontend](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/verify.py) passed with the matching pair
+of Lean 4.37.1 builds. [Independent acceptance](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh)
 also passed on 025a5d6, including two clean builds and prior pcl cases.
 Repeating the [entry survey](#entry-and-installed-reads) gave 220 clean
 outlines. All 50 compiler files, 41 example entries and 62 other example
@@ -10969,10 +10969,10 @@ The following list records the earlier behavior at 025a5d6.
 ## Integrated reader after the grammar split
 
 At [3bd04c3](https://github.com/e-wrks/cod/tree/3bd04c30e618708049413d540f67aa9c3fde62f9)
-the [frontend run](../workloads/verify.py) rebuilt the clients with the
+the [frontend run](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/verify.py) rebuilt the clients with the
 verified Lean 4.37.1 seed pair from [34fb455](https://github.com/e-wrks/cod/commit/34fb4559a1d4a8d75a69363a7538ae2856c310d1).
 All 153 direct reads passed. The preceding [module cut](https://github.com/e-wrks/cod/pull/595)
-also passed [independent acceptance](../workloads/positions/check.sh).
+also passed [independent acceptance](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh).
 The three intervening fixes recover a missing borrow owner, function
 receiver owner and returned function output. Seed and pcl inputs are
 unchanged. The language reference is CoD v0.8.8.
@@ -11218,5 +11218,5 @@ Backing counts track requested sizes across the generated runtime's `realloc` an
 
 ## Coverage samples at the same revision
 
-* All ten compiler files read cleanly as direct entries. [The entry sample](../workloads/projects/README.md#entry-coverage) read 35 of 39 example entries and 52 of 53 ordinary example modules cleanly. The four affected projects have seven written static array comma sites, four in the manifest alone. The [native suite](../workloads/positions/check.sh) independently builds and runs all 39 clients through the Lean seed.
+* All ten compiler files read cleanly as direct entries. [The entry sample](../workloads/projects/README.md#entry-coverage) read 35 of 39 example entries and 52 of 53 ordinary example modules cleanly. The four affected projects have seven written static array comma sites, four in the manifest alone. The [native suite](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) independently builds and runs all 39 clients through the Lean seed.
 * A separate probe made one fresh project per installed source, requesting a deliberately absent name. Each `__modu__.cod` used its directory spelling. For 37 of 66 requests, the project reached the expected missing-publication diagnostic, including all 25 pcl files and both monad files. The other 29 reported an unusable module. At that revision the limits included explicit enum codes in [ASCII](../bundled/ASCII/__modu__.cod), the procedure symbol declaration in [cod/lang](../bundled/cod/lang/__modu__.cod), broader defaults in [ordering](../bundled/ordering/Vocabulary.cod) and unsatisfied dependencies in [string](../bundled/string/__modu__.cod). All 66 probe requests intentionally fail. Reaching publication lookup alone establishes neither API coverage nor valid executable code.

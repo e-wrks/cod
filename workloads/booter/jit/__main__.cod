@@ -1,4 +1,0 @@
-using "os" exit
-using "./Run.cod" run
-val status <- run()
-exit(status)

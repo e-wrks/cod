@@ -1,6 +1,6 @@
 # Retain a retry hint through failed recovery
 
-[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 backtracking](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#backtracking-at-choice)
+[Example expectations](../README.md#retained-cod-examples) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 backtracking](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#backtracking-at-choice)
 
 The [roadmap](https://github.com/e-wrks/cod-lang/blob/v0.8.5/design/ProductionCompilerRoadmap.md#preserving-diagnostic-hints-after-failed-recovery)
 asks which expectation survives after both a choice and its recovery fail.
@@ -31,7 +31,7 @@ at 0 holds exactly those five bytes and the retry slot is empty. The
 survives alongside the farther frame diagnostic. After `observing`, a subsequent
 empty failure at 0 acquires the hint through `sequence_with_diagnostics`.
 The caller can still read the independent saved header and its original
-labels or custom message. The [edit](../positions/check.sh) adds a digit to
+labels or custom message. The [edit](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) adds a digit to
 the spaced case and changes only the final printed offset, to 18.
 
 The same four inputs also exercise empty success at the recovery byte.

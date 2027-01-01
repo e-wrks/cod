@@ -1,6 +1,6 @@
 # Token bytes in a diagnostic
 
-[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#stored-fields)
+[Example expectations](../README.md#retained-cod-examples) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 stored fields](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Storage.md#stored-fields)
 
 [Report.cod](Report.cod) counts the bytes of token spellings in a
 [diagnostic](../../bundled/pcl/DiagnosticStorage.cod). It copies the
@@ -15,7 +15,7 @@ borrows the selected item under that same owner.
 | A label then the token 界 | 3 |
 | No expectation | 0 |
 
-The [checks](../positions/check.sh) change the first item's kind, then
+The [checks](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) change the first item's kind, then
 clear the diagnostic's head in a separate input. The first edit still
 requires following the link to the second item.
 

@@ -1,6 +1,6 @@
 # Read one Rune within a byte range
 
-[Build and run](../README.md#run-the-first-caller) · [Input](__main__.cod) · [Observer](Probe.cod) · [Decoder](../../bundled/pcl/RuneDecode.cod)
+[Example expectations](../README.md#retained-cod-examples) · [Input](__main__.cod) · [Observer](Probe.cod) · [Decoder](../../bundled/pcl/RuneDecode.cod)
 
 A grammar checking a spelling must stop at its exclusive byte limit, even
 if more bytes are present. The [CoD v0.8.5 bounded input contract](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#bounded-input)
@@ -25,7 +25,7 @@ original offset.
 | [5, 6) | Invalid lead byte | `1 0 5` |
 | [0, 1) | NUL | `2 0 1` |
 
-[The check script](../positions/check.sh) varies only the bounds. Passing
+[The archived check](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) varies only the bounds. Passing
 limit 7 violates the CoD precondition and stops at the assertion before the
 observer prints a result.
 

@@ -1,6 +1,6 @@
 # Look up two spans around an edit
 
-[Run the workloads](../README.md#run-the-first-caller) · [Entry](__main__.cod) · [Interleaved calls](Compare.cod) · [Public pcl entry](../../bundled/pcl/__modu__.cod)
+[Example expectations](../README.md#retained-cod-examples) · [Entry](__main__.cod) · [Interleaved calls](Compare.cod) · [Public pcl entry](../../bundled/pcl/__modu__.cod)
 
 Two source revisions have the same byte count and number of lines. Their LF
 bytes are at different offsets. A diagnostic for the original must still locate
@@ -14,7 +14,7 @@ its second span after a lookup in the edited revision.
 
 In the original, line two begins at offset 6. The last span starts there
 and ends at EOF. In the edited revision it begins at offset 1.
-[The observer](../positions/check.sh) changes just the edited LF to a space.
+[The observer](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) changes just the edited LF to a space.
 Only the middle pair changes, to (1, 5) and (1, 14).
 
 [The compiler](../../compiler/SourcePosition.cod) copies each input and builds
@@ -54,10 +54,10 @@ The seed gives each fresh reception its own automatic storage.
 Two producers of the same nominal view use the same generated type.
 A named view input borrows the original slots for the duration of the
 call. Forwarding preserves the original owner of each target. The
-[checker](../../Seed/Select.lean) restricts loans derived through a
+[checker](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Select.lean) restricts loans derived through a
 readonly path before permitting a write.
 
-The [observer](../positions/check.sh) varies the bytes component.
+The [observer](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) varies the bytes component.
 With `const ref bytes:SourceBytes in Storage` the selection stays fixed
 but its target permits writing. A write through a readonly revision
 still fails. Removing only the record path's `const` lets the helper
@@ -114,13 +114,13 @@ The [namespace](../../bundled/pcl/__modu__.cod) selects
 The child defines it once. Selecting that helper from `pcl` fails because
 the namespace does not publish it.
 
-[Source loading](../../Main.lean) schedules each selected source once per
+[Source loading](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Main.lean) schedules each selected source once per
 invocation. After reading `./Compare.cod`, selecting
 `workloads/revisions/Compare.cod` by logical path still requires a unique
 provider. With a second file under the distributed root, the seed rejects
 that request at 3:7 before interpreting the second file. Remove it and
 the two selections reach the same source. See the
-[scope of these checks](../../design/LeanSeed.md#resolve-a-request-before-reusing-a-read). [Formation](../../Seed/Form.lean) merges the requested public facts
+[scope of these checks](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#resolve-a-request-before-reusing-a-read). [Formation](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Seed/Form.lean) merges the requested public facts
 before resolving local signatures. A re-export keeps the defining declaration
 link. The schedule ends at formation. The checker sees the resulting bindings
 through its own abstract reference type.

@@ -1,12 +1,10 @@
 # Keep both findings through a failed delivery
 
-From the repository root after [building the seed](../README.md#run-the-first-caller), run
+The [current delivery comparison](../../translator/check-delivery.py) uses
+[Fault.c](Fault.c) directly. The [original CoD client](__main__.cod) and
+[retry example](retry/__main__.cod) describe the following expectations.
 
-```sh
-python3 workloads/delivery/check.py
-```
-
-[The observer](check.py) writes this input to both `answer.cod` and
+[The archived observer](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/delivery/check.py) wrote this input to both `answer.cod` and
 `project/rates/账单.cod` in a temporary directory.
 
 ```cod
@@ -45,7 +43,7 @@ A missing entry (observer status 2) and a checked failure reading a
 directory (3) never start this delivery. These codes distinguish the
 inputs in the workload. They set no command policy.
 
-In `Answer.cod`, `send_finding(item)` requests the [logging site](../../design/LeanSeed.md#supply-the-requested-logging-site)
+In `Answer.cod`, `send_finding(item)` requests the [logging site](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#supply-the-requested-logging-site)
 through the default `{{ return origin() }}`. Before writing, the
 observer checks the loose package marker, the static filename
 `workloads/delivery/Answer.cod` and the first byte of the call at
@@ -111,7 +109,7 @@ The leading pair fixes the callback before either close is read.
 The receiver catches a failed full invocation, prints 2 and tries once
 more. With a group, the failure reaches the handler around `middle`
 instead. A third group escapes through `relay`, which has no checked
-clause. See the [checked callback rule](../../design/LeanSeed.md#catch-a-checked-callback-at-its-destination).
+clause. See the [checked callback rule](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#catch-a-checked-callback-at-its-destination).
 
 [First.c](retry/First.c) refuses the first write before accepting any
 bytes. It checks that disposal precedes reacquisition. Only the second

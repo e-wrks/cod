@@ -1,12 +1,12 @@
 # Freeze a message before reuse
 
-[Build and run](../README.md#run-the-first-caller) · [Caller](Message.cod) · [Writer](../../bundled/string/Builder.cod)
+[Example expectations](../README.md#retained-cod-examples) · [Caller](Message.cod) · [Writer](../../bundled/string/Builder.cod)
 
 The caller builds a message in each of two parse runs, with 32-bit and
 64-bit links. It first freezes an empty builder. The next piece contains
 `a`, a zero byte and `界`, five bytes together. A second builder in the
 same owner supplies the four bytes of `🚀`. The caller passes the icon
-to `suffix.append` as a [readonly CString](../../design/LeanSeed.md#pass-a-readonly-entry-operand-to-the-project-reader)
+to `suffix.append` as a [readonly CString](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#pass-a-readonly-entry-operand-to-the-project-reader)
 and then passes the builder itself to `out.append`. Writing the result to itself
 doubles the original nine bytes. A closing quote extends the writer to 19
 bytes after the caller freezes the 18-byte message. The client checks the

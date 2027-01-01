@@ -15,7 +15,7 @@ func score(a:UInt64,b:UInt64,c:UInt64) -> UInt64 { return a ⊗ b + c }
 | `low/Math.cod` | 1450 | `a ⊗ (b + c)` | 14 |
 | `high/Math.cod` | 1550 | `(a ⊗ b) + c` | 10 |
 
-[Run the workloads](../README.md#run-the-first-caller) for the native
+[Example expectations](../README.md#retained-cod-examples) for the native
 output `14 10`. The observer applies the two known operations to the
 located tree. It makes no decisions about precedence. [Overload resolution](../../design/CoDIR.md#what-does-the-call-still-need)
 and execution of input programs belong to later compiler work.
@@ -26,7 +26,7 @@ The [driver](Read.cod) gives each read a fresh tree region and parse run.
 It supplies one revision per package-relative path and role, with dependencies
 before consumers. The [catalog literal](__main__.cod) is compared byte for
 byte with [cod/operators](../../bundled/cod/operators/__modu__.cod) by
-[the clean suite](../positions/check.sh). Only the supplied catalog role
+[the clean suite](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh). Only the supplied catalog role
 establishes intrinsic declarations.
 
 The [formation code](../../compiler/Formation.cod) copies public spelling,

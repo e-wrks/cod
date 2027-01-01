@@ -1,6 +1,6 @@
 # Apply one frame grammar in two live sessions
 
-[Build and run](../README.md#run-the-first-caller) · [Parsing](../../bundled/pcl/Parsing.cod) · [CoD v0.8.8 byte positions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
+[Example expectations](../README.md#retained-cod-examples) · [Parsing](../../bundled/pcl/Parsing.cod) · [CoD v0.8.8 byte positions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/libraries/Parser.md#byte-positions-in-a-revision)
 
 [Frame.cod](Frame.cod) stores a length reader and a payload reader
 in one grammar record. Both local bindings expire when `prepare` returns.

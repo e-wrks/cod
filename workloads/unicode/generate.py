@@ -1,4 +1,4 @@
-"""Refresh the packed character tables in pcl and the Lean seed from Unicode 18.0.0."""
+"""Refresh the packed character tables in pcl from Unicode 18.0.0."""
 
 import argparse
 import hashlib
@@ -7,7 +7,6 @@ import re
 
 
 TABLE = Path(__file__).resolve().parents[2] / "bundled/pcl/CharacterData.cod"
-SEED = TABLE.parents[2] / "Seed/CharacterData.lean"
 CORE = "09c928886a178fcafd93c29e4bd59073a058e5a100b716d425cb563ab50f68c9"
 CATEGORIES = "d6b151d2d40ee9b1876d26f417980f45ffae47b6055ccf7203cb31f07a030f94"
 
@@ -70,10 +69,6 @@ def main():
         (r"(?<=point >= )\d+", str(len(index) * 64)),
         (r'(?<=page_index\(")[A-P]+', index),
         (r'(?<=digit\(")[A-P]+', body),
-    ])
-    update(parser, args.write, SEED, [
-        (r'(?<=def pages := ")[A-P]+', index),
-        (r'(?<=def pairs := ")[A-P]+', body),
     ])
 
 

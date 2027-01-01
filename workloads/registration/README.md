@@ -1,6 +1,6 @@
 # Restore a saved diagnostic history
 
-[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 session operations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
+[Example expectations](../README.md#retained-cod-examples) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 session operations](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
 
 [History.cod](History.cod) registers the working issue at byte 2 and
 saves the history head and count. It then moves that same issue to byte 9,
@@ -15,7 +15,7 @@ observing the three entries.
 | Count, offset and token size after restoration | 1 entry at byte 2 with the three bytes of 界 |
 | Cursor, final error offset and expectation bits | 11, 11 and 8 |
 
-[The checks](../positions/check.sh) change both later registrations to byte
+[The checks](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) change both later registrations to byte
 6 by editing the working issue once. The sum becomes 14. Every other number
 stays the same.
 

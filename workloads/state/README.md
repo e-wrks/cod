@@ -1,6 +1,6 @@
 # Restoring the grammar at an unchanged cursor
 
-[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 transactional parsing state](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state)
+[Example expectations](../README.md#retained-cod-examples) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 transactional parsing state](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#transactional-parsing-state)
 
 [Checkpoint.cod](Checkpoint.cod) probes an operator followed immediately by
 a name. The grammar uses the number of visible rows as its mark. In
@@ -25,7 +25,7 @@ last byte is `x`. That name completes the match and keeps the new row.
 | Error expectation bits | 8 | 0 |
 
 The successful call leaves both error offsets at their initial value.
-[The checks](../positions/check.sh) also change only the enclosing row
+[The checks](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) also change only the enclosing row
 count to 6. The probe tries 7 and restores 6 with all offsets unchanged.
 
 The [state declarations](../../bundled/pcl/State.cod) keep the

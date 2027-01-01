@@ -1,9 +1,9 @@
 # Bundled CoD sources
 
 A diagnostic caller selects [`pcl`](pcl/README.md) to locate a byte in a live
-source revision. See [the native examples](../workloads/README.md#run-the-first-caller)
-for what the independent Lean seed can build. A file in this directory can
-still need language features, exports or host operations beyond that coverage.
+source revision. The [current workload checks](../workloads/README.md#check-the-production-path)
+exercise the selected dependencies. Other bundled sources may require
+additional language features or host operations.
 
 The starting inventory is the [CoD library tree at d501a477](https://github.com/e-wrks/cod-seed/tree/d501a4776e28fa15f797af596ea38cf7a0b6a4f2/booter/library).
 Production owns the sources here. Builds use this tree directly. The current

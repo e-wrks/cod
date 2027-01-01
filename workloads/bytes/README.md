@@ -1,6 +1,6 @@
 # Keep the last complete payload
 
-[Build and run](../README.md#run-the-first-caller) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
+[Example expectations](../README.md#retained-cod-examples) · [Production pcl](../../bundled/pcl/README.md) · [CoD v0.8.5 parser API](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/Parser.md#parser-library-api)
 
 [Records.cod](Records.cod) copies and indexes one supplied revision.
 Each record needs a keyword, a name, a colon and three payload bytes.
@@ -28,7 +28,7 @@ let z:XY
   the previous span. Recovery at EOF succeeds without advancing.
 
 The program prints `14 17 3 31` for the retained span and two registered
-diagnostic offsets. The [repeatable edit](../positions/check.sh) removes
+diagnostic offsets. The [repeatable edit](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) removes
 Y and moves only 31 to 30.
 
 The seed forms both [callable heads](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Modules.md#visibility-and-family-identity)

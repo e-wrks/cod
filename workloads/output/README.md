@@ -1,12 +1,12 @@
 # Write a highlighted field
 
-[Build and run](../README.md#run-the-first-caller) · [Writer](../../bundled/string/Output.cod) · [CoD v0.8.5 building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/String.md#building-and-rendering)
+[Example expectations](../README.md#retained-cod-examples) · [Writer](../../bundled/string/Output.cod) · [CoD v0.8.5 building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/libraries/String.md#building-and-rendering)
 
 [Message.cod](Message.cod) writes `name: ` to the enclosing writer, then
 installs a separate builder for one field. [Field.cod](Field.cod) emits
 `界` through an ordinary helper. The heading goes to `emit` and
 the field spelling to `(@sout).writeUtf8`. Both calls pass a
-[readonly CString](../../design/LeanSeed.md#pass-a-readonly-entry-operand-to-the-project-reader).
+[readonly CString](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#pass-a-readonly-entry-operand-to-the-project-reader).
 The deferred body in `detail` emits one mark for
 each byte of the spelling. The three-byte scalar and three marks leave six
 bytes in the field. Back in the outer scope, emitting the field and a final
@@ -24,7 +24,7 @@ Each outgoing call records its visible family and the symbols already
 supplied. One missing binding in a sibling can therefore reach a caller
 that selects a different head. Once selection is complete, new requirements
 propagate to uncovered callers, including recursive ones. Execution
-[borrows the live table](../../design/LeanSeed.md#share-dynamic-context).
+[borrows the live table](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/design/LeanSeed.md#share-dynamic-context).
 The installer saves the prior writer row, including the selected targets
 and owner-relative loan, and restores it even on departure.
 
@@ -34,7 +34,7 @@ and passes the body to a function. The function wraps it in a second
 callback for `relay`. The original body runs with the field writer and the
 client verifies the single byte `b`, then prints `1`. A second invocation
 after `during` returns would need a writer from the caller. The
-[edit check](../positions/check.sh) verifies this failure before C emission.
+[edit check](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) verifies this failure before C emission.
 
 The separate `cleanup` caller installs its own log. On early return the
 deferred write puts `d` in the left builder. On the other path the second

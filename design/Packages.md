@@ -141,7 +141,7 @@ symbol from "std:io" @print
 behave @print(42:UInt64)
 ```
 
-The [seed](../Main.lean) warned and printed 42. [Project](../compiler/Project.cod)
+The [seed](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Main.lean) warned and printed 42. [Project](../compiler/Project.cod)
 warned and retained both Parsing texts. Replacing the first two lines
 with `using "ordering/Scalar.cod" Ordering as Local` and supplying
 `export data Ordering { value:UInt64 }` at that path also succeeded
@@ -155,7 +155,7 @@ supplies only Parsing.cod, the second selection fails at `"pcl"` because
 the replacement lacks its entry. Scalar is a builtin takeover even if
 the project offers a compatible definition. Refuse it without granting
 intrinsic access. Keep these controls in both readers as the existing
-[seed](../workloads/positions/check.sh) and [project](../workloads/projects/prepare.sh)
+[seed](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/workloads/positions/check.sh) and [project](../workloads/projects/prepare.sh)
 fixtures migrate.
 
 * Give the [19 bundled keys](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#bundled-package-identities)
@@ -172,13 +172,13 @@ fixtures migrate.
   and re-export them through the ordinary libraries. No replacement can
   change the contracts used by source locations, array iteration or the
   standard equality fallback.
-* Check the actual [seed lookup](../Main.lean) and [production acquisition](../compiler/Discovery.cod)
+* Check the actual [seed lookup](../translator/src/CoD/Sources.hs) and [production acquisition](../compiler/Discovery.cod)
   independently. Track production syntax, executable seed coverage,
   integrated command behavior and independent builds separately. Neither
   a clean read nor a current source role establishes builtin authority.
 
-**Current two-root boundary.** The [seed](../Main.lean) and
-[shared reader](../compiler/Discovery.cod) now refuse conflicting
+**Earlier two-root comparison.** The [Lean seed](https://github.com/e-wrks/cod/blob/2d8e4231d66c5aee5ea16a53dae3d89e73cb760a/Main.lean) and
+[shared reader](../compiler/Discovery.cod) refused conflicting
 candidates and the checked builtin takeovers at requested logical paths.
 The [ordering vocabulary](../bundled/ordering/Vocabulary.cod) and
 [collection aggregate](../bundled/containers/__modu__.cod) use logical
