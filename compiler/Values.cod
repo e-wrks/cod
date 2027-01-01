@@ -19,7 +19,7 @@ using "./checking/Definitions.cod" { selected_file, declared_product, declared_b
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
 using "./checking/Locals.cod" { loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_slot, reference_origin }
-using "./checking/Calls.cod" { ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { result_source, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -405,14 +405,14 @@ func slot_read(graph:Functions in G, binder:ByteOffset) -> ref Term in G ∀[own
 }
 
 # A matched returned link names the result's corresponding input in
-# the selected call. Its forwarding edge leads back to this activation.
+# the selected call. Its formal or present binding identifies the controller.
 func owner_parameter(facts:const Computation in N, input:const CallInput in N)
     -> ptr const ValueSlot in N ∀[const owner N] {
     case formal(facts, input) of {
         null -> {}
         ref current:const ValueSlot in N -> { return current }
     }
-    case input.forwarded of {
+    case result_source(input) of {
         null -> { return null in N }
         ref original:const CallInput in N -> { return formal(facts, original) }
     }
@@ -2468,7 +2468,9 @@ func nullable_result(graph:Functions in G, entry:const ReachedText in N, call:co
             case actions.continuation of { null -> {}; _ -> { return null in G } }
             case actions.returned of {
                 null -> { return null in G }
-                ref last:const Statement in N -> { if (last.kind != (Return:StatementKind)) return null in G }
+                ref last:const Statement in N -> {
+                    if (last.kind != (Return:StatementKind) && last.kind != (Match:StatementKind)) return null in G
+                }
             }
             case actions.link of {
                 null -> {}

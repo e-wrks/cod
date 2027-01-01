@@ -594,6 +594,22 @@ export func input_projection(arg:const CallInput in N) -> ptr const Projection i
     }
 }
 
+# Stay in the caller's activation. A relayed match takes its owner
+# from the intervening formal, even when it still names the outer slot.
+export func result_source(arg:const CallInput in N) -> ptr const CallInput in N ∀[const owner N] {
+    case arg.forwarded of { null -> {}; _ -> { return arg.forwarded } }
+    if (arg.form != (PresentLoan:InputForm)) return null in N
+    case arg.slot of {
+        null -> { return null in N }
+        ref slot:const ValueSlot in N -> {
+            case slot.matched_field of {
+                null -> { return null in N }
+                ref match:const FieldMatch in N -> { return match.owner_input }
+            }
+        }
+    }
+}
+
 # A received array, an allocation and an anchored record can all
 # witness the same owner while retaining different target permissions.
 func witness(arg:const CallInput in N) -> ptr const CallInput in N ∀[const owner N] {

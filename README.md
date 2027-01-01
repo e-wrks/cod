@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check whether a [statement suffix](compiler/Grouping.cod#L180-L215) has a single ordinary argument whose closing parenthesis follows it.
+- **In progress** `prod-compiler` — Pass the [argument end](compiler/Grouping.cod#L206-L210) to the [closing-token check](compiler/Parser.cod#L4746-L4750) so a trailing comma rules out grouping.
+- **Delivered** `prod-compiler` — [Return the single grouping input](compiler/Inventory.md#return-the-single-grouping-input) through two matches. A second argument, a marker or an ellipsis excludes it.
 - **Delivered** `prod-compiler` — [Match the leading operand](compiler/Inventory.md#match-the-leading-statement-operand) of the first chain at the statement start. An absent operand ends the search.
-- **Delivered** `prod-compiler` — [Release temporary lookahead](compiler/Inventory.md#release-lookahead-on-void-exits) when the request check returns early, falls through or fails.
 
 ### Proof
 
@@ -25,7 +25,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [5c2fa4da](compiler/Inventory.md#match-the-leading-statement-operand) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [03db0cef](compiler/Inventory.md#return-the-single-grouping-input) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
 | [Two commands](design/Building.md#one-compiler-two-entries) | [Both entries](workloads/launch/commands.py) compile [guarded exits](design/Building.md#keep-the-launch-count-at-execution), the [root and entry checks](design/Building.md#run-the-entry-name-check) and the checked [usage branch](design/Building.md#run-the-protected-usage-branch) through LLVM. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |

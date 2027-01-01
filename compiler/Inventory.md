@@ -13,6 +13,50 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Return the single grouping input
+
+[statement_suffix](Grouping.cod#L193-L215) needs the expression
+inside a call. [single_input](Grouping.cod#L158-L169) returns the
+argument saved by the match on `args.first` only after checking its
+ellipsis and next links. [group_input](Grouping.cod#L180-L188)
+can then return the required `item.value` as a nullable result if
+the marker is absent. Neither operation inspects the closing token.
+
+[Check both arms](checking/Sequence.cod#L1046-L1056) when a final
+match on a field or a bound call supplies the result. [A present
+target](checking/Sequence.cod#L874-L920) keeps its selected key,
+access and local grant. A nullable field still needs a nullable
+result. For the call on matched `args`, [resolve the controller](checking/Calls.cod#L597-L612)
+from the match, or from the intervening formal on relay.
+[Preparation](Values.cod#L407-L419) uses that same choice. The
+[offset](Values.cod#L3157-L3175) comes from the actual slot. See
+CoD v0.13.1 [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#matching-and-control)
+and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+At [03db0cef](https://github.com/e-wrks/cod/commit/03db0cefbb001b26ff98d573bbe26a1cbde07a64)
+the private 128-source observer built call steps for simple names
+after a quoted path. It used `begin_chain`, `args.append` and
+`append_postfix`, recording success on the request in place of the
+diagnostic. It replaced the callback with `item.first < input.past`
+(`87938383`). Both `unit(k)()` and `unit(k,)()` therefore passed.
+An empty or multiple input list, a marker, an ellipsis or an absent
+second step prevented that answer.
+
+Reversing the comparison (`3d31b1e7`), returning absence instead of
+the field (`03674a68`), allowing a marker (`41018866`) and failing
+just before field delivery (`859cd49d`) distinguished the paths.
+All 18,400 comparisons passed at packaged `-O0` and `-O2` across
+both link widths, separate and shared storage, movement and each
+refused reservation. Restoring the unary callback stopped at 203
+without output. Intact collection stopped at 184.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `0baad722` and cod `91730c87` at packaged `-O2`. Both read
+137 sources including 24 pcl files through EOF (2,339,945 and
+2,339,927 bytes respectively), returned 1 pending preparation and
+produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+passed at both widths.
+
 ### Match the leading statement operand
 
 [before_statement](Parser.cod#L4737-L4757) walks the chains from

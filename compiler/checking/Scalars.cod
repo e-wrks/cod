@@ -18,7 +18,7 @@ using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocati
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { ScalarArm, fact, BodyInvocation, niladic_result, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { result_source, ScalarArm, fact, BodyInvocation, niladic_result, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     ptr sequence_check:Checking, ptr current:const Statement, ptr first_site:BodyInvocation, ptr last_site:BodyInvocation,
@@ -980,7 +980,7 @@ export func nullable_call(value:const CheckedValue in N, target:const Definition
                     if (!same_key(key, target) || (readonly && !limited)) return null in N
                     case result_input(call, role) of {
                         null -> { return null in N }
-                        ref arg:const CallInput in N -> { return arg.forwarded }
+                        ref arg:const CallInput in N -> { return result_source(arg) }
                     }
                 }
                 _ -> { return null in N }
