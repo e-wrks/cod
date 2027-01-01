@@ -1,7 +1,7 @@
-"""The nested callable returns the declared view. The call supplies that binder by name."""
+"""Keep a view binder distinct from the view result of an indexed read."""
 default {}
 
-using "cod/operators" (==)
+using "cod/operators" { (==), (<) }
 using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "compiler/Concrete.cod" {
@@ -10,7 +10,7 @@ using "compiler/Concrete.cod" {
 using "compiler/Spelling.cod" { named, same, text_bytes }
 using "compiler/Syntax.cod" {
     Unit, Routine, Parameter, Binder, BinderKind, TypeUse, FunctionType,
-    CallClause, Argument, Expression,
+    CallClause, Argument, Expression, ResultMarker, Block, Statement, StatementKind,
 }
 using "ffe/Format.cod" { FormatResult { Replacement, Preview, TooWide }, format }
 
@@ -69,7 +69,73 @@ func supplied(call:const CallSite in N, bytes:const SourceBytes in N) -> void �
     }
 }
 
-proc checked(bytes:const SourceBytes in N, id:RevisionId)
+func result_mode(head:const Routine in N, bytes:const SourceBytes in N)
+    -> void ∀[const owner N] {
+    assert head.marker_kind == (ResultArrow:ResultMarker)
+    assert named(bytes, head.result_marker.first, head.result_marker.past, "->")
+    case head.result_mode of {
+        null -> { assert false }
+        ref mode:const ByteSpan in N -> {
+            assert head.result.first == mode.first
+            assert named(bytes, mode.first, mode.past, "view")
+        }
+    }
+    case head.result_type of {
+        null -> { assert false }
+        ref ty:const TypeUse in N -> {
+            assert named(bytes, ty.type_name.first, ty.past, "E")
+            assert head.result.past == ty.past
+        }
+    }
+    case head.binders of {
+        null -> { assert false }
+        ref element:const Binder in N -> {
+            assert element.kind == (TypeParameter:BinderKind)
+            assert named(bytes, element.name.first, element.name.past, "E")
+        }
+    }
+}
+
+func forwarded(body:const Block in N, bytes:const SourceBytes in N, direct:bool)
+    -> void ∀[const owner N] {
+    case body.last of {
+        null -> { assert false }
+        ref stmt:const Statement in N -> {
+            assert stmt.kind == (Return:StatementKind)
+            case stmt.value of {
+                null -> { assert false }
+                ref value:const Expression in N -> {
+                    if (direct) { assert named(bytes, value.first, value.past, "input[i]") }
+                    else { assert named(bytes, value.first, value.past, "element") }
+                }
+            }
+        }
+    }
+}
+
+func indexed(unit:const Unit in N, bytes:const SourceBytes in N) -> void ∀[const owner N] {
+    ptr next:const Routine in N = unit.first
+    for (position in 0:UInt64 .. 3:UInt64) {
+        case next of {
+            null -> { assert false }
+            ref head:const Routine in N -> {
+                result_mode(head, bytes)
+                assert head.procedure == (position == 2)
+                case head.block of {
+                    null -> { assert position == 0 }
+                    ref body:const Block in N -> {
+                        assert 0 < position
+                        forwarded(body, bytes, position == 1)
+                    }
+                }
+                next = head.next
+            }
+        }
+    }
+    case next of { null -> {}; _ -> { assert false } }
+}
+
+proc checked(bytes:const SourceBytes in N, id:RevisionId, read:bool)
     -> ref const SourceBytes in N ∀[owner N] {
     const ref errors = make StringBuilder()
     case parse_concrete(bytes, id, errors) of {
@@ -80,13 +146,17 @@ proc checked(bytes:const SourceBytes in N, id:RevisionId)
             const ref text = make String(out)
             const ref exact = text_bytes(text) where [here -> W]
             assert same(bytes, exact)
-            case tree.syntax.first of {
-                null -> { assert false }
-                ref routine:const Routine in N -> { declaration(routine, bytes) }
-            }
-            case tree.calls of {
-                null -> { assert false }
-                ref call:const CallSite in N -> { supplied(call, bytes) }
+            if (read) {
+                indexed(tree.syntax, bytes)
+            } else {
+                case tree.syntax.first of {
+                    null -> { assert false }
+                    ref routine:const Routine in N -> { declaration(routine, bytes) }
+                }
+                case tree.calls of {
+                    null -> { assert false }
+                    ref call:const CallSite in N -> { supplied(call, bytes) }
+                }
             }
             case format(tree) of {
                 TooWide {} -> { assert false }
@@ -108,12 +178,24 @@ proc compare(marker:const String in T) -> void ∀[const owner T] {
     source.append("[# result\n view R] { return h }\nval f <- forward(s) where [UInt64 -> R]")
     const ref text = make String(source)
     const ref input = text_bytes(text) where [here -> W]
-    const ref first = checked(input, 1:RevisionId)
-    const ref second = checked(first, 2:RevisionId)
+    const ref first = checked(input, 1:RevisionId, false)
+    const ref second = checked(first, 2:RevisionId, false)
     assert same(first, second)
 }
 
 export proc check_generics() -> void {
     compare("forall ")
     compare("∀")
+    const ref source = make StringBuilder()
+    source.append("export const func IndexedInput[E,I].([])(i:I) -> view E ∀[E,I];\n")
+    source.append("func peek(input:const T in O, i:I) -> view # type\n E\n")
+    source.append("    ∀[E, I, T <: IndexedInput[E,I], const owner O] { return input[i] }")
+    source.append("\nproc take(input:const T in O, ref i:I, past:I) -> view E\n")
+    source.append("    ∀[E, I, T <: IndexedInput[E,I], const owner O] {\n")
+    source.append("    view element := input[i]\n    i <- past\n    return element\n}")
+    const ref text = make String(source)
+    const ref input = text_bytes(text) where [here -> W]
+    const ref first = checked(input, 3:RevisionId, true)
+    const ref second = checked(first, 4:RevisionId, true)
+    assert same(first, second)
 }

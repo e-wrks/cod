@@ -934,7 +934,7 @@ or extends its lifetime. Ordinary [scalar result reception](https://github.com/e
 still allows an explicit `val` to read a loan or a fresh `ref` to
 materialize an independent scalar.
 
-**Current readers.** In the private library on
+**Earlier readers.** In the private library on
 [#1387](https://github.com/e-wrks/cod/pull/1387), the production
 [result reader](../compiler/Parser.cod) stopped at `view` on the
 line above (byte column 50), expecting an identifier. The existing
@@ -986,6 +986,32 @@ the production parser stopped at `view` at 1:39 on this exact helper.
 The separate consumer statement parsed. Neither outcome establishes
 generic dispatch. Keep syntax, result inference and delivery as
 separate observations while the self-hosting readers continue.
+
+### Read a view result after the arrow
+
+The [production routine reader](../compiler/Parser.cod) keeps the arrow
+in `Routine.result_marker`, the word `view` in `result_mode` and the
+type in `result_type`. The full result extends from the word through
+the type, including any intervening comment. The word does not
+introduce a parameter. In `-> view Box[T] ∀[T, view A]`, only the
+second `view` belongs to a binder.
+
+Read the remaining head before deciding whether a body can follow.
+At `{` or `of` this first implementation requires a written binder
+list with a first entry. It recognizes both generic callable kinds.
+Leave a missing type or incomplete head to the existing grammar.
+The test cannot establish semantic genericity or infer a delivery
+mode. The procedure body keeps its ordinary statement rules.
+
+At [4f3b9219](https://github.com/e-wrks/cod/commit/4f3b9219cdf610283f6d2c615d65fdac1969e4b9)
+the [syntax comparison](../workloads/README.md#read-and-format-a-view-result)
+covers the indexed requirement and direct and named returns.
+[Method formation](../compiler/formation/Methods.cod) still cannot
+represent the mode. A use must retain that unsupported member even
+beside a supported sibling. A synchronous formal has its own
+[signature reader](../compiler/grammar/signatures/Parameters.cod).
+At this pin `proc choice(here first() -> view E, here second() -> view E) -> view E ∀[E]`
+stops at the first inner `view` at byte column 29.
 
 ### Advance after receiving an element
 

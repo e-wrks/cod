@@ -894,6 +894,10 @@ a three-mode binder, comments, a doclet, a multiline payload and a
 following independent declaration. The longest variant names exercise
 the common margin at 96, 98 and 100 columns.
 
+**View results.** [Read and format a view result](#read-and-format-a-view-result)
+checks the distinction between the result mode and the parameter
+in the following clause.
+
 The [generic clause observer](ffe/Generics.cod) compares `forall [view R]`
 and `∀[view R]` inside a declaration with callable input and result types.
 Each read reconstructs its own source. Both nested types still return R,
@@ -1152,6 +1156,36 @@ adding a result-bearing group before or after the ordinary sibling
 made the aliased use report the unsupported header at the group.
 The inline typed callback stopped at its colon and the trailing one at
 the call. Selection of grouped methods and checking annotations remain open.
+
+### Read and format a view result
+
+Run the [focused checks](ffe/check.py). On both reads the
+[CoD observer](ffe/Generics.cod) checks the arrow, mode, element
+type, first binder and callable kind of the indexed declaration,
+`peek` and `take`. Compare the absent body, `return input[i]` and
+`return element`. Preserve exact replay, including a comment before
+the type. Require byte-identical second formatting. The procedure
+example in the CLI check includes the rejection path before the
+read. This exercises syntax only.
+
+At [f6932823](https://github.com/e-wrks/cod/tree/f6932823e9f947fbe36d6d1c21245d4701d0ba6e)
+the 99 CLI and 109 observer inputs matched the
+[observer revision](https://github.com/e-wrks/cod/tree/4a5a935141fdb2b2df9aa27a751effcf02940cbc).
+Focused checks passed. Of 194 files, 184 formatted identically on
+the second pass. The same ten width refusals remained, including
+`Parser.cod` at 4949:47. Compared with [#1392](https://github.com/e-wrks/cod/pull/1392),
+only the Parser translation changed among 139 generated files per
+command. The 137 inputs per command totaled 2,469,757 bytes for
+`cfe` and 2,469,739 for `cod`. Both reached pending preparation
+without a successor.
+
+In the [billing example](launch/commands.py), call `rate()` as
+`amount()`. Put `export func rate(n:E) -> view E ∀[E] { return n }`
+before or after the ordinary zero-input method. Repeat with `proc`.
+Both commands reported `unsupported free method header` on the added
+name at column 13 in either order. The ordinary method alone reached
+pending preparation. This checks refusal before selection. It gives
+no evidence of generic dispatch, owner inference or cleanup.
 
 ## Retained CoD examples
 
