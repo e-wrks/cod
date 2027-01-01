@@ -74,6 +74,28 @@ func scopes(routine:const Routine in N, input:const SourceBytes in N, inserted:b
     }
 }
 
+func first_arm(ptr items:const CaseItems in N, form:BlockForm) -> ptr const Statement in N
+    ∀[const owner N] {
+    case items of {
+        null -> { assert false }
+        ref list:const CaseItems in N -> {
+            case list.first of {
+                null -> { assert false }
+                ref arm:const CaseArm in N -> {
+                    case arm.body of {
+                        null -> { assert false }
+                        ref block:const Block in N -> {
+                            assert block.form == form
+                            return block.body
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
 # One local installation per case. The second case follows the first
 # installation inside its arm, with a different scope and another P.
 func arm_body(ptr first:const Statement in N, form:BlockForm) -> ptr const Statement in N
@@ -81,23 +103,7 @@ func arm_body(ptr first:const Statement in N, form:BlockForm) -> ptr const State
     case first of {
         null -> { assert false }
         ref match:const Statement in N -> {
-            case match.arms of {
-                null -> { assert false }
-                ref list:const CaseItems in N -> {
-                    case list.first of {
-                        null -> { assert false }
-                        ref arm:const CaseArm in N -> {
-                            case arm.body of {
-                                null -> { assert false }
-                                ref block:const Block in N -> {
-                                    assert block.form == form
-                                    return block.body
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            return first_arm(match.arms, form)
         }
     }
     return null in N
@@ -128,7 +134,8 @@ func installed(ptr item:const Statement in N, input:const SourceBytes in N,
 }
 
 enum Example:UInt8 {
-    Here, Arms, InnerScope, OuterScope, Results, Arrays, Round, Braced, Lone, Writes, Choice,
+    Here, Arms, InnerScope, OuterScope, Results, Arrays,
+    Round, Braced, Lone, Writes, Choice, Subject,
 }
 
 func headless(ptr body:const CallbackLiteral in N, form:BlockForm)
@@ -338,6 +345,27 @@ func choice(value:const Expression in N, input:const SourceBytes in N, inserted:
     }
 }
 
+# The subject's grouping parentheses enclose a full scope. The arm
+# is a separate plain group with the same local binder spelling.
+func subject(value:const Expression in N, input:const SourceBytes in N, inserted:bool)
+    -> void ∀[const owner N] {
+    assert value.kind == (CaseValue:ExpressionKind)
+    case value.child of {
+        null -> { assert false }
+        ref group:const Expression in N -> {
+            assert group.kind == (Group:ExpressionKind)
+            case group.child of {
+                null -> { assert false }
+                ref inner:const Expression in N -> {
+                    assert group.first < inner.first && inner.past < group.past
+                    block_operand(inner, FullScope:BlockForm, input, inserted)
+                }
+            }
+        }
+    }
+    installed(first_arm(value.arms, Group:BlockForm), input, inserted, true)
+}
+
 proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool, example:Example)
     -> ref const SourceBytes in N ∀[owner N] {
     const ref errors = make StringBuilder()
@@ -388,6 +416,20 @@ proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool, example
                     ptr args:const Argument in N = operands(tree.syntax.statements,
                         ValueBinding:StatementKind, FieldWrites:ExpressionKind)
                     fields(args, input, inserted, false)
+                }
+                Subject -> {
+                    case tree.syntax.statements of {
+                        null -> { assert false }
+                        ref stmt:const Statement in N -> {
+                            assert stmt.kind == (ValueBinding:StatementKind)
+                            case stmt.value of {
+                                null -> { assert false }
+                                ref value:const Expression in N -> {
+                                    subject(value, input, inserted)
+                                }
+                            }
+                        }
+                    }
                 }
                 Choice -> {
                     case operands(tree.syntax.statements, Return:StatementKind,
@@ -479,4 +521,8 @@ export proc check_contracts() -> void {
     result.append("{{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} }} else ")
     result.append("{{{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} }}} -> x }")
     compare(result, Choice:Example)
+    const ref match = make StringBuilder()
+    match.append("val a <- case ({{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} ")
+    match.append("}}) of { _ -> { effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} } }")
+    compare(match, Subject:Example)
 }

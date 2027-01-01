@@ -61,7 +61,7 @@ func literal_contracts(parts:ContractParts in N, value:const Expression in N)
     }
 }
 
-# A group's operand and a conditional's test are written children.
+# Follow a group's operand, a conditional's test or a case subject.
 # Other child links can be steps that still need vocabulary grouping.
 func child_contracts(parts:ContractParts in N, value:const Expression in N) -> void ∀[owner N] {
     case value.child of {
@@ -73,6 +73,8 @@ func child_contracts(parts:ContractParts in N, value:const Expression in N) -> v
 func value_contracts(parts:ContractParts in N, value:const Expression in N) -> void ∀[owner N] {
     case value.kind of {
         Group -> { child_contracts(parts, value) }
+        # ConcreteCases visits arm bodies from the committed sites.
+        CaseValue -> { child_contracts(parts, value) }
         Conditional -> {
             child_contracts(parts, value)
             case value.alternatives of {
