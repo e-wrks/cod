@@ -13,11 +13,52 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Report gaps on the owning suffix
+
+At [a1837a9f](https://github.com/e-wrks/cod/tree/a1837a9fbc26a4eb0bf663a57d8c8c3fc6f01804),
+[postfix](Parser.cod#L769) allocates the argument list before entering
+[call_suffix](Parser.cod#L720). The helper takes the live Reader and that
+list. This makes the list available to cleanup on every exit, including
+a failed span or step allocation. A failed list allocation never enters
+the helper. A direct use of a fixed local in cleanup still needs its
+acquired target available on the cleanup path. See CoD v0.13.1
+[deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+Under ModuleItem, `f(, - -> @x)` retains the identifier error at [9,11).
+The inner argument registers the missing operand at [6,8), then the
+suffix registers the earlier gap at [2,3). In `f(界, ,z) =>`, the header
+takes over before rejection. No gaps are registered. The error covers
+[7,8) and the cursor stays at 11. In `f(界, -> label) =>` the offending
+arrow spans [7,9) and the cursor stays at 17.
+
+[Check the local values](checking/Sequence.cod#L1372) after registration,
+the list cursor in its arm and the ordinary [binary argument](checking/Sequence.cod#L165)
+for the one-byte error. The parentheses and destination can have
+[different parameters for the same owner](checking/Initialization.cod#L502).
+Store the new span's offset on the selected list. See CoD v0.13.1
+[binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+A 76-source seed client returned 95 at packaged `-O0` with both widths.
+It ran the full expression reader on those three inputs, the semicolon
+recovery in `f(, - -> ;)` and `x.y:Z:void ;`. The 128-source observer
+instead prepared the expression under a shortened collect and declaration
+path. It kept the terminal part of primary, shortened payload and omitted
+the bracket suffix and attachments. At `-O0` and `-O2`, 39,968 comparisons
+covered matching widths, separate and shared source storage, moving growth,
+each failed reservation, nested calls and controls changing reporting
+or the error extent. Restoring either omitted suffix path separately
+withheld output, as did intact collect.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `95f1da55` and cod `5d0ec3b2` at packaged `-O2`. Each read
+137 sources including 24 pcl through EOF, 2,275,487 and 2,275,469 bytes
+respectively. Both stopped at preparation with status 1.
+
 ### Read the required capacity list
 
 At [ceb48ce9](https://github.com/e-wrks/cod/tree/ceb48ce90ba34dac8b9fb8bcd97fae945ac9ca39),
-[make_exception](Parser.cod#L1940) runs through [the cause](#return-the-selected-cause),
-[fresh_region](Parser.cod#L1873) and [exception_fields](Parser.cod#L1930)
+[make_exception](Parser.cod#L1946) runs through [the cause](#return-the-selected-cause),
+[fresh_region](Parser.cod#L1879) and [exception_fields](Parser.cod#L1936)
 in the shortened primary. In `make exception E() in region ()`,
 RequireFirst gives one missing argument at 30, one “exception capacity”
 finding and options [29,31). In
@@ -26,11 +67,11 @@ the gap leaves the flag clear for a. The second written value at 47
 gets the duplicate diagnostic. Three entries remain in order and
 the options end at 62. The trailing comma adds no fourth argument.
 
-[Check the trailing group](checking/Sequence.cod#L1397) with its
+[Check the trailing group](checking/Sequence.cod#L1401) with its
 selected member. Reader.commas returns a Boolean. Discard it only
 after the call runs, preserving the receiver and the supplied rule's
 effects and departures. The free procedure prefix keeps its own
-limit. Continue through [local values](checking/Sequence.cod#L1457)
+limit. Continue through [local values](checking/Sequence.cod#L1461)
 in supplied bodies, including the arrow and label after the guards.
 See CoD v0.13.1 [member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#member-selection-and-receiver-access)
 and [normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
