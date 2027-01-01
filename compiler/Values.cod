@@ -3316,6 +3316,17 @@ func fixed_read(graph:Functions in G, item:const Statement in N)
 
 # Layout follows the placement. Evaluating a field expression still
 # takes place in the caller, including reads of a different product.
+# A projection of an inline pair computes its offset. Copy both
+# words before evaluating a later argument or initializer.
+func pair_input(graph:Functions in G, input:Term in G) -> ptr Term in G ∀[owner G] {
+    if (immediate(input)) return input
+    if (input.operation_kind != (Add:ValueAction)) return null in G
+    const ref copy = operation(graph, ReadBits:ValueAction)
+    copy.first = input
+    copy.binder <- input.binder
+    return copy
+}
+
 func field_value(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, edge:ByteLength, storage_edge:ByteLength, owner_slot:ByteOffset, write:const FieldWrite in N)
     -> ptr Term in G ∀[owner G, const owner N] {
@@ -3338,6 +3349,12 @@ func field_value(graph:Functions in G, entry:const ReachedText in N, source:cons
             case term(graph, entry, source, facts, edge, value.expression) of {
                 null -> { return null in G }
                 ref input:Term in G -> {
+                    if (write.field.declaration.mode == (Plain:FieldMode)) {
+                        case write.field.target of {
+                            ProductType -> { return pair_input(graph, input) }
+                            _ -> {}
+                        }
+                    }
                     if (input.counted && !managed_offset(input)) return null in G
                     return input
                 }
@@ -4556,15 +4573,7 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
             case term(graph, entry, source, facts, edge, arg.expression) of {
                 null -> { return null in G }
                 ref input:Term in G -> {
-                    if (arg.form == (BitsInput:InputForm) && !immediate(input)) {
-                        # field_read leaves an inline subobject as a byte
-                        # offset. Take the copy here, before later arguments.
-                        if (input.operation_kind != (Add:ValueAction)) return null in G
-                        const ref copy = operation(graph, ReadBits:ValueAction)
-                        copy.first = input
-                        copy.binder <- input.binder
-                        return copy
-                    }
+                    if (arg.form == (BitsInput:InputForm)) return pair_input(graph, input)
                     if (arg.form == (LinkInput:InputForm) && !managed_offset(input)) return null in G
                     return input
                 }

@@ -503,16 +503,16 @@ func put(out:StringBuilder in O, owner_slot:ByteOffset, receiver:ValueId, cell:c
     decimal(out, cell.at:UInt64)
     if (immediate(value)) {
         assert cell.width == 16:ByteLength
-        tag(out, "\n  %first_word", id)
+        tag(out, "\n  %store_first", id)
         tag(out, " = extractvalue %Plain %answer", id)
-        tag(out, ", 2\n  %last_word", id)
+        tag(out, ", 2\n  %store_last", id)
         tag(out, " = extractvalue %Plain %answer", id)
-        tag(out, ", 3\n  store i64 %first_word", id)
+        tag(out, ", 3\n  store i64 %store_first", id)
         tag(out, ", ptr %dest", id)
-        tag(out, "\n  %next_word", id)
+        tag(out, "\n  %store_next", id)
         tag(out, " = getelementptr i64, ptr %dest", id)
-        tag(out, ", i64 1\n  store i64 %last_word", id)
-        tag(out, ", ptr %next_word", id)
+        tag(out, ", i64 1\n  store i64 %store_last", id)
+        tag(out, ", ptr %store_next", id)
         out.append("\n")
         return
     }
