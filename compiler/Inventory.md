@@ -13,6 +13,44 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Return a diagnostic through progress
+
+[Module reading](Revision.cod#L130-L166) installs progress while it
+works and returns a loan from the parser owner. The run can identify
+the controller while the supplied body selects a different target.
+See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+At [4ea9a514](https://github.com/e-wrks/cod/commit/4ea9a514af5682342165cef42806d6fb9a4fc910)
+[checking](checking/Sequence.cod#L869-L894) records the result of
+the selected application and keeps its substitution on the
+[returned invocation](checking/Sequence.cod#L1864-L1880).
+[Preparation](Values.cod#L3456-L3491) takes the controller for a
+readonly required loan from the selected managed formal when there
+is no placed destination. The [supplied body](Values.cod#L2160-L2183)
+can return an input or a fixed loan of its own. The borrow confers
+no allocation right. Nullable forwarding remains separate.
+
+Private 129-source observer `424065af` used the actual
+[with_progress](grammar/Progress.cod#L24-L27) in a shortened reader
+returning a diagnostic. Across 19 modules, packaged `-O0` and `-O2`,
+both owner widths and shared or separate input, 9,504 comparisons
+checked the controller and the delivered offsets through the callback,
+installer and caller. Reordering bindings, renaming the owner and
+moving the run behind other inputs preserved the target. Earlier
+and later snapshots stayed distinct after movement. Refused reserves
+and a failing helper before or after saving left the receiver intact.
+An inline assertion after the fixed loan still withheld output.
+
+Returning a [fixed bundle](Revision.cod#L145-L149) still stopped
+inside `finish_diagnostics`. A [direct method return](Revision.cod#L257)
+also lacked a checked call. Neither whole reader ran in this probe.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `de940b46` and cod `4c1a1908`.
+They read 137 files each including 24 pcl through EOF (2,465,925 and
+2,465,907 bytes), then returned 1 at preparation without a successor.
+Both shortened protected saves passed at both widths.
+
 ### Run nested progress installations
 
 A [syntax note](grammar/Progress.cod#L37-L44) needs both the current
