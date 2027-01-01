@@ -4252,18 +4252,22 @@ original diagnostics appear once. The client then compares all three
 retained entry trees. The [reader inventory](../../compiler/Inventory.md)
 records source sizes, time, peak memory and the limits of these reads.
 
-After reading the other file clients, the [observer](Read.cod) checks
-all thirteen project routines and the body of `analyze`. The local
-`own region run:ParseRun` retains its binding and initializer. The
-`(query) =>` argument is inside the `read_module` list. The
+After reading the other file clients, the [observer](Read.cod#L1638-L1661)
+checks all 25 project routines and the bodies of
+[`analyze` and `report_findings`](../../compiler/Project.cod#L74-L103).
+The local `own region run:ParseRun` retains its binding and initializer.
+The `(query) =>` argument is inside the `read_module` list. The following
+case calls the helper with the session and bundle. In the helper the
 `(error) =>` supplier belongs to the completed `reports.visit()` call.
-Both keep their own parameter and arrow spans and their written block.
-The following case remains a separate statement.
+Both suppliers keep their parameter and arrow spans. The first has
+a single-brace group and the second has a full scope.
 
-In a second copy, remove the initializers for `run` and `rendered` and
-leave the two semicolons in place. The read fails at 105:32 and 109:21.
-The retained tree keeps both zero-width initializer sites, the region
-type, the two suppliers and the following case after the clean read.
+In a [second copy](prepare.sh#L713-L718), remove the initializers for
+`run` and `rendered` and leave the two semicolons in place. The read
+fails at 78:32 and 100:25. Check the missing region initializer in
+`analyze` and the written semicolon inside the full callback, including
+the following assertion. The callback observer compares its written
+block as a whole.
 
 A trailing supplier may have an empty or nonempty header before its
 arrow. A nonempty list permits [one trailing comma](https://github.com/e-wrks/cod-lang/blob/v0.8.5/spec/Source.md#comma-separated-lists).

@@ -40,6 +40,19 @@ at 13:6 and the provider conflict under LF and CRLF. The
 both errors and the failed request. Each case returned 1, or 74
 with standard error closed, without producing a file.
 
+The [project fixture](../workloads/projects/prepare.sh#L679-L684)
+now copies Entry's ByteCopy dependency. With the
+[two initializers removed](../workloads/projects/prepare.sh#L713-L718)
+and the file named `compiler/__main__.cod`, both commands reported
+only 78:32 and 100:25. A private 89-unit seed client at packaged
+`-O0` returned 86 on the clean and damaged trees. It checked the 25
+routines, both zero-width missing initializers on damage and the
+retained full callback with a following statement. The complete
+[project observer](../workloads/projects/Read.cod#L1638-L1661)
+remains unrun. Its entry stops in the seed at the top-level binding
+on line 11, and a narrower attempt using Results stops at `byte_at`
+in the symbol check.
+
 The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 and packaged `-O2` built cfe `4b990b64` and cod `beb6f174`.
 Each read 137 sources including 24 pcl through EOF (2,476,277 and
@@ -50,7 +63,7 @@ the actual module read and visitor in a saved command remains open.
 
 ### Borrow a result from the local parse run
 
-In [project analysis](Project.cod#L74-L96) the session can witness
+In [project analysis](https://github.com/e-wrks/cod/blob/a2db2785ab322792f4f75cbbbdd8d3b51cd94e6a/compiler/Project.cod#L74-L96) the session can witness
 the owner of the returned bundle. Its root offset would select
 the wrong record. The call must deliver the bundle's own offset,
 and subsequent access must follow the live controller. See CoD
@@ -93,7 +106,7 @@ module read and retaining its findings remain open.
 
 [The visitor](../bundled/pcl/DiagnosticBundles.cod#L137-L152)
 passes the diagnostic inside each entry. A different diagnostic
-at the same byte cannot replace it. [Project analysis](Project.cod#L74-L96)
+at the same byte cannot replace it. [Project analysis](https://github.com/e-wrks/cod/blob/bc1346bd9abcd3468de4886ef2fcbf0df8e07f48/compiler/Project.cod#L74-L96)
 supplies the parameter after the call's parentheses. See CoD v0.13.1
 [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults)
 and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
@@ -9291,7 +9304,7 @@ Both stopped at preparation on their own inputs with no successor.
 ### Follow the file result into analyze
 
 At [939c7061](https://github.com/e-wrks/cod/tree/939c70617646d1d8386de324c337562aadbbd0e2)
-[load](Project.cod#L105-L123) matches the pointer received from
+[load](Project.cod#L105-L124) matches the pointer received from
 [read_bytes](#keep-the-path-and-file-bytes-in-their-own-owners).
 [Checking](checking/Sequence.cod) binds each call to its expression
 in the corresponding arm. The call list contains two `note_source`
