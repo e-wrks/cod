@@ -104,6 +104,18 @@ diagnostic and empty stdout. Also delay the second write until the
 first has drained on a blocking pipe and compare with the complete
 file. Repeat both failing deliveries with the [stdin command](../design/Parsing.md#deliver-a-formatted-document).
 
+**One occurrence with two roles.** Compare the [two ways to read
+the tree](../design/Parsing.md#read-one-tree-in-source-order-and-by-grammatical-role)
+on `case n of { 0 -> {} ; 1 -> {} }` and the version with `; ;`.
+Repeat with a comment containing `; 界` and CRLF after the first
+semicolon. A private CoD observer on [#1375](https://github.com/e-wrks/cod/pull/1375)
+with the engineering comments checked that `first.terminator` and
+`second.prefix` refer to the same span only with a single separator.
+The recursive occurrence count was one or two as written, ignoring
+the comment. Replay matched all four inputs. This checks agreement
+between the current representations. The span and occurrence still
+need to converge on one node.
+
 **Same damaged child in three blocks.** Start with the
 [callback example](../design/Parsing.md#keep-damage-on-its-grammatical-owner).
 Keep its three statements and use `try {} catch(e:T) {` or
@@ -115,6 +127,14 @@ without them. Vary LF and CRLF and use a comment containing `; } 界`.
 With initializer registration suppressed each still returned 1 with
 empty stdout and stderr. With `7` supplied all clean examples formatted
 both calls.
+
+In the [guide example](https://github.com/e-wrks/cod-lang/blob/8bf4c78d8e967d9f6f887bb117bd30e1ddf4bc10/docs/IdiomaticsGuideline.md#an-unfinished-binding-in-a-callback)
+the surrounding procedure shifts the location to `4:26`. Repeat with
+a callback, catch, case arm and `if (ready)` group. In 16 file and pipe
+comparisons with LF and CRLF, only the `if` group delivered a replacement.
+Its two calls formatted normally, the intervening bytes stayed intact
+and the second output matched. Suppressing the report left all statuses
+and output bytes unchanged.
 
 The target is one complete replacement containing `before(7)` and
 `after(7)`. Keep the intervening bytes from the first call's close

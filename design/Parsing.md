@@ -596,6 +596,54 @@ lets layout run `sequence` on the intact parts of a damaged revision.
 Running it across arbitrary damage would assume matching closers and
 decodable spellings. The CLI [withholds output without a safe layout](../workloads/README.md#format-a-file).
 
+### Read one tree in source order and by grammatical role
+
+The [production roadmap](https://github.com/e-wrks/cod-lang/blob/8bf4c78d8e967d9f6f887bb117bd30e1ddf4bc10/design/ProductionCompilerRoadmap.md#one-tree-with-two-ways-to-read-it)
+sets four invariants for the shared tree.
+
+1. Each acquired source revision has one authoritative lossless CST in
+   its own region, including empty, incomplete and damaged revisions.
+2. Source-order containment reaches every child recursively. Visit each
+   written occurrence exactly once, including separators, comments and
+   rejected text. Retain every gap and the trailing bytes for exact replay.
+   Include missing children in their grammatical positions without giving
+   them bytes.
+3. Typed access reaches the same nodes. Several roles can refer to one
+   occurrence. Follow containment for traversal. Following every role
+   as another child would duplicate text.
+4. Formatting, editor services and analysis preserve the committed
+   structure. Keep the original parentheses and operator chains.
+   [Group for CoD IR](#group-with-the-selected-vocabulary) using the
+   defining vocabulary before overload selection. Only the
+   [source module](CompilerState.md#display-the-source-modules-answer)
+   supplies display facts. Those facts cannot select operations.
+
+In `case n of { 0 -> {} ; 1 -> {} }`, [read_arm](../compiler/Parser.cod)
+gives the single semicolon two roles. The first arm's `terminator`
+and the next arm's `prefix` refer to the same site. With `; ;` they
+refer to separate sites. Exact replay visits one semicolon in the
+first input and two in the second. [Canonical layout](#keep-case-boundaries)
+can omit an optional separator without changing the input tree.
+Conversely the [two missing closes](#retain-each-postfix-bracket-close)
+in `f(x[y[界)` have distinct owners at the same byte offset. A shared
+position proves neither shared identity nor a shared grammatical role.
+
+**Current representation.** [Unit](../compiler/Syntax.cod) carries
+grammatical lists and typed links. The [concrete adapter](../compiler/Concrete.cod)
+keeps lexical pieces and builds a separate `Occurrence` delimiter tree
+for eligible layouts. The two arm roles already share a `ByteSpan` in
+the one-semicolon example. That span and the corresponding occurrence
+are still different representations. [Replay](../workloads/README.md#format-a-file)
+and agreement on byte offsets alone cannot establish a unified tree.
+
+**Migration.** Let the grammar construct the contained children and
+retain direct typed access as each caller moves. Converge the unit
+and delimiter views on those same children. Remove redundant projection
+walks, duplicated structure and the separate damaged representation
+as their last callers move. Physical layout and useful derived indexes
+remain open. Neither a parallel grammar nor a new bootstrap prerequisite
+is needed. The seed translator keeps its own representation.
+
 ### Retain the written bytes first
 
 `lexical(read)` returns the revision and the first read-only
@@ -973,9 +1021,9 @@ on this migration.
 
 ### Keep damage on its grammatical owner
 
-**Target.** Build one lossless CST per revision in the production
-parser for both editors and compiler commands. Commit each error child in
-the role that consumed or expected it. A missing child has an empty
+**Target.** While constructing the [shared tree](#read-one-tree-in-source-order-and-by-grammatical-role),
+[attach each error](https://github.com/e-wrks/cod-lang/blob/8bf4c78d8e967d9f6f887bb117bd30e1ddf4bc10/design/ProductionCompilerRoadmap.md#attach-each-error-to-its-grammatical-parent)
+in the role that consumed or expected it. A missing child has an empty
 site in that role. A rejected child keeps the written occurrences,
 including skipped or malformed bytes. Keep the extent of an uncertain
 part explicit, including an unclassified tail. A parent with trustworthy
@@ -2228,6 +2276,15 @@ in the compile-time vocabulary. Renaming a re-export preserves the defining
 fixity. Report conflicting origins selected under one spelling even when unused.
 Keep explicit grouping and written chains in the CST. Group each body under
 the vocabulary of the module that defines it [before overload resolution](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#user-defined-infix-fixity).
+
+**Transition.** In the current [production implementation](../compiler/Grouping.cod),
+`group_chain` uses mutable chain and step state. On success `save_value`
+writes the grouped expression into `chain.result`, replacing its
+`Ungrouped` kind and child links. The concrete reader visits the chains
+before this operation. As the [two access patterns](#read-one-tree-in-source-order-and-by-grammatical-role)
+converge, keep reduction state separate and put the grouped result
+in CoD IR with links back to the written occurrences. A later editor
+read must still see the original chain.
 
 Two authors can write the same chain under different vocabularies as above.
 Importing the first body into the second world keeps `2 ⊗ (3 + 4)`. Retain

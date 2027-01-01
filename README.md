@@ -8,7 +8,7 @@ None.
 
 ### Dev
 
-- **In progress** `ffe` — [Keep damage on its grammatical owner](design/Parsing.md#keep-damage-on-its-grammatical-owner). An unfinished binding in a callback, catch or case arm still withholds the document. Next preserve its bytes before the leading gap is written and format both neighboring calls through the same block traversal.
+- **In progress** `ffe` — [One CST](design/Parsing.md#read-one-tree-in-source-order-and-by-grammatical-role) keeps [damage on its grammatical owner](design/Parsing.md#keep-damage-on-its-grammatical-owner). An unfinished binding in a callback, catch or case arm still withholds the document. Next preserve its bytes before the leading gap is written and format both neighboring calls through the same block traversal.
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
 - **In progress** `prod-compiler` — Check ordinary fallthrough in the [single-brace notification](compiler/Parser.cod#L5098-L5114). Preserve the received request through the next call and the active diagnostic progress state.
 - **In progress** `prod-compiler` — [Share one lossless CST](design/Parsing.md#keep-one-lossless-tree-through-damage) with [highlighting](design/Parsing.md#highlight-a-damaged-revision) and ffe. In `f(x[y[界)` the [two missing closes](design/Parsing.md#retain-each-postfix-bracket-close) keep separate openers. The [unfinished binding](workloads/ffe/Initializer.cod) includes its semicolon. Keep rejected text without [publishing failed selections](design/CompilerState.md#retain-damage-without-publishing-it).

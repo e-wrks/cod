@@ -108,6 +108,12 @@ Keep tentative links private until selection succeeds. Even a committed
 request needs its own routing and formation result before a use can
 resolve through it.
 
+[Containment and typed access](Parsing.md#read-one-tree-in-source-order-and-by-grammatical-role)
+refer to the same syntax. Keep each occurrence in one position in
+source order regardless of how many roles refer to it. Distinct missing
+children can have identical offsets. Preserve identity within a revision
+and check the revision before using any derived index.
+
 [Attach committed damage](Parsing.md#keep-damage-on-its-grammatical-owner)
 to the selected construct. A callback's block owns its statements.
 The binding owns the missing initializer even after the list takes
@@ -227,9 +233,12 @@ On every CLI project read, parse all reachable modules of the active
 project and its manual dependencies afresh. Within that read,
 requests for the same selected revision may share the completed work.
 Keep one full, read-only syntax snapshot per reached file through the
-last use of that read. Keep the bytes, line index, grouped syntax and
+last use of that read. Keep the bytes, line index, written syntax and
 request sites together, including the available syntax of a damaged
-file. A failed request can lead to a location without admitting a binding.
+file. The current reader retains grouped syntax in this snapshot.
+Move [grouped operations](Parsing.md#group-with-the-selected-vocabulary)
+to CoD IR as the shared tree takes over. A failed request can lead to
+a location without admitting a binding.
 A missing file has no snapshot.
 
 The current project reader owns these snapshots together. Each module
