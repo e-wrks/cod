@@ -342,10 +342,36 @@ the initializer, suppress its registration, suppress both missing
 value roles, or register each missing expression twice. All 448 pairs
 kept the ordinary build's output on both passes. Another 160 runs
 across all five builds refused additional damage or uncertain joins
-with no stdout. A [callback outside the projection](../design/Parsing.md#derive-protection-from-committed-syntax)
-still needs a report to withhold layout.
+with no stdout. At that pin an unfinished statement in a callback
+still needed a report to withhold layout.
 
-On revision 91 the same observer follows `protected_statement(read)`
+**Committed payloads.** At [f9103b71](https://github.com/e-wrks/cod/tree/f9103b71ad4204634d2e537acd38e1f2ef44241d)
+the [payload observer](ffe/Payloads.cod) follows the selected statements
+after the session retires. On revision 110 a UTF-8 comment contains
+a false semicolon. The assignment site at byte 40 precedes the
+initializer at 21 in the committed list. The sections visit 21 then
+40. Compare both statements and both children by reference identity.
+Both statements end after their own semicolons.
+
+On revision 111 check a trailing callback, an earlier complete
+procedure followed by an unclosed one, and an exception factory
+after an omitted selector. Each has exactly one committed link.
+The rejected procedure and the factory probe add none. On revision
+112 a missing field value inside `make Box { x <- ; }` has no
+statement site.
+
+Build two private copies with initializer registration suppressed,
+then with both initializer and missing source registration suppressed.
+Keep the actual missing expressions. Compare each with the production
+build by file and pipe with LF and CRLF. All three builds withheld
+output for 144 inputs with a missing statement value in a callback,
+catch, case arm, value block or factory, with and without an earlier
+bounded gap. All three produced identical stable output for 84
+adjacent pairs across seven markers at module level, in a procedure
+and in a branch. The [field control](../design/Parsing.md#track-missing-statement-payloads-through-commitment)
+still depends on a report for refusal.
+
+On revision 91 the [block observer](ffe/Blocks.cod) follows `protected_statement(read)`
 after the session ends. Check the detached `initializer` expectation,
 the semicolon, both neighbors in the retained block and the exact copy.
 
@@ -782,7 +808,18 @@ at [0d14924b](https://github.com/e-wrks/cod/tree/0d14924ba2d146983b237fa7c61ab88
 repeated the focused checks and 184 of 194 with the same ten refusals.
 The statement walk at [08bd9077](https://github.com/e-wrks/cod/tree/08bd9077da04cb1c45882b97fb8cb87e151a3c9b)
 matched those results using the same verified seed. The CLI selected
-99 sources and the observer selected 106.
+99 sources and the observer selected 106. At f9103b71 the CLI selected
+99 sources and the new payload observer brought the second list to
+107. Focused checks and 184 of 194 repeated with ten width refusals.
+The overlong spelling in `Parser.cod` moved to line 4924.
+
+At [26ee03ba](https://github.com/e-wrks/cod/tree/26ee03baf4e629271b604b781216bdaa4a22860f)
+both rebuilt commands reached the pending preparation diagnostic on
+their own inputs. The 137 sources per command included 24 pcl files
+and totaled 2,441,473 bytes for `cfe` and 2,441,455 for `cod`.
+In 28 damaged reads both commands located two committed gaps, an
+initializer in a later rejected routine and its missing close. All 66
+postfix bracket checks and 12 indexed `argv` checks also passed.
 
 At [9cd33cae](https://github.com/e-wrks/cod/tree/9cd33cae07557b0d10eca90c841d924dc9f21c21)
 both seed-built commands reached the pending preparation
