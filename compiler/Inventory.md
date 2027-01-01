@@ -13,6 +13,52 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Borrow the probe roots across growth
+
+[The probe](Parser.cod#L2034-L2048) takes the session and issue
+from the same private ParseRun. Creating a draft may move the
+backing before either root is read again. The token belongs to
+a separate lexical allocation. See CoD v0.13.1 [Graph edges and
+backing movement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Regions.md#graph-edges-and-backing-movement)
+and [Root access and owner roles](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Regions.md#root-access-and-owner-roles).
+
+At [0df1d03c](https://github.com/e-wrks/cod/commit/0df1d03cf60ab32a734a083f16d816d9941247e8)
+[the checked acquisition](checking/Sequence.cod#L1873-L1881)
+belongs to the computation that opens it. [File response](FileResponse.cod#L265-L284)
+reads the same fact. A [direct argument](Values.cod#L3890-L3916)
+must identify that exact acquisition. [Forwarding](Values.cod#L4114-L4149)
+keeps using the intervening formal. The [declaration walk](RegionStorage.cod#L87-L164)
+computes the aligned start for both initialization and borrowing.
+The [call](ValueEmission.cod#L1104-L1115) gets the live controller
+and offset. No backing address crosses the call.
+
+The 129-source observers `5d1d56ad` and `6d1048d0` each prepared
+one input width. Both opposite-width calls withheld output at 203.
+The ordinary call still requires one layout for its managed fields.
+Lexical scratch stayed narrow in both. For each width six shortened
+probe bodies covered cursor and issue readback, reversed argument
+order, draft allocation, writing the issue after growth, failure
+after writing and another diagnostic declared first but initialized
+last. That spare retained offset 99. The probe session kept the
+start of `exception` and the issue received the start of `make`
+only on the paths that wrote it.
+
+At packaged `-O0` and `-O2`, 13,296 comparisons checked both
+roots, the outcome, lexical token bounds, retirement of the current
+backing and delivery or its absence. They included shared and
+separate input, forced movement and refusal at each allocation.
+The intact call inside the nested group still withheld output.
+The next preparation stop is the explicit discard following
+`current_reader`.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `4777a446` and cod `bd57149d`.
+Both read 137 sources including 24 pcl files through EOF at
+2,435,539 and 2,435,521 bytes respectively, returning 1 at
+preparation without a successor. Both shortened protected saves
+passed at both widths. Both inventories matched after
+[#1357](https://github.com/e-wrks/cod/pull/1357).
+
 ### Retire the local parse run
 
 [Factory lookahead](Parser.cod#L2026-L2036) may return before opening
