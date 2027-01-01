@@ -6,6 +6,7 @@ using "./Lexical.cod" check_lexical
 using "./Brackets.cod" check_brackets
 using "./Initializer.cod" { check_initializer, check_boundaries, check_sides }
 using "./Multiple.cod" check_multiple
+using "./Blocks.cod" check_blocks
 using "./Cases.cod" check_cases
 using "./Generics.cod" check_generics
 using "./Contracts.cod" check_contracts
@@ -120,6 +121,7 @@ check_lexical()
 check_brackets()
 check_initializer()
 check_multiple()
+check_blocks()
 check_boundaries()
 check_sides()
 check_cases()
