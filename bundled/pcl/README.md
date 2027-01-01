@@ -163,13 +163,22 @@ The selected input view must publish the conformance. Current
 
 Reuse size and indexed read. Only the byte mapping needs a new member.
 No separate start, next, end or item member is needed. Every provider
-promises dense zero-based integer positions. Leave `I` an ordinary type
-parameter without a constraint, nominal bound or knowhow requirement.
+promises dense zero-based integer positions. Both `E` and `I` are
+ordinary type parameters without a constraint, nominal bound or
+knowhow requirement.
 Check zero, comparison and a one-element advance yielding `I` wherever
 the specialized caller uses them, with the selected operators and
 brand rules. Reading or mapping alone makes no progress.
 At EOF map to the original byte size, including trailing trivia, without
 an element read. The empty input maps zero to zero.
+
+In generic code receive a readable element with
+`view element := input[i]`. Evaluate once and preserve the
+[independently selected result](../../design/HaskellSeed.md#receive-the-selected-element-once).
+The byte read supplies independent `UInt8` bits. A borrowed leaf
+retains its original target, owner, readonly access and lifetime.
+Check each operation on `E` where it is used. Avoid assuming that
+every element can be copied or that every element has an address.
 
 Use `UInt8` and `ByteOffset` for `SourceBytes` with identity mapping.
 The [production client](../../design/Parsing.md#index-the-input-in-its-own-domain)
