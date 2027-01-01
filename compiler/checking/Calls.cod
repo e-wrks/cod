@@ -265,7 +265,7 @@ export data ViewReturn {
 export data BodyInvocation {
     const ref statement:const Statement, const ref expression:const Expression,
     const ref input:const CallInput, const ref result:const MethodType,
-    ptr argument:const CheckedValue, ptr scope:const Actions, ptr next:BodyInvocation,
+    ptr selection:const Substitution, ptr argument:const CheckedValue, ptr scope:const Actions, ptr next:BodyInvocation,
 }
 
 export data ExitUse {

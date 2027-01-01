@@ -729,7 +729,7 @@ func body_answer(ctx:Context in N, expr:const Expression in N, input:const CallI
         ref item:const Statement in N -> {
             const ref site = make BodyInvocation in N {
                 statement = item; expression = expr; input = input; result = body.result
-                argument = actual; scope = null; next = null
+                selection = null; argument = actual; scope = null; next = null
             }
             remember_site(ctx, site)
             const ref answer = record(ctx, expr, PendingCall:ValueAction, body.result)
