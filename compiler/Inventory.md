@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Publish the unresolved request selector
+
+In [after_path](Parser.cod#L4790-L4807) the candidate name gives
+both ends of a span. [Pass the pair by value](checking/Sequence.cod#L101-L137)
+through the ordinary argument path. [Build its fields](checking/Initialization.cod#L698-L730)
+in written order. An explicit placement still needs its own offset.
+The [matched request](Parser.cod#L4814-L4821) can supply the
+[grant](checking/Locals.cod#L495-L520) through a formal with allocation
+permission. [mark_unresolved](grammar/Selections.cod#L127-L143)
+uses that grant to place the selection and append it before the
+diagnostic. See CoD v0.13.1 [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults)
+and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+At [ff2a12e7](https://github.com/e-wrks/cod/commit/ff2a12e7fed281f8b5c50f8557b46ad646b62bdd)
+the private 128-source observer supplied the request and kept the
+[short name and argument builder](#return-the-single-grouping-input).
+It ran the full request check (`7b3abb3b`) and then the complete
+`module_statement` (`fd49b002`) with no prior type or statement.
+After the quoted path, `unit(k)()` selected exactly `unit` for
+both spans. An intervening semicolon, an existing selection or
+a trailing comma excluded the finding. Refusing the selection
+reserve left both request links empty. Refusing the first diagnostic
+reserve preserved both links to the new selection and prevented
+statement publication.
+
+Separate comparisons stopped after placement (`9e2fb734`), appended
+the direct result (`50b4b05e`) or a fixed local (`8bd771e8`), or
+reported without marking (`d7a0b213`). All 31,968 comparisons passed
+at packaged `-O0` and `-O2` with both link widths, separate and shared
+input storage, movement and each refused reservation. Intact
+collection stopped at 184 without output.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `abbd324d` and cod `bac0f3b4` at packaged `-O2`. Both read
+137 sources including 24 pcl files to EOF (2,345,817 and 2,345,799
+bytes respectively), returned 1 pending preparation and produced
+no successor. Both [shortened saves](../workloads/launch/commands.py#L532-L582)
+passed at both widths.
+
 ### Scan from the supplied argument end
 
 [statement_suffix](Grouping.cod#L193-L215) asks whether the token
