@@ -50,13 +50,22 @@ and reset at LF. A spelling that cannot fit gives a located failure before
 stdout. Preserve existing line boundaries, required separators, comment
 order, sign adjacency and the distinction between `{ {{` and `{{{`.
 
-This is the first adapter toward [one CST feeding CoD IR](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#from-concrete-syntax-to-cod-ir).
-Keep the located unit and ungrouped chains while existing consumers need them.
-Migrate those consumers to typed views of the shared tree, including damaged
-syntax, findings and quoted blocks. Group under the defining vocabulary
-before selection. Keep world-specific decisions in CoD IR. Neither compiler
-entry depends on the formatter. The [first workload](../workloads/README.md#format-a-file)
-does not establish complete recovery trees, canonical layout or IDE integration.
+The target is [one lossless concrete syntax tree (CST) per file revision](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#from-concrete-syntax-to-cod-ir)
+in its own region. Preserve written occurrences, gaps, damaged text, missing
+sites, diagnostics and quoted blocks. Share this grammar result with the
+formatter, editor and [CoD IR construction](CoDIR.md#resolve-each-relationship-in-its-world).
+Keep source bytes behind the tree interface. [Editor display](CompilerState.md#display-the-source-modules-answer)
+may enrich nodes without changing what was written.
+
+Today the adapter uses the caller's owner and retains the located unit and
+ungrouped chains. Move consumers to typed views as real callers need them.
+Retire the separate production abstract syntax tree (AST) as its last uses
+move. Avoid parallel grammar reads to maintain both trees. Neither compiler
+entry depends on the formatter. The migration leaves the Haskell seed
+translator's representation alone and can proceed alongside
+[independent self-hosting](Bootstrap.md#what-each-build-establishes).
+The [first workload](../workloads/README.md#format-a-file) does not establish
+complete recovery trees, canonical layout or IDE integration.
 
 ### Preserve the method boundary
 
@@ -773,7 +782,18 @@ For `a ⊗ b + c` let `⊗` multiply and `+` have rank 1500. The same grammar mu
 | 1450 | `2 * (3 + 4)` | 14 |
 | 1550 | `(2 * 3) + 4` | 10 |
 
-Select [operator families](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Modules.md#selecting-user-defined-infix-operators) in the caller's [module world](ModuleWorlds.md). Renaming a re-export preserves the defining fixity. Report a conflict between the two origins selected under the same spelling even when unused. Group [before overload resolution](https://github.com/e-wrks/cod-lang/blob/v0.8.3/spec/Source.md#user-defined-infix-fixity). A fixed operator vocabulary loses this distinction.
+Publish rank and associativity with the [operator family](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Modules.md#selecting-user-defined-infix-operators)
+in the compile-time vocabulary. Renaming a re-export preserves the defining
+fixity. Report conflicting origins selected under one spelling even when unused.
+Keep explicit grouping and written chains in the CST. Group each body under
+the vocabulary of the module that defines it [before overload resolution](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#user-defined-infix-fixity).
+
+Two authors can write the same chain under different vocabularies as above.
+Importing the first body into the second world keeps `2 ⊗ (3 + 4)`. Retain
+that grouping in CoD IR even when the [import changes a call](ModuleWorlds.md#check-an-imported-helper-before-fusion).
+Check the family and selected operation independently. Rank alone cannot
+identify multiplication. Execution follows checked operations without
+interpreting ranks again.
 
 In `a .. b ⊗ c /- d` the marker can reach the pending range at
 1401 for `⊗`. At 1399 the range has closed. Check this on the

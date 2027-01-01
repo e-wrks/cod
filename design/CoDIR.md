@@ -260,10 +260,23 @@ out of reusable facts.
 
 ## Resolve each relationship in its world
 
-At completion each required relationship is a local `ref`. A partially
-read target can still be absent in syntax. Preserve ordered arguments,
-modes and binder correspondence on applied types. A checked generic use
-names its required operation before substitution.
+Build each world's definitions directly in its CoD IR as the world forms
+from [shared syntax](Parsing.md#format-one-revision). Keep temporary indexes
+for lookup without maintaining a second full graph of definitions. Distinguish
+a relationship still pending, a failed resolution with a finding and a
+legitimate absence. For example, a family awaiting a contribution differs
+from an inaccessible family and from a complete family with no methods.
+
+At completion each required relationship is a local `ref` in the
+[world's region](CompilerState.md#one-region-per-module-world). A partial
+syntax node can still lack a target. Represent generic requirements and
+dynamic invocations as explicit resolved alternatives. A checked generic
+use names its required operation before substitution. Preserve ordered
+arguments, modes and binder correspondence on applied types. A dynamic
+invocation records the symbol contract and required binding operation even
+when the active handler is known only at execution. Preserve origins through
+checking and lowering. [Display records](CompilerState.md#display-the-source-modules-answer)
+cannot supply any of these edges.
 
 Both Parcel spelling rows in [one world](ModuleWorlds.md#one-world-two-aliases)
 refer to the same local type identity. The effective family under the two

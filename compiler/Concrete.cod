@@ -63,6 +63,9 @@ func measure(source:const SourceBytes in N, first:ByteOffset, past:ByteOffset)
 
 # Each opening delimiter owns a list ending with its matching close.
 # Comments occupy their own sites. A quoted token is always one leaf.
+# Only analysis of the source module may fill this occurrence's future display.
+# Base's price(s, s) still shows the method returning 11 when Adapter checks
+# its imported direct at 29. Never feed display data back into selection.
 export data Occurrence {
     site:ByteSpan, gap:Gap, form:Form, kind:TokenKind, supplied_head:bool,
     const ref snapshot:const Snapshot, before:ByteSpan, const ref extent:const Extent,
@@ -78,6 +81,9 @@ export data CallSite {
 
 data Calls { ptr first:const CallSite }
 
+# RevisionId identifies text. A dependency edit can invalidate highlighting
+# without changing it. Check both versions before publishing display data.
+# Keep display records in the CST owner, with no links into a world's local IR.
 export data ConcreteTree {
     ptr calls:const CallSite,
     revision:RevisionId, const ref syntax:const Unit, ptr first:const Occurrence,

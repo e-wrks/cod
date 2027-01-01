@@ -17,6 +17,7 @@ Before introducing a representation, pass or proof, check [where the invariant m
 | Source selection and cache invalidation | [Packages](Packages.md) | A manual edit wins over a cached commit. |
 | Dependency revisions and later findings | [Session lifetime](CompilerState.md#keep-a-request-connected-to-the-revision-it-read) and [propagation](Parsing.md#report-a-failed-dependency) | Can a later consumer visit a failed child whose publication was withheld? |
 | Reading compiler source files | [Bundled file API](Native.md#reading-compiler-source-files) and [revision indexing](Parsing.md#locate-a-span-in-the-read-revision) | Can a real file reach pcl without a compiler-specific native reader or line index? |
+| Source display and editor updates | [One display per written occurrence](CompilerState.md#display-the-source-modules-answer) · [Imported helpers](ModuleWorlds.md#check-an-imported-helper-before-fusion) | Does Base still show the method returning 11 after Adapter checks its import at 29? |
 | Formatting and byte-exact reconstruction | [Concrete syntax](Parsing.md#format-one-revision) | Can a later edit at the same path move a comment between identical arguments? |
 | Grammar, recovery or quoted code | [Parsing](Parsing.md) | One expression gives 14 or 10. |
 | Parser architecture and pcl usability | [Composition](Parsing.md#compose-production-rules), [module boundaries](Parsing.md#separate-the-compiler-modules) and [acceptance](Parsing.md#accept-an-architecture-change) | Can an author add a binding form without duplicating the selection rule or losing recovery? |
@@ -53,4 +54,7 @@ Use the [released language contract](https://github.com/e-wrks/cod-lang/blob/v0.
 
 [Greenfield development](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#production-greenfield-development) replaces compiler extraction. Reuse a fitting operation after checking its contract. For example, Unicode classification can serve pcl independently of the bootstrap operator vocabulary. For region access, compare the [archived C algorithms](HaskellSeed.md#region-storage-and-access) with the actual caller and released contract. [Historical bootstrap notes](https://github.com/e-wrks/cod-seed/blob/main/design/README.md) can reveal missing topics. They cannot authorize production rules.
 
-Chapter boundaries organize review. The production compiler's intermediate representation, source tree, pass count and scheduling algorithm remain open. Keep a rule with the operation that needs it. Link related callers and distinguish the open choices from delivery evidence.
+The production design builds [each world's CoD IR](CoDIR.md#resolve-each-relationship-in-its-world)
+from [shared concrete syntax](Parsing.md#format-one-revision). The exact layouts,
+pass count and scheduling algorithm remain open. Keep a rule with the operation
+that needs it. Distinguish design decisions from delivery evidence.
