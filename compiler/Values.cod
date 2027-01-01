@@ -1003,9 +1003,18 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                             }
                         }
                         const ref invoke = operation(graph, Invoke:ValueAction)
-                        # A case on a nullable answer needs this call's
-                        # controller even when the callee is already active.
                         case value.target of {
+                            RequiredProduct { val readonly <-, } -> {
+                                case call.substitution of {
+                                    null -> {}
+                                    ref selected:const Substitution in N -> {
+                                        if (!readonly) return null in G
+                                        return anchored_call(graph, entry, source, facts, call, selected.owner_input, edge)
+                                    }
+                                }
+                            }
+                            # A case on a nullable answer needs this call's
+                            # controller even when the callee is already active.
                             NullableProduct { const ref role = role } -> {
                                 case call.substitution of {
                                     null -> {}
@@ -2148,6 +2157,30 @@ func producer_destination(scope:const Actions in N) -> ptr const ResultOwner in 
     }
 }
 
+# Checking compared the returned loan's local role with the selected
+# owner. Its offset may come from another formal in that same owner.
+func returned_borrow(scope:const Actions in N, supply:const CallInput in N) -> bool ∀[const owner N] {
+    if (captures_result(supply)) return false
+    case supply.relay of { null -> {}; _ -> { return false } }
+    case returned_value(scope.facts, scope.returned) of {
+        null -> { return false }
+        ref read:const CheckedValue in N -> {
+            case read.slot of {
+                null -> {}
+                ref slot:const ValueSlot in N -> {
+                    if (read.operation_kind != (ReadSlot:ValueAction) || copied_product(slot)) return false
+                    return case slot.input of { null -> false; _ -> true }
+                }
+            }
+            if (read.operation_kind != (ReadRecord:ValueAction)) return false
+            return case read.loan of {
+                null -> false
+                ref loan:const RequiredLoan in N -> loan.lexical is scope.facts
+            }
+        }
+    }
+}
+
 func producer_receipt(scope:const Actions in N, supply:const CallInput in N, input:const CallInput in N)
     -> bool ∀[const owner N] {
     if (captures_result(supply)) {
@@ -2216,7 +2249,11 @@ func full_group(graph:Functions in G, entry:const ReachedText in N, site:const B
             case site.selection of {
                 null -> { return null in G }
                 ref selected:const Substitution in N -> {
-                    if (!producer_receipt(scope, site.input, selected.owner_input)) return null in G
+                    if (site.statement.kind == (Return:StatementKind)) {
+                        if (!returned_borrow(scope, site.input)) return null in G
+                    } else {
+                        if (!producer_receipt(scope, site.input, selected.owner_input)) return null in G
+                    }
                 }
             }
         }
@@ -3416,36 +3453,41 @@ func placed_receipt(actions:const Actions in N) -> bool ∀[const owner N] {
     }
 }
 
-# The outer request borrows its unit's controller. The generic relay
-# has no such formal and must pass on its own incoming controller.
+# A request borrows its unit's controller and a diagnostic borrows
+# the run's. A nullable relay can pass on its own incoming controller.
+# A placed result already has a controller in the supplying function.
 func bind_borrow(invoke:Term in G, graph:const Functions in G, facts:const Computation in N,
     selected:const Substitution in N, edge:ByteLength) -> bool ∀[owner G, const owner N] {
     const ref input = selected.owner_input
-    ptr controller:const ByteSpan in G = null
+    val nullable <- false
     case selected.result of {
-        RequiredProduct -> { controller = destination_slot(graph, facts, input) }
-        NullableProduct -> {
-            if (edge != 4:ByteLength && edge != 8:ByteLength) return false
-            if (facts.borrowed is not input) {
-                case formal(facts, input) of {
-                    null -> {}
-                    ref slot:const ValueSlot in N -> {
-                        case slot.target of { ProductType -> {}; _ -> { return false } }
-                        if (copied_product(slot)) return false
-                        case graph.current of {
-                            null -> { return false }
-                            ref fn:const Function in G -> { if (fn.result == (GroupResult:ResultForm)) return false }
-                        }
-                        invoke.binder <- slot.binder.first
-                        return true
-                    }
-                }
+        RequiredProduct { val readonly <-, } -> {
+            case destination_slot(graph, facts, input) of {
+                null -> { if (!readonly) return false }
+                ref slot:const ByteSpan in G -> { invoke.binder <- slot.first; return true }
             }
-            controller = matched_controller(graph, facts, input)
         }
+        NullableProduct -> { nullable <- true }
         _ -> { return false }
     }
-    case controller of {
+    if (edge != 4:ByteLength && edge != 8:ByteLength) return false
+    if (facts.borrowed is not input) {
+        case formal(facts, input) of {
+            null -> {}
+            ref slot:const ValueSlot in N -> {
+                case slot.target of { ProductType -> {}; _ -> { return false } }
+                if (copied_product(slot)) return false
+                case graph.current of {
+                    null -> { return false }
+                    ref fn:const Function in G -> { if (fn.result == (GroupResult:ResultForm)) return false }
+                }
+                invoke.binder <- slot.binder.first
+                return true
+            }
+        }
+    }
+    if (!nullable) return false
+    case matched_controller(graph, facts, input) of {
         null -> { return false }
         ref slot:const ByteSpan in G -> { invoke.binder <- slot.first; return true }
     }
