@@ -947,6 +947,13 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                         # controller even when the callee is already active.
                         case value.target of {
                             NullableProduct { const ref role = role } -> {
+                                case call.substitution of {
+                                    null -> {}
+                                    ref actual:const Substitution in N -> {
+                                        if (facts.borrowed is not actual.owner_input) return null in G
+                                        return anchored_call(graph, entry, source, facts, call, actual.owner_input, edge)
+                                    }
+                                }
                                 case result_input(call, role) of {
                                     null -> { return null in G }
                                     ref arg:const CallInput in N -> {
@@ -3153,6 +3160,41 @@ func placed_receipt(actions:const Actions in N) -> bool ∀[const owner N] {
     }
 }
 
+# The outer request borrows its unit's controller. The generic relay
+# has no such formal and must pass on its own incoming controller.
+func bind_borrow(invoke:Term in G, graph:const Functions in G, facts:const Computation in N,
+    selected:const Substitution in N, edge:ByteLength) -> bool ∀[owner G, const owner N] {
+    const ref input = selected.owner_input
+    ptr controller:const ByteSpan in G = null
+    case selected.result of {
+        RequiredProduct -> { controller = destination_slot(graph, facts, input) }
+        NullableProduct -> {
+            if (edge != 4:ByteLength && edge != 8:ByteLength) return false
+            if (facts.borrowed is not input) {
+                case formal(facts, input) of {
+                    null -> {}
+                    ref slot:const ValueSlot in N -> {
+                        case slot.target of { ProductType -> {}; _ -> { return false } }
+                        if (copied_product(slot)) return false
+                        case graph.current of {
+                            null -> { return false }
+                            ref fn:const Function in G -> { if (fn.result == (GroupResult:ResultForm)) return false }
+                        }
+                        invoke.binder <- slot.binder.first
+                        return true
+                    }
+                }
+            }
+            controller = matched_controller(graph, facts, input)
+        }
+        _ -> { return false }
+    }
+    case controller of {
+        null -> { return false }
+        ref slot:const ByteSpan in G -> { invoke.binder <- slot.first; return true }
+    }
+}
+
 # An explicit destination supplies its own controller. Otherwise
 # retain the argument selected by the checked result role.
 func anchored_call(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
@@ -3169,10 +3211,7 @@ func anchored_call(graph:Functions in G, entry:const ReachedText in N, source:co
                     case call.reentry of { null -> {}; _ -> { return null in G } }
                     if (selected.owner_input is not anchor) return null in G
                     case result_binder(graph) of { null -> {}; _ -> { return null in G } }
-                    case destination_slot(graph, facts, anchor) of {
-                        null -> { return null in G }
-                        ref slot:const ByteSpan in G -> { invoke.binder <- slot.first }
-                    }
+                    if (!bind_borrow(invoke, graph, facts, selected, edge)) return null in G
                     result <- BorrowedResult:ResultForm
                 }
             }
@@ -4022,6 +4061,13 @@ func lookup_call(graph:Functions in G, entry:const ReachedText in N, source:cons
                                 }
                             }
                             case link.prior of { null -> {}; _ -> { return null in G } }
+                            case call.substitution of {
+                                null -> {}
+                                ref actual:const Substitution in N -> {
+                                    if (link.owner_input is not actual.owner_input) return null in G
+                                    return anchored_call(graph, entry, source, actions.facts, call, actual.owner_input, edge)
+                                }
+                            }
                             const ref invoke = operation(graph, Invoke:ValueAction)
                             invoke.called = nullable_result(graph, entry, call, edge, actions.facts.installation)
                             return operands(invoke, graph, entry, source, actions.facts, edge, call.inputs, false)
