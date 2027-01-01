@@ -32,7 +32,9 @@ data ViewRole { requires_allocation:bool, const ref binder:const ByteSpan, ptr n
 
 # The definition travels through aliases, including namespace exports.
 export data MethodType =
-    UInt8Type {} | UInt32Type {} | RuneType {} | RunePredicate {} | WordReference {} | UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | BottomType {} | HereType { const ref signature:const BodySignature } | StringType {} | CStringType {}
+    UInt8Type {} | UInt32Type {} | RuneType {} | RunePredicate {}
+  | WordReference { const ref scalar:const MethodType }
+  | UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | BottomType {} | HereType { const ref signature:const BodySignature } | StringType {} | CStringType {}
   | SumType { const ref domain:const DefinitionKey }
   | EnumType { const ref domain:const DefinitionKey }
   | UInt64Brand { const ref brand:const DefinitionKey }
@@ -146,7 +148,7 @@ export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀
         UInt32Type -> { return make UInt32Type in W {} }
         RuneType -> { return make RuneType in W {} }
         RunePredicate -> { return make RunePredicate in W {} }
-        WordReference -> { return make WordReference in W {} }
+        WordReference { const ref scalar = scalar } -> { return make WordReference in W { scalar = copy_type(scalar) where [W -> W] } }
         SumType { const ref key = domain } -> { return make SumType in W { domain = copy_identity(key) where [W -> W] } }
         UInt64Type -> { return make UInt64Type in W {} }
         EnumType { const ref key = domain } -> { return make EnumType in W { domain = copy_identity(key) where [W -> W] } }
@@ -533,6 +535,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
                 case target of {
                     ProductType -> {}; ArrayType -> {}
                     UInt64Type -> { if (nullable) return false }
+                    EnumType -> { if (nullable) return false }
                     StringType -> { if (nullable) return false }
                     _ -> { return false }
                 }
@@ -571,14 +574,20 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
                     val allocates <- role.kind == (Owner:BinderKind)
                     if (!allocates && role.kind != (ConstOwner:BinderKind)) return false
                     val readonly <- case ty.readonly of { null -> false; _ -> true }
+                    val scalar <- case target of {
+                        UInt64Type -> true
+                        EnumType -> !allocates
+                        _ -> false
+                    }
+                    if (scalar) {
+                        case mode of { null -> { return false }; _ -> {} }
+                        if (handle || readonly) return false
+                        const ref loan = make WordReference in W { scalar = target }
+                        input(header, label, loan, false, allocates, copy_role(role.name) where [W -> W])
+                        return true
+                    }
                     case target of {
                         ProductType -> {}
-                        UInt64Type -> {
-                            case mode of { null -> { return false }; _ -> {} }
-                            if (handle || readonly) return false
-                            input(header, label, make WordReference in W {}, false, allocates, copy_role(role.name) where [W -> W])
-                            return true
-                        }
                         # The handle mode conveys a live selection with
                         # an owner witness and no disposal obligation.
                         HandleType -> { if (!handle || readonly || allocates) return false }
