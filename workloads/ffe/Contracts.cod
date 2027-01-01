@@ -5,7 +5,8 @@ using "cod/operators" { (==), (<) }
 using "pcl" { SourceBytes, ByteSpan }
 using "compiler/Syntax.cod" {
     StatementKind, Expression, ExpressionKind, Alternatives, CallbackLiteral, Argument,
-    RegionOptions, Unit, Routine, Parameter, HereInput, ArgumentDemand, ActionContract,
+    RegionOptions, ExceptionMake, FreshRegion,
+    Unit, Routine, Parameter, HereInput, ArgumentDemand, ActionContract,
     Statement, CaseItems, CaseArm, CaseGuard, Block, BlockForm, InstallationSite, LocalMethod,
 }
 using "compiler/Concrete.cod" { RevisionId, ConcreteTree, CallSite, parse_concrete, reconstruct }
@@ -139,7 +140,7 @@ func installed(ptr item:const Statement in N, input:const SourceBytes in N,
 
 enum Example:UInt8 {
     Here, Arms, InnerScope, OuterScope, Results, Arrays,
-    Round, Braced, Lone, Writes, Choice, Subject, Options,
+    Round, Braced, Lone, Writes, Choice, Subject, Options, Factory, Direct,
 }
 
 func headless(ptr body:const CallbackLiteral in N, form:BlockForm)
@@ -449,6 +450,61 @@ func region_inputs(value:const Expression in N, input:const SourceBytes in N, in
     fields(value.arguments, input, inserted, true)
 }
 
+# Both labels spell capacity. Only the second belongs to the placement.
+func capacity(ptr fresh:const FreshRegion in N, input:const SourceBytes in N, inserted:bool)
+    -> void ∀[const owner N] {
+    case fresh of {
+        null -> { assert false }
+        ref site:const FreshRegion in N -> {
+            assert named(input, site.keyword.first, site.keyword.past, "in")
+            assert named(input, site.region_name.first, site.region_name.past, "region")
+            case site.options.entries of {
+                null -> { assert false }
+                ref arg:const Argument in N -> {
+                    spelling(arg.marker, input, "->")
+                    spelling(arg.label, input, "capacity")
+                    block_operand(arg.value, FullScope:BlockForm, input, inserted)
+                    case arg.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+        }
+    }
+}
+
+func thrown(ptr first:const Statement in N, input:const SourceBytes in N,
+    inserted:bool, factory:bool) -> void ∀[const owner N] {
+    case first of {
+        null -> { assert false }
+        ref stmt:const Statement in N -> {
+            if (factory) {
+                case stmt.fresh of { null -> {}; _ -> { assert false } }
+            } else { capacity(stmt.fresh, input, inserted) }
+        }
+    }
+    case statement_value(first, Throw:StatementKind) of {
+        null -> { assert false }
+        ref value:const Expression in N -> {
+            assert value.kind == (PositionalException:ExpressionKind)
+            case value.made of {
+                null -> { assert !factory }
+                ref site:const ExceptionMake in N -> {
+                    assert factory
+                    capacity(site.fresh, input, inserted)
+                }
+            }
+            case value.arguments of {
+                null -> { assert false }
+                ref arg:const Argument in N -> {
+                    assert named(input, arg.value.first, arg.value.past, "7")
+                    spelling(arg.marker, input, "->")
+                    spelling(arg.label, input, "capacity")
+                    case arg.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+        }
+    }
+}
+
 proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool, example:Example)
     -> ref const SourceBytes in N ∀[owner N] {
     const ref errors = make StringBuilder()
@@ -506,6 +562,8 @@ proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool, example
                         ref value:const Expression in N -> { subject(value, input, inserted) }
                     }
                 }
+                Factory -> { thrown(tree.syntax.statements, input, inserted, true) }
+                Direct -> { thrown(tree.syntax.statements, input, inserted, false) }
                 Options -> {
                     case statement_value(tree.syntax.statements, Return:StatementKind) of {
                         null -> { assert false }
@@ -613,4 +671,12 @@ export proc check_contracts() -> void {
     options.append("[P -> B] in G) -> B {}; 64 }} -> capacity_hint) { x <- {{ effect @g(")
     options.append("[arg P, A -> P] action k:[P -> B] in G) -> B {}; 7 }} }")
     compare(options, Options:Example)
+    const ref factory = make StringBuilder()
+    factory.append("throw make exception E(7 -> capacity) in region ({{ effect @g(")
+    factory.append("[arg P, A -> P] action k:[P -> B] in G) -> B {}; 128 }} -> capacity);")
+    compare(factory, Factory:Example)
+    const ref direct = make StringBuilder()
+    direct.append("throw E(7 -> capacity) in region ({{ effect @g(")
+    direct.append("[arg P, A -> P] action k:[P -> B] in G) -> B {}; 128 }} -> capacity);")
+    compare(direct, Direct:Example)
 }

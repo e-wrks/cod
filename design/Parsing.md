@@ -265,10 +265,19 @@ positional constructor in `make region()`.
 Formatting establishes syntax only. Under the [region construction rules](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#region-construction-options),
 unknown or repeated labels are invalid. A width other than 32 or 64
 fails before later options, acquisition or root initialization.
-[Exception construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#exception-construction-and-propagation)
-has a separate `FreshRegion` for `in region (bytes -> capacity)`.
-Local contracts in that capacity and in the exception payload can
-still lack the marker.
+
+For [exception construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#exception-construction-and-propagation),
+compare `throw E(7 -> capacity) in region (bytes -> capacity)` with
+`throw make exception E(7 -> capacity) in region (bytes -> capacity)`.
+The direct throw keeps its `FreshRegion` on `Statement.fresh`. The factory
+keeps it on `Expression.made.fresh` whether thrown or returned. Follow
+`FreshRegion.options.entries` to format a local installation in `bytes`.
+The first `capacity` labels a payload argument in both examples.
+
+With braced fields the placement precedes the payload. Omitted placement
+uses the image default capacity. An explicit `from cause` selects the
+cause’s owner. Neither supplies a capacity expression to format. Local
+contracts in payloads and cause expressions can still lack the marker.
 
 In a conditional expression, follow the test in `Conditional.child`
 and both operands in `Alternatives`. Format all three written expressions

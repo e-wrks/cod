@@ -243,15 +243,25 @@ positional constructor named `region`. An unknown label or a width of
 16 can still format. A missing label, arrow or root initializer
 withholds output.
 
+Give a thrown exception two occurrences of `-> capacity`. On both
+reads check that `7` remains the payload argument and the full scope
+with the installation remains the fresh region’s capacity. Compare
+a direct throw with a thrown factory. Also format a returned factory
+and a placement before braced fields. Check that an empty list, a
+missing arrow and label, a wrong label or a second capacity withhold
+the replacement.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [71156c7a](https://github.com/e-wrks/cod/tree/71156c7abad6aa3b294e9a94eb5ed118ea01f67f)
+At [7933df5f](https://github.com/e-wrks/cod/tree/7933df5fb3e364f57da912e21580a7aa4d69e336)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
-(`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
+(`bde5ba90`). At [7d538912](https://github.com/e-wrks/cod/tree/7d538912c67b7b971f15e74fad9951015d40f234)
+the formatter and observer translations matched and the corpus run
+gave the same results. Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained
 an indivisible spelling over 100 columns. The run reports their sites.
 Only the focused examples independently check the resulting syntax.
