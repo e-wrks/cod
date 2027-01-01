@@ -13,6 +13,55 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Refresh a continuation hint
+
+On empty success a [named parser](../bundled/pcl/Choice.cod#L153-L178)
+can replace a live hint. A missing hint stays absent. The
+[scalar choice](checking/Scalars.cod#L1016-L1099) tests the full
+offset of a nullable field against zero when neither arm binds
+the target. A plain inline product cannot supply this test.
+[Continuation labels](../bundled/pcl/WorkingDiagnostics.cod#L52-L58)
+allocate text in the diagnostic’s owner, then return the item
+holding that text. With matching widths, [prepare the buffer](Values.cod#L3938-L3963)
+under the actual input grant and [return the checked result](Values.cod#L1814-L1844).
+In an earlier draft the caller received the text at 368 instead
+of the item at 384. Only the placed array producer returns its
+buffer directly.
+
+[Resolve the right operand](Entry.cod#L715-L720) of the discarded
+assignment and [check the field write](checking/Sequence.cod#L1297-L1316)
+inside the arm as for the ordinary assignment. This covers both
+the new label and [the merged list](../bundled/pcl/Choice.cod#L188-L207).
+See CoD v0.13.1 [Backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#backtracking-at-choice)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Regions.md#graph-edges-and-backing-movement).
+
+At [8109342d](https://github.com/e-wrks/cod/commit/8109342d33cd030273095a8a71ecb8ef0cb0e0a3)
+the 128-source observer `43bed0d6` selected the wildcard directly
+in the shortened default group caller. In 28,672 checks it called
+the supplied parser and refreshed the label. Compare quiet and
+named misses (`0273f8e3`, `a06478bf`), no continuation and a
+supplied one (`01f06e81`, `68e7a6a7`), clearing a live hint,
+inverting the test and changing the text (`536fcd5b`, `ee890238`,
+`ce49e9ab`). The observer copied the selected link back to the
+diagnostic on success before the next advance.
+
+Another 5,088 checks restored the hint handling around the ordinary
+parser call. Compare no earlier hint, one earlier hint, two hints
+and an empty label (`f07bf32b`, `dac84ff2`, `b6cb7214`, `26a35e42`).
+The list kept 保存 before 字段 and omitted a duplicate 字段.
+Both runs used packaged `-O0` and `-O2`, both link widths, shared
+and separate input, moving storage and every refused reservation.
+The earlier link survived a failed text or item allocation.
+Restoring outward delivery stopped at 203 and intact collection
+at 184 without output.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `9751ab9f` and cod `de6bd47d` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF (2,358,288
+and 2,358,270 bytes), returned 1 pending preparation and produced
+no successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths.
+
 ### Give each parser fresh return flags
 
 The [label](../bundled/pcl/Choice.cod#L147-L151) needs a record
@@ -54,7 +103,7 @@ The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
 built cfe `697b6832` and cod `9256fb97` at packaged `-O2`.
 Both read 137 sources including 24 pcl files through EOF (2,350,752
 and 2,350,734 bytes), returned 1 pending preparation and produced
-no successor. Both [shortened saves](../workloads/launch/commands.py#L532-L582)
+no successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
 ### Check the outcome of a labelled parser
@@ -92,7 +141,7 @@ remain in production. The [verified seed](../translator/README.md#share-launch-s
 built cfe `d910bf97` and cod `e60f9b53` at packaged `-O2`.
 Both read 137 sources including 24 pcl files through EOF
 (2,350,421 and 2,350,403 bytes), returned 1 pending preparation
-and produced no successor. Both [shortened saves](../workloads/launch/commands.py#L532-L582)
+and produced no successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
 ### Carry alias permission into the member list
@@ -133,7 +182,7 @@ The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
 built cfe `1bd38374` and cod `75f24bf6` at packaged `-O2`.
 Both read 137 sources including 24 pcl files through EOF (2,349,014
 and 2,348,996 bytes), returned 1 pending preparation and produced
-no successor. Both [shortened saves](../workloads/launch/commands.py#L532-L582)
+no successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
 ### Append one transfer field
@@ -173,7 +222,7 @@ The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
 built cfe `3acd16b2` and cod `c66b9786` at packaged `-O2`.
 Both read 137 sources including 24 pcl files to EOF (2,348,676
 and 2,348,658 bytes), returned 1 pending preparation and produced
-no successor. Both [shortened saves](../workloads/launch/commands.py#L532-L582)
+no successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
 ### Return the original transfer field
@@ -208,7 +257,7 @@ The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
 built cfe `33c28dad` and cod `e21e31b0` at packaged `-O2`.
 Both read 137 sources including 24 pcl files to EOF (2,348,547
 and 2,348,529 bytes), returned 1 pending preparation and produced
-no successor. Both [shortened saves](../workloads/launch/commands.py#L532-L582)
+no successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
 ### Return the leading doclet
@@ -247,7 +296,7 @@ Intact collection stopped at 184. The [verified seed](../translator/README.md#sh
 built cfe `916db4ba` and cod `3feff9e9` at packaged `-O2`.
 Both read 137 sources including 24 pcl files to EOF (2,348,666
 and 2,348,648 bytes), returned 1 pending preparation and produced
-no successor. Both [shortened saves](../workloads/launch/commands.py#L532-L582)
+no successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
 ### Forward the committed request callback
@@ -282,7 +331,7 @@ The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
 built cfe `d1ba8a8f` and cod `4763e508` at packaged `-O2`.
 Both read 137 sources including 24 pcl files to EOF (2,347,475
 and 2,347,457 bytes), returned 1 pending preparation and produced
-no successor. Both [shortened saves](../workloads/launch/commands.py#L532-L582)
+no successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
 ### Reuse an accessor on a borrowed product
@@ -333,7 +382,7 @@ at 184. Neither stop produced output. With the [verified seed](../translator/REA
 and packaged `-O2`, cfe `4b367f4c` and cod `756b4a2f` each read
 137 sources including 24 pcl files to EOF (2,347,459 and 2,347,441
 bytes), returned 1 pending preparation and produced no successor.
-Both [shortened saves](../workloads/launch/commands.py#L532-L582)
+Both [shortened saves](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
 ### Publish the unresolved request selector
@@ -372,7 +421,7 @@ The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
 built cfe `abbd324d` and cod `bac0f3b4` at packaged `-O2`. Both read
 137 sources including 24 pcl files to EOF (2,345,817 and 2,345,799
 bytes respectively), returned 1 pending preparation and produced
-no successor. Both [shortened saves](../workloads/launch/commands.py#L532-L582)
+no successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
 ### Scan from the supplied argument end
@@ -422,7 +471,7 @@ The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
 built cfe `d949d095` and cod `f9311c52` at packaged `-O2`. Both read
 137 sources including 24 pcl files through EOF (2,345,348 and
 2,345,330 bytes respectively), returned 1 pending preparation and
-produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
 ### Return the single grouping input
@@ -466,7 +515,7 @@ The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
 built cfe `0baad722` and cod `91730c87` at packaged `-O2`. Both read
 137 sources including 24 pcl files through EOF (2,339,945 and
 2,339,927 bytes respectively), returned 1 pending preparation and
-produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
 ### Match the leading statement operand
@@ -509,7 +558,7 @@ The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
 built cfe `69efd611` and cod `756eafe7` at packaged `-O2`. Both read
 137 sources including 24 pcl files through EOF (2,338,025 and
 2,338,007 bytes respectively), returned 1 pending preparation and
-produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
 ### Release lookahead on void exits
@@ -546,7 +595,7 @@ Intact collection stopped at 184. The [verified seed](../translator/README.md#sh
 built cfe `558149d2` and cod `1770fc3a` at packaged `-O2`. Both read
 137 sources including 24 pcl files through EOF (2,337,008 and
 2,336,990 bytes respectively), returned 1 pending preparation and
-produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
 ### Append the qualifications of a module statement
@@ -583,7 +632,7 @@ at 184. The [verified seed](../translator/README.md#share-launch-state-on-each-t
 built cfe `ee27aa44` and cod `9f4dc5ec` at packaged `-O2`. Both read
 137 sources including 24 pcl files through EOF (2,336,826 and
 2,336,808 bytes respectively), returned 1 pending preparation and
-produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
 ### Test adjacency against the previous statement
@@ -622,7 +671,7 @@ The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
 built cfe `a103aaf6` and cod `0f79a5a8` at packaged `-O2`. Both read
 137 sources including 24 pcl files through EOF (2,336,262 and
 2,336,244 bytes respectively), returned 1 pending preparation and
-produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
 ### Publish the statement returned through a draft
@@ -666,7 +715,7 @@ stopped at 184. The [verified seed](../translator/README.md#share-launch-state-o
 built cfe `96e19038` and cod `94161959` at packaged `-O2`. Both read
 137 sources including 24 pcl files through EOF (2,335,429 and
 2,335,411 bytes respectively), returned 1 pending preparation and
-produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
 ### Keep the label and marker of each cause
@@ -724,7 +773,7 @@ The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
 built cfe `801e19af` and cod `dfc187d3` at packaged `-O2`. Both
 read 137 sources including 24 pcl files through EOF (2,335,232 and
 2,335,214 bytes respectively), returned 1 pending preparation and
-produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
 ### Return the end of a nested call
@@ -770,7 +819,7 @@ at 184. The [verified seed](../translator/README.md#share-launch-state-on-each-t
 built cfe `40a5d30c` and cod `3aa8a6eb` at packaged `-O2`. Both
 read 137 sources including 24 pcl files to EOF (2,333,361 and
 2,333,343 bytes respectively), returned 1 pending preparation and
-produced no successor. The [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+produced no successor. The [shortened saved commands](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
 ### Preserve the owner of nested action contracts
@@ -823,7 +872,7 @@ as well stopped at 203 without output. Intact collection stopped at
 built cfe `c9b1925f` and cod `c4e4ce6f` at packaged `-O2`. Both read
 137 sources including 24 pcl files through EOF (2,333,174 and
 2,333,156 bytes respectively), returned 1 pending preparation and
-produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
 
@@ -866,7 +915,7 @@ at 203, intact collection at 184. The [verified seed](../translator/README.md#sh
 built cfe `e2e7a855` and cod `26d83da0` at packaged `-O2`. Each read
 137 sources including 24 pcl files to EOF (2,332,430 and 2,332,412
 bytes respectively) and stopped with status 1 pending preparation,
-without a successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+without a successor. Both [shortened saved commands](../workloads/launch/commands.py#L550-L600)
 passed at both widths. They stop before the grammar.
 
 
@@ -910,7 +959,7 @@ The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
 built cfe `f7af41aa` and cod `537978b4` at packaged `-O2`. Both read
 137 sources including 24 pcl files to EOF (2,332,142 and 2,332,124
 bytes respectively), returned 1 with preparation pending and produced
-no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+no successor. Both [shortened saved commands](../workloads/launch/commands.py#L550-L600)
 passed at both widths. Their entry path stops before the grammar.
 
 
@@ -958,7 +1007,7 @@ The full comma choice and restored statement reader stopped at
 built cfe `040e1cae` and cod `df1e085e` at packaged `-O2`. Each
 read 137 files including 24 pcl sources through EOF (2,329,697 and
 2,329,679 bytes respectively). Both reported pending preparation
-with status 1 and no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+with status 1 and no successor. Both [shortened saved commands](../workloads/launch/commands.py#L550-L600)
 returned 37 on local input at both widths.
 
 
@@ -1002,7 +1051,7 @@ seed](../translator/README.md#share-launch-state-on-each-thread)
 built cfe `e1d9fb3a` and cod `a3ec8be1` at packaged `-O2`. Each
 read 137 sources including 24 pcl files through EOF (2,322,726 and
 2,322,708 bytes respectively) and stopped at pending preparation
-with status 1. Both shortened [saved commands](../workloads/launch/commands.py#L532-L582)
+with status 1. Both shortened [saved commands](../workloads/launch/commands.py#L550-L600)
 returned 37 on local input at both widths. That comparison stops
 before reading a module. Neither full command produced a successor.
 
