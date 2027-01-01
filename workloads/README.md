@@ -47,8 +47,14 @@ Keep the [bootstrap stages](../design/HaskellSeed.md#evidence-for-each-stage) se
 ## Format a file
 
 With the [same verified seed and native tools](#check-the-production-path),
-build into a new disposable directory. `ffe FILE` writes the complete
-replacement to stdout and leaves the input alone.
+build into a new disposable directory. `ffe FILE` leaves the input alone.
+
+| Outcome | Exit | Delivery |
+| --- | --- | --- |
+| Formatted | 0 | Complete replacement on stdout |
+| Only misplaced direct case items | 1 | Located findings on stderr and complete preview on stdout |
+| Syntax damage or width refusal | 1 | Findings on stderr, empty stdout |
+| I/O or delivery failure | 74 | A write can leave a prefix. Discard the output. |
 
 ```bash
 work="$(mktemp -d)"
@@ -69,8 +75,14 @@ the last comment. Reconstruction retains them all. The replacement
 ends each comment with one LF.
 The [command checks](ffe/check.py) also exercise the 100-column brace
 boundary, a literal containing `#`, a required comma, two diagnostics and
-a positive short write. Delivery failure returns 74 and can leave a prefix.
-A syntax or width failure returns 1 without sending source bytes.
+a positive short write. The [case observer](ffe/Cases.cod) checks both
+single-brace grouping and double-brace invocation on two revisions.
+It compares reconstruction, arm order and the preserved statement on
+the preview path. A factory probe and a failed routine each leave only
+the committed list visible. Check [both arm styles](../design/Parsing.md#keep-case-boundaries),
+nested cases, a negative head, `throw;`, the open range before `audit()`,
+a comment between two semicolons, later syntax damage and both failed
+output streams.
 
 The [method observer](ffe/Methods.cod) checks the
 [method boundaries](../design/Parsing.md#preserve-the-method-boundary)
@@ -88,12 +100,14 @@ a three-mode binder, comments, a doclet, a multiline payload and a
 following independent declaration. The longest variant names exercise
 the common margin at 96, 98 and 100 columns.
 
-At [2e5db5f8](https://github.com/e-wrks/cod/tree/2e5db5f8f851463a9dc452ea1d72d9525d0cbd90)
-the focused checks passed with the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
-(`567c1add`). Of 114 compiler, 69 bundled and four formatter sources,
-177 reparsed and formatted identically on the second pass. Ten contained
+At [2e2506e4](https://github.com/e-wrks/cod/tree/2e2506e4bd5669697c7e9a6f8ed0de7cacdd334a)
+the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+(`bde5ba90`). Of 115 compiler, 69 bundled and five formatter sources,
+179 reparsed and formatted identically on the second pass. Ten contained
 an indivisible spelling over 100 columns. The run reports their sites.
 Only the focused examples independently check the resulting syntax.
+Both seed-built compiler commands read their own entries through to the
+pending preparation diagnostic. Neither produced a successor.
 
 With the [compiler changes](https://github.com/e-wrks/cod/commit/7acb4fdd5aa77552880879316b1c74203c778a18)
 both seed-built commands reached the existing preparation diagnostic
@@ -101,8 +115,8 @@ on their respective entries. In the focused [billing checks](launch/commands.py)
 adding a result-bearing group before or after the ordinary sibling
 made the aliased use report the unsupported header at the group.
 The inline typed callback stopped at its colon and the trailing one at
-the call. Selection of grouped methods, checking annotations, canonical
-case separators and quantifier insertion remain open.
+the call. Selection of grouped methods, checking annotations and quantifier
+insertion remain open.
 
 ## Retained CoD examples
 

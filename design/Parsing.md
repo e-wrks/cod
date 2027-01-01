@@ -16,8 +16,8 @@ a byte offset, and apply a whole-document replacement only to that same
 document and revision. The CLI reads once using the bundled file library.
 
 The [production parser adapter](../compiler/Concrete.cod) copies the input
-into the tree owner, indexes that snapshot and runs the ordinary
-`collect` grammar under pcl. The [call visitor](../compiler/Grouping.cod)
+into the tree owner, indexes that snapshot and runs the same pcl
+grammar as `collect` through `collect_sites`. The [call visitor](../compiler/Grouping.cod)
 projects the parentheses, arguments, clause, trailing callback and end
 of each call suffix on the returned chains. The opening byte of a supplied
 parameter list identifies its occurrence regardless of chain order.
@@ -47,8 +47,8 @@ The [style guide](https://github.com/e-wrks/cod-lang/blob/ccb1f464e9e271283ae940
 sets the 100-column limit. For now each Unicode scalar counts as one column,
 including a tab inside preserved text. Count CR inside a multiline literal
 and reset at LF. A spelling that cannot fit gives a located failure before
-stdout. Preserve existing line boundaries, required separators, comment
-order, sign adjacency and the distinction between `{ {{` and `{{{`.
+stdout. Preserve required separators, comment order, sign adjacency and
+the distinction between `{ {{` and `{{{`.
 
 The target is [one lossless concrete syntax tree (CST) per file revision](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#from-concrete-syntax-to-cod-ir)
 in its own region. Preserve written occurrences, gaps, damaged text, missing
@@ -66,6 +66,50 @@ translator's representation alone and can proceed alongside
 [independent self-hosting](Bootstrap.md#what-each-build-establishes).
 The [first workload](../workloads/README.md#format-a-file) does not establish
 complete recovery trees, canonical layout or IDE integration.
+
+### Keep case boundaries
+
+Follow CoD v0.13.1 [matching and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#matching-and-control)
+and the [case separator guide](https://github.com/e-wrks/cod-lang/blob/ee18d3ea607fcd45dab97030d303745f59c813bc/docs/IdiomaticsGuideline.md#formatting-case-arm-separators).
+In `audit(); true ->` the first semicolon ends the misplaced statement,
+even across a comment or line break. In `audit(); ; true ->` the second
+one selects prefixed arms. A search for the nearest semicolon would give
+the wrong answer for the first input.
+
+The [parser](../compiler/Parser.cod) adds each closed list to its private
+draft with both brace sites. Commit that head alongside the chains and
+placement findings of a statement, routine or knowhow declaration. A
+factory probe owns an independent draft. A routine that fails before
+publication leaves the previous head intact. Both readers run
+`read_declarations` once, with the first look inside pcl's `item`.
+Keep the token and pending record in the calling activation for the
+[compiler supplier](../compiler/Values.cod). Only the concrete reader
+walks the finished sites.
+
+The [occurrence index](../compiler/ConcreteCases.cod) joins sites by
+revision offset. It interleaves the two ordered lists of arms and misplaced
+statements without changing their links. The first direct arm chooses
+the style for this list. Its [layout](../ffe/Cases.cod) gives each arm
+its own line. In plain style a bare result before a short negative head
+keeps a trailing semicolon. A braced result needs none. In prefixed style
+the next arm's leading semicolon supplies that boundary. A fallback
+`throw;` keeps its own terminator.
+
+A [misplaced statement](https://github.com/e-wrks/cod-lang/blob/ee18d3ea607fcd45dab97030d303745f59c813bc/design/DomainLanguageDesign.md#before-the-first-case-arm)
+still has ordinary occurrences for reconstruction. For layout the CST
+offers its whole spelling through the first written terminator and the
+next occurrence outside that span. Keep a written separator before this
+statement. Removing it in `lo ..; audit()` supplies a range stop and loses
+a finding. The preview conservatively keeps both semicolons in
+`A -> {}; audit(); B -> 2` and `A -> 1; log(  );` even where the first
+one could be omitted. When an unterminated `audit()` precedes a new prefix, append
+a terminator outside the preserved span before any trailing line comment.
+Otherwise the next read takes the prefix as part of the statement.
+
+Placement alone yields `MisplacedItems` and a revision-bound `Preview`.
+The strict `parse_concrete` still returns null. A separate placement diagnostic
+preserves the grammar's terminal failure, and any syntax damage withholds
+the preview too. See the [command outcomes](../workloads/README.md#format-a-file).
 
 ### Align wrapped sum alternatives
 
