@@ -68,6 +68,8 @@ proc action_contract(view r:Reader[I,P,L], site:ClauseSite)
     }}
     val arrow <- r.expect("->")
     val possible_action <- r.at("action")
+    ptr view_mode:const ByteSpan in N = null
+    if (r.at("view")) { view_mode = saved(r.take()) where [N -> N] }
     val output <- if (r.at("]")) { r.missing("identifier") } else { if (possible_action) { r.take() } else { r.name() } }
     ptr nested:const ActionContract in N = null
     if (possible_action && r.at("[")) {
@@ -91,6 +93,6 @@ proc action_contract(view r:Reader[I,P,L], site:ClauseSite)
         inputs = inputs.first; arrow <- arrow; output <- output
         nested = nested; capability = capability
         exits = exits; incoming = incoming
-        owner_name <- role
+        owner_name <- role; view_mode = view_mode
     }
 }
