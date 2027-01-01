@@ -13,6 +13,49 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Capture the enclosing diagnostic in a nested item
+
+[recover_one](../bundled/pcl/Parsing.cod#L167-L191) receives
+`original` from [with_recovery](../bundled/pcl/Choice.cod#L420-L449).
+The nested `item` must read the same diagnostic even if another
+failure has changed `issue`. Both can have the same owner and type.
+See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Regions.md#graph-edges-and-backing-movement).
+
+At [6ae50662](https://github.com/e-wrks/cod/commit/6ae50662ead059f48da375f858a30101cc25360e)
+[preparation](GroupCalls.cod#L112-L129) uses the existing
+[enclosing invocation check](checking/Locals.cod#L164-L184).
+The [inner supply](Values.cod#L3742-L3788) retains the borrowed
+result controller and adds the received parameter. This path
+excludes additional local records, loans and other used slots.
+The [fixed target](Values.cod#L3927-L3946) travels as a controller
+and offset without a writable slot or any new allocation right.
+The [field read](Values.cod#L3569-L3593) uses the
+[position of that input](GroupCalls.cod#L291-L307).
+
+A private 129-source observer (`9b611cf8`) kept the
+[shortened producer and restored defer](#restore-the-enclosing-cut-count).
+It replaced the working issue with a custom failure at byte 7
+after saving the token failure. In place of synchronization the
+inner item registered the working issue if the saved offset was 7.
+The surrounding group then registered the original. On `import`
+at bytes 0, 2, 7 and 9 only 7 gave both reports. Reading the live
+offset gave both every time. Comparing the two offsets in either
+order and renaming the parameter preserved the original result.
+`using` bypassed recovery. Five modules passed 13,312 checks at
+packaged `-O0` and `-O2` across both widths, shared and separate
+input storage, moving backing and each failed reservation.
+Passing the whole received reference again inside the nested
+item still withheld output, as did calling the actual synchronizer
+with either offset.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `16da4c91` and cod `dd45a708`.
+Both read 137 sources including 24 pcl files through EOF
+(2,446,961 and 2,446,943 bytes), returned 1 at preparation and
+produced no successor. Both shortened protected saves passed
+at both widths.
+
 ### Restore the enclosing cut count
 
 [with_recovery](../bundled/pcl/Choice.cod#L420-L449) saves the

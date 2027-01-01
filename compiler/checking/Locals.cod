@@ -161,7 +161,7 @@ export func visible_slot(facts:const Computation in N, site:ByteSpan) -> ptr con
 
 # A nested group can see the parameter of the enclosing invocation.
 # Keep that exact received loan even when the supplier has similar inputs.
-func received_parameter(saved:const CapturedSlots in N, supply:const CallInput in N, slot:const ValueSlot in N)
+export func received_parameter(saved:const CapturedSlots in N, supply:const CallInput in N, slot:const ValueSlot in N)
     -> bool ∀[const owner N] {
     case saved.invocation of {
         null -> { return false }
