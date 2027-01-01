@@ -857,10 +857,32 @@ func write_element(out:StringBuilder in O, dest:const Term in G, index:const Ter
     out.append("\n")
 }
 
+func store_value(out:StringBuilder in O, binder:ByteOffset, value:const Term in G) -> void ∀[owner O, const owner G] {
+    if (immediate(value)) {
+        tag(out, "  store %Plain %answer", value.id)
+        numbered(out, ", ptr %slot", binder)
+        out.append("\n")
+    } else { store(out, value.id, binder) }
+}
+
 func assign(out:StringBuilder in O, dest:const Term in G, value:const Term in G) -> void ∀[owner O, const owner G] {
     case dest.first of {
         null -> { assert false }
         ref receiver:const Term in G -> {
+            if (dest.operation_kind == (ReadPart:ValueAction)) {
+                # Resolve the declaration position before the write, then
+                # preserve the other word as it stands after the RHS.
+                evaluate(out, value)
+                evaluate(out, receiver)
+                tag(out, "  %answer", dest.id)
+                tag(out, " = insertvalue %Plain %answer", receiver.id)
+                tag(out, ", i64 %v", value.id)
+                if (dest.second) { out.append(", 3\n") } else { out.append(", 2\n") }
+                tag(out, "  store %Plain %answer", dest.id)
+                numbered(out, ", ptr %slot", receiver.binder)
+                out.append("\n")
+                return
+            }
             if (dest.operation_kind == (ElementPlace:ValueAction) || dest.operation_kind == (BytePlace:ValueAction)) {
                 write_element(out, dest, receiver, value)
                 return
@@ -1112,15 +1134,9 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                                 case step.destination of { null -> { store(out, value.id, step.binder) }; _ -> {} }
                             }
                             Assertion -> { branch(out, step, value.id, hold):void }
-                            ValueBinding -> {
-                                if (immediate(value)) {
-                                    tag(out, "  store %Plain %answer", value.id)
-                                    numbered(out, ", ptr %slot", step.binder)
-                                    out.append("\n")
-                                } else { store(out, value.id, step.binder) }
-                            }
+                            ValueBinding -> { store_value(out, step.binder, value) }
                             ValueTransfer -> {
-                                case step.destination of { null -> { store(out, value.id, step.binder) }; _ -> {} }
+                                case step.destination of { null -> { store_value(out, step.binder, value) }; _ -> {} }
                             }
                             _ -> { assert false }
                         }

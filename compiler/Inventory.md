@@ -1,6 +1,6 @@
 # Production source reader
 
-[Parsing decisions](../design/Parsing.md) · [Project client](../workloads/projects/README.md) · [Independent seed builds](../workloads/positions/check.sh) · [Bundled pcl inventory](../bundled/pcl/Inventory.md)
+[Parsing decisions](../design/Parsing.md) · [Project client](../workloads/projects/README.md) · [Production reader builds](../translator/README.md#build-both-production-readers) · [Earlier seed builds](../workloads/positions/check.sh) · [Bundled pcl inventory](../bundled/pcl/Inventory.md)
 
 [CoD v0.12.1](#reserved-words-and-body-openings) · [Symbolic slice steps](#symbolic-slice-steps) · [Earlier survey](#reader-survey-for-cod-v0110) · [Released syntax and current limits](#released-syntax-and-current-limits)
 
@@ -10,8 +10,50 @@ Apply the [delivery criteria](../design/Parsing.md#complete-the-production-parse
 to both commands. This first milestone serves the real compiler build. Fix blockers on the [self-hosting path](../design/Bootstrap.md#what-each-build-establishes)
 first. Revisit other recorded cases after that build succeeds. Keep three questions separate. What can the
 production parser read? What can a project publish in its receiving
-module world? Which CoD operations can the Lean seed build and run
-when an author uses them **inside** the parser or its libraries?
+module world? Which operations inside the parser and its libraries can
+the seed translator and the production compiler each build and run?
+
+### Update a copy of the exception name
+
+At [0702642f](https://github.com/e-wrks/cod/tree/0702642f32be88b888ae12dec107064f8a0777ee),
+[primary](Parser.cod#L1349) selects [make_exception](Parser.cod#L1940)
+for this input.
+
+```cod
+make exception E[T] ( # comment
+ ) after
+```
+
+The label retains E at [15,16). The copy in target ends after the
+bracket at byte 19. The positional call replaces inputs with [20,34),
+including the parentheses and comment. The next word starts at 35.
+A 76-source reference built by the verified seed at packaged `-O0`
+observed those bounds using the original rules under during and item
+with both link widths.
+
+The [checker](checking/Scalars.cod#L1724) requires a writable copy
+and a writable declared field for the component update. For the whole
+pair it checks the nominal product. The [prepared component](Values.cod#L700)
+uses its declaration position. The [store](ValueEmission.cod#L868)
+waits for the new value before preserving the other word and writing
+the updated pair. See CoD v0.13.1 [payload transfer and place selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#payload-transfer-and-place-selection).
+
+The [bounded caller](#link-unit-steps-in-the-result-owner) restored
+the exception call. It omitted the cause, fresh region and field paths
+in make_exception and used Reader.round with one advance per element
+in place of constructor_inputs. At each packaged level (`-O0`, `-O2`),
+four sets of 2,752 comparisons checked the three spans, saving target
+instead of the name, omitting the target update and reversing the
+ByteSpan fields. Another 1,296 checked missing closes. Rejection
+bypassed the final records. Allocation failures retained earlier
+effects with shared or separate input storage and both matching link
+widths. Restoring make_exception in full and trying intact collect
+both withheld output. The actual positional list remains open.
+
+With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `ef10d25a` and cod `3ac5c5c0` read all 137
+sources including 24 pcl through EOF, 2,268,419 and 2,268,401 bytes.
+Both stopped at preparation with status 1.
 
 ### Link unit steps in the result owner
 
