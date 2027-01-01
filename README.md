@@ -8,7 +8,7 @@ None.
 
 ### Dev
 
-- **In progress** `ffe` — [Preserve method boundaries](design/Parsing.md#preserve-the-method-boundary) across formatting. Next address canonical case separators and sum layout.
+- **In progress** `ffe` — [Preserve method boundaries](design/Parsing.md#preserve-the-method-boundary) across formatting. Next check canonical case separators and sum layout on the shared CST. [Editor display](design/CompilerState.md#display-the-source-modules-answer) remains planned.
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
 - **In progress** `prod-compiler` — Check [continuation hints](bundled/pcl/Choice.cod#L152-L176) on empty success before restoring the [ordered choice](compiler/grammar/Selections.cod#L74-L104).
 - **Delivered** `prod-compiler` — [Give each parser fresh return flags](compiler/Inventory.md#give-each-parser-fresh-return-flags). The bounded label releases its two bytes on success and failure.

@@ -85,6 +85,51 @@ has no definition site to visit.
   can eventually retain immutable facts across sessions. Session work
   must neither change an image nor keep a reference into released storage.
 
+### Display the source module's answer
+
+**Editor design.** A written occurrence has one source module. Only that
+module's analysis may supply its semantic highlighting or declaration link.
+An importer can establish a different checked call in its own
+[CoD IR](CoDIR.md#resolve-each-relationship-in-its-world). It cannot write,
+replace or add an alternative to the source display. Never consult display
+data for grouping, visibility, overload selection or emission.
+
+Use the [Base and Adapter helper](ModuleWorlds.md#check-an-imported-helper-before-fusion)
+to review both directions. Base's `price(s, s)` reaches the method returning
+11. Showing Adapter's 29 at that occurrence would let an importer overwrite
+Base. Using Base's link to check Adapter would suppress its stronger overload.
+Keep both checked calls and one answer for the occurrence in Base.
+
+When a display consumer needs it, prefer a direct `ptr` or `ref` from the
+[occurrence](../compiler/Concrete.cod) to a record in the same CST region.
+Store detached facts or a declaration location tied to its source revision.
+Follow CoD v0.13.1 [stored fields](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#stored-fields).
+Never store a pointer into a world's local IR or a table of answers indexed
+by importer. Reusing storage establishes no semantic validity.
+
+### Update an editor session
+
+1. Parse an edited file in full into its own new CST region. Retain unchanged
+   files' trees. Recompute affected analyses separately, initially by whole
+   module world where needed. The [rank edit](#keep-full-syntax-for-each-project-read)
+   changes the helper's grouping even though its file revision stays fixed.
+2. Identify the document and revision on every result. For semantic work
+   include the relevant analysis version. Reject stale writes at publication
+   and recheck these versions when applying an edit. A change in Base's
+   dependencies can invalidate Base's display.
+   Checking Adapter's import alone gives no new answer for Base. A late
+   result from an older analysis of unchanged text must also be discarded.
+3. Keep old readers' syntax and display records live and stable through
+   their last use. When replacing a display link, retain the prior record
+   for readers still using it. Reclaim storage only after those reads end.
+
+The [formatter](Parsing.md#format-one-revision) already returns a replacement
+for the supplied text revision. It needs no analysis version. The editor
+session, semantic display fields and their update protocol are planned.
+At the first semantic display writer, check the source module's authority
+as well as both versions. A current revision alone cannot authorize an
+importer to write.
+
 ### Keep full syntax for each project read
 
 [Main.cod](../workloads/projects/graph/Main.cod) selects `⊗` from
@@ -103,13 +148,13 @@ selected project read.
 Evaluate the two known operations on the located trees as in the
 [worlds example](../workloads/worlds/README.md). Multiplication gives
 the same two answers in Main under the spelling `⊗`. Reopening the
-path could show 10 in the older read. Reusing a tree keyed only by
+path could show 10 in the older read. Reusing grouping keyed only by
 helper bytes could show 14 in the new one. See CoD v0.11.0 [infix fixity](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Source.md#user-defined-infix-fixity)
 and [operator selection](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Modules.md#selecting-user-defined-infix-operators).
 
 **[Decision #829](https://github.com/e-wrks/cod/issues/829#issuecomment-8179792480).**
-On every requested project read, parse all reachable modules of the
-active project and its manual dependencies afresh. Within that read,
+On every CLI project read, parse all reachable modules of the active
+project and its manual dependencies afresh. Within that read,
 requests for the same selected revision may share the completed work.
 Keep one full, read-only syntax snapshot per reached file through the
 last use of that read. Keep the bytes, line index, grouped syntax and
@@ -117,8 +162,9 @@ request sites together, including the available syntax of a damaged
 file. A failed request can lead to a location without admitting a binding.
 A missing file has no snapshot.
 
-A read can own these snapshots together. Each module world still owns
-its own semantic objects. While grouping, use the bindings of that world.
+The current project reader owns these snapshots together. Each module
+world owns its semantic objects. [Group each written body](Parsing.md#group-with-the-selected-vocabulary)
+under its defining vocabulary.
 Keep enough of the result for later navigation without storing a regional
 edge into another owner. For example, a denial needs a site in the
 client and a site in the provider even after formation finishes. A
@@ -127,8 +173,9 @@ navigation link cannot serve as a grant.
 Full reads keep the first implementation simple. They avoid tracking
 which interpretations survive an edit and copying finished trees into
 a second layout. They cost parsing time on each read and keep more
-storage live while an editor compares revisions. Defer incremental
-parsing and syntax-tree compaction until a real application workload
+storage live across concurrent reads. The editor can retain unchanged
+trees without incremental parsing inside a file. Defer that finer parsing
+and syntax-tree compaction until a real application workload
 demonstrates a need for either. Revisit the affected operation with
 its measured time and memory costs. The [managed package cache policy](Packages.md#select-before-looking-in-the-cache)
 and its [delivery order](Packages.md#decide-whether-a-result-still-applies)
