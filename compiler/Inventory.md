@@ -13,6 +13,44 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Check the outcome of a labelled parser
+
+The [wildcard](grammar/Selections.cod#L74-L104) uses an empty
+description so an empty miss need not advertise the dots.
+[described](../bundled/pcl/Parsing.cod#L201-L204) calls
+[label](../bundled/pcl/Choice.cod#L143-L148) with a supplied parser,
+then tests for failure to deliver the rejection. Stopping after
+the call would omit that test. Continue [checking the branch](checking/Sequence.cod#L1596-L1606)
+after selecting a void call. Admit the explicit `ref` on
+[spelling](formation/Methods.cod#L523-L579) with the existing
+readonly String and nonallocating owner checks. See CoD v0.13.1
+[Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#backtracking-at-choice).
+
+At [0cd4dee1](https://github.com/e-wrks/cod/commit/0cd4dee11d31204184368bd3a366d9016b629c09)
+the 128-source observer `3f663367` selected the wildcard directly
+in a shortened declaration reader. Compare direct require
+(`70f310f2`) with a label calling only its parser (`bc511439`).
+Adding just the empty failure expectation update cleared the
+expected token for an empty title (`b715a65f`) and replaced it with
+the label 字段 for a named one (`beabc418`). Separate assertions
+checked zero and six bytes (`1c884448`, `f1b61cb5`). A miss in
+the second list of a default group still prevented publication.
+The 19,136 checks at packaged `-O0` and `-O2` included both link
+widths, shared and separate input, moving storage and every
+refused reservation. The direct control skips the supplied item’s
+success reset before reading the second wildcard.
+
+Restoring the whole label or its full expectation refresh stopped
+at 203 without output. Intact collection stopped at 184.
+The [choice checkpoints](../design/GrammarRules.md#choosing-a-result-and-recovering-a-committed-item)
+remain in production. The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `d910bf97` and cod `e60f9b53` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF
+(2,350,421 and 2,350,403 bytes), returned 1 pending preparation
+and produced no successor. Both [shortened saves](../workloads/launch/commands.py#L532-L582)
+passed at both widths.
+
 ### Carry alias permission into the member list
 
 The [selector](grammar/Selections.cod#L172-L181) allows aliases.

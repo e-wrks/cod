@@ -524,6 +524,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
                 case target of {
                     ProductType -> {}; ArrayType -> {}
                     UInt64Type -> { if (nullable) return false }
+                    StringType -> { if (nullable) return false }
                     _ -> { return false }
                 }
             } else {
