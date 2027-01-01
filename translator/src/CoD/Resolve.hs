@@ -287,6 +287,7 @@ statement scope locals _ (Delay site@(Written _ block)) = do
     ordinaryInput (C.ArrayLoan _, C.Parameter _) = Just []
     ordinaryInput (C.ArrayLoan _, C.AsArray _ slot) = readSlot slot
     ordinaryInput (C.Unsigned, v) = readSlot v
+    ordinaryInput (C.Boolean, v) = readSlot v
     ordinaryInput _ = Nothing
     readSlot (C.Slot i) = Just [i]
     readSlot C.Parameter{} = Just []
