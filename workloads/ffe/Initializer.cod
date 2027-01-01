@@ -350,10 +350,46 @@ func check_width(read:const ConcreteRead in N, offset:ByteOffset) -> void ∀[ow
     }
 }
 
+func check_indent(read:const ConcreteRead in N, once:const SourceBytes in N,
+    spaces:UInt64) -> void ∀[const owner N] {
+    case protected_binding(read) of {
+        null -> { assert false }
+        ref kept:const ProtectedBinding in N -> {
+            assert matches(kept.bytes, once, kept.site.first, kept.site.past)
+            if (spaces == 96) {
+                assert named(once, kept.site.past, once.size, "proc\nb() {}\n")
+            } else {
+                assert named(once, kept.site.past, once.size, "\nproc b() {}\n")
+            }
+        }
+    }
+}
+
+proc indented(spaces:UInt64) -> void {
+    const ref source = make StringBuilder()
+    source.append("proc a() {}\nval x <- ; # keep\r\n")
+    for (i in 0:UInt64 .. spaces) { source.append(" ") }
+    source.append("proc  b( ){}")
+    const ref text = make String(source)
+    const ref input = text_bytes(text) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(input, 68:RevisionId, errors)
+    const ref once = render(read, 68:RevisionId, 21:ByteOffset)
+    check_indent(read, once, spaces)
+    const ref next = read_concrete(once, 69:RevisionId, errors)
+    const ref twice = render(next, 69:RevisionId, 21:ByteOffset)
+    assert same(once, twice)
+}
+
 export proc check_sides() -> void {
     sides("data X=A{}\n|B{}\nproc  a( ){case x of {; true ->  1 false ->  2}}",
         "proc b( ){visit() (x) => {{work()}}}\ndata Y=C{}\n|D{}")
     sides("proc a() {}\nval y  <-  1;", "val z   <-  7;\nproc b() {}")
+    indented(96)
+    indented(97)
+    indented(98)
+    indented(100)
+    indented(145)
     width(true)
     width(false)
 }

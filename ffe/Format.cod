@@ -98,7 +98,14 @@ func emit(item:const Occurrence in N, layout:Layout in N, indent:Columns,
     # this path, but its final indentation contributes to the next line.
     if (100:Columns < extent.longest || 100:Columns < needed) return false
     case layout.prior of {
-        null -> { if (100:Columns < plus(layout.column, needed)) return false }
+        null -> {
+            # A protected gap can leave too little room for the first
+            # editable spelling. Break outside it, keeping every byte.
+            if (100:Columns < plus(layout.column, needed)) {
+                out.append("\n")
+                layout.column <- 0:Columns
+            }
+        }
         ref left:const Occurrence in N -> {
             val gap <- case_gap(left, item, between(left, item))
             if (prefixed && item.direct == (Head:CasePart)) {
