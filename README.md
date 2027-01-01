@@ -10,10 +10,10 @@ None.
 
 - **In progress** `ffe` — [Format argument contracts](design/Parsing.md#format-an-argument-contract) in positional and braced exception payloads. Next check explicit causes.
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check [request recovery](compiler/grammar/Selections.cod#L352-L375). A successful producer owes a target, while successful synchronization returns no request.
+- **In progress** `prod-compiler` — Check [committed(list)](compiler/grammar/Selections.cod#L364-L372) after publishing the request. Preserve its matched target and owner through the callback. The recovery body also remains pending.
 - **Planned** `prod-compiler` — [Highlight damaged revisions](design/Parsing.md#highlight-a-damaged-revision). First retain written occurrences through damage, then refine them with [source-module facts](design/CompilerState.md#display-the-source-modules-answer).
+- **Delivered** `prod-compiler` — [Receive a recovered request](compiler/Inventory.md#receive-a-recovered-request). The checker keeps the required producer separate from the nullable return and follows the request owner through the shortened caller.
 - **Delivered** `prod-compiler` — [Capture the inner list](compiler/Inventory.md#capture-the-inner-list). The comma reader appends to the list built in the selected producer and retains the reader and alias setting.
-- **Delivered** `prod-compiler` — [Deliver the selected loan](compiler/Inventory.md#deliver-the-selected-loan). A retry can replace a failed producer’s target. A departure before delivery leaves the shared slot alone.
 
 ### Proof
 
@@ -27,7 +27,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [81115108](compiler/Inventory.md#capture-the-inner-list) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [09e4981b](compiler/Inventory.md#receive-a-recovered-request) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Format For Ever](design/Parsing.md#format-one-revision) | [At 866effb9](workloads/README.md#format-a-file) exception payloads kept their argument labels and field writes alongside a separate capacity. 181 of 191 sources formatted twice identically. | Complete canonical layout. Ten sources contain overlong spellings. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |

@@ -13,6 +13,58 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Receive a recovered request
+
+In [read_request](grammar/Selections.cod#L352-L375), the producer
+must return a target on normal delivery. Its parse outcome can still
+indicate failure. [Successful synchronization](../bundled/pcl/Parsing.cod#L167-L199)
+then returns null. Publishing the failed producer’s target would link
+a discarded request into the unit. Rejection leaves the receiving slot
+alone. See CoD v0.13.1 [Committing to a production](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#committing-to-a-production).
+
+Keep [the declared result mode](formation/Methods.cod#L679-L690) on
+the generic header. The [producer](formation/Methods.cod#L367-L388)
+shares its product, role and access and still requires a target.
+[Specialize both](checking/Substitution.cod#L12-L37) from one selected
+key and borrowed owner. Use the [required type](checking/Installations.cod#L139-L158)
+for the supplied call and the procedure’s own type for the caller.
+[Receiving the pointer](checking/Links.cod#L234-L263) retains the
+actual owner input even at zero. Its written argument belongs to
+the caller’s source, where the receiving slot also names its owner.
+
+At [09e4981b](https://github.com/e-wrks/cod/commit/09e4981b4fab60199f7ee4edac295face7078786)
+the private 128-source observer `06019d36` extended the
+[one declaration cut](#capture-the-inner-list) through the request
+branch. Omit only `committed(list)` inside `read_request`. Previously
+the caller lacked checked actions (104). Now both clause orders and
+a renamed owner select a writable required producer and nullable
+`Request` with the same key and role. The pointer takes its owner from the
+unit at input four (117). Moving the unit before the reader selects the
+third (119). The caller checks both list updates and both counter
+writes. The selected `recover_committed` has a body and names but no
+checked actions. Restoring the callback alone or with the writes
+withholds caller actions (104). The emission observer `b6936415`
+still withholds the request branch (203). All five preceding list
+modules matched byte for byte and passed 34,416 comparisons.
+
+Separately, two 34-source seed clients adapted
+[Recovery](../workloads/context/Recovery.cod) to text bytes and bound
+each result to a fresh pointer before assignment. Direct reassignment
+with a two-binding clause still stops in the seed. With a 32-bit
+session, failed synchronization retained the prior target and report
+order 13. Successful synchronization delivered null and order 135.
+A 64-bit session with only an enclosing cut skipped synchronization
+and kept the prior target. Both clients returned 85 at packaged
+`-O0` and `-O2`.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+built cfe `30466899` and cod `828d6576` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF (2,390,818
+and 2,390,800 bytes), returned 1 pending preparation and produced
+no successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths.
+
+
 ### Capture the inner list
 
 In [member_list](grammar/Selections.cod#L84-L106), only the second
