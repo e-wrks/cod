@@ -13,6 +13,37 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Pass records created in the progress group
+
+[read_module](Revision.cod#L130-L141) makes `pending` and
+`bodies` after entering the callback. Neither could have been
+saved when the caller supplied it. Both have the same application
+as the supplier, so [argument preparation](Values.cod#L4439-L4456)
+also asks whether the current computation checked this creation.
+[The local read](Values.cod#L3813-L3835) matches the record by
+identity and uses its own declaration. Earlier captures and
+forwarded inputs keep their existing paths. See CoD v0.13.1
+[Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
+
+At [0557edfd](https://github.com/e-wrks/cod/tree/0557edfd9e40f0322d86865057f34183a75db678)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `e4dbd0d6` and cod `55f1adda`.
+Each read 137 sources including 24 pcl through EOF (2,494,435
+and 2,494,417 bytes). Both stopped at preparation with status 1
+and no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read)
+passed.
+
+With the [shortened reader](#borrow-the-world-root-inside-the-progress-group)
+at 32 bits, a call returning the operators accepted all twelve
+other arguments when the path was omitted. Ten saves per entry
+passed 400 checks each. Five instrumented modules passed 4,104
+checks at packaged `-O0` and `-O2`, including reversed arguments,
+exchanged owners, earlier and later records of the same type,
+moving storage, refused allocations and release. A separate pair
+made before entering the callback still withheld output. So did
+adding the launch path and calling the full parser.
+
 ### Borrow the world root inside the progress group
 
 [read_module](Revision.cod#L130-L141) acquires a world before
