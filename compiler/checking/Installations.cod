@@ -7,8 +7,8 @@ using "./../Syntax.cod" { ExpressionKind, InstallationSite, BlockForm, CallbackH
 using "./../Spelling.cod" { named, same_word }
 using "./../Formation.cod" { SuppliedGroup, ExitInstallation, LocalUse, EntryNames, ValueInstallation, ProductField, RootProduct }
 using "./../formation" { BodySignature, FormalInput, MethodType { BoolType, ProductType, ParameterLoan, VoidType } }
-using "./Calls.cod" { Application, BodyInvocation, Substitution, callback_signature, accepts_match, ValueSlot, FieldMatch, ValueAction, ExitHandler, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
-using "./Locals.cod" { Environment, actual, local_call, visible_slot, matches_local_role }
+using "./Calls.cod" { Application, BodyInvocation, Substitution, callback_signature, accepts_match, accepts_loan, RequiredLoan, Computation, ValueSlot, FieldMatch, ValueAction, ExitHandler, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
+using "./Locals.cod" { Environment, actual, local_call, visible_slot, fixed_at, loan_anchor, matches_local_role }
 using "./Entries.cod" Checking
 using "./Scalars.cod" { Context, checked_operand, sole_argument, record }
 using "./Construction.cod" { product_member, initialized, append_field, complete }
@@ -154,6 +154,21 @@ func invoked_result(caller:const Application in N, result:const MethodType in N,
     }
 }
 
+# The callback role belongs to this activation. Check it against
+# the grant that owns the saved target, even on a readonly loan.
+func argument_role(ctx:const Context in N, formal:const FormalInput in N, ptr owner_input:const CallInput in N)
+    -> bool ∀[const owner N] {
+    case owner_input of {
+        null -> { return false }
+        ref input:const CallInput in N -> {
+            return case formal.binder of {
+                null -> false
+                ref role:const ByteSpan in N -> matches_local_role(ctx.facts, ctx.source, input, role)
+            }
+        }
+    }
+}
+
 # The typed arm has already saved the offset. Use that slot even if
 # the enclosing pointer has since been cleared or rebound.
 func accepts_reference(ctx:const Context in N, slot:const ValueSlot in N, formal:const FormalInput in N)
@@ -161,12 +176,7 @@ func accepts_reference(ctx:const Context in N, slot:const ValueSlot in N, formal
     case slot.matched_field of {
         null -> { return false }
         ref match:const FieldMatch in N -> {
-            case formal.binder of {
-                null -> { return false }
-                ref role:const ByteSpan in N -> {
-                    if (!matches_local_role(ctx.facts, ctx.source, match.owner_input, role)) return false
-                }
-            }
+            if (!argument_role(ctx, formal, match.owner_input)) return false
             return case formal.target of {
                 ProductType { const ref key = product } -> accepts_match(match, key, formal)
                 _ -> false
@@ -175,13 +185,32 @@ func accepts_reference(ctx:const Context in N, slot:const ValueSlot in N, formal
     }
 }
 
-func reference_argument(ctx:Context in N, local:const LocalUse in N, expr:const Expression in N, formal:const FormalInput in N)
+func accepts_fixed(ctx:const Context in N, loan:const RequiredLoan in N, formal:const FormalInput in N)
+    -> bool ∀[const owner N] {
+    if (loan.lexical is not ctx.facts || !argument_role(ctx, formal, loan_anchor(loan))) return false
+    return case formal.target of {
+        ProductType { const ref key = product } -> accepts_loan(loan, key, formal)
+        _ -> false
+    }
+}
+
+func reference_argument(ctx:Context in N, env:const Environment in N, local:const LocalUse in N,
+    expr:const Expression in N, formal:const FormalInput in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     case sole_argument(expr) of {
         null -> { return null in N }
         ref arg:const Expression in N -> {
             if (arg.kind != (Name:ExpressionKind)) return null in N
             if (arg.first != local.site.first || arg.past != local.site.past) return null in N
+            case fixed_at(env.loan, local.binder) of {
+                null -> {}
+                ref loan:const RequiredLoan in N -> {
+                    if (!accepts_fixed(ctx, loan, formal)) return null in N
+                    const ref read = record(ctx, arg, ReadRecord:ValueAction, formal.target)
+                    read.loan = loan
+                    return read
+                }
+            }
             case visible_slot(ctx.facts, local.binder) of {
                 null -> { return null in N }
                 ref slot:const ValueSlot in N -> {
@@ -221,7 +250,7 @@ func supplied_call(ctx:Context in N, env:Environment in N, item:const Statement 
                     case local.next of {
                         null -> { return null in N }
                         ref use:const LocalUse in N -> {
-                            value = reference_argument(ctx, use, expr, formal)
+                            value = reference_argument(ctx, env, use, expr, formal)
                             case value of { null -> { return null in N }; _ -> {} }
                             env.current = use.next
                         }

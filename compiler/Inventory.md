@@ -13,6 +13,55 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Pass the saved diagnostic
+
+[with_recovery](../bundled/pcl/Choice.cod#L420-L471) takes a
+[snapshot](../bundled/pcl/DiagnosticStorage.cod#L31-L41) before
+attempting synchronization. Passing the live diagnostic instead
+would let a later finding change what the callback sees.
+The fixed binding keeps the selected target even as its region grows.
+See CoD v0.13.1 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+[Find the fixed declaration](checking/Installations.cod#L157-L225)
+in the current activation. Check its [grant](checking/Locals.cod#L247-L257)
+against the callback’s own role. [Ordinary calls and supplied bodies](checking/Calls.cod#L878-L927)
+share the checks on the product, target access and allocation permission.
+Keep the exact loan on the record read. [Consume the two uses together](checking/Installations.cod#L236-L268)
+only once the argument matches. A typed arm still reads its saved slot.
+
+At [b56e743f](https://github.com/e-wrks/cod/commit/b56e743fa3354ed0e56003a15def76f6f33d9133)
+the private 128-source observer `7c0aa794` followed the
+[request relay](#relay-the-recovery-callbacks) into `with_recovery`.
+It found the saved loan under the diagnostic input (89), including
+after renaming the binding or role and after changing the diagnostic.
+Two calls passing the same snapshot shared the loan (92).
+Passing snapshots taken on either side of the change gave distinct
+loans (93). Requiring a writable target withheld the actions (87).
+Neither [supplied body](../bundled/pcl/Parsing.cod#L172-L189)
+had a checked scope. Emission with the request branch still stopped
+at 203. The five earlier list modules matched exactly and passed
+34,416 comparisons.
+
+A separate 33-source seed client called `with_recovery` directly.
+After 256 new expectations in the same region the live diagnostic
+held B at byte 5 and the snapshot held A at byte 3. Both success and
+refusal restored A and the enclosing cut count. Only success retained
+the advanced cursor. Both session widths passed at packaged `-O0`
+and `-O2` (84).
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+built cfe `07175aef` and cod `81ac5329` at packaged `-O2`.
+They read 2,401,692 and 2,401,674 bytes at `b56e743f`.
+Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths. After integrating the [lexer export](Lexer.cod#L31)
+at [432e0c2d](https://github.com/e-wrks/cod/commit/432e0c2dcf16d62fed64e482cbf46c58cb63c4e4)
+all 139 translated files per command matched. The same binaries
+read 2,401,699 and 2,401,681 bytes. Each run reached EOF on all
+137 inputs including 24 pcl files, returned 1 pending preparation
+and produced no successor.
+
+
 ### Relay the recovery callbacks
 
 [read_request](grammar/Selections.cod#L352-L375) needs a Request
@@ -78,10 +127,10 @@ and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec
 The [resolved local callee](checking/Locals.cod#L36-L56) supplies
 the signature. Check the [one positional argument](checking/Scalars.cod#L704-L729)
 as for the Boolean callback. For a reference, use the
-[matched slot](checking/Installations.cod#L157-L197) and check its
+[matched slot](checking/Installations.cod#L157-L186) and check its
 owner against the formal’s binder in this activation. The ordinary
 [match check](checking/Calls.cod#L872-L876) covers the product key,
-access and allocation permission. [Record the call](checking/Installations.cod#L205-L267)
+access and allocation permission. [Record the call](checking/Installations.cod#L227-L296)
 with that slot read. A [scalar parameter](checking/Sequence.cod#L1903-L1919)
 alone cannot supply the reference’s controller.
 
@@ -331,7 +380,7 @@ the same owner as O. Its result binder has a position in a different
 source. See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
 and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
 
-Keep the [selected substitution](checking/Installations.cod#L177-L191)
+Keep the [selected substitution](checking/Installations.cod#L260-L268)
 on this invocation. On [entry to the group](checking/Sequence.cod#L1855-L1875)
 use the written owner argument in the supplier's source. Match the
 [actual input](checking/Substitution.cod#L70-L115) and retain the
@@ -381,7 +430,7 @@ CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.1
 and [Backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#backtracking-at-choice).
 
 Consume the [captured destination](checking/Sequence.cod#L1231-L1241)
-before selecting the [bound invocation](checking/Installations.cod#L159-L193).
+before selecting the [bound invocation](checking/Installations.cod#L271-L296).
 Check the [specialized result](checking/Sequence.cod#L384-L409)
 against the slot's product key, access and local owner. The two
 spellings of O belong to choose. The caller binds N to O through

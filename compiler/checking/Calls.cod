@@ -875,6 +875,22 @@ export func accepts_match(match:const FieldMatch in N, target:const DefinitionKe
         (!match.binding.readonly || slot.readonly) && grants(match.owner_input, slot)
 }
 
+export func accepts_loan(loan:const RequiredLoan in N, target:const DefinitionKey in N, slot:const FormalInput in N)
+    -> bool ∀[const owner N] {
+    if (slot.requires_allocation) {
+        case loan.owner_input of {
+            null -> { case loan.source.placement of { null -> { return false }; _ -> {} } }
+            ref input:const CallInput in N -> {
+                case input.formal of {
+                    null -> { return false }
+                    ref role:const FormalInput in N -> { if (!role.requires_allocation) return false }
+                }
+            }
+        }
+    }
+    return required_input(loan.source, target, slot)
+}
+
 func product_input(arg:const CallInput in N, target:const DefinitionKey in N, slot:const FormalInput in N) -> bool ∀[const owner N] {
     case arg.forwarded of {
         null -> {}
@@ -904,18 +920,7 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
     case arg.loan of {
         null -> {}
         ref loan:const RequiredLoan in N -> {
-            if (slot.requires_allocation) {
-                case loan.owner_input of {
-                    null -> { case loan.source.placement of { null -> { return false }; _ -> {} } }
-                    ref input:const CallInput in N -> {
-                        case input.formal of {
-                            null -> { return false }
-                            ref role:const FormalInput in N -> { if (!role.requires_allocation) return false }
-                        }
-                    }
-                }
-            }
-            return required_input(loan.source, target, slot)
+            return accepts_loan(loan, target, slot)
         }
     }
     if (arg.form == (LinkInput:InputForm)) { return link_input(arg, target, slot) }
