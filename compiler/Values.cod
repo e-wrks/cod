@@ -145,6 +145,13 @@ func supplied_slots(graph:Functions in G, fn:Function in G, actions:const Action
                 ref group:const SuppliedGroup in N -> {
                     if (captures_result(supply)) {
                         if (!unpack_position(graph, fn, fn.site.first, 1:ComponentIndex, SuppliedSlot:LoanSource)) return false
+                    } else {
+                        case producer_destination(actions) of {
+                            null -> {}
+                            ref grant:const ResultOwner in N -> {
+                                if (!unpack_grant(graph, fn, actions.facts, supply, grant.allocator)) return false
+                            }
+                        }
                     }
                     return unpack_inputs(graph, fn, actions, supply, group.names.locals)
                 }
@@ -2014,6 +2021,44 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     return case step.value of { null -> false; _ -> true }
 }
 
+# A producer can return a placed call under a supplier formal that
+# never appears as a value in the literal.
+func producer_destination(scope:const Actions in N) -> ptr const ResultOwner in N ∀[const owner N] {
+    case returned_value(scope.facts, scope.returned) of {
+        null -> { return null in N }
+        ref read:const CheckedValue in N -> {
+            if (read.operation_kind != (PendingCall:ValueAction)) return null in N
+            case read.target of { RequiredProduct -> {}; _ -> { return null in N } }
+            case read.call of {
+                null -> { return null in N }
+                ref call:const Application in N -> { return call.destination }
+            }
+        }
+    }
+}
+
+func producer_receipt(scope:const Actions in N, supply:const CallInput in N, input:const CallInput in N)
+    -> bool ∀[const owner N] {
+    if (captures_result(supply)) {
+        case scope.facts.destination of {
+            null -> { return false }
+            ref grant:const ResultOwner in N -> { return grant.allocator is input && placed_receipt(scope) }
+        }
+    }
+    case scope.borrowed of { null -> {}; _ -> { return false } }
+    case input.formal of {
+        null -> { return false }
+        ref slot:const FormalInput in N -> {
+            if (!slot.requires_allocation) return false
+            case slot.target of { ProductType -> {}; _ -> { return false } }
+        }
+    }
+    return case producer_destination(scope) of {
+        null -> false
+        ref grant:const ResultOwner in N -> grant.caller is supply.supplier && grant.allocator is input
+    }
+}
+
 func full_group(graph:Functions in G, entry:const ReachedText in N, site:const BodyInvocation in N,
     scope:const Actions in N, group:const SuppliedGroup in N, package:Package, filename:const SourceBytes in N, edge:ByteLength,
     ptr provider:const Actions in N)
@@ -2030,15 +2075,9 @@ func full_group(graph:Functions in G, entry:const ReachedText in N, site:const B
             case site.selection of {
                 null -> { return null in G }
                 ref selected:const Substitution in N -> {
-                    case scope.facts.destination of {
-                        null -> { return null in G }
-                        ref grant:const ResultOwner in N -> {
-                            if (grant.allocator is not selected.owner_input) return null in G
-                        }
-                    }
+                    if (!producer_receipt(scope, site.input, selected.owner_input)) return null in G
                 }
             }
-            if (!captures_result(site.input) || !placed_receipt(scope)) return null in G
         }
         BoolType -> {
             case scope.outward of { null -> {}; _ -> { return null in G } }
