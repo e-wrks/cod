@@ -21,7 +21,7 @@ using "./checking/Definitions.cod" { selected_file, declared_product, definition
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
 using "./checking/Locals.cod" { loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_slot, borrowed_word, reference_origin }
-using "./checking/Calls.cod" { InstalledValue, Acquisition, result_source, Substitution, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { local_record, InstalledValue, Acquisition, result_source, Substitution, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -2299,6 +2299,9 @@ func full_group(graph:Functions in G, entry:const ReachedText in N, site:const B
                                         ref loan:const RequiredLoan in N -> { if (loan is not input.loan) return null in G }
                                     }
                                 }
+                                LinkInput -> {
+                                    if (actual.operation_kind != (ReadField:ValueAction) || actual is not input.computed) return null in G
+                                }
                                 PresentLoan -> {
                                     if (actual.operation_kind != (ReadSlot:ValueAction)) return null in G
                                     case actual.slot of {
@@ -2440,7 +2443,12 @@ func invoke_body(graph:Functions in G, entry:const ReachedText in N, source:cons
                         null -> {}
                         ref actual:const CheckedValue in N -> {
                             invoke.first = term(graph, entry, source, facts, edge, actual.expression)
-                            case invoke.first of { null -> { return null in G }; _ -> {} }
+                            case invoke.first of {
+                                null -> { return null in G }
+                                ref term_value:Term in G -> {
+                                    if (actual.operation_kind == (ReadField:ValueAction) && !managed_offset(term_value)) return null in G
+                                }
+                            }
                         }
                     }
                     return invoke
@@ -3808,18 +3816,6 @@ func received_record(graph:Functions in G, facts:const Computation in N, loan:co
     if (loan.lexical is not facts) return null in G
     case loan.owner_input of { null -> { return null in G }; _ -> {} }
     return fixed_read(graph, loan.declaration)
-}
-
-func local_record(facts:const Computation in N, build:const RecordBuild in N) -> bool ∀[const owner N] {
-    case build.declaration.value of {
-        null -> { return false }
-        ref expr:const Expression in N -> {
-            return case fact(facts, expr) of {
-                null -> false
-                ref value:const CheckedValue in N -> value.record is build
-            }
-        }
-    }
 }
 
 func received_input(graph:Functions in G, facts:const Computation in N, arg:const CallInput in N)

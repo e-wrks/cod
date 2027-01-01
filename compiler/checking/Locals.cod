@@ -659,7 +659,7 @@ export func anchor(source:const SourceBytes in N, caller:const Application in N,
     return null in N
 }
 
-func direct_field(value:const Expression in N, use:const LocalUse in N) -> bool ∀[const owner N] {
+export func direct_field(value:const Expression in N, use:const LocalUse in N) -> bool ∀[const owner N] {
     case value.child of {
         null -> { return false }
         ref base:const Expression in N -> {
