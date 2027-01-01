@@ -158,13 +158,19 @@ markers independently, a label, surrounding ordinary arguments,
 a nested initialization, and a following call. A missing type in either
 callback must withhold the replacement.
 
+Repeat with two extra pairs of parentheses around the initialization.
+Check the nested group spans and their child before and after replacement.
+Compare a grouped inline callback, an ordinary name, an operator chain,
+an owner projection with a separately labeled argument and a following
+call. Preserve every written pair of parentheses.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [b301f546](https://github.com/e-wrks/cod/tree/b301f546227ead56a095b3a1d75ed2b741b5e544)
+At [8f997dee](https://github.com/e-wrks/cod/tree/8f997dee81e30f633e48b6bb9e34530e66593acc)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained

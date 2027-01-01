@@ -249,6 +249,9 @@ def contracts(command, path):
                      "outer(init t() (x) => {{ LOCAL }} -> op)",
                      "outer(init t() (x) => {{ LOCAL }})(y)",
                      "init top(init t() (x) => {{ LOCAL }})",
+                     "wrap(7, (((x) => {{ LOCAL }})), 8)",
+                     "wrap(((init t() (x) => {{ LOCAL }})) -> op)",
+                     "wrap(((init t() (x) => {{ LOCAL }})))()",
                      "visit() { {{ LOCAL }}; work() }", "visit() {{{ LOCAL }; work() }}"):
             check(call.replace("LOCAL", local), call.replace("LOCAL", marked))
 
@@ -272,7 +275,9 @@ def contracts(command, path):
     bare = marked.replace("∃", "")
     for template in ("visit(() => {{ %s }}, () => {{ %s }}) {{ %s }}",
                      "init target(() => {{ %s }}, 7) {{ %s }}",
-                     "outer(init target() (x) => {{ %s }}) (y) => {{ %s }}"):
+                     "outer(init target() (x) => {{ %s }}) (y) => {{ %s }}",
+                     "wrap((((x) => {{ %s }}))) (y) => {{ %s }}",
+                     "wrap(((init t() (x) => {{ %s }}))) (y) => {{ %s }}"):
         count = template.count("%s")
         expected = None
         for methods in product((bare, marked), repeat=count):
@@ -300,7 +305,9 @@ def contracts(command, path):
     check("proc f([arg P,A->P]\naction\nk" + tail + ") -> B forall [view A,view B] {}"
           "\nval y <- f(k) where [UInt64 -> A]",
           "proc f(" + canonical + ") -> B ∀[view A, view B] {}\nval y <- f(k) where [UInt64 -> A]")
-    for source in ["defer log(k,)", "val arg <- items[arg]", 'val s <- "[arg P, A -> P]" # ∃',
+    for source in ["wrap(((name))) (y) => {{ 7 }}", "wrap(((name)))()",
+                   "wrap(((name + x))) (y) => {{ 7 }}", "wrap(((cb -> state)) -> arena)",
+                   "defer log(k,)", "val arg <- items[arg]", 'val s <- "[arg P, A -> P]" # ∃',
                    "proc f(action k:[P -> B] in G) -> B { return k(x) }",
                    "export cap X { export proc @f(x:T) -> B }"]:
         check(source, source)
@@ -308,6 +315,8 @@ def contracts(command, path):
                            ("defer catch (e) { " + marked + " } finally {", b"unexpected end of input"),
                            ("visit(() => {{ " + bare + " }}, (x:) => {{ " + bare + " }})",
                             b'expected label "parameter type"'),
+                           ("wrap((((x:) => {{ 7 }})))", b'expected label "parameter type"'),
+                           ("wrap(((init t() (x:) => {{ 7 }})))", b'expected label "parameter type"'),
                            ("outer(init t() (x:) => {{ 7 }}) (y) => {{ 8 }}", b'expected label "parameter type"'),
                            ("outer(init t() (x) => {{ 7 }}) (y:) => {{ 8 }}", b'expected label "parameter type"'),
                            ("init target((x:) => {{ " + bare + " }})", b'expected label "parameter type"'),
