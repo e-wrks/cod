@@ -13,6 +13,60 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Preserve the owner of nested action contracts
+
+An [action contract](grammar/signatures/actions/Action.cod#L62)
+can contain another one as an input or as its result. In
+`action target:[action[-> I] in A, R -> action[-> J] in B] in O`
+all three share storage but need distinct offsets. Removing A before
+the outer arrow or B before the outer bracket should leave the
+[boundary](grammar/types/Summaries.cod#L20) unread for the enclosing
+rule. The owner of each syntax node is separate from the owner name
+in the source. See CoD v0.13.1
+[Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#owner-qualified-construction).
+
+At [72c9b464](https://github.com/e-wrks/cod/commit/72c9b4643b8e7afc8f1e8e13d5849c78c626b5f7)
+the [element rule](grammar/signatures/actions/Action.cod#L51)
+checks for a preceding pack, reads one input using the list's grant,
+then links it. This replaces the single-purpose append helper.
+The former inline call inside the supplied group needed access to
+the supplier's result-only grant. That capture remains unsupported.
+No search through earlier local records is needed here.
+
+[Reentry](checking/Bodies.cod#L429) requires the same active body,
+placement form, inputs and result contract, including access and the
+role of the declaration. [Ordinary reuse](checking/Bodies.cod#L353)
+still excludes a placed call. Each [invocation](Values.cod#L2933)
+carries its own arguments. Forwarding a result destination checks
+[the current activation](Values.cod#L2870). The [lookahead](grammar/signatures/actions/Action.cod#L26)
+uses lexical storage. [Saving the result](Values.cod#L2262) through
+cleanup preserves the offset in the caller's owner. A failed reserve
+or rejection skips the append.
+
+The [installed procedure comparison](#discard-a-parameter-after-appending-it)
+restored the full parameter rule. The private 128-source observer
+produced `4d756423`, `04097c79` with the result role renamed, and
+`de52e582` with the clause site before the reader. At packaged `-O0`
+and `-O2`, 26,016 comparisons covered both matching widths, separate
+and shared storage, movement at each growth, each failed reservation,
+both inner boundaries and rejection of a new input after a pack.
+Another 5,376 compared the parameters from
+[ActionOwners](../workloads/projects/types/ActionOwners.cod) and a
+version with both missing owners filled in the same procedure wrapper.
+These are syntax observations.
+
+Restoring the whole statement with the shorter primary produced
+`cb2de0b8` for the two widths together. Packaged `-O0` ran 4,128
+checks on that module with empty procedure bodies. Restoring primary
+as well stopped at 203 without output. Intact collection stopped at
+184. The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `c9b1925f` and cod `c4e4ce6f` at packaged `-O2`. Both read
+137 sources including 24 pcl files through EOF (2,333,174 and
+2,333,156 bytes respectively), returned 1 pending preparation and
+produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+passed at both widths.
+
+
 ### Discard a parameter after appending it
 
 An [installed procedure](Parser.cod#L2946-L2968) such as
