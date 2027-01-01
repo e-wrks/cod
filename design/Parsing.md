@@ -655,10 +655,12 @@ a nonempty site. In `count = ;` the assignment has a `MissingSource`.
 All three semicolons retain their own written sites.
 
 **Current protection.** A [ProtectedStatement](../compiler/ConcreteProtection.cod)
-keeps one committed module statement, its missing child, detached
+keeps one committed statement, its missing child, detached
 diagnostic, protected span, exact bytes and next lexical piece together.
 [protected_statement(read)](../compiler/Concrete.cod) gives the first
-match. Use `protected_layout(read)` for the ordered list. The read
+match. A null `block` identifies a module statement. For module layout,
+use `protected_layout(read)` for the ordered list. An [interior binding](#observe-a-missing-initializer-inside-a-routine)
+can retain its block and finding independently of layout. The read
 stays `Damaged`. The CLI withholds output.
 
 Require successful grammar completion at EOF. Visit the
@@ -778,7 +780,7 @@ the semicolon or its same-line comment. Match the outer edges to
 committed routines or statements. A clean statement can bound either
 side without entering the copy. A standalone comment, doclet,
 intervening type declaration or same-line neighbor can leave a boundary
-uncertain. A finding inside a routine is also outside this walk. Retain
+uncertain. The module walk stops at routine boundaries. Retain
 the [lexical sequence](#retain-the-written-bytes-first) and diagnostics
 even when there is no replacement.
 
@@ -862,6 +864,28 @@ revision after the parse session retires. Follow `Routine.block`, its
 `Block.last`. These bindings are absent from `Unit.statements`.
 [Module-level protection](#format-safe-parts-of-a-damaged-revision)
 therefore offers no layout for these examples.
+
+For one finding after a completed read through EOF, the [concrete reader](../compiler/ConcreteProtection.cod)
+can retain a `ValueBinding` directly inside an ordinary free procedure's
+single-brace group. Check the written braces against that block. Match
+the binding's `<-`, its empty `MissingInitializer` and its own written
+semicolon to the structured `initializer` expectation and unexpected
+bytes. Detach the finding into the revision owner while the parse
+session is live.
+
+Follow the same block's statement list to both immediate neighbors.
+The preceding statement must end where the leading whitespace begins.
+The next statement must start at the first token after the trailing
+whitespace. Require LF in each gap. Copy both gaps and any same-line
+comment after the semicolon. A comment after the preceding statement
+breaks the left match. A standalone comment at either join, another
+finding, a binding in a nested block or a missing neighbor also
+withholds the view.
+
+The returned `protected_statement(read)` keeps this block and both
+braces remain outside the span. `protected_layout(read)` is still
+absent. Splitting at the module root would separate an opener from
+its children and lose the indentation needed for the next statement.
 
 In `proc f() {val x <- ;   val z <- 2;}` the first binding starts just
 after the opener. Its empty initializer is at byte 19. The semicolon is
