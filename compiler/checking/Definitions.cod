@@ -22,7 +22,7 @@ export func member_body(entry:const ReachedText in N, method:const MemberMethod 
     return definition_body(entry, method.package, method.filename, method.ordinal)
 }
 
-func definition_body(entry:const ReachedText in N, package:Package, filename:const SourceBytes in N, ordinal:BodyOrdinal)
+export func definition_body(entry:const ReachedText in N, package:Package, filename:const SourceBytes in N, ordinal:BodyOrdinal)
     -> ptr const MethodBody in N ∀[const owner N] {
     ptr cursor:const MethodBody in N = null
     case reached_file(entry, package, filename) of {

@@ -13,6 +13,57 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Reuse an accessor on a borrowed product
+
+[Lexeme](Lexer.cod#L15-L19) and [ByteSpan](../bundled/pcl/IndexedSource.cod#L12-L16)
+both offer `byte_length`. Their bounds occupy different positions.
+[Select the accessor](checking/Scalars.cod#L1244-L1275) against
+the effective rows at every use. The [ordinary preparation](Values.cod#L2563-L2696)
+can reuse the published function with the same declaring body,
+link width, result and kind of computation. The [file ordinal](Formation.cod#L399-L412)
+distinguishes methods even within one file. The [body lookup](checking/Definitions.cod#L13-L39)
+must still agree with the actual interpretation. This route takes
+one borrowed product as receiver. Copied pairs, supplied and
+installed contexts, transfers and specializations stay outside it.
+[Prepare the receiver](Values.cod#L997-L1015) on every call.
+See CoD v0.13.1 [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults).
+
+At [3956c744](https://github.com/e-wrks/cod/commit/3956c74403c7d6841d63f071e2f36726bb641642)
+the private 128-source observer repeated the [request contrast](#publish-the-unresolved-request-selector)
+(`fd49b002`). A helper measured the word, read the saved path,
+scanned again into the same lexeme and measured the opener and
+the path (`f3c36fc8`). Reading the path first (`13bf8801`) gave
+the same answer. Returning the later end (`78e4f718`) changed
+both selection spans while the diagnostic still covered the word.
+The emitted calls used separate targets for the two declarations
+at each width. All 39,968 comparisons passed at packaged `-O0`
+and `-O2` with movement, separate and shared source storage and
+each failed reservation.
+
+An earlier private reader run exhausted its allocation allowance
+before emission. To measure the work, keep the full
+[statement reader](Parser.cod#L4810-L4853) under a single call
+in `declarations` and a shortened `collect`. In a private copy of
+the generated observer, count completed preparations and graph
+bytes, stopping before emission after one four-byte layout.
+Against [ff2a12e7](https://github.com/e-wrks/cod/commit/ff2a12e7fed281f8b5c50f8557b46ad646b62bdd)
+the count fell from 1,814,027 to 1,611,797 across the same 386
+sites. The token accessor alone went from 201,232 preparations
+to one. The graph fell from 3,201,293,976 to 3,050,834,920 bytes.
+Peak RSS remained about 7.5 million KiB. The two layouts together
+still exceed this observer’s four-byte storage. No native run of
+that graph is claimed.
+
+With the shorter statement builder, the declaration loop reached
+emission when its declaration arm just advanced. Restoring the
+full declaration call stopped at 203. Intact collection stopped
+at 184. Neither stop produced output. With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `4b367f4c` and cod `756b4a2f` each read
+137 sources including 24 pcl files to EOF (2,347,459 and 2,347,441
+bytes), returned 1 pending preparation and produced no successor.
+Both [shortened saves](../workloads/launch/commands.py#L532-L582)
+passed at both widths.
+
 ### Publish the unresolved request selector
 
 In [after_path](Parser.cod#L4790-L4807) the candidate name gives

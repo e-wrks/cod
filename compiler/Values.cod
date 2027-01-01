@@ -15,7 +15,7 @@ using "./Formation.cod" { LocalUse, BuilderLocal, ViewInstallation, ViewSchema, 
 using "./formation" { DefinitionKey, ArrayShape, octets, BodyOrdinal, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { RuneType, HereType, EnumType, BoolType, RequiredProduct, ViewResult, SumType, RunePredicate, UInt8Type, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, BottomType, StringType, ArrayType } }
 using "./ProductStorage.cod" { FieldLocation, locate, stored_field, projected_position, scalar_fields }
 using "./Project.cod" reached_file
-using "./checking/Definitions.cod" { selected_file, declared_product, declared_body }
+using "./checking/Definitions.cod" { selected_file, declared_product, definition_body }
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
 using "./checking/Locals.cod" { loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_slot, reference_origin }
@@ -36,8 +36,8 @@ export enum ResultForm:UInt8 { ScalarResult, VoidResult, PlacedResult, Immediate
 # The selected single-brace group's return belongs to one activation.
 # Zero is reserved for ordinary completion of a full body.
 export data Handler { id:ValueId, answer:bool }
-# Only ordinary free calls have a reusable body here. A graph belongs
-# to one read, with one declaring interpretation for these methods.
+# One read supplies the declaring interpretation. The body ordinal
+# in each file covers free methods and accessors alike.
 data ClosedBody {
     ordinal:BodyOrdinal, edge:ByteLength, sequence:bool,
     const ref target:const Function, ptr next:const ClosedBody,
@@ -1004,8 +1004,9 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                             null -> { return null in G }
                             ref method:const MemberMethod in N -> {
                                 val width <- scalar_edge(call.inputs, edge)
-                                result.called = selected_function(graph, entry, call.computation, call.body,
-                                    method.package, method.filename, method.name, width, width, null in N, ScalarResult:ResultForm, null in N, null in G)
+                                result.called = ordinary_function(graph, entry, call.body, method.package, method.filename,
+                                    method.ordinal, method.name, call.computation, width, null in N,
+                                    ScalarResult:ResultForm, null in N, borrowed_receiver(call.inputs))
                                 case result.called of { null -> { return null in G }; _ -> {} }
                                 result.operation_kind <- Invoke:ValueAction
                                 return operands(result, graph, entry, source, facts, edge, call.inputs, false)
@@ -2457,7 +2458,7 @@ func scalar_call(graph:Functions in G, entry:const ReachedText in N, call:const 
     case call.method of {
         null -> { return null in G }
         ref method:const FreeMethod in N -> {
-            return ordinary_function(graph, entry, call, method, call.computation, width, null in N, result, null in N)
+            return free_function(graph, entry, call, method, call.computation, width, null in N, result, null in N)
         }
     }
 }
@@ -2561,7 +2562,41 @@ export func supplier(graph:Functions in G, entry:const ReachedText in N, call:co
 
 # Operands are still prepared at every use. In particular two function
 # arguments can select different predicates without taking runtime slots.
-func reusable_body(entry:const ReachedText in N, call:const Application in N, method:const FreeMethod in N,
+func unspecialized(call:const Application in N) -> bool ∀[const owner N] {
+    case call.substitution of { null -> {}; _ -> { return false } }
+    case call.function_slot of { null -> {}; _ -> { return false } }
+    case call.placement of { null -> {}; _ -> { return false } }
+    case call.destination of { null -> {}; _ -> { return false } }
+    case call.handler of { null -> {}; _ -> { return false } }
+    return true
+}
+
+func free_function(graph:Functions in G, entry:const ReachedText in N, call:const Application in N,
+    method:const FreeMethod in N, ptr computation:const Computation in N, edge:ByteLength,
+    ptr routine:const Actions in N, result:ResultForm, ptr provider:const Actions in N)
+    -> ptr const Function in G ∀[owner G, const owner N] {
+    return ordinary_function(graph, entry, call.body, method.package, method.filename, method.ordinal,
+        method.name, computation, edge, routine, result, provider, unspecialized(call))
+}
+
+# The accessor has just self. A copied pair needs a different slot
+# from the controller and offset used for a product loan.
+func borrowed_receiver(inputs:const CallInputs in N) -> bool ∀[const owner N] {
+    case inputs.first of {
+        null -> { return false }
+        ref input:const CallInput in N -> {
+            case input.next of { null -> {}; _ -> { return false } }
+            if (input.form == (BitsInput:InputForm) || input.form == (WordPlace:InputForm)) return false
+            case input.formal of {
+                null -> { return false }
+                ref formal:const FormalInput in N -> { return case formal.target of { ProductType -> true; _ -> false } }
+            }
+        }
+    }
+}
+
+func reusable_body(entry:const ReachedText in N, ptr implementation:const MethodBody in N,
+    package:Package, filename:const SourceBytes in N, ordinal:BodyOrdinal,
     facts:const Computation in N, ptr routine:const Actions in N, result:ResultForm, ptr provider:const Actions in N)
     -> bool ∀[const owner N] {
     if (result != (ScalarResult:ResultForm) && result != (VoidResult:ResultForm)) return false
@@ -2575,20 +2610,15 @@ func reusable_body(entry:const ReachedText in N, call:const Application in N, me
             case actions.invocations of { null -> {}; _ -> { return false } }
         }
     }
-    case call.substitution of { null -> {}; _ -> { return false } }
-    case call.function_slot of { null -> {}; _ -> { return false } }
-    case call.placement of { null -> {}; _ -> { return false } }
-    case call.destination of { null -> {}; _ -> { return false } }
-    case call.handler of { null -> {}; _ -> { return false } }
     case facts.supply of { null -> {}; _ -> { return false } }
     case facts.installation of { null -> {}; _ -> { return false } }
 
     # The same source interpreted in another world needs a separate
     # preparation. Share only the body linked in its declaring revision.
-    case call.body of {
+    case implementation of {
         null -> { return false }
         ref selected:const MethodBody in N -> {
-            case declared_body(entry, method) of {
+            case definition_body(entry, package, filename, ordinal) of {
                 null -> { return false }
                 ref defining:const MethodBody in N -> { if (selected is not defining) return false }
             }
@@ -2613,16 +2643,16 @@ func reusable_body(entry:const ReachedText in N, call:const Application in N, me
     return false
 }
 
-func previous_function(graph:const Functions in G, method:const FreeMethod in N,
-    edge:ByteLength, result:ResultForm, sequence:bool) -> ptr const Function in G ∀[const owner G, const owner N] {
+func previous_function(graph:const Functions in G, package:Package, filename:const SourceBytes in N,
+    ordinal:BodyOrdinal, edge:ByteLength, result:ResultForm, sequence:bool) -> ptr const Function in G ∀[const owner G, const owner N] {
     ptr cursor:const ClosedBody in G = closed_bodies(graph)
     while (true) {
         case cursor of {
             null -> { return null in G }
             ref key:const ClosedBody in G -> {
                 const ref fn = key.target
-                if (key.ordinal == method.ordinal && key.edge == edge && key.sequence == sequence &&
-                    fn.result == result && fn.package == method.package && same(fn.file, method.filename)) return fn
+                if (key.ordinal == ordinal && key.edge == edge && key.sequence == sequence &&
+                    fn.result == result && fn.package == package && same(fn.file, filename)) return fn
                 cursor = key.next
             }
         }
@@ -2633,28 +2663,30 @@ func previous_function(graph:const Functions in G, method:const FreeMethod in N,
 # One selected ordinary declaration determines the formal slots. Both
 # incoming and allocation edges use this width. Other layouts and
 # installed contexts still take their own preparation path.
-func ordinary_function(graph:Functions in G, entry:const ReachedText in N, call:const Application in N,
-    method:const FreeMethod in N, ptr computation:const Computation in N, edge:ByteLength,
-    ptr routine:const Actions in N, result:ResultForm, ptr provider:const Actions in N)
+func ordinary_function(graph:Functions in G, entry:const ReachedText in N, ptr implementation:const MethodBody in N,
+    package:Package, filename:const SourceBytes in N, ordinal:BodyOrdinal, site:ByteSpan,
+    ptr computation:const Computation in N, edge:ByteLength, ptr routine:const Actions in N,
+    result:ResultForm, ptr provider:const Actions in N, eligible:bool)
     -> ptr const Function in G ∀[owner G, const owner N] {
     val sequence <- case routine of { null -> false; _ -> true }
     val reusable <- case computation of {
         null -> false
-        ref facts:const Computation in N -> reusable_body(entry, call, method, facts, routine, result, provider)
+        ref facts:const Computation in N -> eligible &&
+            reusable_body(entry, implementation, package, filename, ordinal, facts, routine, result, provider)
     }
     if (reusable) {
-        case previous_function(graph, method, edge, result, sequence) of {
+        case previous_function(graph, package, filename, ordinal, edge, result, sequence) of {
             null -> {}
             ref earlier:const Function in G -> { return earlier }
         }
     }
-    case selected_function(graph, entry, computation, call.body, method.package, method.filename,
-        method.name, edge, edge, routine, result, provider, null in G) of {
+    case selected_function(graph, entry, computation, implementation, package, filename,
+        site, edge, edge, routine, result, provider, null in G) of {
         null -> { return null in G }
         ref fn:Function in G -> {
             if (reusable && !fn.installed) {
                 fn.closed = make ClosedBody in G {
-                    ordinal <- method.ordinal; edge <- edge; sequence <- sequence
+                    ordinal <- ordinal; edge <- edge; sequence <- sequence
                     target = fn; next = fn.closed
                 }
             }
@@ -3922,7 +3954,7 @@ func checked_body(graph:Functions in G, entry:const ReachedText in N, call:const
                                 method.filename, method.name, edge, storage_edge, actions, result, provider, binder)
                         }
                     }
-                    return ordinary_function(graph, entry, call, method, actions.facts, edge, actions, result, provider)
+                    return free_function(graph, entry, call, method, actions.facts, edge, actions, result, provider)
                 }
             }
         }
