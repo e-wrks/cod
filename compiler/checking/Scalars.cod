@@ -1957,6 +1957,12 @@ func transfer(ctx:Context in N, dest:const Expression in N, rhs:const Expression
     case destination(ctx, dest) of {
         null -> { return false }
         ref left:const CheckedValue in N -> {
+            if (rhs.kind == (Integer:ExpressionKind)) {
+                # The writable destination supplies the numeral's type.
+                # A strict brand would still need an explicit annotation.
+                case left.target of { UInt64Type -> {}; UInt8Type -> {}; _ -> { return false } }
+                return case number(ctx, rhs, left.target) of { null -> false; _ -> true }
+            }
             case operand(ctx, rhs) of {
                 null -> { return false }
                 ref right:const CheckedValue in N -> {

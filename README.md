@@ -10,10 +10,10 @@ None.
 
 - **In progress** `ffe` — [Format whole documents](design/Parsing.md#format-one-revision). [Replay every revision](design/Parsing.md#retain-the-written-bytes-first), including lexable text skipped by recovery. Only an unscanned tail falls back to `Unclassified`. The [in-memory formatter](design/Parsing.md#format-safe-parts-of-a-damaged-revision) preserves multiple unfinished module statements and formats clean statements between them. Next check the boundary of an unfinished statement inside a routine.
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check the [depth reset](compiler/grammar/Selections.cod#L319-L326) in selection recovery and follow the synchronizer through preparation.
+- **In progress** `prod-compiler` — Prepare the [nullable request relay](bundled/pcl/Parsing.cod#L167-L199) with the controller selected at [the request](compiler/grammar/Selections.cod#L352-L375). Keep delivered absence distinct from rejection.
 - **In progress** `prod-compiler` — [Share one lossless CST](design/Parsing.md#keep-one-lossless-tree-through-damage) with [highlighting](design/Parsing.md#highlight-a-damaged-revision) and ffe. In `f(x[y[界)` the [two missing closes](design/Parsing.md#retain-each-postfix-bracket-close) keep separate openers. The [unfinished binding](workloads/ffe/Initializer.cod) includes its semicolon. Keep rejected text without [publishing failed selections](design/CompilerState.md#retain-damage-without-publishing-it).
+- **Delivered** `prod-compiler` — [Reset depth after a member separator](compiler/Inventory.md#reset-depth-after-a-member-separator). Selection recovery leaves the outer closing brace for its caller after a discarded list.
 - **Delivered** `prod-compiler` — [Use the saved offset inside item](compiler/Inventory.md#use-the-saved-offset-inside-item). The checked synchronizer argument comes from the enclosing recovery parameter, even with a live diagnostic in the same scope.
-- **Delivered** `prod-compiler` — [Bind the saved diagnostic in recovery](compiler/Inventory.md#bind-the-saved-diagnostic-in-recovery). The checker follows the readonly snapshot to the registration call and the session to its receiver.
 
 ### Proof
 
@@ -27,7 +27,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [4fe076cb](compiler/Inventory.md#use-the-saved-offset-inside-item) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [70b29ed3](compiler/Inventory.md#reset-depth-after-a-member-separator) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Format For Ever](design/Parsing.md#format-one-revision) | [At 583d0ba9](workloads/README.md#format-a-file) 183 of 193 sources formatted twice identically. Ten overlong spellings prevented layout. The [observer](workloads/ffe/Multiple.cod) checks three shifted findings, a shared gap and the independently formatted middle statement. The CLI still withholds output on syntax damage. | Extend [local preservation](design/Parsing.md#format-safe-parts-of-a-damaged-revision) to other damaged syntax. Complete canonical layout. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |

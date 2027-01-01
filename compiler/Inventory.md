@@ -13,6 +13,53 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Reset depth after a member separator
+
+When a semicolon and a member close precede a comma,
+[recover_separator](grammar/Selections.cod#L274-L285) leaves that
+comma for the outer list. [The synchronizer](grammar/Selections.cod#L308-L350)
+sets depth to zero before looking for the next sibling. Retaining
+the old depth can make it consume the caller's close too.
+
+[Value transfer](checking/Scalars.cod#L1956-L1966) first checks
+the writable destination. For a bare integer assigned to UInt64
+or UInt8 it uses the [existing range check](checking/Scalars.cod#L136-L145)
+and records the value with that type. The written type still
+governs an annotated operand. No strict brand is inferred from
+the destination. See CoD v0.13.1 [Numeric inference and text literals](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#numeric-inference-and-text-literals).
+
+At [70b29ed3](https://github.com/e-wrks/cod/commit/70b29ed312874688d518c7013413430ac6188497)
+the 128-source checker observer `ba7a67a9` reached the checked body
+of `recover_selection` through the [saved offset](#use-the-saved-offset-inside-item)
+(131). The two explicit UInt64 resets 0 and 4294967296 also reached
+131. An explicit UInt8 zero still withheld that body (130).
+
+In a bounded default reader, a private member rule called the
+original synchronizer at NestedMembers and checked the next token.
+After `; }, x } }` or `; }, U as Box {a} } }`, both the actual
+and explicitly typed reset left the final close for the caller.
+Forcing depth to one failed the boundary assertion before publication.
+All three agreed without the comma. The 3,504 native comparisons
+included comments and multibyte names.
+
+Observer `a72dd932` also passed 34,560 comparisons using the readback
+to enable aliases. The writes covered zero, 4294967339, a second
+write of 8589934605, and bytes 3 and 255. Explicit UInt64 zero
+passed 6,912 more. Byte 256 and bare zero for ByteOffset withheld
+emission. The [list and export](#capture-the-inner-list) controls
+passed 34,416. These checks used packaged `-O0` and `-O2`, both
+widths, shared and separate input, moving storage and each refused
+reserve. Preparing the request branch still stopped at 203 without
+output.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `97839abd` and cod `3136b937`. Each
+read 137 sources including 24 pcl files through EOF at 2,413,951
+and 2,413,933 bytes respectively. Both stopped at pending
+preparation (status 1, no successor). Both protected saves passed
+at both widths with analysis shortened before the module read.
+
+
 ### Use the saved offset inside item
 
 [The synchronizer](../bundled/pcl/Parsing.cod#L184-L190) receives
