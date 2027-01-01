@@ -274,10 +274,19 @@ keeps it on `Expression.made.fresh` whether thrown or returned. Follow
 `FreshRegion.options.entries` to format a local installation in `bytes`.
 The first `capacity` labels a payload argument in both examples.
 
-With braced fields the placement precedes the payload. Omitted placement
-uses the image default capacity. An explicit `from cause` selects the
-cause’s owner. Neither supplies a capacity expression to format. Local
-contracts in payloads and cause expressions can still lack the marker.
+For both factories and direct throws, follow the payload in
+`Expression.arguments`. With `PositionalException` the arguments precede
+the placement. Keep the order and label in `E(7, {{ ... }} -> y)`.
+With `ExceptionConstruction` the fields follow the placement. In
+`throw E from ({{ cause }}) { x <- {{ ... }}; y = { ... }; }`, the
+parenthesized block supplies the cause. The payload retains both
+field names, the two write markers and the semicolons. Keep the full
+scope for `x` and the plain group for `y`.
+
+Omitted placement uses the image default capacity. An explicit
+`from cause` selects the cause’s owner. Neither supplies a capacity
+expression to format. Local contracts in cause expressions can still
+lack the marker.
 
 In a conditional expression, follow the test in `Conditional.child`
 and both operands in `Alternatives`. Format all three written expressions

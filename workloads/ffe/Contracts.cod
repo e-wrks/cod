@@ -141,6 +141,7 @@ func installed(ptr item:const Statement in N, input:const SourceBytes in N,
 enum Example:UInt8 {
     Here, Arms, InnerScope, OuterScope, Results, Arrays,
     Round, Braced, Lone, Writes, Choice, Subject, Options, Factory, Direct,
+    ExceptionInputs, ExceptionFields,
 }
 
 func headless(ptr body:const CallbackLiteral in N, form:BlockForm)
@@ -562,6 +563,16 @@ proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool, example
                         ref value:const Expression in N -> { subject(value, input, inserted) }
                     }
                 }
+                ExceptionInputs -> {
+                    ptr args:const Argument in N = operands(tree.syntax.statements,
+                        Return:StatementKind, PositionalException:ExpressionKind)
+                    make_inputs(args, input, inserted, false)
+                }
+                ExceptionFields -> {
+                    ptr args:const Argument in N = operands(tree.syntax.statements,
+                        Throw:StatementKind, ExceptionConstruction:ExpressionKind)
+                    fields(args, input, inserted, false)
+                }
                 Factory -> { thrown(tree.syntax.statements, input, inserted, true) }
                 Direct -> { thrown(tree.syntax.statements, input, inserted, false) }
                 Options -> {
@@ -679,4 +690,13 @@ export proc check_contracts() -> void {
     direct.append("throw E(7 -> capacity) in region ({{ effect @g(")
     direct.append("[arg P, A -> P] action k:[P -> B] in G) -> B {}; 128 }} -> capacity);")
     compare(direct, Direct:Example)
+    const ref inputs = make StringBuilder()
+    inputs.append("return make exception E(7, {{ effect @g([arg P, A -> P] action k:")
+    inputs.append("[P -> B] in G) -> B {} }} -> y) in region (128 -> capacity)")
+    compare(inputs, ExceptionInputs:Example)
+    const ref payload = make StringBuilder()
+    payload.append("throw E from ({{ cause }}) { x <- {{ effect @g([arg P, A -> P] action k:")
+    payload.append("[P -> B] in G) -> B {} }}; y = { effect @g([arg P, A -> P] action k:")
+    payload.append("[P -> B] in G) -> B {} }; };")
+    compare(payload, ExceptionFields:Example)
 }
