@@ -619,36 +619,42 @@ def initializer_boundary(command, path):
                 assert roles == [f"  expected {role}".encode() for _, role in findings], result
 
 
+def expect_findings(command, path, source, unexpected, findings):
+    path.write_bytes(source.encode())
+    result = invoke(command, path)
+    assert result.returncode == 1 and not result.stdout, result
+    lines = source.split("\n")
+    expected = []
+    for row, column, role in findings:
+        line = lines[row - 1].replace("\r", "\\r")
+        expected.append(f'{row}:{column}: error\n  {line}\n  unexpected "{unexpected}"\n'
+                        f'  expected label "{role}"\n')
+    assert result.stderr == "".join(expected).encode(), result
+
+
 def multiple_findings(command, path):
     for end in ("\n", "\r\n"):
         for middle in ("val    good  <-  7;", "proc q() { val z <- ; }"):
             source = end.join(("proc  a( ){}", "val x   <- ; # 界", "count = ;",
                                middle, "val y <- ; # tail", "proc  b( ){}"))
-            path.write_bytes(source.encode())
-            result = invoke(command, path)
-            assert result.returncode == 1 and not result.stdout, result
-            lines = result.stderr.splitlines()
             expected = [(2, 12, "initializer"), (3, 9, "assignment source")]
             if middle.startswith("proc"):
                 expected.append((4, 21, "initializer"))
             expected.append((5, 10, "initializer"))
-            assert [line for line in lines if line.endswith(b": error")] == [
-                f"{row}:{col}: error".encode() for row, col, _ in expected], result
-            assert [line for line in lines if line.startswith(b"  expected ")] == [
-                f'  expected label "{role}"'.encode() for _, _, role in expected], result
+            expect_findings(command, path, source, ";", expected)
+
+        source = end.join(("proc f() {", "  count = ; # }", "  items[名].value <-:+ ;",
+                           "  val    good  <-  7;", "  val x <- ;", "}"))
+        expected = [(2, 11, "assignment source"), (3, 25, "transfer source"), (5, 12, "initializer")]
+        expect_findings(command, path, source, ";", expected)
+        later = source + end + "proc later() { count <-:++ ; }"
+        expect_findings(command, path, later, ";", expected + [(7, 28, "operand")])
 
 
 def routine_findings(command, path):
     def check(source, unexpected, locations, role="initializer"):
-        path.write_bytes(source.encode())
-        result = invoke(command, path)
-        assert result.returncode == 1 and not result.stdout, result
-        expected = []
-        for row, column in locations:
-            line = source.split("\n")[row - 1].replace("\r", "\\r")
-            expected.append(f'{row}:{column}: error\n  {line}\n  unexpected "{unexpected}"\n'
-                            f'  expected label "{role}"\n')
-        assert result.stderr == "".join(expected).encode(), result
+        expect_findings(command, path, source, unexpected,
+                        [(row, column, role) for row, column in locations])
 
     for line, column, role in [
         ("ref count = ;", 13, "initializer"),

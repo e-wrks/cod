@@ -919,6 +919,21 @@ begins just after the opener and ends just before the closer, leaving
 both braces editable. A standalone comment at either join, another
 finding or a statement in a nested block withholds the view.
 
+**Several findings in one group.** The [routine observer](../workloads/ffe/Blocks.cod)
+follows four direct members of the same block. The first two each have
+a zero-width `MissingSource` at their own semicolon. Their destinations,
+markers and expectations distinguish assignment from transfer. The
+third binding has a written integer. The last has a `MissingInitializer`.
+
+After the assignment's semicolon the lexical sequence has one space,
+the comment `# }` and one whitespace piece through the indentation of
+the transfer. The brace in the comment leaves the group open. A future
+copy of both adjacent statements must include that shared gap once.
+Copying through the last finding as one span would also freeze the
+well-formed binding. For now these [examples](../workloads/README.md#format-a-file)
+retain the syntax and rendered diagnostics on a damaged read without
+publishing a protected layout.
+
 **Procedure layout.** Splitting at the module root would separate an
 opener from its children and lose the indentation for the next statement.
 For this one bounded finding, `ProtectedLayout.prefix` keeps the whole
