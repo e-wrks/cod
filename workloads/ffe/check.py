@@ -5,6 +5,7 @@ from itertools import product
 import fcntl
 import os
 from pathlib import Path
+import socket
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -738,6 +739,58 @@ def delivery(command, path):
                 assert result.stderr == full.stderr + b"ffe: I/O failure\n", result
 
 
+def standard_input(command, path):
+    def compare(data, status):
+        path.write_bytes(data)
+        disk = invoke(command, path)
+        pipe = subprocess.run([command, "-"], input=data, capture_output=True, env={}, timeout=90)
+        assert pipe.returncode == disk.returncode == status, (pipe, disk)
+        assert (pipe.stdout, pipe.stderr) == (disk.stdout, disk.stderr), (pipe, disk)
+        return pipe
+
+    assert compare(b"", 0).stdout == b""
+    assert compare(b"call()\n", 0).stdout == b"call()\n"
+    protected = (b"proc  first( ) -> UInt64 {return  1}\r\nval count   <-   ; # still working\r\n"
+                 b"proc  later(  ) -> UInt64 { return  7 }\n")
+    result = compare(protected, 0)
+    assert result.stderr.startswith(b"2:18: error\n"), result
+    assert result.stdout == (b"proc first() -> UInt64 { return 1 }\r\nval count   <-   ; # still working\r\n"
+                             b"proc later() -> UInt64 { return 7 }\n"), result
+    assert compare(result.stdout, 0).stdout == result.stdout
+    misplaced = b"case x of { audit( 7 ); true -> 1 }"
+    assert b"audit( 7 );" in compare(misplaced, 0).stdout
+    for data in (misplaced + b"\nmore(", b"f(x[y[", b"x" * 101):
+        assert not compare(data, 1).stdout
+
+    chunk = 16384
+    call = b"call(  7 )"
+    for size in (chunk - 1, chunk, chunk + 1, 2 * chunk):
+        assert compare(b" " * (size - len(call)) + call, 0).stdout == b"call(7)\n"
+    prefix = b" " * (chunk - 2) + b"#"
+    for text in ("界\n".encode(), b"\r\n"):
+        assert compare(prefix + text + call, 0).stdout.endswith(b"call(7)\n")
+    assert not compare(prefix + b"\xe7\xff\n" + call, 1).stdout
+
+    with TemporaryDirectory() as directory:
+        (Path(directory) / "-").write_bytes(b"disk()")
+        for arg, expected in [("-", b"pipe()\n"), ("./-", b"disk()\n")]:
+            result = subprocess.run([command, arg], input=b"pipe()", cwd=directory,
+                                    capture_output=True, env={}, timeout=90)
+            assert (result.returncode, result.stdout, result.stderr) == (0, expected, b""), result
+
+    # Keep the writer open. The next read after a short prefix or a
+    # complete chunk fails with EAGAIN, even though the prefix parses.
+    for size in (len(call), chunk):
+        reader, writer = socket.socketpair()
+        with reader, writer:
+            reader.setblocking(False)
+            writer.sendall(call.ljust(size))
+            result = subprocess.run([command, "-"], stdin=reader, capture_output=True,
+                                    env={}, timeout=90)
+            assert (result.returncode, result.stdout, result.stderr) == (
+                74, b"", b"ffe: I/O failure\n"), result
+
+
 def focused(command, probe, work):
     path = work / "input.cod"
     original = "pair(  7   ,   # 界\r\r\n\t 7 ) \t# end\r".encode()
@@ -781,6 +834,7 @@ def focused(command, probe, work):
     multiple_findings(command, path)
     routine_findings(command, path)
     delivery(command, path)
+    standard_input(command, path)
     generics(command, path)
     contracts(command, path)
     # The trusted seed can accept a reserved local name in an observer.
@@ -831,7 +885,7 @@ def focused(command, probe, work):
             result = subprocess.run([command, path], stdout=outgoing, stderr=subprocess.PIPE, env={})
         assert result.returncode == 74 and result.stderr == b"ffe: I/O failure\n", result
         assert incoming.read() == data[:capacity]
-    print("revision, reconstruction, syntax, width and short write passed")
+    print("revision, reconstruction, syntax, width, stdin and short write passed")
 
 
 def corpus(command):

@@ -53,9 +53,10 @@ There is no CLI line range, selection or IDE range formatting. An editor
 may apply a minimal set of edits that gives exactly the full result on
 the same document revision.
 
-**Current command behavior.** At [8a315815](https://github.com/e-wrks/cod/tree/8a315815bc6ac7fea6ab16093f930605c707fc00)
-the command reads a regular file. A lone `-` names a file in the current
-directory. It does not select stdin yet.
+**Current command behavior.** At [79642453](https://github.com/e-wrks/cod/tree/796424532d4953e21d93c36f03142d5036e2ee97)
+`ffe FILE` reads a regular file and `ffe -` reads stdin through EOF.
+Use `ffe ./-` for a file named `-`. Both accept one complete revision.
+Apply stdout only on success. Diagnostics on stderr refer to the input.
 
 | Outcome | Exit | Delivery |
 | --- | --- | --- |
@@ -69,6 +70,7 @@ directory. It does not select stdin yet.
 work="$(mktemp -d)"
 python3 -EB workloads/ffe/build.py "$exe" "$work"
 "$work/ffe" compiler/cfe/__main__.cod
+printf 'call(  7 )\n' | "$work/ffe" -
 python3 -EB workloads/ffe/check.py "$exe" --corpus
 rm -r "$work"
 ```
@@ -89,11 +91,18 @@ failure returns 74. Check that a prefix appears once and discard it.
 A diagnostic write failure must leave stdout empty. Repeat the
 placement-only comparison with each output directed to a full device.
 
-**Planned stdin comparisons.** Under the [approved contract](../design/Parsing.md#deliver-a-formatted-document),
-compare `ffe FILE` and `ffe -` on the same bytes. Supply stdin in short
-chunks through EOF. Check an empty stream, unchanged output, a split
-UTF-8 spelling and an incomplete edit. Compare stdout bytes, stderr
-and status. A read failure after a prefix must return 74 without output.
+**Standard input.** The [focused checks](ffe/check.py) compare status,
+stdout and stderr for the same bytes through a file and a pipe. Check
+empty and unchanged documents, protected CRLF, placement, mixed damage,
+a width refusal and malformed UTF-8. End input just before, at and after
+16 KiB, split a scalar or CRLF across chunks and supply two full chunks.
+With a file named `-` present, compare `-` with `./-`.
+
+Keep a nonblocking stream open after a short prefix or one full chunk.
+Even when the prefix parses, the next read fails. Require 74, the I/O
+diagnostic and empty stdout. Also delay the second write until the
+first has drained on a blocking pipe and compare with the complete
+file. Repeat both failing deliveries with the [stdin command](../design/Parsing.md#deliver-a-formatted-document).
 
 **Earlier damage checks.** At [edec242a](https://github.com/e-wrks/cod/tree/edec242a202fc0d1be42251b6a1fedd7178cb5db)
 the two example routines each formatted in isolation. Together with
@@ -312,7 +321,16 @@ or 100 before the close. Check the extra LF and any margin on overflow,
 the next ordinary break, the following routine and byte-identical second
 output.
 
-**Seed coverage.** The formatter passes the prefix and suffix builders
+**Seed coverage.** With seed `bde5ba90`, placing
+`make FileBytes(16384:ByteOffset, 0) in here` directly in a procedure
+returning `ref const FileBytes in B` stops at `wrong allocation owner`.
+A local `ptr tail:const Part in chunks = parts.tail` from a region
+root alias stopped at `wrong product pointer`. The [stdin reader](../bundled/os/file/StandardInput.cod)
+passes the root to `collect` and `copy_parts` with its actual owner.
+This also ends the input handle lifetime before copying the result.
+Revisit the two spellings when a caller needs them.
+
+The formatter passes the prefix and suffix builders
 through the recursive walk. Each intervening list uses a local builder. With `data Writer { ref text:StringBuilder }`
 and a local `const ref out = make StringBuilder()` in a procedure,
 `const ref writer = make Writer in here { text = out }` stops at
@@ -654,10 +672,10 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [8a315815](https://github.com/e-wrks/cod/tree/8a315815bc6ac7fea6ab16093f930605c707fc00)
+At [79642453](https://github.com/e-wrks/cod/tree/796424532d4953e21d93c36f03142d5036e2ee97)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
-(`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
-183 reparsed and formatted identically on the second pass. Ten contained
+(`bde5ba90`). Of 118 compiler, 70 bundled and six formatter sources,
+184 reparsed and formatted identically on the second pass. Ten contained
 an indivisible spelling over 100 columns. The run reports their sites.
 Only the focused examples independently check the resulting syntax.
 
