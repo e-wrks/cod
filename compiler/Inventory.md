@@ -13,6 +13,49 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Receive the diagnostic head and split the list
+
+The [diagnostic method](../bundled/pcl/DiagnosticBundles.cod#L102-L135)
+receives a readonly session. Its owner permits allocation of a
+writable draft. The [sort](../bundled/pcl/DiagnosticBundles.cod#L76-L100)
+needs writable entries to separate the halves, then returns a head
+that can differ from the original. See CoD v0.13.1
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement)
+and [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+
+At [eb635ad6](https://github.com/e-wrks/cod/commit/eb635ad69d0165eef2fc6b98e504fbeb293e1e96)
+the [matched binding](checking/Calls.cod#L877-L888) determines access
+to the entry. Its owner witness supplies the allocation check.
+A [required input](checking/Links.cod#L18-L76) can initialize the
+nullable cursor. A presence test still needs a nullable subject.
+[Grouped writes](checking/Sequence.cod#L1409-L1425) use the selected
+slot and the ordinary field or call assignment checks. Only successful
+delivery replaces the saved offset.
+
+Private 129-source observer `ea2a5fb6` used the shortened reader and
+the actual head assignment. At packaged `-O0` and `-O2`, with both
+owner widths, shared or separate input, moving storage and each
+reserve refused in turn, the comparisons covered three stages.
+
+- 26,112 checked the arguments, prior head and delivered first or
+  last entry with shortened sort bodies. An assertion or failed
+  reserve in the callee preserved a nonzero head. A readonly field
+  or binding could not supply a writable entry.
+- 23,296 checked the cursor and split on lists up to nine entries,
+  including odd lengths, repeated spans and offsets above 2³².
+  Returning either side exposed the selected node. When the halves
+  were separated, the left tail stayed clear even on a later bundle
+  allocation failure. The diagnostic history remained intact.
+- 6,656 followed one recursive call at a time down the left or right
+  side. Passing both recursive results to a shortened merge and
+  running the full merge over the two halves still withheld output.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `49a9aa8a` and cod `4dfd2457`.
+Each read 137 sources including 24 pcl through EOF (2,469,037 and
+2,469,019 bytes), then returned 1 at preparation without a successor.
+Both shortened protected saves passed at both widths.
+
 ### Return the diagnostic method result
 
 One reader [keeps the bundle](Revision.cod#L148) while another
