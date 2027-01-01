@@ -11,7 +11,7 @@ using "./ResultSlots.cod" { ComponentIndex, component_index, AlternativeIndex, P
 using "./Spelling.cod" { text_bytes, copy_bytes, same }
 using "./Syntax.cod" { CallbackLiteral, BlockForm, Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
 using "./Revision.cod" { ReachedText, Revision }
-using "./Formation.cod" { RegionLocal, LocalUse, BuilderLocal, ViewInstallation, ViewSchema, SuppliedGroup, EntryNames, ExitInstallation, SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
+using "./Formation.cod" { ValueInstallation, RegionLocal, LocalUse, BuilderLocal, ViewInstallation, ViewSchema, SuppliedGroup, EntryNames, ExitInstallation, SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
 using "./formation" { RegionField, DefinitionKey, ArrayShape, octets, BodyOrdinal, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { RuneType, HereType, EnumType, BoolType, RequiredProduct, ViewResult, SumType, RunePredicate, UInt8Type, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, BottomType, StringType, ArrayType } }
 using "./RegionStorage.cod" { region_storage, root_position }
 using "./Tree.cod" TreeLayout
@@ -21,13 +21,16 @@ using "./checking/Definitions.cod" { selected_file, declared_product, definition
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
 using "./checking/Locals.cod" { loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_slot, borrowed_word, reference_origin }
-using "./checking/Calls.cod" { Acquisition, result_source, Substitution, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { InstalledValue, Acquisition, result_source, Substitution, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
 # A binder offset identifies a slot only inside this function.
 # Number the invocations separately even when their spans coincide.
 export type ValueId =: UInt64
+# A plain effect value lives in one synchronous activation.
+# The view provider can be a different activation.
+export enum ValueSupply:UInt8 { NoBinding, LocalBinding, ReceivedBinding }
 export enum Passing:UInt8 { OrdinarySlot, GroupSlot, ViewSlot, WordSlot }
 export data Slot {
     binder:ByteOffset, passing:Passing, pair:bool, parameter:bool, managed:bool, counted:bool, ptr next:const Slot,
@@ -51,7 +54,7 @@ export data Function {
     storage_edge:ByteLength, ptr result_binder:const ByteSpan,
     ptr closed:const ClosedBody,
     id:ValueId, package:Package, const ref file:const SourceBytes, site:ByteSpan,
-    result:ResultForm, storage:StorageUse, owns_region:bool, transfer:bool, installed:bool, ptr cleanup:const Step, ptr handler:const Handler, ptr captures:LoanSlot, ptr slots:const Slot, ptr body:Step, ptr next:const Function,
+    result:ResultForm, storage:StorageUse, owns_region:bool, transfer:bool, installed:bool, value_supply:ValueSupply, ptr cleanup:const Step, ptr handler:const Handler, ptr captures:LoanSlot, ptr slots:const Slot, ptr body:Step, ptr next:const Function,
 }
 # Immediate results have a separate tag and at most two scalar
 # components. Keep the terms in evaluation order, recording the
@@ -817,9 +820,35 @@ func part_position(entry:const ReachedText in N, target:const MethodType in N, f
     }
 }
 
+func installed_part(graph:Functions in G, facts:const Computation in N, field:const ProductField in N)
+    -> ptr Term in G ∀[owner G, const owner N] {
+    case facts.value_provider of {
+        null -> { return null in G }
+        ref provider:const Actions in N -> {
+            case provider.initialization of {
+                null -> { return null in G }
+                ref value:const InstalledValue in N -> {
+                    val part <- position(value.fields.product.first, field)
+                    if (part == (OutsidePair:Part)) return null in G
+                    const ref read = operation(graph, ReadPart:ValueAction)
+                    read.second <- part == (SecondWord:Part)
+                    read.first = operation(graph, InstalledField:ValueAction)
+                    return read
+                }
+            }
+        }
+    }
+}
+
 func component(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, edge:ByteLength, value:const CheckedValue in N)
     -> ptr Term in G ∀[owner G, const owner N] {
+    if (value.operation_kind == (InstalledField:ValueAction)) {
+        case value.part of {
+            null -> { return null in G }
+            ref field:const ProductField in N -> { return installed_part(graph, facts, field) }
+        }
+    }
     case value.expression.child of {
         null -> { return null in G }
         ref base:const Expression in N -> {
@@ -948,7 +977,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                     return fixed_read(graph, build.declaration)
                 }
             }
-            if (value.operation_kind == (ReadPart:ValueAction)) return component(graph, entry, source, facts, edge, value)
+            if (value.operation_kind == (ReadPart:ValueAction) || value.operation_kind == (InstalledField:ValueAction)) return component(graph, entry, source, facts, edge, value)
             if (value.operation_kind == (PendingCall:ValueAction)) {
                 case value.invocation of {
                     null -> {}
@@ -1406,7 +1435,7 @@ func transfer(step:Step in G, graph:Functions in G, entry:const ReachedText in N
     case fact(facts, left) of {
         null -> { return false }
         ref dest:const CheckedValue in N -> {
-            if (dest.operation_kind == (ReadPart:ValueAction)) {
+            if (dest.operation_kind == (ReadPart:ValueAction) || dest.operation_kind == (InstalledField:ValueAction)) {
                 step.destination = component(graph, entry, source, facts, edge, dest)
                 case step.destination of { null -> { return false }; _ -> {} }
                 step.value = term(graph, entry, source, facts, edge, right)
@@ -1670,6 +1699,10 @@ func ancestor_target(graph:const Functions in G, call:const Application in N,
                             fn.package == method.package && same(fn.file, method.filename)) {
                             if (fn.result != result) return null in G
                             case target.facts.installation of { null -> {}; _ -> { if (!fn.installed) return null in G } }
+                            case target.facts.value_provider of {
+                                null -> { if (fn.value_supply != (NoBinding:ValueSupply)) return null in G }
+                                _ -> { if (fn.value_supply != (ReceivedBinding:ValueSupply)) return null in G }
+                            }
                             case target.outward of { null -> {}; _ -> { if (!fn.transfer) return null in G } }
                             return fn
                         }
@@ -1685,6 +1718,7 @@ func ancestor_target(graph:const Functions in G, call:const Application in N,
 func self_target(graph:const Functions in G, actions:const Actions in N,
     facts:const Computation in N, result:ResultForm) -> ptr const Function in G ∀[const owner G, const owner N] {
     if (actions.facts is not facts) return null in G
+    case actions.initialization of { null -> {}; _ -> { return null in G } }
     case actions.installed of { null -> {}; _ -> { return null in G } }
     case actions.handler of { null -> {}; _ -> { return null in G } }
     case actions.loan of { null -> {}; _ -> { return null in G } }
@@ -1721,6 +1755,23 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N, fn:const Function in G, item:const Statement in N)
     -> bool ∀[owner G, const owner N] {
     val result <- fn.result
+    if (item.kind == (DirectInstallation:StatementKind)) {
+        case routine of {
+            null -> { return false }
+            ref actions:const Actions in N -> {
+                case actions.initialization of {
+                    null -> { return false }
+                    ref value:const InstalledValue in N -> {
+                        if (value.site.statement is not item || fn.value_supply != (LocalBinding:ValueSupply)) return false
+                        const ref plain = make PlainResult in G { saved = null; variant <- 0:AlternativeIndex; first = null }
+                        if (!components(plain, graph, entry, source, facts, edge, value.fields.product.first, value.fields.first)) return false
+                        step.answer = plain
+                        return true
+                    }
+                }
+            }
+        }
+    }
     if (item.kind == (OwnedRegion:StatementKind)) {
         case facts.acquired of {
             null -> { return false }
@@ -2538,7 +2589,6 @@ func local_loan(facts:const Computation in N, loan:const RequiredLoan in N) -> b
 # Builder and lexical scratch use separate storage. Release scratch
 # after saving the scalar or immediate pair selected for return.
 func activation(graph:Functions in G, fn:Function in G, actions:const Actions in N) -> bool ∀[owner G, const owner N] {
-    case actions.initialization of { null -> {}; _ -> { return false } }
     case actions.link of {
         null -> {}
         ref link:const ProductReceipt in N -> {
@@ -2669,11 +2719,19 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     const ref fn = make Function in G {
         id <- fresh(graph); package <- package; file = copy_bytes(filename) where [G -> S]
         site <- site; result <- result
-        storage_edge <- storage_edge; result_binder = layout; closed = null; storage <- NoStorage:StorageUse; owns_region <- false; transfer <- false; installed <- false; cleanup = null; handler = null; captures = null; slots = null; body = null; next = null
+        storage_edge <- storage_edge; result_binder = layout; closed = null; storage <- NoStorage:StorageUse; owns_region <- false; transfer <- false; installed <- false; value_supply <- NoBinding:ValueSupply; cleanup = null; handler = null; captures = null; slots = null; body = null; next = null
     }
     case routine of {
         null -> {}
         ref actions:const Actions in N -> {
+            # Keep the installation ahead of every use and cleanup.
+            case actions.initialization of {
+                null -> {}
+                ref value:const InstalledValue in N -> {
+                    if (value.site.statement is not block.body) return null in G
+                    fn.value_supply <- LocalBinding:ValueSupply
+                }
+            }
             case actions.outward of {
                 null -> { if (result == (BottomResult:ResultForm)) return null in G }
                 _ -> {
@@ -2708,7 +2766,21 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
             }
         }
     }
-    case facts.value_provider of { null -> {}; _ -> { return null in G } }
+    # Checking propagated one provider through the dynamic path.
+    # A supplied body receives it from the invoking function.
+    case facts.value_provider of {
+        null -> {}
+        _ -> {
+            if (fn.value_supply != (NoBinding:ValueSupply)) return null in G
+            case graph.current of {
+                null -> { return null in G }
+                ref caller:const Function in G -> {
+                    if (caller.value_supply == (NoBinding:ValueSupply)) return null in G
+                }
+            }
+            fn.value_supply <- ReceivedBinding:ValueSupply
+        }
+    }
     # An installed record can be needed only by the next call.
     case facts.installation of {
         null -> {}
@@ -3088,7 +3160,7 @@ export func decision(graph:Functions in G, entry:const ReachedText in N, call:co
                             const ref fn = make Function in G {
                                 id <- fresh(graph); package <- method.package; file = copy_bytes(method.filename) where [G -> S]
                                 result <- ScalarResult:ResultForm; site <- make ByteSpan { first <- expr.first; past <- expr.past }
-                                storage_edge <- 0:ByteLength; result_binder = null; closed = null; storage <- NoStorage:StorageUse; owns_region <- false; transfer <- false; installed <- false; cleanup = null; handler = null; captures = null; slots = make Slot in G { passing <- OrdinarySlot:Passing; pair <- false; binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
+                                storage_edge <- 0:ByteLength; result_binder = null; closed = null; storage <- NoStorage:StorageUse; owns_region <- false; transfer <- false; installed <- false; value_supply <- NoBinding:ValueSupply; cleanup = null; handler = null; captures = null; slots = make Slot in G { passing <- OrdinarySlot:Passing; pair <- false; binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
                                 body = make Step in G {
                                     layout = null; match_owner = null; loans = null; arms = null; answer = null; kind <- Return:StatementKind; id <- fresh(graph); binder <- 0:ByteOffset; value = value
                                     limit = null; destination = null; group = null; alternative = null; next = null
