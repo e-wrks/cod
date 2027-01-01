@@ -574,6 +574,10 @@ func arm_body(ctx:Context in N, check:Checking in N, env:Environment in N, names
                             Behavior -> {}
                             _ -> { return false }
                         }
+                        # The final field match can itself finish this arm.
+                        if (terminal && item.kind == (Match:StatementKind) && returns_from_match(ctx, item, expr)) {
+                            return step(ctx, check, env, names, item, expr, true)
+                        }
                         if (!step(ctx, check, env, names, item, expr, false)) return false
                         case env.pending of { null -> {}; _ -> { return true } }
                     }
@@ -1169,43 +1173,52 @@ func direct_result(ctx:Context in N, check:Checking in N, env:Environment in N, 
     expr:const Expression in N) -> ptr const ResultBuild in N ∀[owner N] {
     case ctx.result of {
         RequiredProduct { const ref key = product, const ref binder = role } -> {
-            case expr.placement of {
-                null -> { return null in N }
-                ref role:const ByteSpan in N -> {
-                    if (!same_word(ctx.source, role.first, role.past, binder.first, binder.past)) return null in N
-                    case caller.placement of {
-                        null -> {}
-                        _ -> {
-                            case product_fields(ctx, names, expr, key) of {
-                                null -> { return null in N }
-                                ref fields:const Initializers in N -> { return make ResultBuild in N { fields = fields; anchor = null } }
-                            }
-                        }
-                    }
-                    ptr input:const CallInput in N = null
-                    ptr owner_input:const CallInput in N = null
-                    case caller.destination of {
-                        null -> {
-                            input = anchor(ctx.source, caller, role)
-                            case input of { null -> { return null in N }; _ -> {} }
-                            owner_input = input
-                        }
-                        ref dest:const ResultOwner in N -> { owner_input = dest.allocator }
-                    }
-                    case selected_product(ctx.entry, names, expr) of {
+            return build_under(ctx, check, env, caller, names, expr, key, binder)
+        }
+        NullableProduct { const ref key = product, const ref binder = role } -> {
+            return build_under(ctx, check, env, caller, names, expr, key, binder)
+        }
+        _ -> { return null in N }
+    }
+}
+
+func build_under(ctx:Context in N, check:Checking in N, env:Environment in N, caller:const Application in N,
+    names:const EntryNames in N, expr:const Expression in N, key:const DefinitionKey in N, binder:const ByteSpan in N)
+    -> ptr const ResultBuild in N ∀[owner N] {
+    case expr.placement of {
+        null -> { return null in N }
+        ref role:const ByteSpan in N -> {
+            if (!same_word(ctx.source, role.first, role.past, binder.first, binder.past)) return null in N
+            case caller.placement of {
+                null -> {}
+                _ -> {
+                    case product_fields(ctx, names, expr, key) of {
                         null -> { return null in N }
-                        ref product:const RootProduct in N -> {
-                            if (!same_key(product.key, key)) return null in N
-                            case initialized(ctx, check, env, names, owner_input, product, expr) of {
-                                null -> { return null in N }
-                                ref fields:const Initializers in N -> { return make ResultBuild in N { fields = fields; anchor = input } }
-                            }
-                        }
+                        ref fields:const Initializers in N -> { return make ResultBuild in N { fields = fields; anchor = null } }
+                    }
+                }
+            }
+            ptr input:const CallInput in N = null
+            ptr owner_input:const CallInput in N = null
+            case caller.destination of {
+                null -> {
+                    input = anchor(ctx.source, caller, role)
+                    case input of { null -> { return null in N }; _ -> {} }
+                    owner_input = input
+                }
+                ref dest:const ResultOwner in N -> { owner_input = dest.allocator }
+            }
+            case selected_product(ctx.entry, names, expr) of {
+                null -> { return null in N }
+                ref product:const RootProduct in N -> {
+                    if (!same_key(product.key, key)) return null in N
+                    case initialized(ctx, check, env, names, owner_input, product, expr) of {
+                        null -> { return null in N }
+                        ref fields:const Initializers in N -> { return make ResultBuild in N { fields = fields; anchor = input } }
                     }
                 }
             }
         }
-        _ -> { return null in N }
     }
 }
 
@@ -1495,7 +1508,14 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                 ref prior:const ProductReceipt in N -> {
                                     if (link.lexical is not ctx.facts || prior.lexical is not ctx.facts) {
                                         case enclosing of {
-                                            null -> { case link.call of { null -> {}; _ -> { more <- false } } }
+                                            null -> {
+                                                case link.call of {
+                                                    null -> {}
+                                                    ref call:const Application in N -> {
+                                                        case call.destination of { null -> { more <- false }; _ -> {} }
+                                                    }
+                                                }
+                                            }
                                             ref saved:const CapturedSlots in N -> { if (saved.link is not link) { more <- false } }
                                         }
                                     }
