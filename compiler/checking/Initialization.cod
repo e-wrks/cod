@@ -4,13 +4,13 @@ default {}
 using "cod/operators" (==)
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, copy_span }
-using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, StatementKind, Member, FieldMode }
+using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Argument, Statement, StatementKind, Member, FieldMode }
 using "./../Formation.cod" { DefinitionKey, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, LocalUse, links_to, same_key }
 using "./../formation" { FormalInput, ArrayShape, octets, MethodType { ArrayReference, ArrayType, NullableProduct, RequiredProduct, ProductType } }
 using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild, ResultBuild }
 using "./Locals.cod" { Environment, reference_origin, loan_anchor, field_owner, bound_value, fixed_at, fixed_input, record_at }
 using "./Entries.cod" { Checking, allocator }
-using "./Scalars.cod" { Context, checked_operand, copy_source, record, save_value, word_product, word_pair, cell_literal }
+using "./Scalars.cod" { Context, checked_operand, boolean_test, choice, copy_source, record, save_value, word_product, word_pair, cell_literal }
 using "./Records.cod" selected_product
 using "./Construction.cod" field_writes
 using "./Links.cod" { selected_link, shares_owner, placed_link, local_owner, read_slot }
@@ -81,7 +81,7 @@ func inline_value(ctx:Context in N, check:Checking in N, env:Environment in N,
     write:FieldWrite in N) -> bool ∀[owner N] {
     case write.field.target of {
         ProductType { const ref expected = product } -> {
-            if (write.input.value.kind != (Construction:ExpressionKind) && write.input.value.kind != (FieldWrites:ExpressionKind)) {
+            if (!explicit_make(write.input.value)) {
                 case checked_operand(ctx, check, env, write.input.value) of {
                     null -> { return false }
                     ref value:const CheckedValue in N -> {
@@ -126,7 +126,7 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
     owner_input:const CallInput in N, write:FieldWrite in N) -> bool ∀[owner N] {
     const ref expr = write.input.value
     if (expr.kind == (NullLiteral:ExpressionKind)) return true
-    if (expr.kind == (Construction:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind)) {
+    if (explicit_make(expr)) {
         if (write.field.declaration.mode != (Required:FieldMode)) return false
         case placement(ctx, env, expr) of {
             null -> { return false }
@@ -350,7 +350,6 @@ export func field_destination(ctx:Context in N, check:Checking in N, env:Environ
     }
 }
 
-# A stored link and a local pointer can both receive this offset.
 # A fixed local can lend its writable target to a rebindable reference.
 # Resolve the earlier declaration before the new binding becomes visible.
 func fixed_build(env:const Environment in N) -> ptr const RecordBuild in N ∀[const owner N] {
@@ -449,6 +448,7 @@ export func rebind_reference(ctx:Context in N, check:Checking in N, env:Environm
     }
 }
 
+# A stored link and a local pointer can both receive this offset.
 func read_record(ctx:Context in N, env:Environment in N, build:const RecordBuild in N,
     expr:const Expression in N, target:const MethodType in N) -> ptr CheckedValue in N ∀[owner N] {
     if (!bound_value(env, build.declaration, expr)) return null in N
@@ -563,7 +563,7 @@ export func assign_local(ctx:Context in N, check:Checking in N, env:Environment 
             }
         }
     }
-    if (expr.kind == (Construction:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind)) {
+    if (explicit_make(expr)) {
         if (dest.lexical is not ctx.facts) {
             return assigned_make(ctx, check, env, expr, dest.slot.target, dest.owner_input)
         }
@@ -664,7 +664,7 @@ export func assign_record(ctx:Context in N, check:Checking in N, env:Environment
     case target of {
         null -> { return false }
         ref grant:const CallInput in N -> {
-            if (expr.kind == (Construction:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind)) {
+            if (explicit_make(expr)) {
                 return case dest.field.target of {
                     ProductType { const ref key = product } -> assigned_make(ctx, check, env, expr, key, grant)
                     _ -> false
@@ -700,13 +700,56 @@ func plain_value(ctx:Context in N, check:Checking in N, env:Environment in N, ex
     }
 }
 
+func explicit_make(expr:const Expression in N) -> bool ∀[const owner N] {
+    return expr.kind == (FieldWrites:ExpressionKind) || expr.kind == (Construction:ExpressionKind)
+}
+
+# The sequence checker owns product construction. Leave ordinary
+# choices with the operand checker, including those nested in a call.
+export func builds_value(expr:const Expression in N) -> bool ∀[const owner N] {
+    if (expr.kind != (Conditional:ExpressionKind)) return explicit_make(expr)
+    return case expr.alternatives of {
+        null -> false
+        ref arms:const Alternatives in N -> explicit_make(arms.yes) || explicit_make(arms.no)
+    }
+}
+
+func copy_operand(ctx:Context in N, check:Checking in N, env:Environment in N, expr:const Expression in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    if (explicit_make(expr)) return plain_value(ctx, check, env, expr)
+    return checked_operand(ctx, check, env, expr)
+}
+
+func built_value(ctx:Context in N, check:Checking in N, env:Environment in N, expr:const Expression in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    if (expr.kind != (Conditional:ExpressionKind)) return plain_value(ctx, check, env, expr)
+    case expr.child of {
+        null -> { return null in N }
+        ref test:const Expression in N -> { if (!boolean_test(checked_operand(ctx, check, env, test))) return null in N }
+    }
+    case expr.alternatives of {
+        null -> { return null in N }
+        ref arms:const Alternatives in N -> {
+            case copy_operand(ctx, check, env, arms.yes) of {
+                null -> { return null in N }
+                ref yes:const CheckedValue in N -> {
+                    case copy_operand(ctx, check, env, arms.no) of {
+                        null -> { return null in N }
+                        ref no:const CheckedValue in N -> { return choice(ctx, expr, yes, no) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 export func local_bits(ctx:Context in N, check:Checking in N, env:Environment in N,
     item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
     case item.target of { null -> {}; _ -> { return false } }
     case item.binding of {
         null -> { return false }
         ref site:const ByteSpan in N -> {
-            case plain_value(ctx, check, env, expr) of {
+            case built_value(ctx, check, env, expr) of {
                 null -> { return false }
                 ref initial:const CheckedValue in N -> {
                     save_value(ctx, site, initial)

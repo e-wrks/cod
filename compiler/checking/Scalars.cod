@@ -1091,14 +1091,36 @@ func arm_value(ctx:Context in N, arm:const CaseArm in N) -> ptr const CheckedVal
     }
 }
 
+export func choice(ctx:Context in N, expr:const Expression in N,
+    yes:const CheckedValue in N, no:const CheckedValue in N) -> ptr const CheckedValue in N ∀[owner N] {
+    if (same_scalar(yes.target, no.target)) return record(ctx, expr, Choice:ValueAction, yes.target)
+    # A product result is a copy. Two loans with the
+    # same target type do not establish such a value.
+    if (!copy_source(yes) || !copy_source(no)) return null in N
+    case yes.target of {
+        ProductType { const ref a = product } -> {
+            case no.target of {
+                ProductType { const ref b = product } -> {
+                    if (!same_key(a, b) || !word_product(ctx.entry, yes.target)) return null in N
+                    return record(ctx, expr, ChooseBits:ValueAction, yes.target)
+                }
+                _ -> { return null in N }
+            }
+        }
+        _ -> { return null in N }
+    }
+}
+
+export func boolean_test(ptr test:const CheckedValue in N) -> bool ∀[const owner N] {
+    return case test of {
+        null -> false
+        ref condition:const CheckedValue in N -> case condition.target of { BoolType -> true; _ -> false }
+    }
+}
+
 func conditional(ctx:Context in N, expr:const Expression in N, test:const Expression in N)
     -> ptr const CheckedValue in N ∀[owner N] {
-    case operand(ctx, test) of {
-        null -> { return null in N }
-        ref condition:const CheckedValue in N -> {
-            case condition.target of { BoolType -> {}; _ -> { return null in N } }
-        }
-    }
+    if (!boolean_test(operand(ctx, test))) return null in N
     case expr.alternatives of {
         null -> { return null in N }
         ref arms:const Alternatives in N -> {
@@ -1107,24 +1129,7 @@ func conditional(ctx:Context in N, expr:const Expression in N, test:const Expres
                 ref yes:const CheckedValue in N -> {
                     case operand(ctx, arms.no) of {
                         null -> { return null in N }
-                        ref no:const CheckedValue in N -> {
-                            if (same_scalar(yes.target, no.target)) return record(ctx, expr, Choice:ValueAction, yes.target)
-                            # A product result is a copy. Two loans with the
-                            # same target type do not establish such a value.
-                            if (!copy_source(yes) || !copy_source(no)) return null in N
-                            case yes.target of {
-                                ProductType { const ref a = product } -> {
-                                    case no.target of {
-                                        ProductType { const ref b = product } -> {
-                                            if (!same_key(a, b) || !word_product(ctx.entry, yes.target)) return null in N
-                                            return record(ctx, expr, ChooseBits:ValueAction, yes.target)
-                                        }
-                                        _ -> { return null in N }
-                                    }
-                                }
-                                _ -> { return null in N }
-                            }
-                        }
+                        ref no:const CheckedValue in N -> { return choice(ctx, expr, yes, no) }
                     }
                 }
             }
@@ -1826,7 +1831,8 @@ func increment(ctx:Context in N, write:const Transfer in N, rhs:const Expression
 }
 
 export func copy_source(value:const CheckedValue in N) -> bool ∀[const owner N] {
-    return value.operation_kind == (PendingCall:ValueAction) || value.operation_kind == (ChooseBits:ValueAction) ||
+    return value.operation_kind == (PendingCall:ValueAction) || value.operation_kind == (BuildBits:ValueAction) ||
+        value.operation_kind == (ChooseBits:ValueAction) ||
         value.operation_kind == (ReadBits:ValueAction)
 }
 
