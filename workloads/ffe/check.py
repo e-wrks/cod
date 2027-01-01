@@ -228,12 +228,20 @@ def generics(command, path):
         "}"
     )
     check(take.replace(" -> view E", "->view  E").replace("input[i]", "input[ i ]"), take)
+    check("proc choice(here first()->view E,here second()->view E)->view E forall[E]{return first()}",
+          "proc choice(here first() -> view E, here second() -> view E) -> view E ∀[E] { return first() }")
+    check("proc f(here p()->view bool throws X)->bool{return p()}",
+          "proc f(here p() -> view bool throws X) -> bool { return p() }")
+    check("cap C { export here @quit() -> ⊥ }", "cap C { export here @quit() -> ⊥ }")
     body = b'expected label "bodyless declaration or generic routine"'
     for source, finding in [
         ("func pick(x:E) -> view E { return x }", body),
         ("proc pick(x:E) -> view E { return x }", body),
         ("func pick(x:E) -> view E of { (x) => x }", body),
         ("const func Box.pick() -> view E", b'expected "{"'),
+        ("proc f(here p() -> view ) -> bool { return p() }", b'expected label "callback result"'),
+        ("cap C { export here @quit() -> view E }", 'expected "⊥"'.encode()),
+        ("cap C { export proc @quit(here p() -> view E) }", b'plain named cap procedure inputs'),
         ("const func Box.pick() -> view ;", b'expected label "identifier"'),
     ]:
         path.write_text(source)

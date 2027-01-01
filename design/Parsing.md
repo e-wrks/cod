@@ -1093,7 +1093,7 @@ enclosing invocation around each full scope. Its delivery flag alone
 cannot substitute for the parser outcome and completed cleanup.
 Neither operator needs an overload for the new spelling.
 
-**Current limits.** At [4f3b9219](https://github.com/e-wrks/cod/commit/4f3b9219cdf610283f6d2c615d65fdac1969e4b9)
+**Routine-only reader.** At [4f3b9219](https://github.com/e-wrks/cod/commit/4f3b9219cdf610283f6d2c615d65fdac1969e4b9)
 the head above stops at byte column 29. In
 `proc ask(action read:[-> view E] with Parsing in G) -> view E ∀[E, owner G] { return read() }`
 the [action reader](../compiler/grammar/signatures/actions/Action.cod)
@@ -1104,6 +1104,34 @@ independently of storage and execution. The current
 still serves writable results in one owner. Its
 [isolated comparison](HaskellSeed.md#keep-a-failed-result-private)
 does not execute either new mode.
+
+### Retain the mode of a synchronous producer
+
+At [27d6543b](https://github.com/e-wrks/cod/commit/27d6543b93c4cf544a7caf142777dca30918d634),
+[here_signature](../compiler/grammar/signatures/Parameters.cod)
+saves the formal's own marker in `HereInput.view_mode`. The target
+name remains in `result`. A missing name at a comma or close keeps a
+zero-width site there and leaves the delimiter for the list. Read
+the optional checked clause on that producer. Explicit references
+keep their existing mode and owner in `HereReference`. The separate
+[cap reader](../compiler/grammar/Caps.cod) still expects `⊥` on an
+exit and never gives it a view marker.
+
+[Method formation](../compiler/formation/Methods.cod) withholds the
+header before resolving the bare callback result. Otherwise a loan
+under `view bool` could silently become a Boolean value. In the
+[billing comparison](../workloads/launch/commands.py), add
+`export proc rate(here test() -> view bool) -> bool { return test() }`
+beside the ordinary zero-input function. Both commands report the
+unsupported header on the new name in either order. With plain
+`bool` in the formal, the original call reaches pending preparation.
+The same holds for a `func` sibling.
+
+The [observer](../workloads/ffe/Generics.cod) checks two producer
+markers and the enclosing result on both a complete head and a
+recovered first input. The [action reader](../compiler/grammar/signatures/actions/Action.cod)
+still expects an identifier at the inner `view` in the action example.
+No new invocation or result join runs at this pin.
 
 ### Retain the written bytes first
 
