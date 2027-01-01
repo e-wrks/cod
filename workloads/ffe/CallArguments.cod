@@ -192,6 +192,10 @@ export proc check_call_arguments() -> void {
     grouped(input)
     later_gap("proc f(){\nval broken   <-   ; # 界\nouter((init target(-> )))\n}")
     later_gap("proc f(){\nval broken   <-   ;\nvisit() { effect init @slot(, 7); }\n}")
+    # A group on the selected chain and the suffix list are separate owners.
+    later_gap("proc f(){\nval broken   <- ;\nouter((init t(-> )) + 7)\n}")
+    later_gap("proc f(){\nval broken   <- ;\ninit target(, 7)()\n}")
+    later_gap("proc f(){\nval broken   <- ;\ninit target()(, 7)\n}")
     direct("init target(7 ->  ,   , -> # -> , 界\r\n  )", 11:ByteOffset,
         ExpressionStatement:StatementKind)
     direct("effect init @slot(7 ->  ,   , -> # -> , 界\r\n  );", 17:ByteOffset,
