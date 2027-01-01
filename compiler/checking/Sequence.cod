@@ -24,7 +24,7 @@ using "./Locals.cod" { Environment, borrow_owner, destination_input, clause_owne
 using "./Scalars.cod" { nullable_field, remember_site, record, Context, slot, product_result, receiver_input, bind_component, value_context, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
-using "./Links.cod" { return_absence, returned_link, return_link, receive_product, rebind, shares_owner, local_owner, bind_subject, bind_target, selected_link, read_slot }
+using "./Links.cod" { return_absence, returned_link, return_link, receive_product, rebind, shares_owner, local_owner, bind_subject, bind_target, selected_link, expose_link, read_slot }
 
 # Choose the scalar operand path before consuming the local. A local
 # array or acquisition still supplies its loan through argument.
@@ -1246,10 +1246,20 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             return scalar_statement(ctx, check, env, item, expr)
         }
         ReferenceAssignment -> {
-            if (expr.kind == (NullLiteral:ExpressionKind)) return scalar_statement(ctx, check, env, item, expr)
             case item.transfer of {
                 null -> { return false }
                 ref write:const Transfer in N -> {
+                    if (expr.kind == (NullLiteral:ExpressionKind)) {
+                        if (write.destination.kind == (Name:ExpressionKind)) {
+                            case selected_link(ctx.facts, env) of {
+                                null -> {}
+                                ref link:const ProductReceipt in N -> {
+                                    case expose_link(ctx, link) of { null -> { return false }; _ -> {} }
+                                }
+                            }
+                        }
+                        return scalar_statement(ctx, check, env, item, expr)
+                    }
                     if (write.destination.kind == (Field:ExpressionKind)) return assign_field(ctx, check, env, write.destination, expr)
                     case selected_link(ctx.facts, env) of {
                         null -> {}
