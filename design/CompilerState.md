@@ -87,7 +87,9 @@ has no definition site to visit.
 
 ### Display the source module's answer
 
-**Editor design.** A written occurrence has one source module. Only that
+**Editor design.** Start with [syntax for the entire revision](Parsing.md#highlight-a-damaged-revision),
+including damaged input. Refine a written occurrence only while a current
+semantic fact is available. Each occurrence has one source module. Only that
 module's analysis may supply its semantic highlighting or declaration link.
 An importer can establish a different checked call in its own
 [CoD IR](CoDIR.md#resolve-each-relationship-in-its-world). It cannot write,

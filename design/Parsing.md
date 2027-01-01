@@ -229,13 +229,79 @@ committed unit and projected calls. A missing type in `(x:)` has a colon
 and an empty site before `)`. With no colon there is no annotation.
 The caller's diagnostic builder outlives the parse session. On damage skip
 delimiter construction and UTF-8 replay, including on truncated or malformed
-input. Only the complete result can supply a tree to the formatter.
+input. The formatter can use a complete tree or offer a placement-only
+preview. A damaged read needs [syntax highlighting](#highlight-a-damaged-revision)
+even when it cannot supply either result.
 
 [Formation](../compiler/formation/Methods.cod) retains the unsupported
 member in its family. Dropping it could select an ordinary sibling at a
 use. Until checking supports annotated callbacks, [entry resolution](../compiler/Entry.cod)
 stops before installing an annotated local and [group checking](../compiler/checking/Sequence.cod)
 withholds its slot. See the [focused comparisons](../workloads/README.md#format-a-file).
+
+## Highlight a damaged revision
+
+An editor must be able to color what the author has written while a
+member name and the closing brace are still missing. Consider a buffer
+ending immediately after the dot.
+
+```cod
+proc f() -> T {
+    # inspect
+    return item.
+```
+
+**Syntax first.** Serve both editors from the [shared CST](#format-one-revision)
+as soon as syntax is available, even on a failed read or while an import is
+unavailable. Keep the written opener, comment, `return`, identifier and dot
+as separate occurrences. A missing name or closer can have a diagnostic
+site but has no text to color. Preserve the revision and CoD v0.13.1
+[byte spans](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision)
+around damage. A traversal that requires matching delimiters or visits only
+published declarations would lose the unfinished body. Retain recognizable
+tokens and comments in skipped text as well as later recovered code.
+
+```cod
+val missing <- ; # keep
+proc later() -> UInt64 { return 7 }
+```
+
+Keep both the semicolon and the comment. The missing initializer
+must not take either site or prevent coloring `later`. Keep damaged bytes
+in the snapshot without assuming every span is valid UTF-8. Building a
+syntax display gives no permission to publish a successful compilation
+or to format a damaged file.
+
+**Refine the same occurrences.** Overlay only current facts from
+[the source module's CoD IR](CompilerState.md#display-the-source-modules-answer).
+Keep syntax classifications wherever facts are absent, failed or stale.
+For example, if a dependency changes while this buffer stays open, fall
+back to syntax for affected names until the new analysis is ready. A late
+answer must pass the [revision and analysis checks](CompilerState.md#update-an-editor-session).
+Use one LSP semantic token provider for both stages. Where supported,
+refresh the syntax result with the combined answer. A refresh containing
+just resolved names would lose the comment and the rest of the syntax.
+
+**Current limit.** At [a3f9c5f5](https://github.com/e-wrks/cod/blob/a3f9c5f5b9386a5fcea1f3e35ad6de99afbb8174/compiler/Concrete.cod#L431-L450)
+both examples returned `Damaged`. After the parse session ended,
+`partial.syntax.first` was null for the unfinished routine and named
+`later` for the missing initializer. The CLI returned 1 with empty stdout
+in both runs. It reported a missing identifier at 3:17 and a missing
+initializer at 1:16. The partial tree keeps the revision, owned snapshot,
+committed syntax and projected calls.
+The caller keeps the rendered diagnostics. The reader returns before
+building the occurrence sequence. It cannot yet enumerate all the
+written tokens and comments for highlighting. The next check is to
+recover those sites in both examples while keeping the same failed reads.
+
+**Editor boundary.** Share this two-stage service between Zed and VS Code.
+Keep native adaptations in [cod-mate](https://github.com/e-wrks/cod-mate)
+limited to verified editor needs. Full coverage by a separate Tree-sitter
+grammar is outside the plan. Before removing existing support, check
+startup, disabled or unavailable service, bracket handling inside strings
+and comments, and ordinary editing in each editor. No installation trial
+or removal is part of this work. Neither highlighting stage is a prerequisite
+for [independent self-hosting](Bootstrap.md#what-each-build-establishes).
 
 ## Complete the production parser
 
