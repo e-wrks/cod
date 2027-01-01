@@ -6,7 +6,8 @@ using "cod/operators" (==)
 using "pcl" ByteSpan
 using "./Syntax.cod" {
     Unit, Routine, MethodGroup, Parameter, ArgumentDemand, HereInput, Knowhow, KnowhowOperation,
-    Statement, Block, InstallationSite, LocalMethod, HandlerList, CatchClause, FinallyClause,
+    Statement, Block, InstallationSite, InstallationInputs, LocalMethod,
+    HandlerList, CatchClause, FinallyClause,
     RegionOptions, ExceptionMake, CauseClause, FreshRegion,
     MethodArms, MethodArm, ArmBody { BracedMethod, BareMethod },
     Argument, Expression, ExpressionKind, Alternatives, CallbackLiteral, CallbackHead,
@@ -197,6 +198,12 @@ export func installations(parts:ContractParts in N, ptr first:const Statement in
                 case item.installation of {
                     null -> {}
                     ref site:const InstallationSite in N -> {
+                        case site.inputs of {
+                            null -> {}
+                            ref inputs:const InstallationInputs in N -> {
+                                argument_contracts(parts, inputs.first)
+                            }
+                        }
                         case site.signature of {
                             null -> {}
                             ref method:const LocalMethod in N -> {

@@ -7,7 +7,8 @@ using "compiler/Syntax.cod" {
     StatementKind, Expression, ExpressionKind, Alternatives, CallbackLiteral, Argument,
     RegionOptions, ExceptionMake, CauseClause, FreshRegion,
     Unit, Routine, Parameter, HereInput, ArgumentDemand, ActionContract,
-    Statement, CaseItems, CaseArm, CaseGuard, Block, BlockForm, InstallationSite, LocalMethod,
+    Statement, CaseItems, CaseArm, CaseGuard, Block, BlockForm, InstallationSite, InstallationInputs,
+    LocalMethod,
 }
 using "compiler/Concrete.cod" { RevisionId, ConcreteTree, CallSite, parse_concrete, reconstruct }
 using "compiler/Spelling.cod" { named, text_bytes, same }
@@ -141,7 +142,7 @@ func installed(ptr item:const Statement in N, input:const SourceBytes in N,
 enum Example:UInt8 {
     Here, Arms, InnerScope, OuterScope, Results, Arrays,
     Round, Braced, Lone, Writes, Choice, Subject, Options, Factory, Direct,
-    ExceptionInputs, ExceptionFields, RethrowCause, FactoryCause,
+    ExceptionInputs, ExceptionFields, RethrowCause, FactoryCause, EmptyInit, InitInputs,
 }
 
 func headless(ptr body:const CallbackLiteral in N, form:BlockForm)
@@ -506,6 +507,35 @@ func thrown(ptr first:const Statement in N, input:const SourceBytes in N,
     }
 }
 
+func installation_arguments(ptr first:const Statement in N, input:const SourceBytes in N,
+    inserted:bool, empty:bool) -> void ∀[const owner N] {
+    case first of {
+        null -> { assert false }
+        ref stmt:const Statement in N -> {
+            assert stmt.kind == (DirectInstallation:StatementKind)
+            spelling(stmt.binding, input, "@slot")
+            case stmt.group of { null -> {}; _ -> { assert false } }
+            case stmt.installation of {
+                null -> { assert false }
+                ref site:const InstallationSite in N -> {
+                    spelling(site.marker, input, "init")
+                    case site.signature of { null -> {}; _ -> { assert false } }
+                    case site.inputs of {
+                        null -> { assert false }
+                        ref args:const InstallationInputs in N -> {
+                            if (empty) {
+                                val span <- args.parentheses
+                                assert named(input, span.first, span.past, "()")
+                                case args.first of { null -> {}; _ -> { assert false } }
+                            } else { make_inputs(args.first, input, inserted, false) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func explicit_cause(ptr cause:const CauseClause in N, input:const SourceBytes in N, inserted:bool)
     -> void ∀[const owner N] {
     case cause of {
@@ -573,6 +603,12 @@ proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool, example
                         null -> { assert false }
                         ref value:const Expression in N -> { subject(value, input, inserted) }
                     }
+                }
+                EmptyInit -> {
+                    installation_arguments(tree.syntax.statements, input, inserted, true)
+                }
+                InitInputs -> {
+                    installation_arguments(tree.syntax.statements, input, inserted, false)
                 }
                 RethrowCause -> {
                     case tree.syntax.statements of {
@@ -741,4 +777,11 @@ export proc check_contracts() -> void {
     made.append("throw make exception E(7) from ({{ effect @g([arg P, A -> P] action k:")
     made.append("[P -> B] in G) -> B {}; e }});")
     compare(made, FactoryCause:Example)
+    const ref zero = make StringBuilder()
+    zero.append("effect init @slot();")
+    compare(zero, EmptyInit:Example)
+    const ref args = make StringBuilder()
+    args.append("effect init @slot(7, {{ effect @g([arg P, A -> P] action k:")
+    args.append("[P -> B] in G) -> B {}; 9 }} -> y);")
+    compare(args, InitInputs:Example)
 }

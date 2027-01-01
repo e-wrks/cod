@@ -119,6 +119,16 @@ group and alternative blocks. For each [committed case list](#keep-case-boundari
 send every present arm body to the same statement walk. Each nested
 list supplies its own site, even when two arms bind the same spelling.
 
+For [direct initialization of a bits symbol](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#direct-initialization-of-a-bits-symbol),
+follow `InstallationSite.inputs.first` in written order. In
+`effect init @slot(7, {{ ...; 9 }} -> y)` the second argument supplies
+a full scope. Its label follows the closing braces. Empty parentheses
+retain an input site with no entries. A written `-> y` alone
+[requests a default](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults).
+The executable initializer in `effect init @slot { ... }` uses
+`Statement.group`. A local method keeps its parameters on
+`InstallationSite.signature`.
+
 For [result-bearing methods](#preserve-the-method-boundary), follow
 `Routine.arms` in source order. Pass each `BracedMethod` block to the same
 walk. A bare call before a semicolon supplies no statement list. Continue
