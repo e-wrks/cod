@@ -289,6 +289,8 @@ def contracts(command, path):
                      "return (x) => {{ LOCAL }}",
                      "return (init t() (x) => { {{ LOCAL }}; f() })",
                      "return (init t() (x) => {{{ LOCAL }; f() }})",
+                     "proc f(a:T { { LOCAL; 7 } }) -> void {}",
+                     "proc f(a:T { {{ LOCAL; 7 }} }) -> void {}",
                      "val b <- { LOCAL }", "val b <- {{ LOCAL }}",
                      "return ({ LOCAL })", "return {{ LOCAL }}",
                      "return {{ LOCAL } -> x }", "return { {{ LOCAL }} -> x }",
@@ -314,6 +316,18 @@ def contracts(command, path):
                      "visit() { {{ LOCAL }} }", "visit() {{{ LOCAL }}}",
                      "visit() { {{ LOCAL }}; work() }", "visit() {{{ LOCAL }; work() }}"):
             check(call.replace("LOCAL", local), call.replace("LOCAL", marked))
+
+        # Adjacent openings select the caller. The separated form keeps
+        # the second opening with the expression in the definition.
+        for end in ("", ";"):
+            prefix = "proc f(a:T {{ return {{ "
+            suffix = "; 7 }}" + end + " }}) {}"
+            check(prefix + local + suffix, prefix + marked + suffix)
+        for gap in ("", " # 界"):
+            prefix = "proc f(a:T {" + gap
+            suffix = "; 7 }} }) -> void {}"
+            check(prefix + "\r\n{{ " + local + suffix,
+                  prefix + "\n        {{ " + marked + suffix)
 
         # Closing after a lone write, a semicolon and a following write
         # have distinct syntax. Preserve the written separator, if any.
@@ -458,6 +472,11 @@ def contracts(command, path):
                             b'expected label "initializer"'),
                            ("return make exception E({{ " + bare + " }}, 7 -> )", b'expected label "identifier"'),
                            ("throw E { x <- {{ " + bare + " }}; y = };", b'expected label "initializer"'),
+                           ("proc f(a:T {{ {{ " + bare + "; 7 }} }}) -> void {}",
+                            b'expected label "explicit return statement"'),
+                           ("proc f(a:T { {{ " + bare + "; 7 }} }, b:T {{ return ; }}) -> void {}",
+                            b'expected label "return value"'),
+                           ("proc f(a:T { }) -> void {}", b'expected label "default expression"'),
                            (method_head + "({{ " + bare + "; 7 }}); (x:T) => }",
                             b'expected label "expression"'),
                            (method_head + "read_fee() (x:T) => { " + bare + "; x } }",

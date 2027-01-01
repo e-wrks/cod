@@ -6,7 +6,8 @@ using "pcl" { SourceBytes, ByteSpan }
 using "compiler/Syntax.cod" {
     StatementKind, Expression, ExpressionKind, Alternatives, CallbackLiteral, Argument,
     RegionOptions, ExceptionMake, CauseClause, FreshRegion,
-    Unit, Routine, Parameter, HereInput, ArgumentDemand, ActionContract,
+    Unit, Routine, Parameter, FormalDefault, CallerDefault, HereInput,
+    ArgumentDemand, ActionContract,
     Statement, CaseItems, CaseArm, CaseGuard, Block, BlockForm, InstallationSite, InstallationInputs,
     LocalMethod, MethodArms, MethodArm, ArmBody { BareMethod, BracedMethod },
 }
@@ -143,7 +144,7 @@ enum Example:UInt8 {
     Here, Arms, InnerScope, OuterScope, Results, Arrays,
     Round, Braced, Lone, Writes, Choice, Subject, Options, Factory, Direct,
     ExceptionInputs, ExceptionFields, RethrowCause, FactoryCause, EmptyInit, InitInputs,
-    MethodResults,
+    MethodResults, Defaults,
 }
 
 func headless(ptr body:const CallbackLiteral in N, form:BlockForm)
@@ -508,6 +509,50 @@ func thrown(ptr first:const Statement in N, input:const SourceBytes in N,
     }
 }
 
+enum DefaultForm:UInt8 { Definition, Returned, Terminated }
+
+func default_operand(ptr first:const Parameter in N, form:DefaultForm,
+    input:const SourceBytes in N, inserted:bool) -> ptr const Parameter in N ∀[const owner N] {
+    case first of {
+        null -> { assert false }
+        ref param:const Parameter in N -> {
+            case param.default_value of {
+                null -> { assert false }
+                ref site:const FormalDefault in N -> {
+                    block_operand(site.value, FullScope:BlockForm, input, inserted)
+                    case site.caller of {
+                        null -> { assert form == (Definition:DefaultForm) }
+                        ref call:const CallerDefault in N -> {
+                            assert named(input, call.keyword.first, call.keyword.past, "return")
+                            assert call.keyword.past < site.value.first
+                            assert site.value.past < call.inner.past
+                            if (form == (Terminated:DefaultForm)) {
+                                spelling(call.semicolon, input, ";")
+                            } else {
+                                assert form == (Returned:DefaultForm)
+                                case call.semicolon of { null -> {}; _ -> { assert false } }
+                            }
+                        }
+                    }
+                }
+            }
+            return param.next
+        }
+    }
+    return null in N
+}
+
+func defaults(routine:const Routine in N, input:const SourceBytes in N, inserted:bool)
+    -> void ∀[const owner N] {
+    ptr second:const Parameter in N = default_operand(routine.parameters,
+        Definition:DefaultForm, input, inserted)
+    ptr third:const Parameter in N = default_operand(second, Returned:DefaultForm, input, inserted)
+    case default_operand(third, Terminated:DefaultForm, input, inserted) of {
+        null -> {}
+        _ -> { assert false }
+    }
+}
+
 func method_results(ptr arms:const MethodArms in N, input:const SourceBytes in N, inserted:bool)
     -> void ∀[const owner N] {
     case arms of {
@@ -630,6 +675,12 @@ proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool, example
                     case statement_value(tree.syntax.statements, ValueBinding:StatementKind) of {
                         null -> { assert false }
                         ref value:const Expression in N -> { subject(value, input, inserted) }
+                    }
+                }
+                Defaults -> {
+                    case tree.syntax.first of {
+                        null -> { assert false }
+                        ref routine:const Routine in N -> { defaults(routine, input, inserted) }
                     }
                 }
                 MethodResults -> {
@@ -826,4 +877,11 @@ export proc check_contracts() -> void {
     results.append("[arg P, A -> P] action k:[P -> B] in G) -> B {}; 7 }}); (x:UInt64) => { ")
     results.append("effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {}; 9 } }")
     compare(results, MethodResults:Example)
+    const ref values = make StringBuilder()
+    values.append("proc f(a:T { # gap\n{{ effect @g([arg P, A -> P] action k:")
+    values.append("[P -> B] in G) -> B {}; 7 }} }, b:T {{ return {{ effect @g(")
+    values.append("[arg P, A -> P] action k:[P -> B] in G) -> B {}; 7 }} }}, ")
+    values.append("c:T {{ return {{ effect @g([arg P, A -> P] action k:[P -> B] in G) ")
+    values.append("-> B {}; 7 }}; }}) -> void {}")
+    compare(values, Defaults:Example)
 }
