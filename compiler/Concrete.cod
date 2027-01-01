@@ -14,7 +14,7 @@ using "./SourcePosition.cod" source_lines
 using "./Lexer.cod" { TokenKind, Lexeme, spells }
 using "./Spelling.cod" { named, copy_bytes }
 using "./ConcreteLexical.cod" { Piece, PieceRole, lexical_pieces }
-using "./ConcreteProtection.cod" { ProtectedStatement, protect_statement, protect_interior }
+using "./ConcreteProtection.cod" { ProtectedStatement, protect_statement }
 using "./TokenReader.cod" new_lexeme
 using "./Parser.cod" { collect_sites, new_unit, CaseSite }
 using "pcl/Diagnostics.cod" diagnostic_scratch
@@ -123,6 +123,7 @@ export data ConcreteTree {
     const ref snapshot:const Snapshot, trailing:ByteSpan,
 }
 
+# Only a ProtectedLayout supplies editable occurrence lists.
 # For module statements prefix and editable are disjoint root lists.
 # For one interior binding prefix retains the entire tree. The section
 # resumes at a direct sibling or the closing brace of that group.
@@ -141,7 +142,7 @@ data Protection { ptr first:ProtectedSection, ptr last:ProtectedSection }
 # must retain written and rejected bytes as well as missing roles.
 # Keep separate gaps even when two missing closers share one byte offset.
 export data PartialTree {
-    ptr protected_statement:const ProtectedStatement, ptr layout:const ProtectedLayout,
+    ptr sections:const ProtectedSection, ptr layout:const ProtectedLayout,
     revision:RevisionId, const ref syntax:const Unit, ptr calls:const CallSite,
     const ref snapshot:const Snapshot,
 }
@@ -168,13 +169,21 @@ export func brackets(read:const ConcreteRead in N) -> ptr const BracketSite in N
     return snapshot.brackets
 }
 
-# The first match is available independently of layout. Use the
-# section list on a successful layout for all the input findings.
+# All findings must match before any section is available. The detached
+# findings and their exact spans can outlive the session without a layout.
+export func protected_sections(read:const ConcreteRead in N)
+    -> ptr const ProtectedSection in N ∀[const owner N] {
+    case read of {
+        Damaged { const ref parsed = partial } -> { return parsed.sections }
+        _ -> { return null in N }
+    }
+}
+
 export func protected_statement(read:const ConcreteRead in N)
     -> ptr const ProtectedStatement in N ∀[const owner N] {
-    case read of {
-        Damaged { const ref parsed = partial } -> { return parsed.protected_statement }
-        _ -> { return null in N }
+    case protected_sections(read) of {
+        null -> { return null in N }
+        ref first:const ProtectedSection in N -> { return first.fragment }
     }
 }
 
@@ -672,18 +681,17 @@ func routine_resume(first:const Occurrence in N, block:const Block in N,
 }
 
 func interior_layout(cursor:Cursor in N, token:Lexeme in L, unit:const Unit in N,
-    kept:const ProtectedStatement in N) -> ptr const ProtectedLayout in N ∀[owner N, const owner L] {
+    section:ProtectedSection in N, block:const Block in N)
+    -> ptr const ProtectedLayout in N ∀[owner N, const owner L] {
+    # The writer can resume only once inside a group.
+    case section.next of { null -> {}; _ -> { return null in N } }
     ptr root:Occurrence in N = sequence(cursor, token)
     case cursor.remaining of { null -> {}; _ -> { return null in N } }
     mark_sums(unit, root)
     case root of {
         null -> { return null in N }
         ref first:const Occurrence in N -> {
-            const ref section = section_for(kept)
-            case kept.block of {
-                null -> { return null in N }
-                ref block:const Block in N -> { section.editable = routine_resume(first, block, kept) }
-            }
+            section.editable = routine_resume(first, block, section.fragment)
             case section.editable of { null -> { return null in N }; _ -> {} }
             return make ProtectedLayout in N {
                 revision <- cursor.snapshot.lexical.revision; prefix = first; first = section
@@ -723,26 +731,17 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
         }
     }, snapshot.chains)
     const ref draft = make Protection in N { first = null; last = null }
-    ptr fragment:const ProtectedStatement in N = null
     val isolated <- reports.size != 0 && completed(run.session, source)
     if (reports.size != 0) {
         reports.visit() (issue) => {
-            if (isolated) {
-                isolated <- add_section(draft, unit, snapshot, issue)
-                # Keep an interior binding in its own block. Root splits
-                # would separate the braces from their children.
-                if (!isolated && reports.size == 1) {
-                    fragment = protect_interior(unit, written.first, source, issue)
-                }
-            }
+            if (isolated) { isolated <- add_section(draft, unit, snapshot, issue) }
             val rendered <- render_diagnostic(errors, issue, source, lines)
             assert rendered
         }
     }
     val ordinary <- intact(run.session, source, cases)
     if (!isolated) { draft.first = null }
-    val interior <- case fragment of { null -> false; _ -> true }
-    if (ordinary || isolated || interior) {
+    if (ordinary || isolated) {
         mark_cases(snapshot, parts, boundaries, contracts)
         mark_contracts(contracts, unit)
         call_contracts(contracts, calls.first)
@@ -755,21 +754,18 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
     if (!ordinary) {
         ptr layout:const ProtectedLayout in N = null
         case draft.first of {
-            null -> {
-                case fragment of {
-                    null -> {}
-                    ref binding:const ProtectedStatement in N -> {
-                        layout = interior_layout(cursor, token, unit, binding)
+            null -> {}
+            ref selected:ProtectedSection in N -> {
+                case selected.fragment.block of {
+                    null -> { layout = split_layout(cursor, token, unit, selected) }
+                    ref block:const Block in N -> {
+                        layout = interior_layout(cursor, token, unit, selected, block)
                     }
                 }
             }
-            ref selected:ProtectedSection in N -> {
-                fragment = selected.fragment
-                layout = split_layout(cursor, token, unit, selected)
-            }
         }
         const ref partial = make PartialTree in N {
-            protected_statement = fragment; layout = layout
+            sections = draft.first; layout = layout
             revision <- revision; syntax = unit; calls = calls.first; snapshot = snapshot
         }
         return make Damaged in N { partial = partial }

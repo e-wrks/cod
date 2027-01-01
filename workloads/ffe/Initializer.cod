@@ -9,7 +9,8 @@ using "pcl" { ByteSpan, SourceBytes, Diagnostic, UnexpectedKind, Expectation }
 using "compiler/Concrete.cod" {
     RevisionId, ConcreteRead { Complete, MisplacedItems, Damaged }, ConcreteTree, PartialTree,
     read_concrete, replay_bytes, lexical, Lexical, Piece, PieceRole, TokenKind,
-    ProtectedStatement, protected_statement, ProtectedLayout, protected_layout, ProtectedSection, Occurrence,
+    ProtectedStatement, protected_statement, ProtectedLayout, protected_layout,
+    ProtectedSection, protected_sections, Occurrence,
 }
 using "compiler/Syntax.cod" {
     Unit, Routine, Block, Statement, StatementKind, TypeUse, Transfer, RawMode, RegionBorrow,
@@ -227,6 +228,7 @@ func check_item(ptr statements:const Statement in N, read:const ConcreteRead in 
 }
 
 func withheld(read:const ConcreteRead in N) -> void ∀[const owner N] {
+    case protected_sections(read) of { null -> {}; _ -> { assert false } }
     case protected_statement(read) of { null -> {}; _ -> { assert false } }
     case protected_layout(read) of { null -> {}; _ -> { assert false } }
 }
@@ -669,6 +671,14 @@ proc adjacent_pair(text:const String in T) -> void ∀[const owner T] {
 }
 
 export proc check_boundaries() -> void {
+    # Two eligible matches cannot survive an unrelated third finding.
+    boundary("proc f() {\nval x <- ;\ncount = ;\ncount <-:++ ;\n}", false)
+    boundary("proc f() {\nval x <- ;\ncount = ;\n}\nproc g() {\nval y <- ;\n}", false)
+    boundary("proc f() {\nval x <- ;\ncount = ;\n}\nval y <- ;\nproc g() {}", false)
+    boundary("proc f() {\nval x <- ;\ncount = ;\n# separate\nval y <- ;\n}", false)
+    boundary("proc f() {\nval x <- ;\ncount = ;\n{\nval y <- ;\n}\n}", false)
+    boundary("proc f() {\nval x <- ;\ncount = ;\nval y <- }", false)
+    boundary("proc f() {\nval x <- ;\ncount = ;\n}\nproc g() { count <-:++ ; }", false)
     boundary("proc f() {\nptr count: # T\r\n = ;\n}", false)
     boundary("proc f() {\nview it: # RuneIter[O]\r\n := ;\n}", false)
     boundary("proc f() {\nconst ptr count:T # =\r\n ;\n}", false)

@@ -54,6 +54,8 @@ withholds output on syntax failure. An [in-memory caller](#format-safe-parts-of-
 can format around multiple missing initializers, assignment sources
 and transfer sources in bounded module statements. It can also format
 around [one such statement inside a procedure](#observe-a-missing-initializer-inside-a-routine).
+The concrete reader can retain several in the same procedure group
+before layout supports them.
 
 Follow CoD v0.13.1 [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision),
 [adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces)
@@ -659,19 +661,21 @@ All three semicolons retain their own written sites.
 keeps one committed statement, its missing child, detached
 diagnostic, protected span, exact bytes and the leading and following
 lexical pieces together.
-[protected_statement(read)](../compiler/Concrete.cod) gives the first
-match. A null `block` identifies a module statement. For module layout,
-use `protected_layout(read)` for the ordered list. A [procedure binding](#observe-a-missing-initializer-inside-a-routine)
-can retain its block and finding independently of layout. The read
-stays `Damaged`. The CLI withholds output.
+[protected_sections(read)](../compiler/Concrete.cod) returns the ordered
+matches. `protected_statement(read)` projects the first fragment.
+A null `block` identifies a module statement. Otherwise all fragments
+belong to the same [procedure group](#observe-a-missing-initializer-inside-a-routine).
+Use `protected_layout(read)` to obtain editable occurrences when available.
+The read stays `Damaged`. The CLI withholds output.
 
 Require successful grammar completion at EOF. Visit the
 [finished bundle](../bundled/pcl/DiagnosticBundles.cod) in byte order.
 Each finding must identify a distinct statement. Match the offset to
 the empty child and the unexpected span to the written semicolon ending
 that statement. Check the statement kind and structured expectation
-together. Resume from the previous statement's successor. If any match
-fails, withhold the entire layout and continue reporting diagnostics.
+together. The first match selects the committed statement list. Resume
+from the previous statement's successor in that list. If any match
+fails, discard all sections and continue reporting diagnostics.
 
 | Written statement | Committed kind | Missing child | Expected label | Protected |
 | --- | --- | --- | --- | --- |
@@ -867,8 +871,8 @@ revision after the parse session retires. Follow `Routine.block`, its
 [Module-level protection](#format-safe-parts-of-a-damaged-revision)
 therefore offers no layout for these examples.
 
-For one finding after a completed read through EOF, the [concrete reader](../compiler/ConcreteProtection.cod)
-can retain a declaration, assignment or transfer directly inside an
+After a completed read through EOF, the [concrete reader](../compiler/ConcreteProtection.cod)
+can retain declarations, assignments and transfers directly inside an
 ordinary free procedure's single-brace group. Check the written braces
 against that block. For a declaration apply the
 [module declaration checks](#format-safe-parts-of-a-damaged-revision)
@@ -916,8 +920,8 @@ token must then be the group's own closing brace ending at `Block.past`.
 For a sole statement, the first member at `Block.body` and the last
 member have the same written bounds. Apply both checks. The copy
 begins just after the opener and ends just before the closer, leaving
-both braces editable. A standalone comment at either join, another
-finding or a statement in a nested block withholds the view.
+both braces editable. A standalone comment at either join or a finding
+inside a nested block withholds the view.
 
 **Several findings in one group.** The [routine observer](../workloads/ffe/Blocks.cod)
 follows four direct members of the same block. The first two each have
@@ -927,16 +931,24 @@ third binding has a written integer. The last has a `MissingInitializer`.
 
 After the assignment's semicolon the lexical sequence has one space,
 the comment `# }` and one whitespace piece through the indentation of
-the transfer. The brace in the comment leaves the group open. A future
-copy of both adjacent statements must include that shared gap once.
-Copying through the last finding as one span would also freeze the
-well-formed binding. For now these [examples](../workloads/README.md#format-a-file)
-retain the syntax and rendered diagnostics on a damaged read without
-publishing a protected layout.
+the transfer. The brace in the comment leaves the group open. The first
+copy ends at the start of the next destination. Start the second copy
+there only if the previous statement's `next` and its verified following
+piece both identify this statement. Its leading whitespace has already
+been copied. Check its right boundary as usual, including the group's
+own closer when the member is last.
+
+Copying through the last finding as one span would freeze the clean
+binding. The [three spans](../workloads/README.md#format-a-file) leave
+that binding outside the copies. Each finding is detached into the
+revision owner with its own statement. A later operand error or a
+finding in a different procedure or at module level invalidates the
+whole set. Even a matched set of multiple procedure findings has no
+protected layout yet.
 
 **Procedure layout.** Splitting at the module root would separate an
 opener from its children and lose the indentation for the next statement.
-For this one bounded finding, `ProtectedLayout.prefix` keeps the whole
+For a single bounded finding, `ProtectedLayout.prefix` keeps the whole
 occurrence tree. Join the opening to `Block.first` and check the closer
 against `Block.past`. Locate the statement, its semicolon and the following
 piece in the opener's direct children. The statement's leading gap starts

@@ -8,7 +8,7 @@ using "pcl" { SourceBytes, Expectation, UnexpectedKind, Diagnostic }
 using "compiler/Concrete.cod" {
     RevisionId, ConcreteRead { Damaged }, PartialTree, read_concrete, replay_bytes, lexical,
     Lexical, Piece, PieceRole, TokenKind, ProtectedStatement, protected_statement,
-    ProtectedSection, ProtectedLayout, protected_layout, Occurrence, Form,
+    ProtectedSection, protected_sections, ProtectedLayout, protected_layout, Occurrence, Form,
 }
 using "compiler/Syntax.cod" {
     Unit, Routine, Block, BlockForm, Statement, StatementKind, Expression, ExpressionKind,
@@ -280,8 +280,43 @@ func member(ptr cursor:const Statement in N, written:const Lexical in N,
     }
 }
 
-func several(block:const Block in N, written:const Lexical in N, bytes:const SourceBytes in N,
-    assignment:ByteOffset) -> void ∀[const owner N] {
+# Check the detached diagnostic against its own statement after the
+# session has retired. No editable occurrence list exists for this group.
+func section(ptr head:const ProtectedSection in N, bytes:const SourceBytes in N,
+    first:ByteOffset, past:ByteOffset, leading:ByteOffset, semi:ByteOffset,
+    kind:StatementKind, label:const String in T) -> ptr const ProtectedSection in N
+    ∀[const owner N, const owner T] {
+    case head of {
+        null -> { assert false; return null in N }
+        ref current:const ProtectedSection in N -> {
+            case current.editable of { null -> {}; _ -> { assert false } }
+            const ref kept = current.fragment
+            case kept.block of {
+                null -> { assert false }
+                ref body:const Block in N -> {
+                    assert body.first == 9:ByteOffset && body.past == bytes.size
+                }
+            }
+            assert kept.site.first == first && kept.site.past == past
+            assert matches(kept.bytes, bytes, first, past)
+            assert kept.leading.site.first == leading && kept.following.site.first == past
+            assert kept.statement.kind == kind && kept.statement.first == leading
+            assert kept.statement.past == semi + 1:ByteLength
+            assert kept.missing.first == semi && kept.missing.past == semi
+            if (kind == (ValueBinding:StatementKind)) {
+                assert kept.missing.kind == (MissingInitializer:ExpressionKind)
+            } else { assert kept.missing.kind == (MissingSource:ExpressionKind) }
+            const ref report = kept.finding
+            assert report.offset == semi && report.unexpected_past == kept.statement.past
+            assert report.unexpected == (UnexpectedBytes:UnexpectedKind)
+            assert report.expects_only(Label:Expectation, label)
+            return current.next
+        }
+    }
+}
+
+func several(read:const ConcreteRead in N, block:const Block in N, written:const Lexical in N,
+    bytes:const SourceBytes in N, assignment:ByteOffset) -> void ∀[const owner N] {
     val close <- bytes.size - 1:ByteLength
     braces(block, written, bytes, 9:ByteOffset, close, close)
     val first <- assignment - 8:ByteLength
@@ -311,6 +346,16 @@ func several(block:const Block in N, written:const Lexical in N, bytes:const Sou
             gap(written, item.past, close, false)
         }
     }
+    # The first fragment owns the comment and the entire shared gap.
+    # The clean statement stays outside both surrounding fragments.
+    ptr next:const ProtectedSection in N = section(protected_sections(read), bytes,
+        10:ByteOffset, transfer, first, assignment, ReferenceAssignment:StatementKind,
+        "assignment source")
+    next = section(next, bytes, transfer, good, transfer, semi,
+        ValueTransfer:StatementKind, "transfer source")
+    next = section(next, bytes, good + 19:ByteLength, close, last, last + 9:ByteLength,
+        ValueBinding:StatementKind, "initializer")
+    case next of { null -> {}; _ -> { assert false } }
 }
 
 proc sample(text:const String in T, example:Example, comments:bool, offset:ByteOffset)
@@ -318,8 +363,14 @@ proc sample(text:const String in T, example:Example, comments:bool, offset:ByteO
     const ref bytes = text_bytes(text) where [here -> W]
     const ref errors = make StringBuilder()
     const ref read = read_concrete(bytes, 90:RevisionId, errors)
-    # None of these controls has one eligible finding with two verified joins.
-    case protected_statement(read) of { null -> {}; _ -> { assert false } }
+    if (example == (Several:Example)) {
+        case protected_statement(read) of {
+            null -> { assert false }
+            ref kept:const ProtectedStatement in here -> { assert kept.finding.offset == offset }
+        }
+    } else {
+        case protected_sections(read) of { null -> {}; _ -> { assert false } }
+    }
     const ref message = make String(errors)
     const ref rendered = text_bytes(message) where [here -> W]
     const ref role = text_bytes("  expected label \"initializer\"\n") where [here -> W]
@@ -341,7 +392,7 @@ proc sample(text:const String in T, example:Example, comments:bool, offset:ByteO
                         ref block:const Block in here -> {
                             assert block.past == routine.past && routine.past == bytes.size
                             case example of {
-                                Several -> { several(block, written, copy, offset) }
+                                Several -> { several(read, block, written, copy, offset) }
                                 First -> { position(block, written, copy, example, comments, offset) }
                                 Middle -> { position(block, written, copy, example, comments, offset) }
                                 Last -> { position(block, written, copy, example, comments, offset) }
