@@ -67,6 +67,34 @@ translator's representation alone and can proceed alongside
 The [first workload](../workloads/README.md#format-a-file) does not establish
 complete recovery trees, canonical layout or IDE integration.
 
+### Format a written generic declaration
+
+In `func f(x:T) -> Box[T] forall [T]`, the first brackets apply a type.
+Only the second list declares a binder. A call such as
+`forward(s) where [UInt64 -> R]` supplies an argument by label.
+Keep all three roles distinct under CoD v0.13.1
+[generic clause introducers](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#generic-clause-introducers)
+and the [formatting guide](https://github.com/e-wrks/cod-lang/blob/ee18d3ea607fcd45dab97030d303745f59c813bc/docs/IdiomaticsGuideline.md#formatting-generic-clauses).
+
+After a successful syntax read, the [concrete reader](../compiler/Concrete.cod)
+uses the [grammar's quantifier predicate](../compiler/grammar/heads/Heads.cod)
+on token occurrences. The word `forall` is reserved and `∀` is a dedicated
+marker. A misplaced introducer on a call already has a syntax diagnostic.
+A comment before a marker shares the scanner's lookahead token, so exclude
+comments from this test. The lexer keeps `@forall` and quoted strings whole.
+
+Reconstruction retains the original spelling. [Layout](../ffe/Format.cod)
+counts and writes one `∀` with a space before it on the same line.
+Reserve two columns for `∀[` together. An intervening comment stays between
+the two tokens. Never infer a declaration from a bracket group.
+
+The optional `∃` on an [argument contract](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#view-and-argument-contract-binders)
+needs the parameter's `ArgumentDemand` site. Insertion remains open,
+including on local methods. The separate [operation owner set](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#owner-set-parameters)
+precedes the callable. Both `[owner set S] proc parse() -> void {}` and
+its `∃` spelling still fail the production read. Neither provides a
+parameter site for the formatter.
+
 ### Keep case boundaries
 
 Follow CoD v0.13.1 [matching and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#matching-and-control)
