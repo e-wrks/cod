@@ -4812,17 +4812,19 @@ proc declaration(here committed(ref request:Request in N) -> void,
             binder_clause(r, clause, draft)
         }
     }
-    # The clause after the result can establish a generic function.
+    # The clause after the result can establish a generic func or proc.
     # Keep the written mode separate from its type and from a view binder.
     case draft.result_mode of {
         null -> {}
         ref mode:const ByteSpan in N -> {
             if (named(r.source, mode.first, mode.past, "view") &&
                 (r.at("{") || r.at("of"))) {
-                val generic <- case draft.binders of { null -> false; _ -> true }
-                if (procedure || !generic) {
-                    reject(r.source, r.run, r.issue, r.token, Label:Expectation,
-                        "bodyless declaration or generic function")
+                case draft.binders of {
+                    null -> {
+                        reject(r.source, r.run, r.issue, r.token, Label:Expectation,
+                            "bodyless declaration or generic routine")
+                    }
+                    _ -> {}
                 }
             }
         }
