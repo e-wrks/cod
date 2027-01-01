@@ -2173,6 +2173,9 @@ func drain_terms(ptr first:const Term in G) -> bool ∀[const owner G] {
             ref item:const Term in G -> {
                 case item.operation_kind of {
                     ReadSlot -> {}
+                    # A nullable argument pairs the live offset with its
+                    # entry controller. Check the contained read below.
+                    Grouping -> { if (!item.managed) return false }
                     Complement -> {}
                     Invoke -> {
                         case item.called of {

@@ -13,6 +13,53 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Deliver an earlier hint on outward return
+
+[resume_with_hints](../bundled/pcl/Choice.cod#L58-L94) saves the
+outward flag before invoking the parser once. A delivered return can
+leave the supplier before normal resumption. At cleanup the
+[continuation](../bundled/pcl/Choice.cod#L96-L106) checks delivery on
+the live record. It merges an earlier hint only on empty success at
+the original cursor with a matching hint position. Prior consumption
+still counts after movement. A parser that returns a failed outcome
+uses the ordinary failure path. See CoD v0.13.1
+[Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+[Check the delayed operands](Values.cod#L2170-L2199) inside the
+managed pair for the nullable hint. The controller is available at
+entry and the offset comes from the live slot. A fixed record acquired
+later still lacks that entry guarantee.
+
+At [8d996903](https://github.com/e-wrks/cod/commit/8d99690363208c5e9e3c17a9a5d7f5f4f1ad1656)
+a private seed client called [resume_result](../bundled/pcl/Choice.cod#L107-L114)
+with earlier consumption. A return from its single-brace supplier
+skipped the statement after the call. Changing outward after entry
+in either direction preserved the original decision. Returning before
+delivery left no hint. Advancing before delivery retained consumption
+alone. A normal empty failure kept the expectation and became consumed.
+Both versions returned 89 at both widths and packaged `-O0` and `-O2`.
+A separate label, ordered choice and repetition client returned 93
+at `-O0`.
+
+A private 128-source production observer (`71c2b24d`) took the wildcard
+arm directly in a shortened default declaration, before the misplaced
+walk. Empty and named labels passed 7,872 checks (`883c0524`,
+`b4264c6e`). Earlier and later hints passed 3,232 (`c975e1bd`,
+`f93317f0`). A private **local** early return with delivery, without
+delivery and with outward disabled at entry passed 4,416 (`06828061`,
+`732ce5c4`, `a8302267`). The comparisons included moving storage,
+refusing reservations, shared and separate input, both widths and
+both optimization levels. Production execution of the supplier-directed
+return remains open. Restoring [choose](grammar/Selections.cod#L88-L104)
+or the whole parser withheld output at 203.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+built cfe `5307e65b` and cod `74f14446` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF (2,361,218
+and 2,361,200 bytes), returned 1 pending preparation and produced
+no successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths.
+
+
 ### Drain registered work on an early void return
 
 The [continuation](../bundled/pcl/Choice.cod#L58-L81) can finish before
