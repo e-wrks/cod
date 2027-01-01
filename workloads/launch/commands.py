@@ -598,6 +598,23 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
                 for path in ("", "a/", "a/.", "..", "a\\__main__.cod", "a//__main__.cod", "__Main__.cod"):
                     delivered([output, "x", path, "z", *extra], 1, invalid)
                 delivered([output, "x", "a/", "z", *extra], 74, b"", closed=True)
+                if width == 32:
+                    # The document and lexical Sources have the same edge.
+                    # Use the bytes after indexing, when storage can have moved.
+                    literal = project_source.read_bytes()
+                    line = b"    const ref lines = source_lines(source) where [N -> B]\n"
+                    if literal.count(line + b"    return true") != 1:
+                        raise SystemExit("missed the analysis result")
+                    project_source.write_bytes(literal.replace(
+                        line + b"    return true", line + b"    return source.size == 7:ByteOffset"))
+                    silent(save, 0)
+                    target.write_bytes("界\r\nX\n".encode())
+                    delivered(request, 37, b"", closed=True)
+                    target.write_bytes(b"ab\r\nX\n")
+                    delivered(request, 1, b"")
+                    delivered(request, 74, b"", closed=True)
+                    target.unlink()
+                    project_source.write_bytes(literal)
         target.touch()
         (local / "界/start.cod").touch()
         # Jump back before the test. Reusing the first true answer
