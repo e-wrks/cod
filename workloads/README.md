@@ -187,11 +187,21 @@ replay and compare the whole in-memory result, including the unchanged
 comment. The [boundary controls](ffe/Initializer.cod) withhold layout
 on an unclosed block, mixed damage or standalone comments.
 
-On revisions 92 and 93 the same observer checks a CRLF copy between
-two editable statements. Formatting the prefix moves the missing
-initializer from byte 45 to 39. Check the original finding again after
-reparsing. Compare the exact copy on each revision and the entire second
-output, including the following routine.
+On revisions 92 and 93 check the CRLF copy both immediately after
+the opener and between two clean statements. For a first binding
+check the first member of `Block.body` and the following sibling.
+Compare the original finding again after reparsing, the exact copy
+on each revision and the entire second output including the next routine.
+
+| Input prefix | Copy starts on 92 → 93 | Missing initializer on 92 → 93 |
+| --- | --- | --- |
+| `proc f(){` | 9 → 10 | 22 → 23 |
+| `proc   f( )  {` | 14 → 10 | 27 → 23 |
+| Spaced head and an earlier clean binding | 32 → 26 | 45 → 39 |
+
+Both heads become `proc f() {`. A comment on the opener or on its own
+line, a full scope with adjacent openers and a separate inner group
+all withhold layout.
 
 | Spaces at the end of the copy | Next spelling | Expected layout |
 | --- | --- | --- |
@@ -511,7 +521,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [b0264b7e](https://github.com/e-wrks/cod/tree/b0264b7e5d13af7a172cbf812ded02c20aee595d)
+At [b3572bcb](https://github.com/e-wrks/cod/tree/b3572bcb2010e4f0bb5c429aa1b49f935981cf83)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained

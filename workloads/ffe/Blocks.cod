@@ -242,7 +242,7 @@ proc sample(text:const String in T, example:Example, comments:bool, offset:ByteO
     const ref bytes = text_bytes(text) where [here -> W]
     const ref errors = make StringBuilder()
     const ref read = read_concrete(bytes, 90:RevisionId, errors)
-    # None of these samples has two clean neighbors and both LF gaps.
+    # These controls lack a safe join, a direct binding or a clean successor.
     case protected_statement(read) of { null -> {}; _ -> { assert false } }
     const ref message = make String(errors)
     const ref rendered = text_bytes(message) where [here -> W]
@@ -376,10 +376,9 @@ proc interior(ending:const String in T, crlf:bool, long:bool) -> void ∀[const 
 }
 
 func check_copy(section:const ProtectedSection in N, span:const SourceBytes in W,
-    shifted:bool) -> void ∀[const owner N, const owner W] {
+    open:ByteOffset, first:ByteOffset) -> void ∀[const owner N, const owner W] {
     const ref kept = section.fragment
-    val first <- if (shifted) { 26:ByteOffset } else { 32:ByteOffset }
-    val semi <- if (shifted) { 39:ByteOffset } else { 45:ByteOffset }
+    val semi <- first + 13:ByteLength
     assert kept.site.first == first && kept.site.past == first + span.byte_length
     assert same(kept.bytes, span)
     assert kept.statement.kind == (ValueBinding:StatementKind)
@@ -399,15 +398,25 @@ func check_copy(section:const ProtectedSection in N, span:const SourceBytes in W
         null -> { assert false }
         ref block:const Block in N -> {
             assert block.form == (Group:BlockForm)
-            val open <- if (shifted) { 9:ByteOffset } else { 13:ByteOffset }
             assert block.first == open
+            if (first == open + 1:ByteLength) {
+                case block.body of {
+                    null -> { assert false }
+                    ref head:const Statement in N -> {
+                        assert head.first == kept.statement.first && head.past == semi + 1:ByteLength
+                        case head.next of {
+                            null -> { assert false }
+                            ref next:const Statement in N -> { assert next.first == kept.site.past }
+                        }
+                    }
+                }
+            }
         }
     }
 }
 
-func render(read:const ConcreteRead in N, span:const SourceBytes in W, shifted:bool)
-    -> ref const SourceBytes in N ∀[owner N, const owner W] {
-    val id <- if (shifted) { 93:RevisionId } else { 92:RevisionId }
+func render(read:const ConcreteRead in N, span:const SourceBytes in W, id:RevisionId,
+    open:ByteOffset, edge:ByteOffset) -> ref const SourceBytes in N ∀[owner N, const owner W] {
     case read of {
         Damaged { const ref parsed = partial } -> { assert parsed.revision == id }
         _ -> { assert false }
@@ -421,7 +430,7 @@ func render(read:const ConcreteRead in N, span:const SourceBytes in W, shifted:b
                 ProtectedOutput { val revision <-, const ref bytes = output,
                     const ref section = first } -> {
                     assert revision == id
-                    check_copy(section, span, shifted)
+                    check_copy(section, span, open, edge)
                     return bytes
                 }
             }
@@ -433,16 +442,25 @@ func render(read:const ConcreteRead in N, span:const SourceBytes in W, shifted:b
 
 # The second read owns any extra break and margin placed after the
 # original gap. Exercise the return from the group to another routine.
-proc resume(spaces:UInt64, wide:bool) -> void {
+proc resume(head:const String in T, open:ByteOffset, initial:bool, spaces:UInt64, wide:bool)
+    -> void ∀[const owner T] {
     const ref span = make StringBuilder()
     span.append("\r\n val x  <- ; # 界\r\n")
     for (i in 0:UInt64 .. spaces) { span.append(" ") }
     const ref original = make String(span)
     const ref source = make StringBuilder()
-    source.append("proc   f( )  {\n val  a  <-    1;")
-    source.append(span)
     const ref result = make StringBuilder()
-    result.append("proc f() {\n    val a <- 1;")
+    source.append(head)
+    result.append("proc f() {")
+    val edge <- open + 1:ByteLength
+    val next_edge <- 10:ByteOffset
+    if (!initial) {
+        source.append("\n val  a  <-    1;")
+        result.append("\n    val a <- 1;")
+        edge <- 32:ByteOffset
+        next_edge <- 26:ByteOffset
+    }
+    source.append(span)
     if (wide) {
         span.append("\n")
         result.append(span)
@@ -470,21 +488,24 @@ proc resume(spaces:UInt64, wide:bool) -> void {
     const ref wanted = text_bytes(expected) where [here -> W]
     const ref errors = make StringBuilder()
     const ref read = read_concrete(input, 92:RevisionId, errors)
-    const ref once = render(read, before, false)
+    const ref once = render(read, before, 92:RevisionId, open, edge)
     assert same(once, wanted)
     const ref next = read_concrete(once, 93:RevisionId, errors)
-    const ref twice = render(next, after, true)
+    const ref twice = render(next, after, 93:RevisionId, 9:ByteOffset, next_edge)
     assert same(once, twice)
     case protected_layout(read) of {
         null -> { assert false }
-        ref parts:const ProtectedLayout in here -> { check_copy(parts.first, before, false) }
+        ref parts:const ProtectedLayout in here -> { check_copy(parts.first, before, open, edge) }
     }
 }
 
 export proc check_blocks() -> void {
-    resume(97, false)
-    resume(98, false)
-    resume(5, true)
+    resume("proc   f( )  {", 13:ByteOffset, false, 97, false)
+    resume("proc   f( )  {", 13:ByteOffset, false, 98, false)
+    resume("proc   f( )  {", 13:ByteOffset, false, 5, true)
+    resume("proc   f( )  {", 13:ByteOffset, true, 97, false)
+    resume("proc f(){", 8:ByteOffset, true, 98, false)
+    resume("proc f(){", 8:ByteOffset, true, 5, true)
     interior("\n", false, false)
     interior("\r\n", true, false)
     interior("\r\n", true, true)

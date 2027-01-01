@@ -561,7 +561,12 @@ proc adjacent_pair(text:const String in T) -> void ∀[const owner T] {
 }
 
 export proc check_boundaries() -> void {
-    boundary("proc f() {\nval x <- ;\nval z <- 2;}", false)
+    boundary("proc f() { # keep\nval x <- ;\nval z <- 2;}", false)
+    boundary("proc f() {\n# keep\nval x <- ;\nval z <- 2;}", false)
+    boundary("proc f() {{\nval x <- ;\nval z <- 2;}}", false)
+    boundary("proc f() { {\nval x <- ;\nval z <- 2;} }", false)
+    boundary("proc f() {\nval x <- ;\n}", false)
+    boundary("proc f() {\nval x <- }", false)
     boundary("proc f() {val a <- 1;\nval x <- ;\n}", false)
     boundary("proc f() {val a <- 1;\nval x <- }", false)
     boundary("proc f() {val a <- 1;\nval x <- ;\nval z <- 2;", false)
