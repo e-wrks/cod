@@ -1,0 +1,89 @@
+"""Observe committed chain operands without consulting the rendered findings."""
+default {}
+
+using "bytes" ByteOffset
+using "cod/operators" (==)
+using "compiler/Concrete.cod" {
+    RevisionId, ConcreteRead { Complete, Damaged }, PartialTree, CallSite, BracketSite,
+    OperandSite, operand_gaps, brackets, read_revision, replay_bytes, protected_layout,
+}
+using "compiler/Spelling.cod" { text_bytes, same }
+using "compiler/Syntax.cod" { Argument, Expression, ExpressionKind }
+
+func only_gap(read:const ConcreteRead in N, at:ByteOffset)
+    -> ptr const Expression in N ∀[const owner N] {
+    case protected_layout(read) of { null -> {}; _ -> { assert false } }
+    case operand_gaps(read) of {
+        null -> { assert false }
+        ref site:const OperandSite in N -> {
+            case site.next of { null -> {}; _ -> { assert false } }
+            assert site.missing.kind == (MissingOperand:ExpressionKind)
+            assert site.missing.first == at && site.missing.past == at
+            return site.missing
+        }
+    }
+    return null in N
+}
+
+proc withheld(text:const String in T, at:ByteOffset) -> void ∀[const owner T] {
+    const ref input = text_bytes(text) where [here -> W]
+    const ref read = read_revision(input, 115:RevisionId)
+    case read of { Damaged {} -> {}; _ -> { assert false } }
+    only_gap(read, at):void
+    const ref copy = replay_bytes(read) where [here -> R]
+    assert same(input, copy)
+}
+
+# The pending child on the argument is the operand in the chain.
+# Both suffixes remain available when the replacement is withheld.
+proc pending_argument() -> void {
+    const ref input = text_bytes("visit(7 +   )[0]") where [here -> W]
+    const ref read = read_revision(input, 116:RevisionId)
+    ptr gap:const Expression in here = only_gap(read, 12:ByteOffset)
+    case read of {
+        Damaged { const ref parsed = partial } -> {
+            case parsed.calls of {
+                null -> { assert false }
+                ref call:const CallSite in here -> {
+                    assert call.parentheses.first == 5:ByteOffset
+                    assert call.parentheses.past == 13:ByteOffset
+                    case call.arguments of {
+                        null -> { assert false }
+                        ref arg:const Argument in here -> { assert arg.value.child is gap }
+                    }
+                }
+            }
+        }
+        _ -> { assert false }
+    }
+    case brackets(read) of {
+        null -> { assert false }
+        ref site:const BracketSite in here -> {
+            assert site.opening == 13:ByteOffset
+            assert site.close.first == 15:ByteOffset && site.close.past == 16:ByteOffset
+        }
+    }
+}
+
+proc no_gap(text:const String in T, complete:bool) -> void ∀[const owner T] {
+    const ref input = text_bytes(text) where [here -> W]
+    const ref read = read_revision(input, 117:RevisionId)
+    case operand_gaps(read) of { null -> {}; _ -> { assert false } }
+    case read of {
+        Complete {} -> { assert complete }
+        Damaged {} -> { assert !complete }
+        _ -> { assert false }
+    }
+}
+
+export proc check_operands() -> void {
+    withheld("val b <- make Box { x <- , 7 }", 25:ByteOffset)
+    withheld("val b <- make Box { x <- -, 7 }", 26:ByteOffset)
+    withheld("val x <- 7 + - ;", 15:ByteOffset)
+    pending_argument()
+    no_gap("visit(7 + ) => { work() }", false)
+    withheld("val x <- - ;\nproc bad() { visit(7 + ) => { work() } }", 11:ByteOffset)
+    no_gap("visit() (x) => { work() }", true)
+    no_gap("visit(-> result)", true)
+    no_gap("val x <- arr[..]", true)
+}

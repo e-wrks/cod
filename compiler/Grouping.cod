@@ -64,23 +64,38 @@ export data Chain {
     ptr first:Step, ptr last:Step, ptr top:Step, ptr previous:Chain,
 }
 
-# Visit committed suffixes before any operator grouping. The
+func visit_operand(here missing(ref value:const Expression in N) -> void,
+    ptr slot:const Expression in N) -> void ∀[const owner N] {
+    case slot of {
+        null -> {}
+        ref value:const Expression in N -> {
+            if (value.kind == (MissingOperand:ExpressionKind)) { missing(value) }
+        }
+    }
+}
+
+# Visit committed chains before any operator grouping. The
 # parentheses belong to args.label. The extent also includes attachments.
 # Nested drafts and previous chains need not be in source order.
-export func visit_suffixes(here observe(ref args:const Arguments in N, past:ByteOffset) -> void,
+# A deferred call argument can also refer to its missing operand
+# through result.child. Visit the operand slot itself only once.
+export func visit_chains(here observe(ref args:const Arguments in N, past:ByteOffset) -> void,
     here bracket(opening:ByteOffset, ref close:const ByteSpan in N) -> void,
+    here missing(ref value:const Expression in N) -> void,
     ptr latest:const Chain in N) -> void ∀[const owner N] {
     ptr cursor:const Chain in N = latest
     while (true) {
         case cursor of {
             null -> { return }
             ref chain:const Chain in N -> {
+                visit_operand(missing, chain.value)
                 ptr part:const Step in N = chain.first
                 val more <- true
                 while (more) {
                     case part of {
                         null -> { more <- false }
                         ref step:const Step in N -> {
+                            visit_operand(missing, step.operand)
                             if (step.kind == (Call:ExpressionKind)) {
                                 case step.suffix of {
                                     null -> { assert false }
