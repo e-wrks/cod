@@ -13,6 +13,47 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Copy the request span into a route
+
+[Discovery](Discovery.cod#L338-L350) initializes `FileRoute.site`
+from `request.path`. The route needs both byte offsets even when
+the request belongs to another owner. See CoD v0.13.1
+[Bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#bits-payloads).
+
+[Checking](checking/Initialization.cod#L80-L109) accepts a plain
+projection with the same product key and two inline words. A stored
+link does not qualify. [Field initialization](Values.cod#L3319-L3356)
+and [argument preparation](Values.cod#L4572-L4579) use the same
+copy operation. An inline projection gives the subobject offset.
+[Read both words](ValueEmission.cod#L673-L696) from the current
+source backing before the next input. The [store](ValueEmission.cod#L490-L518)
+uses the destination controller. Its LLVM names must differ from
+the read’s names even though both have the same value ID.
+
+At [fea2579c](https://github.com/e-wrks/cod/tree/fea2579c346e430ecb53d35bdc66c9afc3d8576f)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `6acad7f4` and cod `1d0793fb`.
+Each read 137 sources including 24 pcl through EOF (2,506,264 and
+2,506,246 bytes), stopped at preparation with status 1 and wrote no
+successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
+
+The [shortened declaration reader](#supply-the-filename-array-to-discovery)
+used a full request callback and returned null from discovery after
+constructing the route. Seven private 32-bit saves per command
+passed 483 executions each. The instrumented modules passed 24,528
+checks at packaged `-O0` and `-O2` combined. These moved the request
+owner after reserving the route and, for the projection, moved the
+destination after reading the pair. Each allocation was also refused
+in turn. The bounds matched explicit reconstruction from `first`
+and `past`, including separate routes for two requests. Clearing
+the request’s bounds left the route unchanged. Other comparisons
+shared the request owner, swapped formal positions, reversed
+initializer order or allocated an earlier route.
+
+A different product with the same layout and a link destination
+were withheld separately. [Returning the route](Discovery.cod#L388)
+and constructing the following resolution still stopped in preparation.
+
 ### Supply the filename array to discovery
 
 [Parsing a source](Revision.cod#L183-L193) first copies the path
@@ -25,9 +66,9 @@ and [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.1
 [Supply](checking/Entries.cod#L237-L257) retains the fixed declaration.
 [Argument checking](checking/Locals.cod#L383-L437) can select it in
 the immediate callback without occupying the callback’s own array
-binding. [Preparation](Values.cod#L3978-L3995) checks the producing
-call and allocator in the supplying activation. The [saved pair](Values.cod#L4163-L4190)
-carries the controller and offset. A [forwarded argument](Values.cod#L4446-L4465)
+binding. [Preparation](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/Values.cod#L3978-L3995) checks the producing
+call and allocator in the supplying activation. The [saved pair](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/Values.cod#L4163-L4190)
+carries the controller and offset. A [forwarded argument](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/Values.cod#L4446-L4465)
 continues to use its own formal.
 
 The [shared record positions](GroupCalls.cod#L319-L350) must be
@@ -2058,7 +2099,7 @@ activation under CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/c
 
 [Local lookup](checking/Locals.cod#L119-L136) accepts a fixed
 product initialized by BuildBits, with no incoming formal.
-The [initialization check](checking/Initialization.cod#L762-L778)
+The [initialization check](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L762-L778)
 has already established the pair layout. [Preparing an argument](checking/Sequence.cod#L40-L72)
 looks up the visible slot for a name or the base of a field.
 The [existing supply](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L3643-L3660) passes the slot,
@@ -2103,7 +2144,7 @@ saved pair by value. See CoD v0.13.1 [Payload transfer and place selection](http
 [Entry](Entry.cod#L812-L841) resolves the initializer before
 [adding the name](Entry.cod#L898-L908). The [sequence check](checking/Sequence.cod#L1228-L1238)
 uses the same product initialization as a writable local. For this
-fixed binding [require two inline words](checking/Initialization.cod#L762-L778)
+fixed binding [require two inline words](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L762-L778)
 and [retain readonly access](checking/Scalars.cod#L43-L55).
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L1936-L1952) uses the same local store for
 both. A return would incorrectly end the procedure at the binding.
@@ -2309,7 +2350,7 @@ and [Committing to a production](https://github.com/e-wrks/cod-lang/blob/v0.13.1
 
 Use the [pointer declaration](checking/Links.cod#L124-L147) even when
 the first local use is a [clear](checking/Sequence.cod#L1250-L1262)
-or the [source of a field write](checking/Initialization.cod#L284-L293).
+or the [source of a field write](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L284-L293).
 The [writable check](checking/Scalars.cod#L1994-L2011) still applies.
 The [live count](checking/Locals.cod#L121-L124) takes the initialized
 writable slot route. Its full UInt64 value is independent of link width.
@@ -2907,7 +2948,7 @@ continuation before the left parser runs. Its failure can register
 another diagnostic or clear either field. Looking up the session
 fields again would lose the checkpoint. [Declare the local pointer](checking/Links.cod#L202-L214)
 once its source and owner are checked, whether the source is a field
-or a name. The [assignment](checking/Initialization.cod#L235-L243)
+or a name. The [assignment](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L235-L243)
 can then read the saved offset without requiring a preceding match.
 Zero is a saved value under the same owner. See CoD v0.13.1
 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
@@ -3321,7 +3362,7 @@ passed at both widths.
 A [transfer declaration](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#transfer-declarations)
 names fields. The [field rule](Parser.cod#L3452-L3486) checks for a
 longer invalid path before consuming a separator. If either lookahead
-test fails, it returns the incoming span. [Check the product key](checking/Initialization.cod#L779-L809)
+test fails, it returns the incoming span. [Check the product key](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L779-L809)
 and use [the same slot distinction](checking/Calls.cod#L79-L85) in
 [preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L1156-L1173). A value initializer or a
 copied formal supplies both words to [delivery](ValueEmission.cod#L912-L944).
@@ -3361,7 +3402,7 @@ decides where to attach the result. See CoD v0.13.1
 and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
 
 For a [fixed local](checking/Sequence.cod#L1230-L1246) returning
-a nullable link, check the [loan and access](checking/Initialization.cod#L477-L495)
+a nullable link, check the [loan and access](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L477-L495)
 under the [result role](checking/Sequence.cod#L988-L1010).
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2966-L3009) also accepts explicit absence
 after the [role check](checking/Links.cod#L251-L278), and a terminal
@@ -3480,7 +3521,7 @@ passed at both widths.
 
 In [after_path](Parser.cod#L4790-L4807) the candidate name gives
 both ends of a span. [Pass the pair by value](checking/Sequence.cod#L101-L137)
-through the ordinary argument path. [Build its fields](checking/Initialization.cod#L698-L730)
+through the ordinary argument path. [Build its fields](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L698-L730)
 in written order. An explicit placement still needs its own offset.
 The [matched request](Parser.cod#L4814-L4821) can supply the
 [grant](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/checking/Locals.cod#L495-L520) through a formal with allocation
@@ -3698,8 +3739,8 @@ next field. It then copies the draft’s last link to the pending tail.
 Each qualified expression still points to its own node. With only
 one qualification the first and last links agree.
 
-After checking the destination’s target, [product_link](checking/Initialization.cod#L219)
-uses [slot_target](checking/Initialization.cod#L197) to distinguish a
+After checking the destination’s target, [product_link](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L219)
+uses [slot_target](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L197) to distinguish a
 matched binding from a parameter. A present binding supplies the offset
 saved at the match. Check the binding’s access and the owner recorded
 by that match. An ordinary parameter still uses its selected formal.
@@ -4021,7 +4062,7 @@ the same brace. Evaluating both alternatives would report a missing
 comma even on the written path.
 
 At [77b76191](https://github.com/e-wrks/cod/commit/77b76191ce0b324db29c9e937a93544a79dea035)
-the [local initializer](checking/Initialization.cod#L723) checks
+the [local initializer](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L723) checks
 the condition and each alternative in source order. The
 [common choice](checking/Scalars.cod#L1094) needs two copies of
 the same product with the supported word layout. A loan alone
@@ -4065,9 +4106,9 @@ allows writing through the fixed binding. [Direct lexical access](https://github
 keeps the supplying activation's mutable slot live.
 
 At [2c1afbaa](https://github.com/e-wrks/cod/commit/2c1afbaaa08666821b8d65c7244e127fc1a73fa5)
-[bind the reference](checking/Initialization.cod#L390) from the
+[bind the reference](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L390) from the
 selected earlier fixed record. Save its offset in a required slot.
-[Rebinding](checking/Initialization.cod#L430) requires a matching
+[Rebinding](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L430) requires a matching
 product and owner and changes only that slot. The [controller](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L260)
 comes from the original grant even when the supplied element never
 names that parameter. The [field access](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L570) reads the
@@ -4110,7 +4151,7 @@ In the [reference header](Parser.cod#L3181-L3184) the comma after
 Reading the token again would give the following name or brace.
 
 At [b406c92a](https://github.com/e-wrks/cod/commit/b406c92ac726f496667d52b34a801f5c86209758)
-the [inline initializer](checking/Initialization.cod#L80) uses the
+the [inline initializer](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L80) uses the
 [ordinary copy check](checking/Scalars.cod#L1811) on the selected
 operand. Require the field's product key and two-word layout. A
 managed link to the same product cannot supply those bits. The
@@ -4156,7 +4197,7 @@ the expression reader starts allocating. Holding a field address
 across that call would write through stale storage after growth.
 
 At [21152b57](https://github.com/e-wrks/cod/commit/21152b572dfb7eecc1fe563095382078b9d31d62)
-[check the destination](checking/Initialization.cod#L345) once.
+[check the destination](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L345) once.
 For an [ordinary call](checking/Sequence.cod#L358), check its required
 result against the field's product and access. The grant established
 through `draft` must agree with the field owner. Explicit placement
@@ -4336,7 +4377,7 @@ These comparisons cover parsing only.
 The first [catch](Parser.cod#L2808) has no predecessor. Write `null in N`
 to give that argument the owner of the returned clause. Bare `null`
 at this call still stops preparation. For [first = last](Parser.cod#L2858),
-[check](checking/Initialization.cod#L426) the selected source slot,
+[check](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L426) the selected source slot,
 product, access and owner. Copy its offset into `first`, whose target is readonly.
 Rebinding `last` leaves `first` pointing at the original clause.
 Each later catch links from its predecessor. The handler span ends at
@@ -4894,7 +4935,7 @@ confirmed both examples.
 positions along the active path. Check the two different element calls
 to `type_argument` separately. Deeper applications can still return
 through the existing recursive `type_arguments` call. Each invocation
-keeps its own supplier. The [assignment](checking/Initialization.cod#L385)
+keeps its own supplier. The [assignment](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L385)
 to `args.clause` uses the checked N grant for the [new record](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L1246).
 [Publish the offset](ValueEmission.cod#L462) only after the writes,
 using the current backing. A repeated `where` rejects before publication.
@@ -4972,7 +5013,7 @@ arrow spans [7,9) and the cursor stays at 17.
 [Check the local values](checking/Sequence.cod#L1372) after registration,
 the list cursor in its arm and the ordinary [binary argument](checking/Sequence.cod#L165)
 for the one-byte error. The parentheses and destination can have
-[different parameters for the same owner](checking/Initialization.cod#L502).
+[different parameters for the same owner](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L502).
 Store the new span's offset on the selected list. See CoD v0.13.1
 [binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
 
@@ -5048,7 +5089,7 @@ return expression. [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a
 expression in the reached arm. Only the terminal expression can
 satisfy the existing terminal placement and lexical checks.
 After checking the owner, assignment and return [read the same
-fixed target](checking/Initialization.cod#L363) with the required
+fixed target](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L363) with the required
 key and access. The pointer can later change independently of the
 binding used for clause.value.past. See CoD v0.13.1
 [scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#scalar-result-reception)
@@ -5350,7 +5391,7 @@ Both stopped at preparation with status 1.
 In [b1f41881](https://github.com/e-wrks/cod/tree/b1f418815295068721f0f82061bb5ae64d03460c),
 [type_argument](grammar/types/Applications.cod#L88) can save the
 mode in N before reading the name. A [pointer assignment](checking/Links.cod#L375)
-and a [field write](checking/Initialization.cod#L191) check the same
+and a [field write](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L191) check the same
 placed result against the destination owner. The pointer changes
 only on successful delivery. The new Argument reads that slot when
 evaluating its mode field.
@@ -7195,7 +7236,7 @@ The [selected slot](checking/Links.cod#L83) carries the computation
 that owns it, even for a null pointer. An unbound arm tests the
 offset. A bound arm saves the selected offset. When the probe pops
 `outer`, it still needs the old head to link it into `spare`.
-[Assignment](checking/Initialization.cod#L235) preserves this
+[Assignment](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L235) preserves this
 distinction. The [first placement](ValueEmission.cod#L108) opens
 lexical storage with the default four-byte links. Each access uses
 its current backing. See CoD v0.12.2
