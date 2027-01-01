@@ -396,9 +396,35 @@ output on 192 field inputs and agreed on 16 positional controls.
 Vary file and pipe, LF and CRLF, both markers, separator or closing
 brace and a comment with false delimiters. The ordinary command kept
 the previous diagnostics byte for byte. In a separate private build,
-suppress only the `MissingOperand` registration. The comma example
-still allows a rewrite. A missing right operand in `val x <- 7 + ;`
-has the same limitation.
+suppress only the `MissingOperand` registration. At that pin the
+comma example and `val x <- 7 + ;` both allowed unsafe rewrites.
+
+**Selected chain operands.** At [cb1bf24e](https://github.com/e-wrks/cod/tree/cb1bf24e3871e9ea90c8778569980a3a58110dac)
+the [observer](ffe/Operands.cod) checks the [actual missing operands](../design/Parsing.md#visit-missing-operands-before-grouping).
+In `visit(7 +   )[0]` require one empty node at byte 12, identical
+to the pending child of the argument. Retain the call parentheses
+at `[5,13)` and the bracket close at `[15,16)`. A rejected callback
+head contributes no site, including after an earlier committed gap.
+The positional comma case observes the chain after `prepend_write`.
+A separate direct construction called `set_operand` on an empty chain
+and observed the same node once before and once after that move.
+
+In a disposable copy suppress registration for `MissingOperand` in
+`missing_expression` and the deferred registration in `report_operand`.
+Keep the parser actions, draft selection and other registrations.
+Repeat the observer. For `visit(7 + , 9 - )` check distinct children
+at bytes 10 and 16 in either order. Compare file and pipe, LF and CRLF,
+plain gaps and comments, with and without a prior protected declaration.
+Both commands refused all 256 damaged inputs with empty stdout. The
+suppressed build still delivered the prior initializer report when
+present. All 32 valid controls formatted twice identically, including
+open bounds, a default request and a trailing callback. Four rejected
+heads retained their callback binding diagnostics.
+
+In a separate copy suppress only the `MissingArgument` registration in
+`report_gaps`. At this pin `visit(   , 7 )` then became `visit(, 7)`.
+Keep a trailing comma in `visit(7, )` and an explicit default request
+in `visit(-> result)` distinct from that missing argument.
 
 On revision 91 the [block observer](ffe/Blocks.cod) follows `protected_statement(read)`
 after the session ends. Check the detached `initializer` expectation,

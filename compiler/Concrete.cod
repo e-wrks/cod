@@ -29,7 +29,7 @@ using "./Syntax.cod" {
     CallbackLiteral, Argument, CallClause,
     TypeDeclaration, Variant,
 }
-using "./Grouping.cod" { Chain, Arguments, visit_suffixes }
+using "./Grouping.cod" { Chain, Arguments, visit_chains }
 
 export TokenKind
 export Piece
@@ -57,6 +57,7 @@ data Snapshot {
     ptr findings:const Finding, ptr gaps:const PayloadSite,
     const ref lexical:const Lexical,
     const ref bytes:const SourceBytes, const ref lines:const SourceLines,
+    ptr operands:const OperandSite,
     ptr chains:const Chain, ptr brackets:const BracketSite, ptr listed:const CaseSite,
 }
 
@@ -113,6 +114,10 @@ export data CallSite {
 }
 
 data Calls { ptr first:const CallSite }
+
+# The original child in the selected chain. A missing operand has
+# no certified statement boundary for a verbatim copy yet.
+export data OperandSite { const ref missing:const Expression, ptr next:const OperandSite }
 
 # Only postfix brackets on committed chains. The opening identifies
 # the list even when two missing closes share a single byte offset.
@@ -177,6 +182,14 @@ export func lexical(read:const ConcreteRead in N) -> ref const Lexical in N ∀[
 export func brackets(read:const ConcreteRead in N) -> ptr const BracketSite in N ∀[const owner N] {
     const ref snapshot = snapshot_of(read)
     return snapshot.brackets
+}
+
+# Only collected chains, before grouping. Like brackets, these sites
+# can be visited out of source order, including on damaged reads.
+export func operand_gaps(read:const ConcreteRead in N)
+    -> ptr const OperandSite in N ∀[const owner N] {
+    const ref snapshot = snapshot_of(read)
+    return snapshot.operands
 }
 
 # Newest committed missing payload first. A named field has an
@@ -939,7 +952,7 @@ export proc read_revision(input:const SourceBytes in N, revision:RevisionId)
         revision <- revision; first = lexical_pieces(source)
     }
     const ref snapshot = make Snapshot in N {
-        lexical = written; listed = null; findings = null; gaps = null
+        lexical = written; listed = null; findings = null; gaps = null; operands = null
         bytes = source; lines = lines; chains = null; brackets = null
     }
     const ref parts = make Parts(source.size, Ordinary:CasePart) in N
@@ -954,13 +967,16 @@ export proc read_revision(input:const SourceBytes in N, revision:RevisionId)
     # Only returned chains can publish a site. A failed draft or factory
     # probe cannot add a bracket even if it found a closing delimiter.
     const ref calls = make Calls in N { first = null }
-    visit_suffixes((args, past) => { remember(calls, args, past) }, (opening, close) => {
+    visit_chains((args, past) => { remember(calls, args, past) }, (opening, close) => {
         snapshot.brackets = make BracketSite in N {
             opening <- opening; close = close; next = snapshot.brackets
         }
+    }, (value) => {
+        snapshot.operands = make OperandSite in N { missing = value; next = snapshot.operands }
     }, snapshot.chains)
     const ref draft = make Protection in N { first = null }
-    val safe <- completed(run.session, source) && known_pieces(snapshot) &&
+    val complete_operands <- case snapshot.operands of { null -> true; _ -> false }
+    val safe <- complete_operands && completed(run.session, source) && known_pieces(snapshot) &&
         collect_sections(draft, unit, snapshot) && order_sections(draft, snapshot.gaps)
     ptr tail:Finding in N = null
     reports.visit() (issue) => {

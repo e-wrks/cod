@@ -27,13 +27,14 @@ in scope, regardless of cursor position.
 
 The [production parser adapter](../compiler/Concrete.cod) copies the input
 into the tree owner, indexes that snapshot and runs the same pcl
-grammar as `collect` through `collect_sites`. The [suffix visitor](../compiler/Grouping.cod)
+grammar as `collect` through `collect_sites`. The [chain visitor](../compiler/Grouping.cod)
 projects the parentheses, arguments, clause, trailing callback and end
 of each call suffix on the returned chains. The opening byte of a supplied
 parameter list identifies its occurrence regardless of chain order.
 An [initialization expression](#format-an-argument-contract) retains its
 own attachments. A loop retains its own body. The same visitor
 retains [postfix bracket closes](#retain-each-postfix-bracket-close)
+and [missing operands](#visit-missing-operands-before-grouping)
 on the returned chains before any operator grouping.
 
 Before grammar selection the [lexical pass](../compiler/ConcreteLexical.cod)
@@ -1073,16 +1074,44 @@ now withhold output for the missing field, including when it follows
 an otherwise protected declaration. This step leaves the enclosing
 field boundaries unformatted.
 
+### Visit missing operands before grouping
+
+At [#1364](https://github.com/e-wrks/cod/pull/1364) suppressing the
+operand report let ffe change `make Box { x <- , 7 }` to
+`make Box { x <-, 7 }`. The comma makes the first argument positional.
+The [parser](../compiler/Parser.cod) puts the empty operand in
+`Chain.value` before `prepend_write` restores the name and moves
+the very same expression to the first step. With a prefix in
+`x <- - , 7`, the prefix step already holds the empty operand.
+
+[visit_chains](../compiler/Grouping.cod) visits `Chain.value` and
+each private `Step.operand` on the returned chains. Only a present
+`MissingOperand` supplies a site. An open range can carry an
+`OmittedBound`. An explicit default request like `visit(-> result)`
+does not start a chain. No rank or callable selection is needed.
+See CoD v0.13.1 [symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#symbolic-tokens-and-operations).
+
+In `visit(7 +   )[0]` the argument's pending `child` already refers
+to that operand. Following both paths would count it twice. If
+`=>` instead selects an invalid callback head, the rejected draft
+publishes no chain for that head. Finish visiting the selected chains
+even after finding a gap. [operand_gaps](../compiler/Concrete.cod)
+keeps the actual nodes alongside the call and bracket sites on the
+same revision. No source order is assumed.
+
+Without verified joins for a damaged chain, withhold the replacement
+even if the operand message is absent. This is a temporary limit on
+[local protection](#format-by-visiting-the-cst). Direct missing exception
+causes and alias places have no such chain guarantee. An empty argument
+in `visit(   , 7 )` has a different role. Suppressing its registration
+can still allow `visit(, 7)`. See the [contrasts](../workloads/README.md#format-a-file).
+
 **Remaining gates.** A malformed piece, unclassified tail, missing
 postfix bracket close or retained missing routine input close already
 withholds layout structurally. Outside structural coverage, `covered`
 can still veto layout on an unmatched report. `completed` checks the
 parser outcome and EOF. `placement_only` still uses registration state.
-
-In `make Box { x <- , 7 }` the chain lacks an operand. Suppressing
-only the `MissingOperand` registration in a private build can still
-change the result from refusal to `x <-, 7`. Follow the actual chain
-before grouping. Keep the [diagnostic independence requirement](#derive-protection-from-committed-syntax)
+Keep the [diagnostic independence requirement](#derive-protection-from-committed-syntax)
 open until recovery coverage can replace the remaining checks.
 
 ### Observe a missing initializer inside a routine
@@ -1121,7 +1150,8 @@ marker on `Statement.transfer`. The leading occurrence in
 `value`. Match `MissingSource` to the operation and the entire marker. A reference assignment with `=` expects `assignment source`.
 A value transfer with `<-` or one of the five augmented markers expects
 `transfer source`. In `count <-:++ ;` the longer operator lacks an
-operand. That finding withholds layout. See CoD v0.13.1
+operand. The [chain itself](#visit-missing-operands-before-grouping)
+withholds layout. See CoD v0.13.1
 [symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#symbolic-tokens-and-operations).
 Whether a destination is writable belongs to checking.
 
