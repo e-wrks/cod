@@ -108,6 +108,15 @@ source as controls. With LF, CRLF and a comment extended by 120 letters,
 the CLI still locates the missing initializer at `2:18` and the missing
 assignment source at `2:9`. Both withhold output.
 
+After the parse session ends, compare the [protected fragment](../compiler/ConcreteProtection.cod)
+with the original bytes from the first routine's end to the next
+routine's start. Check the detached expectation and unexpected token
+against the empty initializer and the written semicolon. With an extra
+clean statement on either side, copy only the broken line and its
+two surrounding gaps. Check separate comments, a doclet, a type
+declaration, another gap and a truncated later routine. All keep
+exact replay even when the protected view is absent.
+
 For future layout, format both routines and copy the entire broken
 statement and comment, including the long version. Reparse to verify
 both routines and the still missing initializer. Compare the second output byte for
@@ -347,14 +356,15 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [9cd33cae](https://github.com/e-wrks/cod/tree/9cd33cae07557b0d10eca90c841d924dc9f21c21)
+At [90633df9](https://github.com/e-wrks/cod/tree/90633df953e063d84e0db3fc7918590676b57842)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
-(`bde5ba90`). Of 117 compiler, 69 bundled and six formatter sources,
-182 reparsed and formatted identically on the second pass. Ten contained
+(`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
+183 reparsed and formatted identically on the second pass. Ten contained
 an indivisible spelling over 100 columns. The run reports their sites.
 Only the focused examples independently check the resulting syntax.
 
-Both seed-built commands at that revision reached the pending preparation
+At [9cd33cae](https://github.com/e-wrks/cod/tree/9cd33cae07557b0d10eca90c841d924dc9f21c21)
+both seed-built commands reached the pending preparation
 diagnostic on their own entries. With postfix lists nested
 to depths 1, 2, 3 and 5, both commands located each missing close at
 the surrounding `)`, including after a comment and CRLF. The
