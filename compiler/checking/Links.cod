@@ -7,7 +7,7 @@ using "./../Spelling.cod" { named, same_word, copy_span }
 using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Statement, Member }
 using "./../Formation.cod" { same_key, DefinitionKey, ProductSlot, ProductField, PresenceBinding, LocalUse }
 using "./../formation" MethodType { RequiredProduct, NullableProduct, ProductType }
-using "./Calls.cod" { ProductReceipt, ProductMatch, Projection, Computation, ValueSlot, ValueAction, Application, ResultOwner, formal, CallInput, CheckedValue, selected_result }
+using "./Calls.cod" { Substitution, ProductReceipt, ProductMatch, Projection, Computation, ValueSlot, ValueAction, Application, ResultOwner, formal, CallInput, CheckedValue, selected_result }
 using "./Entries.cod" { Checking, allocator }
 using "./Locals.cod" { Environment, owner_role, borrow_owner, bound_slot, matches_owner, matches_local_role, bound_by, bound_value }
 using "./Regions.cod" result_input
@@ -154,6 +154,27 @@ export func bind_target(ctx:Context in N, subject:const ProductReceipt in N, bin
     return true
 }
 
+# Even a null pointer needs the selected owner. A generic result
+# can borrow it from the supplier without receiving an ordinary input.
+func pointer_owner(ctx:const Context in N, env:const Environment in N, name:const ByteSpan in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    case env.caller.substitution of {
+        null -> {}
+        ref actual:const Substitution in N -> {
+            case actual.result of {
+                RequiredProduct { const ref role = role } -> {
+                    if (same_word(ctx.source, name.first, name.past, role.first, role.past)) return actual.owner_input
+                }
+                _ -> {}
+            }
+        }
+    }
+    case borrow_owner(ctx.source, env.caller, name) of {
+        null -> { return allocator(ctx.source, env.caller, name) }
+        ref input:const CallInput in N -> { return input }
+    }
+}
+
 # Select by the ordinary inputs. Only then use the selected result
 # binder to find the corresponding loan in this activation.
 export func receive_product(ctx:Context in N, env:Environment in N, check:Checking in N, slot:const ProductSlot in N, expr:const Expression in N)
@@ -172,14 +193,7 @@ export func receive_product(ctx:Context in N, env:Environment in N, check:Checki
         if (lexical) {
             return make ProductReceipt in N { lexical = ctx.facts; slot = slot; call = null; owner_input = null; prior = env.link }
         }
-        # A result-only owner has no input on this activation.
-        # Keep the selected destination even for the initial absence.
-        ptr origin:const CallInput in N = borrow_owner(ctx.source, env.caller, slot.owner_name)
-        case origin of {
-            null -> { origin = allocator(ctx.source, env.caller, slot.owner_name) }
-            _ -> {}
-        }
-        case origin of {
+        case pointer_owner(ctx, env, slot.owner_name) of {
             null -> { return null in N }
             ref input:const CallInput in N -> {
                 return make ProductReceipt in N { lexical = null; slot = slot; call = null; owner_input = input; prior = env.link }
@@ -326,9 +340,21 @@ export func return_link(ctx:Context in N, env:Environment in N, expr:const Expre
 func link_result(ctx:Context in N, env:Environment in N, expr:const Expression in N, link:const ProductReceipt in N,
     key:const DefinitionKey in N, role:const ByteSpan in N, readonly:bool, nullable:bool) -> bool ∀[owner N] {
     if (!same_key(key, link.slot.target)) return false
-    case result_input(env.caller, role) of {
-        null -> { return false }
-        ref arg:const CallInput in N -> { if (arg is not local_owner(link)) return false }
+    case env.caller.substitution of {
+        null -> {
+            case result_input(env.caller, role) of {
+                null -> { return false }
+                ref arg:const CallInput in N -> { if (arg is not local_owner(link)) return false }
+            }
+        }
+        ref actual:const Substitution in N -> {
+            case actual.result of {
+                RequiredProduct { const ref binder = role } -> {
+                    if (binder is not role || actual.owner_input is not local_owner(link)) return false
+                }
+                _ -> { return false }
+            }
+        }
     }
     if (expr.kind != (Name:ExpressionKind)) return false
     if (nullable && selected_link(ctx.facts, env) is link) {

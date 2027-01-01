@@ -2,12 +2,12 @@
 default {}
 
 using "pcl" { SourceBytes, ByteSpan }
-using "./../Syntax.cod" { Expression, Argument, CallClause }
-using "./../Formation.cod" EntryNames
+using "./../Syntax.cod" { Statement, CaseArm, Expression, Argument, CallClause }
+using "./../Formation.cod" { EntryNames, ParameterSite, ParameterUse { PointerSite, PresentSite }, ProductSlot, PresenceBinding, MethodBody }
 using "./../formation" { DefinitionKey, MethodType { RequiredProduct } }
 using "./../Spelling.cod" matches
 using "./Definitions.cod" selected_key
-using "./Locals.cod" { borrow_owner, destination_input }
+using "./Locals.cod" { Environment, borrow_owner, destination_input }
 using "./Calls.cod" { Substitution, Application, CallInputs, CallInput }
 
 func apply(call:Application in N, source:const SourceBytes in N, caller:const Application in N, names:const EntryNames in N,
@@ -62,6 +62,51 @@ export func specialize(call:Application in N, source:const SourceBytes in N, cal
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+# Prefix this activation's name lists with the ordinary slots and
+# bindings obtained from the selected pair. Shared names stay immutable.
+func instantiate(env:Environment in N, key:const DefinitionKey in N) -> void ∀[owner N] {
+    ptr cursor:const ParameterSite in N = env.names.parameter_sites
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref site:const ParameterSite in N -> {
+                case site.use of {
+                    PointerSite { const ref declaration = declaration } -> {
+                        env.products = make ProductSlot in N {
+                            declaration = declaration; owner_name = site.role; readonly <- site.readonly
+                            target = key; prior = env.products
+                        }
+                    }
+                    PresentSite { const ref absent = absent, const ref arm = arm, const ref name = name } -> {
+                        env.bindings = make PresenceBinding in N {
+                            absent = absent; arm = arm; name <- name; owner_name <- site.role; readonly <- site.readonly
+                            target = key; axis = null; next = env.bindings
+                        }
+                    }
+                }
+                cursor = site.prior
+            }
+        }
+    }
+}
+
+export func local_sites(env:Environment in N) -> bool ∀[owner N] {
+    case env.names.parameter_sites of { null -> { return true }; _ -> {} }
+    case env.caller.body of {
+        null -> { return false }
+        ref body:const MethodBody in N -> { if (body.names is not env.names) return false }
+    }
+    case env.caller.substitution of {
+        null -> { return false }
+        ref actual:const Substitution in N -> {
+            case actual.result of {
+                RequiredProduct { const ref key = product } -> { instantiate(env, key); return true }
+                _ -> { return false }
             }
         }
     }
