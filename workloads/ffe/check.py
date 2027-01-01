@@ -554,6 +554,9 @@ def initializer_boundary(command, path):
             ("ref count:const T = ;", 21, "initializer"),
             ("const ref count:T = ;", 21, "initializer"),
             ("const ref count:const T = ;", 27, "initializer"),
+            ("ptr count:T = ;", 15, "initializer"),
+            ("const ptr count:T = ;", 21, "initializer"),
+            ("raw ptr count:T = ;", 19, "initializer"),
         ]:
             middle = statement + " # still working" + extra
             path.write_bytes(ending.join((before, middle, after, "")).encode())
@@ -567,6 +570,20 @@ def initializer_boundary(command, path):
         assert result.returncode == 1 and not result.stdout, result
         assert result.stderr.startswith(b"2:17: error") and b'expected "<-"' in result.stderr, result
         assert b'unexpected "<-:+"' in result.stderr, result
+
+        for head in ("ptr count:", "const ptr count:"):
+            for middle, findings in [
+                ([head + " # T", " = ;"], [(2, 'label "binding type"'), (4, 'label "initializer"')]),
+                ([head + "T # =", " ;"], [(2, '"="')]),
+            ]:
+                path.write_bytes(ending.join((before, *middle, after, "")).encode())
+                result = invoke(command, path)
+                assert result.returncode == 1 and not result.stdout, result
+                lines = result.stderr.splitlines()
+                locations = [line for line in lines if line.endswith(b": error")]
+                roles = [line for line in lines if line.startswith(b"  expected ")]
+                assert locations == [f"3:{col}: error".encode() for col, _ in findings], result
+                assert roles == [f"  expected {role}".encode() for _, role in findings], result
 
 
 def focused(command, probe, work):
