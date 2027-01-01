@@ -13,6 +13,47 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Borrow a result from the local parse run
+
+In [project analysis](Project.cod#L74-L96) the session can witness
+the owner of the returned bundle. Its root offset would select
+the wrong record. The call must deliver the bundle's own offset,
+and subsequent access must follow the live controller. See CoD
+v0.13.1 [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
+
+At [a2db2785](https://github.com/e-wrks/cod/commit/a2db2785ab322792f4f75cbbbdd8d3b51cd94e6a)
+[the selected argument](Values.cod#L775-L800) can carry a
+managed numeric offset for an unforwarded, uncaptured root.
+[Its preparation](Values.cod#L4169-L4196) already matched the
+acquisition and located the field at the [acquired width](RegionStorage.cod#L143-L152).
+The binder names the local controller. Ordinary numeric operands
+cannot supply it. [Cleanup](ValueEmission.cod#L1430-L1437)
+still releases the backing current at exit.
+
+Private 129-source observers `17eb4fb4` and `9e989f4c` used a
+shortened Boolean caller opening a 32-bit or 64-bit run. The
+producer registered an error at 4,294,967,313 and finished with
+a terminal error at 13. Its bundle survived a further allocation.
+Twenty-four modules passed 5,900 checks at packaged `-O0` and
+`-O2`, including reversed root arguments, a fixed or direct result,
+changed assertions, refusal at every reserve and retirement order.
+Ten of these modules passed another 2,600 checks at callback entry.
+A private helper received the session and bundle under one formal
+owner. The [original visitor](../bundled/pcl/DiagnosticBundles.cod#L137-L152)
+received targets 192 then 144 at 32 bits and 232 then 160 at
+64 bits, including when the second invocation failed. Both
+incompatible widths, a direct callback under the acquisition
+and a two-argument call in single braces withheld output.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `a1eff36a` and cod `6268edf4`.
+Each read 137 sources including 24 pcl through EOF (2,475,913 and
+2,475,895 bytes), then returned 1 at preparation without a successor.
+Both shortened protected saves passed at both widths. The
+[protected read](../design/Building.md#run-the-protected-project-read)
+still stops its analysis at the line table. Executing the actual
+module read and retaining its findings remain open.
+
 ### Visit each sorted diagnostic through a fixed bundle
 
 [The visitor](../bundled/pcl/DiagnosticBundles.cod#L137-L152)
