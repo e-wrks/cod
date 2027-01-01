@@ -13,6 +13,54 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Finish a void match
+
+[require_wildcard](grammar/Selections.cod#L74-L78) checks the dots
+under an empty label. [resume_with_hints](../bundled/pcl/Choice.cod#L57-L94)
+may return early or finish by matching the saved continuation.
+Neither arm owes the caller a value. Both still leave through
+cleanup. See CoD v0.13.1 [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+[The local pointer change](https://github.com/e-wrks/cod/pull/1270)
+recorded even this last match as a returned value. That lost the
+[earlier wildcard path](#deliver-an-earlier-hint-on-outward-return)
+at [activation](Values.cod#L2379-L2386). Use the same
+[final nonvoid test](checking/Sequence.cod#L1106-L1111) for
+[checking both exits](checking/Sequence.cod#L1191-L1196) and
+[recording the local match](checking/Sequence.cod#L1765-L1776).
+Leave the received input and explicit return paths alone.
+
+At [ca3d6e5e](https://github.com/e-wrks/cod/commit/ca3d6e5e6edfd1ca29cdfc8bfac71d998cf93d2b)
+the private 128-source observer `03bbb35a` emitted `d7d15e0e`
+where the same input at 242f4916 stopped at 203. Take one declaration,
+shorten unrelated statements, declaration alternatives and the
+misplaced walk, and use the wildcard body directly with its closing
+check. Keep the actual label, hint and cleanup path. In a successful
+`default { T { .. } }` the published member names the dots.
+A missing wildcard suppresses the token expectation. A later
+rejection at the inner close keeps the expected brace.
+
+Two private copies marked the final arms (`b88e9d43`) and also
+forwarded a saved expectation through the continuation
+(`a1f2c1a0`). A live earlier H reached the diagnostic on empty
+failure. Across the three modules 15,744 executions passed at
+packaged `-O0` and `-O2`, both owner widths, shared and separate
+source, moving storage and refusal at each reserve. Check the
+answer, publication, cursor, diagnostic and scratch releases.
+Separately `3c21f721` saw the returned match in
+[choose](../bundled/pcl/Parsing.cod#L106-L114) and both checked
+producer scopes in both binding orders (78). Letting either
+terminal arm fall through withheld the actions (120).
+Preparing the actual producer calls and retry remains open.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+built cfe `dc72fe91` and cod `2df2cba9` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF (2,379,983
+and 2,379,965 bytes), returned 1 pending preparation and produced no
+successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths.
+
+
 ### Return under the supplier’s owner
 
 Both producers in [member_list](grammar/Selections.cod#L84-L106)

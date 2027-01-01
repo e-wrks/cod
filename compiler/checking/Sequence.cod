@@ -1103,6 +1103,13 @@ func nullable_parameter(ctx:const Context in N, env:const Environment in N, expr
     }
 }
 
+# A final match on a local pointer can still fall through in a
+# procedure. Record a result only when both arms must supply one.
+func terminal_link(ctx:const Context in N, item:const Statement in N) -> bool ∀[const owner N] {
+    case item.next of { null -> {}; _ -> { return false } }
+    return case ctx.result of { VoidType -> false; _ -> true }
+}
+
 # A final link match can return either a Boolean or a link.
 # Each arm must then finish the function on its own.
 func returns_from_match(ctx:const Context in N, names:const EntryNames in N, item:const Statement in N, expr:const Expression in N)
@@ -1184,12 +1191,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                     case selected_link(ctx.facts, env) of {
                         null -> {}
                         ref link:const ProductReceipt in N -> {
-                            # A match that updates a record can fall through to
-                            # the next statement. Only a final value match
-                            # needs a result on both paths.
-                            val final <- outer && case item.next of { null -> true; _ -> false }
-                            val needs_result <- case ctx.result of { VoidType -> false; _ -> true }
-                            return match_product(ctx, check, env, names, link, expr, binding, final && needs_result)
+                            return match_product(ctx, check, env, names, link, expr, binding, outer && terminal_link(ctx, item))
                         }
                     }
                     case item.next of { null -> {}; _ -> { return false } }
@@ -1763,7 +1765,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                     if ((matches && !open_match) || item.kind == (Return:StatementKind)) { returned = item }
                     # Only this final match checked both exits. An earlier
                     # presence binding cannot finish a later statement.
-                    if (matches && case item.next of { null -> true; _ -> false }) {
+                    if (matches && terminal_link(ctx, item)) {
                         case env.present of {
                             null -> {}
                             ref matched:const ProductMatch in N -> {
