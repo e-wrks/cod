@@ -287,6 +287,24 @@ procedure with `count <-:++ ;` on line 11. The additional `operand`
 finding at `11:13` must survive.
 Both inputs return 1 with empty stdout.
 
+**Next recursive comparison.** The [target traversal](../design/Parsing.md#format-by-visiting-the-cst)
+must format the healthy bindings in `a`, `b` and `c`. Check the two
+copies against the input byte spans above. The gap after `# }` owns
+the newline up to the next `val`. Inserting indentation there would
+change the protected bytes. The assignment in `c` follows a formatted
+sibling, so its offset can move independently. Compare the two
+diagnostics on the input with the corresponding roles on a fresh read
+of stdout. Require identical bytes on the second format.
+
+Move an independently supported fragment between siblings and into a
+reliably bounded nested group. Include module statements, comments
+containing delimiters, CRLF, an intervening sum or callback and a final
+affected sibling. Check that each closer returns to the right margin.
+A later editable spelling over the limit must withhold all stdout.
+When a copy widens to cover multiple missing roles, compare each role
+on both reads. These are migration checks. The current restrictions
+above still apply.
+
 On revision 91 the same observer follows `protected_statement(read)`
 after the session ends. Check the detached `initializer` expectation,
 the semicolon, both neighbors in the retained block and the exact copy.
