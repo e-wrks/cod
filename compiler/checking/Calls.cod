@@ -60,7 +60,7 @@ export data CallInputs { ptr first:CallInput, ptr last:CallInput }
 # the operations, including conditional evaluation of a right operand.
 export enum ValueAction:UInt8 {
     BuildBits, DecodeRune, BuildSum, Number, Choice, ChooseBits, Truth, Complement, TextLiteral, ReadSlot, PassSlot, BuildSupply, SupplyGroup, RelayView, RelayGroup, ReadCapture, ReadBits, ReadPart, LoadByte, ElementPlace, BytePlace, Grouping, Conversion,
-    Add, AddToSlot, Subtract, Multiply, Divide, Remainder, AtLeast, AtMost, Less, Greater, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, NewRecord, NewWords, NewBytes, CopyText, NullLink, ClearLink, ReadField, PendingCall, ElementCount, Accessor, CaseAnswer, BeginBuilder, SnapshotText, AppendString, AppendRange,
+    Add, AddToSlot, Subtract, Multiply, Divide, Remainder, AtLeast, AtMost, Less, Greater, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, NewRecord, NewWords, NewBytes, CopyText, NullLink, ClearLink, ReadField, PendingCall, ElementCount, Accessor, CaseAnswer, BeginBuilder, SnapshotText, AppendString, AppendRange, SubjectWord,
 }
 export data FieldMatch {
     const ref subject:const CheckedValue, const ref binding:const PresenceBinding,
@@ -87,7 +87,14 @@ export func copied_product(slot:const ValueSlot in N) -> bool ∀[const owner N]
 export data SumBuild {
     const ref selected:const SumCase, ptr first:FieldWrite,
 }
+# The final arm is the wildcard. Earlier codes belong to the checked
+# subject's domain, even if another enum offers the same names.
+export data EnumArm {
+    code:UInt64, const ref answer:const Expression, ptr next:EnumArm,
+}
+
 export data CheckedValue {
+    ptr choices:const EnumArm,
     ptr result_build:const ResultBuild,
     ptr invocation:const BodyInvocation,
     ptr bits:const Initializers, ptr variant:const SumBuild,
@@ -1365,7 +1372,9 @@ func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:
             if (!loan_owner(header, inputs, slot, arg)) return false
         }
         NullableProduct { const ref target = product } -> {
-            if (!link_input(arg, target, slot)) return false
+            if (arg.form == (RecordLoan:InputForm)) {
+                if (!product_input(arg, target, slot)) return false
+            } else { if (!link_input(arg, target, slot)) return false }
             if (!loan_owner(header, inputs, slot, arg)) return false
         }
         ProductType { const ref target = product } -> {

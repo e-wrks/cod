@@ -366,6 +366,7 @@ export data ExitInstallation {
     const ref symbol:const SourceBytes, declaration:ByteSpan,
 }
 export data CaseCandidate {
+    code:UInt64,
     site:ByteSpan, const ref domain:const DefinitionKey,
     ptr next:const CaseCandidate,
 }
@@ -929,35 +930,56 @@ export func builtin_name(scope:const Bindings in W, source:const SourceBytes in 
     }
 }
 
-func exposes(head:const Binding in W, source:const SourceBytes in N, site:ByteSpan)
-    -> bool ∀[const owner W, const owner N] {
+# Sum constructors need a visible spelling. A case on an enum uses
+# the member table of the independently checked subject, like a typed
+# enum literal. Retain only codes represented by the current reader.
+func pattern_member(head:const Binding in W, source:const SourceBytes in N, site:ByteSpan)
+    -> ptr const NestedName in W ∀[const owner W, const owner N] {
     ptr cursor:const NestedName in W = head.nested_names
     while (true) {
         case cursor of {
-            null -> { return false }
+            null -> { return null in W }
             ref item:const NestedName in W -> {
-                if (item.exposed && matches(item.name, source, site.first, site.past)) return true
+                val visible <- if (head.enumeration) { item.implicit_byte } else { item.exposed }
+                if (visible && matches(item.name, source, site.first, site.past)) return item
                 cursor = item.next
             }
         }
     }
-    return false
+    return null in W
 }
 
-# A visible constructor spelling can belong to several sums.
-# The checked subject selects its own parent after this world retires.
 export func case_candidates(names:EntryNames in N, scope:const Bindings in W,
     source:const SourceBytes in N, site:ByteSpan) -> bool ∀[owner N, const owner W] {
+    return candidates(names, scope, source, site, false)
+}
+
+export func enum_candidates(names:EntryNames in N, scope:const Bindings in W,
+    source:const SourceBytes in N, site:ByteSpan) -> bool ∀[owner N, const owner W] {
+    case lookup(scope, source, site.first, site.past) of { null -> {}; _ -> { return false } }
+    return candidates(names, scope, source, site, true)
+}
+
+# The checked subject selects its own parent after this world retires.
+func candidates(names:EntryNames in N, scope:const Bindings in W,
+    source:const SourceBytes in N, site:ByteSpan, enumeration:bool) -> bool ∀[owner N, const owner W] {
     val found <- false
     ptr cursor:const Binding in W = scope.first
     while (true) {
         case cursor of {
             null -> { return found }
             ref head:const Binding in W -> {
-                if (head.nominal_form == (PlainSum:NominalForm) && exposes(head, source, site)) {
-                    found <- true
-                    names.candidates = make CaseCandidate in N {
-                        site <- site; domain = retained_key(head) where [N -> D]; next = names.candidates
+                val eligible <- if (enumeration) { head.enumeration } else { head.nominal_form == (PlainSum:NominalForm) }
+                if (eligible) {
+                    case pattern_member(head, source, site) of {
+                        null -> {}
+                        ref member:const NestedName in W -> {
+                            found <- true
+                            names.candidates = make CaseCandidate in N {
+                                site <- site; domain = retained_key(head) where [N -> D]
+                                code <- member.code; next = names.candidates
+                            }
+                        }
                     }
                 }
                 cursor = head.next
@@ -967,6 +989,21 @@ export func case_candidates(names:EntryNames in N, scope:const Bindings in W,
     return false
 }
 
+export func selected_pattern(names:const EntryNames in N, site:ByteSpan, domain:const DefinitionKey in N)
+    -> ptr const CaseCandidate in N ∀[const owner N] {
+    ptr cursor:const CaseCandidate in N = names.candidates
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref item:const CaseCandidate in N -> {
+                if (site.first == item.site.first && site.past == item.site.past && same_key(domain, item.domain)) return item
+                cursor = item.next
+            }
+        }
+    }
+    return null in N
+}
+
 export func enum_literal(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     value:const Expression in N, site:ByteSpan, word:const Expression in N) -> bool ∀[owner N, const owner W] {
     case lookup(scope, source, word.first, word.past) of { null -> {}; _ -> { return false } }
@@ -974,25 +1011,18 @@ export func enum_literal(names:EntryNames in N, scope:const Bindings in W, sourc
         null -> { return false }
         ref head:const Binding in W -> {
             if (!head.enumeration) return false
-            ptr cursor:const NestedName in W = head.nested_names
-            while (true) {
-                case cursor of {
-                    null -> { return false }
-                    ref member:const NestedName in W -> {
-                        if (member.implicit_byte && matches(member.name, source, word.first, word.past)) {
-                            names.annotations = make ScalarAnnotation in N {
-                                expression = value; code <- member.code; next = names.annotations
-                                target = make EnumType in N { domain = retained_key(head) where [N -> D] }
-                            }
-                            return true
-                        }
-                        cursor = member.next
+            case pattern_member(head, source, make ByteSpan { first <- word.first; past <- word.past }) of {
+                null -> { return false }
+                ref member:const NestedName in W -> {
+                    names.annotations = make ScalarAnnotation in N {
+                        expression = value; code <- member.code; next = names.annotations
+                        target = make EnumType in N { domain = retained_key(head) where [N -> D] }
                     }
+                    return true
                 }
             }
         }
     }
-    return false
 }
 
 export func annotate(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,

@@ -19,7 +19,7 @@ using "./checking/Definitions.cod" { selected_file, declared_product, declared_b
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
 using "./checking/Locals.cod" { loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_scalar }
-using "./checking/Calls.cod" { copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { EnumArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -765,6 +765,37 @@ func answers(graph:Functions in G, entry:const ReachedText in N, source:const So
     }
 }
 
+# Only the first comparison evaluates the subject. Later comparisons
+# use the same word along the unselected path of the preceding choice.
+func enum_choices(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
+    facts:const Computation in N, edge:ByteLength, subject:Term in G, arm:const EnumArm in N)
+    -> ptr Term in G ∀[owner G, const owner N] {
+    case arm.next of {
+        null -> { return term(graph, entry, source, facts, edge, arm.answer) }
+        ref rest:const EnumArm in N -> {
+            const ref code = operation(graph, Number:ValueAction)
+            code.magnitude <- arm.code
+            subject.next = code
+            const ref test = operation(graph, Equal:ValueAction)
+            test.first = subject
+            case term(graph, entry, source, facts, edge, arm.answer) of {
+                null -> { return null in G }
+                ref answer:Term in G -> {
+                    test.next = answer
+                    # A reference to the dominating result emits no second definition.
+                    const ref prior = operation(graph, SubjectWord:ValueAction)
+                    prior.id <- subject.id
+                    answer.next = enum_choices(graph, entry, source, facts, edge, prior, rest)
+                    case answer.next of { null -> { return null in G }; _ -> {} }
+                    const ref result = operation(graph, Choice:ValueAction)
+                    result.first = test
+                    return result
+                }
+            }
+        }
+    }
+}
+
 func term(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, edge:ByteLength, expr:const Expression in N)
     -> ptr Term in G ∀[owner G, const owner N] {
@@ -927,6 +958,10 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                     case result.first of {
                         null -> { return null in G }
                         ref base:Term in G -> {
+                            case value.choices of {
+                                null -> {}
+                                ref arm:const EnumArm in N -> { return enum_choices(graph, entry, source, facts, edge, base, arm) }
+                            }
                             if (value.operation_kind == (Choice:ValueAction) || value.operation_kind == (ChooseBits:ValueAction)) {
                                 case expr.alternatives of {
                                     null -> { return null in G }
@@ -2066,8 +2101,8 @@ func local_loan(facts:const Computation in N, loan:const RequiredLoan in N) -> b
     }
 }
 
-# Keep the builder buffer separate from regional scratch. Each uses
-# the scalar return and release path, with one live controller here.
+# Builder and lexical scratch use separate storage. Release scratch
+# after saving the scalar or immediate pair selected for return.
 func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const owner G, const owner N] {
     case actions.link of {
         null -> {}
