@@ -117,12 +117,21 @@ two surrounding gaps. Check separate comments, a doclet, a type
 declaration, another gap and a truncated later routine. All keep
 exact replay even when the protected view is absent.
 
-For future layout, format both routines and copy the entire broken
-statement and comment, including the long version. Reparse to verify
-both routines and the still missing initializer. Compare the second output byte for
-byte. An adapter using edits must reproduce the same whole document.
-Keep the current refusal checks below until their respective paths
-can deliver that result.
+The [in-memory observer](ffe/Initializer.cod) uses `protected_layout`
+and [format_protected](../ffe/Format.cod) on revision 61. Check both
+routine names, their returned integers and the whole protected span.
+Reparse the output as revision 63. The missing initializer moves from
+54 to 53 with LF and from 55 to 54 with CRLF. The original finding
+keeps its offset. Require byte-identical second formatting even with
+the long comment.
+
+Compare each side independently with ordinary formatting. Include sums
+on both sides, a prefixed case, a trailing callback and extra clean
+statements. With 96 protected spaces, `proc` ends at column 100. With
+97, 98, 100 or 145, check that one LF follows the protected bytes
+and the next pass adds none. A 101-column name on either side still
+gives its own width site.
+The CLI continues to withhold output for the same syntax damage.
 
 The [CoD observer](ffe/__main__.cod) parses revision 41. Its stdout is
 the same temporary input opened without truncation, so writing `next`
@@ -356,7 +365,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [90633df9](https://github.com/e-wrks/cod/tree/90633df953e063d84e0db3fc7918590676b57842)
+At [9fc89962](https://github.com/e-wrks/cod/tree/9fc89962f83ebe4c703e53a5d86de0e3a6d8dae8)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained

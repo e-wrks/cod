@@ -49,10 +49,9 @@ formatting, then lose it on the second pass. An interior CR stays in the
 comment. Exact reconstruction keeps both kinds.
 `reconstruct` emits those spans in tree order. The [layout operation](../ffe/Format.cod)
 receives just the tree. It obtains spellings and locations through tree
-operations. The parse run can retire before either operation. Today syntax
-failures deliver located diagnostics and withhold formatting. The
-[damage policy](#format-safe-parts-of-a-damaged-revision) describes
-the transition to local preservation.
+operations. The parse run can retire before either operation. The CLI
+withholds output on syntax failure. An [in-memory caller](#format-safe-parts-of-a-damaged-revision)
+can format around one isolated missing initializer.
 
 Follow CoD v0.13.1 [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision),
 [adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces)
@@ -496,11 +495,11 @@ partial result from the same read. Both keep the revision, owned snapshot,
 committed unit and projected calls. A missing type in `(x:)` has a colon
 and an empty site before `)`. With no colon there is no annotation.
 The caller's diagnostic builder outlives the parse session. Today the
-reader skips delimiter construction on damage. [Byte replay](#retain-the-written-bytes-first)
-also works on truncated or malformed input. The formatter can use a
-complete tree or offer a placement-only preview. A damaged read needs
-[syntax highlighting](#highlight-a-damaged-revision) even when it
-cannot supply either result.
+reader builds delimiter lists only for intact syntax, including the
+two sides of a [protected binding](#format-safe-parts-of-a-damaged-revision).
+[Byte replay](#retain-the-written-bytes-first) also works on truncated
+or malformed input. A damaged read needs [syntax highlighting](#highlight-a-damaged-revision)
+even when there is no safe layout.
 
 [Formation](../compiler/formation/Methods.cod) retains the unsupported
 member in its family. Dropping it could select an ordinary sibling at a
@@ -521,9 +520,10 @@ producing useful formatting are separate outcomes.
 **Current boundary.** [read_concrete](../compiler/Concrete.cod) retains
 the same lexical view on `Complete`, `MisplacedItems` and `Damaged`.
 `PartialTree` still carries the damaged unit, projected calls and snapshot.
-The delimiter tree still requires intact syntax. Running layout's
-`sequence` on a failed read would assume matching closers and decodable
-spellings. The CLI [withholds output on syntax damage](../workloads/README.md#format-a-file).
+Only a [confirmed boundary](#format-safe-parts-of-a-damaged-revision)
+lets layout run `sequence` on the intact parts of a damaged revision.
+Running it across arbitrary damage would assume matching closers and
+decodable spellings. The CLI [withholds output on syntax damage](../workloads/README.md#format-a-file).
 
 ### Retain the written bytes first
 
@@ -615,8 +615,8 @@ can use recognizable syntax before any semantic analysis succeeds.
 
 ### Format safe parts of a damaged revision
 
-The target for this input is a same-revision replacement with both
-routines formatted and the middle statement copied verbatim.
+The in-memory formatter returns a whole-document replacement for this
+revision. It formats both routines and copies the middle statement verbatim.
 
 ```cod
 proc  first( ) -> UInt64 {return  1}
@@ -682,12 +682,35 @@ can bound either side without entering the copy. A separate comment,
 doclet, intervening type declaration, same-line neighbor or second
 diagnostic can leave the boundary uncertain. Withhold this view in those
 cases and retain the [lexical sequence](#retain-the-written-bytes-first)
-and diagnostics. This first projection gives no general permission to
-format the rest of a damaged file.
+and diagnostics.
 
-**Future layout.** Keep both routines eligible for layout.
-The missing initializer occupies no bytes. Protecting just that gap
-would let layout alter the unfinished statement. Use the smallest
+**In-memory layout.** [protected_layout(read)](../compiler/Concrete.cod)
+offers two root lists only for this isolated binding. Stop before the
+first protected gap and resume at the first written token of the next
+committed item. Keep the head of the committed case lists until this
+decision. Then follow `CaseSite.prior` and mark the same case and argument
+sites as on an ordinary read. Mark sums on each list independently.
+When an earlier sum ends before the suffix starts, `mark_sum` returns
+the first suffix occurrence unconsumed.
+
+[format_protected](../ffe/Format.cod) uses ordinary layout on both lists.
+It omits the final newline on the left, copies the protected bytes once
+and appends the formatted right side with the document's final LF.
+The last protected line break resets the column. Count any indentation
+after it toward the next spelling. At 96 spaces, `proc` fits exactly.
+At 97 spaces, insert one LF outside the copied span before `proc`.
+The next read includes that LF in the gap and starts at column zero.
+A long protected gap or comment can therefore stay intact. An editable
+spelling that cannot fit even on a fresh line still gives a located
+`ProtectedWidth` and no output.
+
+`ProtectedOutput` keeps the input revision and its detached diagnostic.
+With LF the original finding still points at 54. A [fresh read](../workloads/ffe/Initializer.cod)
+of the output finds the same missing role and semicolon at 53.
+Both reads stay `Damaged`. Only the in-memory caller uses this operation.
+
+**Further coverage.** The missing initializer occupies no bytes.
+Protecting just that gap would let layout alter the unfinished statement. Use the smallest
 enclosing span whose boundaries are safe, including the semicolon,
 comment and any gaps or line ending needed to preserve them. Widen
 locally if a delimiter, separator, sign, adjoining brace or comment
