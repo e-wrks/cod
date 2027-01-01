@@ -180,6 +180,12 @@ proc selector(here factory_continues() -> bool, view r:Reader[I,P,L], site:Selec
     return selected
 }
 
+proc read_selector(here factory_continues() -> bool, view r:Reader[I,P,L], list:Request in N,
+    site:SelectorSite, ref level:SelectionLevel in R)
+    -> void ∀[owner N, const owner I, owner P, const owner L, const owner R] {
+    append_selection(list, selector(factory_continues, r, site, level) where [N -> N])
+}
+
 proc selection(here factory_continues() -> bool, view r:Reader[I,P,L], published:bool, ref level:SelectionLevel in R)
     -> ref Request in N ∀[owner N, const owner I, owner P, const owner L, const owner R] {
     if (r.token.first != r.run.state.offset) { look(r.source, r.run, r.token) }
@@ -211,7 +217,7 @@ proc selection(here factory_continues() -> bool, view r:Reader[I,P,L], published
             () => {{
                 const ref list = new_request(path, extend, published) where [N -> N]
                 r.commas("}", RequireFirst:FirstItem) {{
-                    append_selection(list, selector(factory_continues, r, GroupedSelector:SelectorSite, level) where [N -> N])
+                    read_selector(factory_continues, r, list, GroupedSelector:SelectorSite, level)
                 }}
                 return list
             }}
@@ -222,7 +228,7 @@ proc selection(here factory_continues() -> bool, view r:Reader[I,P,L], published
     const ref list = new_request(path, extend, published) where [N -> N]
     if (identity || (!brace && (!omitted(list, r.source, r.token) || factory_continues()))) {
         val site <- if (identity) { SymbolSelector:SelectorSite } else { SingleSelector:SelectorSite }
-        append_selection(list, selector(factory_continues, r, site, level) where [N -> N])
+        read_selector(factory_continues, r, list, site, level)
     } else {
         if (publication_only(list)) {
             cut()
