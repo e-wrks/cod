@@ -801,6 +801,12 @@ and review new public contracts with the owning library.
 
 ### Reading a separated list
 
+Today the after-separator action synchronizes the borrowed lexeme
+with the byte cursor. When [pcl reads the token stream](Parsing.md#read-tokens-with-one-session-cursor),
+the grammar still owns trivia policy and the closer predicate. Advancing
+or restoring the session must suffice to observe the correct leaf.
+Keep the current refresh until the stream supplies that behavior.
+
 ```cod
 proc Reader[I,P,L].commas(here element() -> void,
                           close:const String in S, first:FirstItem)

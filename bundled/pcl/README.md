@@ -132,6 +132,24 @@ A cut inside that choice can prevent retry. A checked departure
 propagates. Only normal success delivers a target to the caller.
 Keep tentative writes local to their arm until success.
 
+## Read a token stream
+
+[Native token input](../../design/Parsing.md#read-tokens-with-one-session-cursor)
+is planned. The current production grammar uses byte positions and
+a separate scratch lexeme. Give each session a single logical cursor
+over its input. A retry or recovery must observe the correct leaf
+without a second cursor update by the grammar. Independent sessions
+can read the same stream. The compiler owns `Piece`. Keep the library
+independent of that type.
+
+Keep byte literals and whole-token matching distinct. On `..=`,
+`token("..")` consumes the two-byte prefix today. A stream matcher
+for the wildcard must leave the entire leaf untouched. Preserve the
+[byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision)
+of existing callers, including the distinct saved positions in
+[committed recovery](#recover-a-committed-item). No new API or
+storage scheme is specified here.
+
 ## Read another rule on the same input
 
 Inside `during`, a caller can select `during_input` directly from
