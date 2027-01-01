@@ -75,7 +75,7 @@ data FreeMethods { ptr first:FreeMethod, ptr last:FreeMethod }
 
 func add(methods:FreeMethods in W,
     package:Package, filename:const SourceBytes in W, ordinal:BodyOrdinal, name:ByteSpan, ptr header:const MethodHeader in W)
-    -> void ∀[owner W] {
+    -> ref const FreeMethod in W ∀[owner W] {
     const ref method = make FreeMethod in W {
         package <- package; filename = filename; ordinal <- ordinal; name <- name; header = header; next = null
     }
@@ -84,6 +84,7 @@ func add(methods:FreeMethods in W,
         ref tail:FreeMethod in W -> { tail.next = method }
     }
     methods.last = method
+    return method
 }
 
 func input(header:MethodHeader in W, label:const SourceBytes in W, target:const MethodType in W,
@@ -294,7 +295,7 @@ func merge_methods(methods:FreeMethods in W, original:const FreeMethods in N) ->
                         null -> {}
                         ref declared:const MethodHeader in N -> { header = copy_header(declared) where [W -> W] }
                     }
-                    add(methods, method.package, file, method.ordinal, method.name, header)
+                    add(methods, method.package, file, method.ordinal, method.name, header):void
                 }
                 cursor = method.next
             }
@@ -892,10 +893,10 @@ func inputs(here resolve(name:ByteSpan) -> ref const MethodType in W, routine:co
 
 func record_method(here resolve(name:ByteSpan) -> ref const MethodType in W, methods:FreeMethods in W,
     package:Package, filename:const SourceBytes in W, ordinal:BodyOrdinal,
-    routine:const Routine in N, source:const SourceBytes in I) -> bool ∀[owner W, const owner N, const owner I] {
+    routine:const Routine in N, source:const SourceBytes in I)
+    -> ref const FreeMethod in W ∀[owner W, const owner N, const owner I] {
     ptr header:const MethodHeader in W = method_header(resolve, routine, source) where [W -> W]
-    add(methods, package, filename, ordinal, routine.name, header)
-    return case header of { null -> false; _ -> true }
+    return add(methods, package, filename, ordinal, routine.name, header)
 }
 
 # The receiving nominal and member spelling identify the family.
