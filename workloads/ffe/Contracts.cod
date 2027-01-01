@@ -4,7 +4,7 @@ default {}
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "compiler/Syntax.cod" {
-    StatementKind, Expression, ExpressionKind, CallbackLiteral,
+    StatementKind, Expression, ExpressionKind, CallbackLiteral, Argument,
     Unit, Routine, Parameter, HereInput, ArgumentDemand, ActionContract,
     Statement, CaseItems, CaseArm, Block, BlockForm, InstallationSite, LocalMethod,
 }
@@ -127,7 +127,7 @@ func installed(ptr item:const Statement in N, input:const SourceBytes in N,
     }
 }
 
-enum Example:UInt8 { Here, Arms, InnerScope, OuterScope }
+enum Example:UInt8 { Here, Arms, InnerScope, OuterScope, Results }
 
 func headless(ptr body:const CallbackLiteral in N, form:BlockForm)
     -> ptr const Statement in N ∀[const owner N] {
@@ -172,6 +172,53 @@ func final_block(ptr first:const CallSite in N, inner:bool, input:const SourceBy
     }
 }
 
+# The first opening brace belongs to the result list. The next one
+# starts x's group. The second result y opens its own full scope.
+func results(ptr first:const Statement in N) -> ptr const Argument in N ∀[const owner N] {
+    case first of {
+        null -> { assert false }
+        ref stmt:const Statement in N -> {
+            assert stmt.kind == (Return:StatementKind)
+            case stmt.value of {
+                null -> { assert false }
+                ref value:const Expression in N -> {
+                    assert value.kind == (NamedReturn:ExpressionKind)
+                    return value.arguments
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+func delivered(ptr current:const Argument in N, input:const SourceBytes in N,
+    inserted:bool, first:bool) -> ptr const Argument in N ∀[const owner N] {
+    case current of {
+        null -> { assert false }
+        ref item:const Argument in N -> {
+            case item.marker of {
+                null -> { assert false }
+                ref arrow:const ByteSpan in N -> {
+                    assert named(input, arrow.first, arrow.past, "->")
+                }
+            }
+            case item.label of {
+                null -> { assert false }
+                ref label:const ByteSpan in N -> {
+                    if (first) { assert named(input, label.first, label.past, "x") }
+                    else { assert named(input, label.first, label.past, "y") }
+                }
+            }
+            if (first) { assert item.value.kind == (BlockValue:ExpressionKind) }
+            else { assert item.value.kind == (Immediate:ExpressionKind) }
+            val form <- if (first) { Group:BlockForm } else { FullScope:BlockForm }
+            installed(headless(item.value.literal, form), input, inserted, true)
+            return item.next
+        }
+    }
+    return null in N
+}
+
 proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool, example:Example)
     -> ref const SourceBytes in N ∀[owner N] {
     const ref errors = make StringBuilder()
@@ -197,6 +244,13 @@ proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool, example
                 }
                 InnerScope -> { final_block(tree.calls, true, input, inserted) }
                 OuterScope -> { final_block(tree.calls, false, input, inserted) }
+                Results -> {
+                    case tree.calls of { null -> {}; _ -> { assert false } }
+                    ptr args:const Argument in N = results(tree.syntax.statements)
+                    args = delivered(args, input, inserted, true)
+                    args = delivered(args, input, inserted, false)
+                    case args of { null -> {}; _ -> { assert false } }
+                }
             }
             case format(tree) of {
                 Preview {} -> { assert false }
@@ -237,4 +291,8 @@ export proc check_contracts() -> void {
     const ref outer = make StringBuilder()
     outer.append("visit() {{{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} }}}")
     compare(outer, OuterScope:Example)
+    const ref list = make StringBuilder()
+    list.append("return {{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} } -> x, ")
+    list.append("{{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} }} -> y }")
+    compare(list, Results:Example)
 }

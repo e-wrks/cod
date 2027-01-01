@@ -260,10 +260,18 @@ def contracts(command, path):
                      "return (init t() (x) => {{{ LOCAL }; f() }})",
                      "val b <- { LOCAL }", "val b <- {{ LOCAL }}",
                      "return ({ LOCAL })", "return {{ LOCAL }}",
+                     "return {{ LOCAL } -> x }", "return { {{ LOCAL }} -> x }",
+                     "return { a -> x, {{ LOCAL }} -> y }",
+                     "return { init t() (x) => {{ LOCAL }} -> op }",
                      "visit(7, { LOCAL }, 9)", "visit(7, {{ LOCAL }}, 9)",
                      "visit() { {{ LOCAL }} }", "visit() {{{ LOCAL }}}",
                      "visit() { {{ LOCAL }}; work() }", "visit() {{{ LOCAL }; work() }}"):
             check(call.replace("LOCAL", local), call.replace("LOCAL", marked))
+
+        # The return list keeps its own opener before either kind of block.
+        for result in ("{ LOCAL } -> x, 7 -> y }", "{{ LOCAL }} -> x, 7 -> y }"):
+            check("return { # 界\r\n " + result.replace("LOCAL", local),
+                  "return { # 界\n    " + result.replace("LOCAL", marked))
 
         before = "func rate(n:UInt64) -> UInt64 of { (0:UInt64) => read_fee(); (x:UInt64) => { effect @g("
         after = ") -> B {}; 1 } }"
@@ -281,9 +289,10 @@ def contracts(command, path):
         check("proc f(" + marker + "[arg P, # inside\n A -> P] # after\n action k" + tail + ") -> void {}",
               "proc f(∃[arg P, # inside\n        A -> P] # after\n    action k" + tail + ") -> void {}")
 
-    # Each inline and trailing body has its own marker site.
+    # Each body has its own marker site.
     bare = marked.replace("∃", "")
     for template in ("visit(() => {{ %s }}, () => {{ %s }}) {{ %s }}",
+                     "return {{ %s } -> x, {{ %s }} -> y }",
                      "init target(() => {{ %s }}, 7) {{ %s }}",
                      "outer(init target() (x) => {{ %s }}) (y) => {{ %s }}",
                      "wrap((((x) => {{ %s }}))) (y) => {{ %s }}",
@@ -327,6 +336,7 @@ def contracts(command, path):
                            ("visit(() => {{ " + bare + " }}, (x:) => {{ " + bare + " }})",
                             b'expected label "parameter type"'),
                            ("return { 7 }", b'expected "->"'),
+                           ("return {{ " + bare + " } -> x, a -> }", b'expected label "identifier"'),
                            ("return {{ " + bare + " }", b"unexpected end of input"),
                            ("visit() { {{ " + bare + " }}", b"unexpected end of input"),
                            ("return (init t() (x:) => {{ 7 }})", b'expected label "parameter type"'),
