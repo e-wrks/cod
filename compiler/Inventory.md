@@ -13,6 +13,49 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Return the selected publication or absence
+
+[The resolver](Discovery.cod#L301-L336) can return the result of
+[obtain](Discovery.cod#L226-L247) directly. Its nullable contract
+permits zero. A nonzero offset needs the controller of the actual
+`sources` input. The query can have the same link width in a
+different owner. See CoD v0.13.1 § [Establishing a callable result](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#establishing-a-callable-result).
+
+[Check the nullable recipient](checking/Sequence.cod#L1033-L1065)
+before comparing [product key and access](checking/Sequence.cod#L910-L931).
+For an [ordinary unplaced call](checking/Sequence.cod#L999-L1031),
+find the [selected formal](checking/Calls.cod#L1196-L1219)
+by its result binder and follow the actual argument to the
+[caller’s owner](checking/Locals.cod#L621-L635). The specialized
+path still requires the same borrowed input and written owner.
+The [pending call](Values.cod#L1083-L1122) retains the actual
+operands and failure path.
+
+At [b93d7477](https://github.com/e-wrks/cod/tree/b93d74774d82693ba872e0494a159e793586b1be)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `d9352c33` and cod `0a2b899d`.
+Both read all 137 sources including 24 pcl through EOF (2,512,438
+and 2,512,420 bytes), stopped at preparation with status 1 and
+wrote no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
+
+The [shortened reader](#supply-the-filename-array-to-discovery)
+kept the typed publication arm and a direct return from the
+resolver. Six saves per command passed 486 executions each.
+Instrumentation of the 32-bit programs passed 11,708 checks
+across packaged `-O0` and `-O2`. The two deliveries agreed
+with the expected zero or the exact offset of the notified
+`Reading` publication. Swapping the source and query formals,
+renaming the producer’s owner to `Store` or growing D before the
+return preserved the target. Refusing that growth prevented both
+deliveries. Refusing each allocation in turn left no live blocks.
+
+Changing the result owner, product, access or required presence
+withheld output. An extra local `Sources` in either owner also
+withheld, so those two cases say nothing about owner selection.
+The [local lookup](Discovery.cod#L228-L236), a request with an empty
+callback and the intact resolver in this shortened caller remained
+pending.
+
 ### Copy the saved path into the file query
 
 [Discovery](Discovery.cod#L338-L363) passes the immutable path
@@ -27,7 +70,7 @@ and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1
 [Expression arguments](checking/Scalars.cod#L611-L626) and
 [procedure arguments](checking/Locals.cod#L505-L508) now share
 the [fixed text lookup](checking/Locals.cod#L408-L439).
-[Check the branch declaration](checking/Sequence.cod#L1169-L1186)
+[Check the branch declaration](https://github.com/e-wrks/cod/blob/d9f4a9ec2e8d25238e6f4dcf60517f6e167b2520/compiler/checking/Sequence.cod#L1169-L1186)
 against its own [array receipt](checking/Regions.cod#L664-L675).
 [Preparation](Values.cod#L3485-L3545) uses the same counted
 [snapshot read](Values.cod#L4684-L4701) as an ordinary argument
