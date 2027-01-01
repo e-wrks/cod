@@ -2172,6 +2172,15 @@ func returned_borrow(scope:const Actions in N, supply:const CallInput in N) -> b
                     return case slot.input of { null -> false; _ -> true }
                 }
             }
+            if (read.operation_kind == (PendingCall:ValueAction)) {
+                case read.call of {
+                    null -> { return false }
+                    ref call:const Application in N -> {
+                        case call.member of { null -> { return false }; _ -> {} }
+                        return case read.target of { RequiredProduct -> true; _ -> false }
+                    }
+                }
+            }
             if (read.operation_kind != (ReadRecord:ValueAction)) return false
             return case read.loan of {
                 null -> false

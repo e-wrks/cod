@@ -160,7 +160,7 @@ func ordinary_inputs(ctx:Context in N, check:Checking in N, env:Environment in N
             case value.clause of {
                 null -> {}
                 _ -> {
-                    case product_call(ctx, check, env, value, false) of {
+                    case product_call(ctx, check, env, value) of {
                         null -> { return false }
                         ref call:const Application in N -> {
                             case call.destination of { null -> { return false }; _ -> {} }
@@ -224,15 +224,14 @@ func positional_call(ctx:Context in N, check:Checking in N, env:Environment in N
     }}, check, expr)
 }
 
-# A required result can go directly to a parameter or a return.
-# Both uses evaluate the call once without a local declaration.
-func product_call(ctx:Context in N, check:Checking in N, env:Environment in N, expr:const Expression in N, allow_absence:bool)
+# A required result can supply an argument or field directly.
+func product_call(ctx:Context in N, check:Checking in N, env:Environment in N, expr:const Expression in N)
     -> ptr const Application in N ∀[owner N] {
     if (!ordinary_call(ctx, check, env, expr)) return null in N
     case check.last_call of {
         null -> { return null in N }
         ref call:const Application in N -> {
-            case product_result(ctx, call, allow_absence) of { null -> { return null in N }; _ -> { return call } }
+            case product_result(ctx, call, false) of { null -> { return null in N }; _ -> { return call } }
         }
     }
 }
@@ -360,7 +359,7 @@ func assign_call(ctx:Context in N, check:Checking in N, env:Environment in N,
     case field_owner(env, dest.owner_input) of {
         null -> { return false }
         ref grant:const CallInput in N -> {
-            case product_call(ctx, check, env, expr, false) of {
+            case product_call(ctx, check, env, expr) of {
                 null -> { return false }
                 ref call:const Application in N -> {
                     case selected_result(call) of {
@@ -444,6 +443,23 @@ func assign_result(ctx:Context in N, check:Checking in N, env:Environment in N,
     }
 }
 
+# A fixed binding and a direct return select the same loan. A member
+# keeps its receiver as the first actual of that application.
+func loan_call(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
+    expr:const Expression in N) -> ptr const Application in N ∀[owner N] {
+    case expr.child of {
+        null -> { return null in N }
+        ref head:const Expression in N -> {
+            if (head.kind == (Field:ExpressionKind)) {
+                if (!member(ctx, check, names, env, expr, BindMember:MemberUse)) return null in N
+                return selected_member(check)
+            }
+        }
+    }
+    if (!ordinary_call(ctx, check, env, expr)) return null in N
+    return check.last_call
+}
+
 func fixed(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
     item:const Statement in N, outer:bool) -> bool ∀[owner N] {
     case names.text of {
@@ -462,19 +478,7 @@ func fixed(ctx:Context in N, check:Checking in N, env:Environment in N, names:co
     ptr producer:const Application in N = null
     case item.value of {
         null -> { return false }
-        ref value:const Expression in N -> {
-            val qualified <- case value.child of {
-                null -> false
-                ref head:const Expression in N -> head.kind == (Field:ExpressionKind)
-            }
-            if (qualified) {
-                if (!member(ctx, check, names, env, value, BindMember:MemberUse)) return false
-                producer = selected_member(check)
-            } else {
-                if (!ordinary_call(ctx, check, env, value)) return false
-                producer = check.last_call
-            }
-        }
+        ref value:const Expression in N -> { producer = loan_call(ctx, check, env, names, value) }
     }
     case producer of {
         null -> { return false }
@@ -1029,13 +1033,13 @@ func forwarded_return(ctx:Context in N, check:Checking in N, env:Environment in 
         }
     }
     if (expr.kind != (Call:ExpressionKind)) return false
-    case product_call(ctx, check, env, expr, true) of {
+    case loan_call(ctx, check, env, env.names, expr) of {
         null -> { return false }
         ref call:const Application in N -> {
-            case selected_result(call) of {
+            case product_result(ctx, call, true) of {
                 null -> { return false }
-                ref answer:const MethodType in N -> {
-                    case answer of {
+                ref answer:const CheckedValue in N -> {
+                    case answer.target of {
                         RequiredProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
                             return case receiving_role(ctx.result, key, readonly) of {
                                 null -> false
