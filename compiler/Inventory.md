@@ -13,6 +13,43 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Release lookahead on void exits
+
+[after_path](Parser.cod#L4790-L4806) returns before acquiring scratch
+when the request already has a selection. Otherwise it reads the next
+token from the path end. A separator or non-identifier can end the
+check early. Reaching the end of the procedure also succeeds.
+See CoD v0.13.1 [normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+
+[Preparation](Values.cod#L2262-L2276) admits void procedures with
+lexical storage, retaining the exclusions for handlers and deferred
+work in that combination. With a [held void result](ValueEmission.cod#L1403-L1410),
+initialize the answer to ordinary success. An explicit return still
+saves its result. [The drain](ValueEmission.cod#L1318-L1365) selects
+failure independently of that initial answer and releases acquired
+storage once. Builder storage has the earlier restrictions.
+
+At [d1d32fb0](https://github.com/e-wrks/cod/commit/d1d32fb0793b7f6fd1e549c50266ef9cd39a6e5b)
+the private 128-source observer advanced past a quoted path and an
+optional semicolon, read a one-token statement and retained the
+request adjacency check. On reaching the call to `before_statement`
+it set a marker on the request instead. The fallthrough (`2e28babd`),
+explicit return (`f46a9429`) and assertion after marking (`77abf690`)
+each passed 3,360 comparisons at packaged `-O0` and `-O2` combined.
+A second token allocation in the same scratch (`1e259134`) passed
+3,424. Both matching link widths, shared and separate input, moving
+storage and each failed reservation were checked, including release
+after a failed growth. No allocation for the lookahead occurred on
+the first return.
+
+Restoring the full request check stopped at 203 without output.
+Intact collection stopped at 184. The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `558149d2` and cod `1770fc3a` at packaged `-O2`. Both read
+137 sources including 24 pcl files through EOF (2,337,008 and
+2,336,990 bytes respectively), returned 1 pending preparation and
+produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+passed at both widths.
+
 ### Append the qualifications of a module statement
 
 For `A::f(); B::g();`, [qualify](Parser.cod#L1138-L1149) appends
