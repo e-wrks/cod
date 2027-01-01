@@ -13,6 +13,54 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Forward the draft through a supplied group
+
+[Bracket arguments](Parser.cod#L329-L337) use a draft passed
+through several procedures. In [a constructor](Parser.cod#L978-L991),
+`constructor_value` also returns an expression under the draft's
+owner. Reading the offset alone would lose the controller needed
+by [the result](Values.cod#L764-L785). See CoD v0.13.1
+[Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Regions.md#graph-edges-and-backing-movement).
+
+At [d06c7ee8](https://github.com/e-wrks/cod/commit/d06c7ee82413dd105054a255288b61c222e2f844)
+[forwarding](checking/Locals.cod#L644-L678) retains the original
+loan and identifies the immediate parameter. [Preparation](Values.cod#L4062-L4087)
+requires the same fixed loan, required product input and uniform
+width. It finds [that input's position](GroupCalls.cod#L195-L240)
+and reads the [unpacked slot](Values.cod#L3943-L3971) with its
+controller. A direct fixed declaration still uses its own entry.
+
+Two 129-source observers `d6084894` and `0f1d157b` prepared one
+width apiece. A shortened factory body called `value_brackets`
+with a shortened expression reader that made a leaf and started
+a chain for each name. The narrow variant used a private 32-bit
+ParseRun. With a spare draft before or after the parameter,
+changing the selected argument moved every chain to the other
+draft. At packaged `-O0` and `-O2`, 48,128 comparisons covered
+empty and repeated arguments, UTF-8, moving storage and each
+failed reserve. They checked both draft heads, previous links,
+argument tails, leaf bounds and publication.
+
+The wide observer also emitted `d9669977` with the original
+[factory probe](Parser.cod#L2026-L2051) and `make_exception`.
+The private driver entered one declaration, observed the lookahead
+answer and advanced. Other statement and declaration paths were
+shortened. The packaged `-O0` build passed 710 checks on sixteen
+inputs with shared or separate source and refusal at each reserve.
+These included `throw make exception E(make T(名), make T(x[y])).f`,
+a constructor without a suffix, causes and rejected prefixes.
+Restoring [request recovery](grammar/Selections.cod#L358-L381)
+in the bounded driver still stopped at [the reference argument](Values.cod#L2122-L2132)
+of `recover(failure)`.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `767fdf15` and cod `7ed35355`.
+Both read all 137 files including 24 pcl sources through EOF at
+2,440,250 and 2,440,232 bytes respectively. Both returned 1 at
+preparation without a successor. Both shortened protected saves
+passed at both widths.
+
 ### Discard the factory result after receiving the view
 
 [The factory probe](Parser.cod#L2038-L2051) needs the cursor after

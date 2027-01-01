@@ -3940,6 +3940,36 @@ func acquired_term(graph:Functions in G, facts:const Computation in N, arg:const
     }
 }
 
+# A result borrowing this input needs its controller binder too.
+# Read the parameter already unpacked for this exact group position.
+func supplied_parameter(graph:Functions in G, supply:const CallInput in N, input:const CallInput in N)
+    -> ptr Term in G ∀[owner G, const owner N] {
+    val position <- supply_position(supply, input, null in N, null in N, null in N)
+    if (position == 0:ComponentIndex) return null in G
+    ptr cursor:const LoanSlot in G = null
+    case graph.current of {
+        null -> { return null in G }
+        ref fn:const Function in G -> {
+            if (fn.result != (GroupResult:ResultForm)) return null in G
+            cursor = fn.captures
+        }
+    }
+    while (true) {
+        case cursor of {
+            null -> { return null in G }
+            ref slot:const LoanSlot in G -> {
+                if (slot.origin == (SuppliedSlot:LoanSource) && slot.index == position - 1:ComponentIndex) {
+                    const ref read = slot_read(graph, slot.binder)
+                    read.managed <- true
+                    return read
+                }
+                cursor = slot.next
+            }
+        }
+    }
+    return null in G
+}
+
 func actual_term(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, arg:const CallInput in N, edge:ByteLength, captured:bool)
     -> ptr Term in G ∀[owner G, const owner N] {
@@ -4034,8 +4064,18 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
                     null -> {}
                     ref loan:const RequiredLoan in N -> {
                         if (!captured && loan.lexical is not facts) {
-                            case arg.forwarded of { null -> {}; _ -> { return null in G } }
-                            if (edge == 0:ByteLength || graph.captured_edge != edge || !supplied_loan(supply, loan)) return null in G
+                            if (edge == 0:ByteLength || graph.captured_edge != edge) return null in G
+                            # A relay retains the original loan, but the supplying
+                            # activation passes its own parameter to the group.
+                            case arg.forwarded of {
+                                null -> { if (!supplied_loan(supply, loan)) return null in G }
+                                ref input:const CallInput in N -> {
+                                    if (arg.form != (RequiredLoanInput:InputForm) ||
+                                        input.form != arg.form || input.loan is not loan) return null in G
+                                    case product_role(input) of { null -> { return null in G }; _ -> {} }
+                                    return supplied_parameter(graph, supply, input)
+                                }
+                            }
                             from_supplier <- true
                         }
                     }
