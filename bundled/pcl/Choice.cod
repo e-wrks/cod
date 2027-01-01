@@ -17,7 +17,7 @@ export enum OptionalMatch:UInt8 { Present, Absent, Failed }
 export data RuleReturn { delivered:bool, outward:bool }
 
 func ordinary_return() -> ref RuleReturn in R ∀[owner R] {
-    return make RuleReturn in R { delivered <- false; outward <- true }
+    return make RuleReturn in R { delivered <- false; outward <- false }
 }
 
 export attempt
