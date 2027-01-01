@@ -16,6 +16,7 @@ using "./Spelling.cod" { named, copy_bytes }
 using "./TokenReader.cod" new_lexeme
 using "./Parser.cod" { collect_sites, new_unit, CaseSite }
 using "pcl/Diagnostics.cod" diagnostic_scratch
+using "./ConcreteContracts.cod" { ContractPart, ContractParts, mark_contracts }
 using "./ConcreteCases.cod" {
     CasePart, Parts, Boundaries, KeptEnds, CaseIndex, mark,
 }
@@ -29,6 +30,7 @@ using "./Grouping.cod" { Chain, Arguments, visit_calls }
 
 export TokenKind
 export CasePart
+export ContractPart
 export type Columns =: UInt64
 export type RevisionId =: UInt64
 export enum Gap:UInt8 { Adjacent, Space, Line, Blank }
@@ -80,7 +82,7 @@ data Preserved { past:ByteOffset, const ref extent:const Extent }
 # Base's price(s, s) still shows the method returning 11 when Adapter checks
 # its imported direct at 29. Never feed display data back into selection.
 export data Occurrence {
-    declaration_marker:bool,
+    declaration_marker:bool, contract:ContractPart,
     direct:CasePart, needs_terminator:bool, ptr preserved:const Preserved,
     site:ByteSpan, gap:Gap, form:Form, kind:TokenKind, supplied_head:bool, sum:SumPart,
     const ref snapshot:const Snapshot, before:ByteSpan, const ref extent:const Extent,
@@ -200,7 +202,7 @@ export func reconstruct(tree:const ConcreteTree in N, out:StringBuilder in R)
 
 data Cursor {
     at:ByteOffset, const ref snapshot:const Snapshot, const ref heads:const CallbackHeads,
-    const ref cases:const CaseIndex,
+    const ref cases:const CaseIndex, const ref contracts:const ContractParts,
 }
 
 # scan already found the next significant token. Only its leading trivia
@@ -250,7 +252,7 @@ func occurrence(cursor:Cursor in N, token:Lexeme in L)
     # are reserved. A comment still shares the following lexeme here.
     val declaration <- form == (Token:Form) && quantifier(source, token)
     const ref item = make Occurrence in N {
-        declaration_marker <- declaration
+        declaration_marker <- declaration; contract <- cursor.contracts[first]
         direct <- direct; preserved = preserved
         needs_terminator <- cursor.cases.boundaries[boundary] == 1
         supplied_head <- cursor.heads[first] == 1; sum <- Ordinary:SumPart
@@ -421,7 +423,10 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
         }
         return make Damaged in N { partial = partial }
     }
+    const ref contracts = make ContractParts(source.size, Ordinary:ContractPart) in N
+    mark_contracts(contracts, unit)
     const ref cursor = make Cursor in N {
+        contracts = contracts
         at <- 0:ByteOffset; snapshot = snapshot; heads = heads; cases = cases
     }
     const ref token = new_lexeme() where [here -> L]

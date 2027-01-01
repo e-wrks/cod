@@ -4,12 +4,13 @@ default {}
 using "cod/operators" { (==), (<), (+), (-) }
 using "compiler/Concrete.cod" {
     ConcreteTree, Occurrence, RevisionId, append_item, layout_extent, following, matches,
-    Columns, Extent, Gap, Form, SumPart, CasePart,
+    Columns, Extent, Gap, Form, SumPart, CasePart, ContractPart,
 }
 using "string/Builder.cod" StringBuilder
 using "bytes" Bytes
 using "compiler/Spelling.cod" text_bytes
 using "./Spacing.cod" between
+using "./Contracts.cod" contract_width
 using "./Cases.cod" { omit, case_gap }
 using "./Sums.cod" { SumLayout, sum_layout, sum_indent, sum_gap }
 
@@ -30,6 +31,8 @@ func required(item:const Occurrence in N) -> Columns ∀[const owner N] {
     const ref extent = layout_extent(item)
     val width <- extent.first
     if (item.direct == (Misplaced:CasePart)) return width
+    if (item.contract == (Written:ContractPart) || item.contract == (Insert:ContractPart) ||
+        item.contract == (Action:ContractPart)) return contract_width(item)
     if (item.declaration_marker) {
         # Count the emitted marker once for either input spelling.
         # A comment in the gap keeps its own occurrence and line break.
@@ -129,6 +132,10 @@ func emit(item:const Occurrence in N, layout:Layout in N, indent:Columns,
         out.append("∀")
         layout.column <- plus(layout.column, 1:Columns)
     } else {
+        if (item.contract == (Insert:ContractPart)) {
+            out.append("∃")
+            layout.column <- plus(layout.column, 1:Columns)
+        }
         append_item(item, out)
         if (extent.multiline) { layout.column <- extent.last }
         else { layout.column <- plus(layout.column, extent.first) }

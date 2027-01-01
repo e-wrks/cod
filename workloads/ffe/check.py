@@ -169,6 +169,54 @@ def generics(command, path):
         assert result.returncode == 1 and not result.stdout and finding in result.stderr, result
 
 
+def contracts(command, path):
+    def check(source, expected):
+        path.write_text(source)
+        round_trip(command, path, source, (expected + "\n").encode())
+
+    demand = "[arg P, A -> P] action k"
+    tail = ":[P -> B] in G"
+    canonical = "∃" + demand + tail
+    for marker in ("", "∃", "∃\n"):
+        written = marker + demand + tail
+        for outer in [
+            "proc f({}) -> void {{}}",
+            "proc f(here h({}) -> B) -> B {{}}",
+            "func Box(x:T) of {{ ({}) => {{}} }}",
+            "export knowhow Y[T] {{ proc f({}) -> B ∀[owner G] }}",
+            "effect @g({}) -> B {{}}",
+            "proc f() -> void {{ if (ok) {{ effect @g({}) -> B {{}} }} }}",
+        ]:
+            check(outer.format(written), outer.format(canonical))
+
+        # The inserted marker, the keyword and the parameter name count together.
+        for end in (100, 101):
+            head = "proc " + "界" * (end - len("proc (∃" + demand)) + "("
+            path.write_text(head + written + ") -> void {}")
+            result = invoke(command, path)
+            round_trip(command, path, head, result=result)
+            wanted = head + ("\n    " if end == 101 else "") + "∃" + demand
+            assert result.stdout.decode().startswith(wanted), result
+
+        check("proc f(" + marker + "[arg P, # inside\n A -> P] # after\n action k" + tail + ") -> void {}",
+              "proc f(∃[arg P, # inside\n        A -> P] # after\n    action k" + tail + ") -> void {}")
+
+    check("proc f(∃ # before\n " + demand + tail + ") -> void {}",
+          "proc f(∃ # before\n    " + demand + tail + ") -> void {}")
+    check("proc f([arg P,A->P]\naction\nk" + tail + ") -> B forall [view A,view B] {}"
+          "\nval y <- f(k) where [UInt64 -> A]",
+          "proc f(" + canonical + ") -> B ∀[view A, view B] {}\nval y <- f(k) where [UInt64 -> A]")
+    for source in ["val arg <- items[arg]", 'val s <- "[arg P, A -> P]" # ∃',
+                   "proc f(action k:[P -> B] in G) -> B { return k(x) }",
+                   "export cap X { export proc @f(x:T) -> B }"]:
+        check(source, source)
+    for source, reason in [("proc f(∃∃" + demand + tail + ") -> void {}", b'expected "["'),
+                           ("proc f([arg P, A -> P] x:T) -> void {}", b'action input')]:
+        path.write_text(source)
+        result = invoke(command, path)
+        assert result.returncode == 1 and not result.stdout and reason in result.stderr, result
+
+
 def focused(command, probe, work):
     path = work / "input.cod"
     original = "pair(  7   ,   # 界\r\r\n\t 7 ) \t# end\r".encode()
@@ -208,6 +256,11 @@ def focused(command, probe, work):
     sums(command, path)
     cases(command, path)
     generics(command, path)
+    contracts(command, path)
+    # The trusted seed can accept a reserved local name in an observer.
+    # Read these clients with the same production grammar they exercise.
+    for client in sorted((ROOT / "workloads/ffe").glob("*.cod")):
+        round_trip(command, client, client.name)
     header = "func rate(n:UInt64) -> UInt64 of { "
     for body in [
         "(0:UInt64) => read_fee(); (x:UInt64) => { x + 1:UInt64 }",

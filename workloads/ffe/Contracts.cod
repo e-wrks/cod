@@ -1,0 +1,113 @@
+"""The two parameters each bind P, with different source and result roles."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" { SourceBytes, ByteSpan }
+using "compiler/Syntax.cod" {
+    Unit, Routine, Parameter, HereInput, ArgumentDemand, ActionContract,
+}
+using "compiler/Concrete.cod" { RevisionId, ConcreteTree, parse_concrete, reconstruct }
+using "compiler/Spelling.cod" { named, text_bytes, same }
+using "string/Builder.cod" StringBuilder
+using "ffe/Format.cod" { FormatResult { Replacement, Preview, TooWide }, format }
+
+func qualification(demand:const ArgumentDemand in N, input:const SourceBytes in N,
+    written:bool, inner:bool) -> void ∀[const owner N] {
+    val marker <- demand.quantifier
+    assert marker.first == demand.extent.first
+    if (written) { assert named(input, marker.first, marker.past, "∃") }
+    else { assert marker.first == marker.past }
+    assert named(input, demand.argument.first, demand.argument.past, "P")
+    assert named(input, demand.arrow.first, demand.arrow.past, "->")
+    assert named(input, demand.target.first, demand.target.past, "P")
+    val from_type <- demand.source
+    if (inner) { assert named(input, from_type.first, from_type.past, "A") }
+    else { assert named(input, from_type.first, from_type.past, "C") }
+}
+
+func qualified(ptr arg:const Parameter in N, input:const SourceBytes in N, written:bool,
+    inner:bool) -> void ∀[const owner N] {
+    case arg of {
+        null -> { assert false }
+        ref formal:const Parameter in N -> {
+            case formal.next of { null -> {}; _ -> { assert false } }
+            case formal.demand of {
+                null -> { assert false }
+                ref demand:const ArgumentDemand in N -> {
+                    qualification(demand, input, written, inner)
+                }
+            }
+            case formal.contract of {
+                null -> { assert false }
+                ref contract:const ActionContract in N -> {
+                    val list <- contract.signature
+                    assert named(input, contract.arrow.first, contract.arrow.past, "->")
+                    if (inner) {
+                        assert named(input, formal.name.first, formal.name.past, "k")
+                        assert named(input, list.first, list.past, "[P -> B]")
+                    } else {
+                        assert named(input, formal.name.first, formal.name.past, "z")
+                        assert named(input, list.first, list.past, "[P -> D]")
+                    }
+                }
+            }
+        }
+    }
+}
+
+func scopes(routine:const Routine in N, input:const SourceBytes in N, inserted:bool)
+    -> void ∀[const owner N] {
+    case routine.parameters of {
+        null -> { assert false }
+        ref supplier:const Parameter in N -> {
+            case supplier.demand of { null -> {}; _ -> { assert false } }
+            case supplier.callback of {
+                null -> { assert false }
+                ref nested:const HereInput in N -> {
+                    qualified(nested.inputs, input, inserted, true)
+                }
+            }
+            qualified(supplier.next, input, true, false)
+        }
+    }
+}
+
+proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool)
+    -> ref const SourceBytes in N ∀[owner N] {
+    const ref errors = make StringBuilder()
+    case parse_concrete(input, id, errors) of {
+        null -> { assert false }
+        ref tree:const ConcreteTree in N -> {
+            const ref out = make StringBuilder()
+            reconstruct(tree, out)
+            const ref text = make String(out)
+            const ref exact = text_bytes(text) where [here -> W]
+            assert same(input, exact)
+            case tree.syntax.first of {
+                null -> { assert false }
+                ref routine:const Routine in N -> { scopes(routine, input, inserted) }
+            }
+            case format(tree) of {
+                Preview {} -> { assert false }
+                TooWide {} -> { assert false }
+                Replacement { val revision <-, const ref result = output } -> {
+                    assert revision == id
+                    return result
+                }
+            }
+        }
+    }
+    return input
+}
+
+export proc check_contracts() -> void {
+    const ref source = make StringBuilder()
+    source.append("proc combine(here nested([arg P, A -> P] action k:[P -> B] in G) -> B,\n")
+    source.append("    ∃[arg P, C -> P] action z:[P -> D] in G) -> D\n")
+    source.append("    ∀[view A, view B, view C, view D, const owner G] { return z(x) }")
+    const ref text = make String(source)
+    const ref input = text_bytes(text) where [here -> W]
+    const ref first = checked(input, 1:RevisionId, false)
+    const ref second = checked(first, 2:RevisionId, true)
+    assert same(first, second)
+}
