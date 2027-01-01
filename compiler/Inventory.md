@@ -13,6 +13,49 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Forward the received request
+
+[read_declarations](Parser.cod#L5098-L5114) calls
+`committed(request)` with the target it received. The matching
+arm in [read_request](grammar/Selections.cod#L358-L381) belongs
+to another activation. Its slot cannot serve as a local of this
+callback. See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+At [47fd18f5](https://github.com/e-wrks/cod/commit/47fd18f523c50469c48eccf1df5c7e862823b3fe)
+[checking](checking/Installations.cod#L174-L198) uses the current
+invocation parameter. It checks the [received target and rights](checking/Calls.cod#L896-L920)
+even if the original grant was stronger. The [owner witness](checking/Installations.cod#L227-L338)
+follows the same relay as the supplied group. Its role has a
+local spelling at the supplier. Only the [argument slot](checking/Installations.cod#L340-L364)
+provides the offset. [Preparation](GroupCalls.cod#L203-L220)
+retains a component for the supplied unary reference procedure.
+Each invocation still supplies its own argument.
+
+The private 129-source observer `bbced931` kept one declaration,
+the false factory answer and the forwarding call. It omitted
+`note_syntax` there and replaced the [discovery callback](Revision.cod#L190-L207)
+with a bounded full scope. Empty, field and path reads, a write
+through the argument, a reordered `pending` before `unit`, a
+double-brace relay and a failing receiver passed 92,400 checks
+at packaged `-O0` and `-O2`, both widths, moving storage and each
+refusal. The write changed the linked request. Receiver failure
+kept the prior publication and returned no normal answer. The
+[ordinary helper](#propagate-failure-from-a-request-callback)
+passed another 13,200 checks.
+
+In 39,600 further comparisons instrumentation at both callback
+entries confirmed the actual controller, offset, list links and
+both advanced counts on delivery, including a prior request.
+Neither callback ran on failure before publication. Restoring
+the syntax note or the discovery body separately still withheld
+output (203).
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `13dae8d0` and cod `044acd83`.
+Both read 137 files including 24 pcl through EOF (2,454,868 and
+2,454,850 bytes) and returned 1 at preparation without a
+successor. Both shortened protected saves passed at both widths.
+
 ### Propagate failure from a request callback
 
 The [request callback](Parser.cod#L5107-L5110) calls two
