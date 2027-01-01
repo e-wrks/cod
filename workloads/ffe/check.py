@@ -1,6 +1,7 @@
 """Check reconstruction, replacement, syntax and delivery with the actual seed-built clients."""
 
 from concurrent.futures import ThreadPoolExecutor
+from itertools import product
 import fcntl
 import os
 from pathlib import Path
@@ -124,6 +125,9 @@ def cases(command, path):
     kept_call = "audit(  ) { effect @g([arg P,A->P]action k:[P->B]in G)->B{} };"
     preview(kept_call + " ; true -> { audit() { " + local + " } }",
             "    " + kept_call + "\n    ; true -> { audit() { " + marked + " } }")
+    inline = "audit( () => {{ " + local + " }} );"
+    preview(inline + " ; true -> { audit(() => {{ " + local + " }}) }",
+            "    " + inline + "\n    ; true -> { audit(() => {{ " + marked + " }}) }")
     committed = "case x of { true -> { " + local + " } }"
     for suffix, reason in [("\nval bad <- ;", b"2:12: error"), ("\nmore(", b"unexpected end of input")]:
         path.write_text(committed + suffix)
@@ -229,6 +233,9 @@ def contracts(command, path):
                      "defer catch (e) { visit() (x) => {{ LOCAL }} }",
                      "visit() where [UInt64 -> A] (x) => { LOCAL }",
                      "outer() { inner() { LOCAL } }",
+                     "visit(7, (x:UInt64) => {{ LOCAL }}, 8)",
+                     "visit((x) => {{ LOCAL }} -> op, 7)",
+                     "visit(() => {{ LOCAL }},)",
                      "visit() { {{ LOCAL }}; work() }", "visit() {{{ LOCAL }; work() }}"):
             check(call.replace("LOCAL", local), call.replace("LOCAL", marked))
 
@@ -248,6 +255,18 @@ def contracts(command, path):
         check("proc f(" + marker + "[arg P, # inside\n A -> P] # after\n action k" + tail + ") -> void {}",
               "proc f(∃[arg P, # inside\n        A -> P] # after\n    action k" + tail + ") -> void {}")
 
+    # Two direct arguments and one trailing supplier have independent sites.
+    bare = marked.replace("∃", "")
+    expected = None
+    for first, second, last in product((bare, marked), repeat=3):
+        source = "visit(() => {{ " + first + " }}, () => {{ " + second + " }}) {{ " + last + " }}"
+        path.write_text(source)
+        result = invoke(command, path)
+        round_trip(command, path, source, expected, result)
+        if expected is None:
+            expected = result.stdout
+            assert expected.decode().count(canonical) == 3, result
+
     check("proc f(∃ # before\n " + demand + tail + ") -> void {}",
           "proc f(∃ # before\n    " + demand + tail + ") -> void {}")
     check("proc f([arg P,A->P]\naction\nk" + tail + ") -> B forall [view A,view B] {}"
@@ -259,6 +278,8 @@ def contracts(command, path):
         check(source, source)
     for source, reason in [("try { " + marked + " }", b"catch or finally after try"),
                            ("defer catch (e) { " + marked + " } finally {", b"unexpected end of input"),
+                           ("visit(() => {{ " + bare + " }}, (x:) => {{ " + bare + " }})",
+                            b'expected label "parameter type"'),
                            ("visit() (x:) => { " + marked + " }", b'expected label "parameter type"'),
                            ("visit() {{ " + marked + " }", b"unexpected end of input"),
                            ("proc f(∃∃" + demand + tail + ") -> void {}", b'expected "["'),

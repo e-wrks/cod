@@ -13,11 +13,11 @@ using "compiler/Spelling.cod" { named, text_bytes, same }
 using "compiler/Syntax.cod" {
     Unit, Routine, MethodArms, MethodArm, ArmBody { BracedMethod, BareMethod },
     MethodPattern, TypeAnnotation, TypeUse, Expression, Block, BlockForm,
-    CallbackLiteral, CallbackHead, CallbackParameter,
+    CallbackLiteral, CallbackHead, CallbackParameter, Argument, ExpressionKind,
 }
 using "ffe/Format.cod" { FormatResult { Replacement, Preview, TooWide }, format }
 
-enum Example:UInt8 { Two, One, Scope, Nested, Constructor }
+enum Example:UInt8 { Two, One, Scope, Nested, Constructor, Mixed }
 
 func annotation(ptr declared:const TypeAnnotation in N, bytes:const SourceBytes in N,
     missing:bool) -> void ∀[const owner N] {
@@ -65,6 +65,52 @@ func nested(outer:const CallSite in N, inner:const CallSite in N, bytes:const So
     supplied(inner, bytes, false, Group:BlockForm)
 }
 
+func inline_argument(ptr item:const Argument in N, bytes:const SourceBytes in N,
+    expected:const String in T, bounds:ByteSpan) -> ptr const Argument in N
+    ∀[const owner N, const owner T] {
+    case item of {
+        null -> { assert false }
+        ref arg:const Argument in N -> {
+            const ref expr = arg.value
+            assert expr.kind == (Callback:ExpressionKind)
+            assert bounds.first < expr.first && expr.past < bounds.past
+            case expr.literal of {
+                null -> { assert false }
+                ref literal:const CallbackLiteral in N -> {
+                    assert literal.body.form == (FullScope:BlockForm)
+                    assert expr.past == literal.body.past
+                    case literal.head of {
+                        null -> { assert false }
+                        ref head:const CallbackHead in N -> {
+                            val site <- head.parameters
+                            assert site.first == expr.first
+                            assert named(bytes, site.first, site.past, expected)
+                        }
+                    }
+                }
+            }
+            return arg.next
+        }
+    }
+    return null in N
+}
+
+func mixed(call:const CallSite in N, bytes:const SourceBytes in N) -> void ∀[const owner N] {
+    val bounds <- call.parentheses
+    case inline_argument(call.arguments, bytes, "(y)", bounds) of {
+        null -> { assert false }
+        ref middle:const Argument in N -> {
+            assert middle.value.kind == (Integer:ExpressionKind)
+            assert named(bytes, middle.value.first, middle.value.past, "7")
+            case inline_argument(middle.next, bytes, "(z)", bounds) of {
+                null -> {}
+                _ -> { assert false }
+            }
+        }
+    }
+    supplied(call, bytes, false, FullScope:BlockForm)
+}
+
 func compare(list:const MethodArms in N, call:const CallSite in N, bytes:const SourceBytes in N,
     example:Example) -> void ∀[const owner N] {
     assert named(bytes, list.keyword.first, list.keyword.past, "of")
@@ -87,6 +133,11 @@ func compare(list:const MethodArms in N, call:const CallSite in N, bytes:const S
         return
     }
     case call.next of { null -> {}; _ -> { assert false } }
+    if (example == (Mixed:Example)) {
+        case first.next of { null -> {}; _ -> { assert false } }
+        mixed(call, bytes)
+        return
+    }
     assert named(bytes, call.parentheses.first, call.parentheses.past, "()")
     if (example == (Two:Example)) {
         case call.trailing of { null -> {}; _ -> { assert false } }
@@ -205,6 +256,12 @@ export proc check_methods() -> void {
     callback.append("[arg P, A -> P] action k:[P -> B] in G) -> B {}; return x }} }")
     const ref supplied_body = make String(callback)
     round_trip(supplied_body, Scope:Example)
+    const ref actuals = make StringBuilder()
+    actuals.append("(_) => { visit((y) => {{ effect @g([arg P, A -> P] action k:[P -> B] in G)")
+    actuals.append(" -> B {} }}, 7, (z) => {{ effect @h([arg P, C -> P] action k:[P -> D] in G)")
+    actuals.append(" -> D {} }}) (x:UInt64) => {{ return x }} }")
+    const ref mixed_body = make String(actuals)
+    round_trip(mixed_body, Mixed:Example)
     round_trip("(_) => finish(apply(n) (x:UInt64) => { x + 1:UInt64 })", Nested:Example)
     # The semicolon or callback-bearing call ends exactly at column 100.
     round_trip(

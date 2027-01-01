@@ -132,11 +132,20 @@ as written. In `defer catch (e) { ... }` there is no protected group.
 Adding `{}` would register a delayed block with its own handlers and change which
 failures the catch sees. A deferred call supplies no handler list.
 
-For a [projected call](#format-one-revision), visit the statement list in
-`CallSite.trailing.body` after the syntax check. Damaged reads keep call
-sites too, so collecting a call alone cannot authorize layout. Each nested
-call supplies its own site. A call inside a misplaced statement still
-lies within the bytes copied verbatim for the preview.
+Visit [projected calls](#format-one-revision) after the syntax check.
+Damaged reads retain call sites too, so collecting a call alone cannot
+authorize layout. Each nested call supplies its own site. A call inside
+a misplaced statement still lies within the bytes copied verbatim for
+the preview.
+
+In `visit((y) => {{ ... }}, 7, (z) => {{ ... }}) (x) => {{ ... }}`,
+the [argument list](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults)
+retains the two inline literals with the integer between them. Walk
+`CallSite.arguments` in order. Only a direct `Callback` value supplies
+an inline body here. Visit its own literal's statement list, then keep
+walking past ordinary arguments. The separate `CallSite.trailing` supplies
+the third body. A nonempty `Expression.literal` alone would also pick up
+initializations and block values.
 
 Preserve the difference between `visit() { {{ ... }}; work() }` and
 `visit() {{{ ... }; work() }}`. Only the second callback itself opens a
@@ -147,8 +156,8 @@ Never insert a scope to make the installation legal.
 
 This walk cannot reach every expression. In `init target() { ... }` the
 [reader](../compiler/Parser.cod) stores the attachment on the
-`Initialization` expression itself. Inline callback arguments, calls outside
-the returned chains and a nested block used as a final value can also
+`Initialization` expression itself. A callback inside an extra pair of
+parentheses, calls outside the returned chains and a final block value can
 leave a local method's marker omitted. For example, the inner block in
 `visit() { {{ ... }} }` can supply an expression where the one before
 `; work()` above supplies a statement.

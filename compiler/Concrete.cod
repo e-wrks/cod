@@ -24,7 +24,7 @@ using "./grammar" with_progress
 using "./grammar/heads" quantifier
 using "./Syntax.cod" {
     Unit, Request, Statement, Block, CallbackLiteral, CallbackHead, Argument, CallClause,
-    TypeDeclaration, Variant,
+    TypeDeclaration, Variant, Expression, ExpressionKind,
 }
 using "./Grouping.cod" { Chain, Arguments, visit_calls }
 
@@ -365,15 +365,39 @@ func remember(calls:Calls in N, heads:CallbackHeads in N,
     }
 }
 
+# Initialization and block values can also carry a literal. Visit only
+# a callback supplied directly as this argument, without grouping a chain.
+func inline_contracts(parts:ContractParts in N, ptr first:const Argument in N)
+    -> void ∀[owner N] {
+    ptr cursor:const Argument in N = first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref arg:const Argument in N -> {
+                if (arg.value.kind == (Callback:ExpressionKind)) {
+                    case arg.value.literal of {
+                        null -> { assert false }
+                        ref literal:const CallbackLiteral in N -> {
+                            installations(parts, literal.body.body)
+                        }
+                    }
+                }
+                cursor = arg.next
+            }
+        }
+    }
+}
+
 # Damaged reads also keep call sites. Enter their statement lists for
 # layout only after the complete revision has passed the syntax check.
-func trailing_contracts(parts:ContractParts in N, ptr first:const CallSite in N)
+func call_contracts(parts:ContractParts in N, ptr first:const CallSite in N)
     -> void ∀[owner N] {
     ptr cursor:const CallSite in N = first
     while (true) {
         case cursor of {
             null -> { return }
             ref call:const CallSite in N -> {
+                inline_contracts(parts, call.arguments)
                 case call.trailing of {
                     null -> {}
                     ref literal:const CallbackLiteral in N -> {
@@ -457,7 +481,7 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
         return make Damaged in N { partial = partial }
     }
     mark_contracts(contracts, unit)
-    trailing_contracts(contracts, calls.first)
+    call_contracts(contracts, calls.first)
     const ref cursor = make Cursor in N {
         contracts = contracts
         at <- 0:ByteOffset; snapshot = snapshot; heads = heads; cases = cases
