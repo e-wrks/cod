@@ -13,6 +13,40 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Return the diagnostic method result
+
+One reader [keeps the bundle](Revision.cod#L148) while another
+[returns the method result](Revision.cod#L257) from the supplied
+body. Both require the selected method’s actual receiver, argument
+and result owner. See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+At [c2081fef](https://github.com/e-wrks/cod/commit/c2081fefb3e0984232a8f5fbd9b358fc584438d4)
+both use [one selection](checking/Sequence.cod#L446-L462).
+[Checking the return](checking/Sequence.cod#L1027-L1059) records the
+application once and compares the result key, access and owner role.
+[Preparation](Values.cod#L2160-L2191) admits that required member
+result in the directly supplied body. The method returns the selected
+offset. The existing progress call carries the controller independently.
+Placements and relayed suppliers remain separate.
+
+Private 129-source observer `087e1587` returned the
+[unsorted draft](#collect-the-diagnostic-history) through progress
+using the direct call (`bedbdb6a`) and a fixed local. Eleven modules
+passed 28,096 comparisons at packaged `-O0` and `-O2`, both owner
+widths and shared or separate input. The run followed an unrelated
+input in another owner or exchanged positions with the diagnostic.
+After saving twice, a terminal report selected the snapshot at 41
+while the working issue was at 73. Moving storage preserved the
+targets. Each refused reserve left the result untouched.
+Selecting the unrelated owner withheld output. Both callers with
+the actual sort still stopped at the assignment of its result.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `875b0e5c` and cod `4504430d`.
+Each read 137 sources including 24 pcl through EOF (2,466,556 and
+2,466,538 bytes), then returned 1 at preparation without a successor.
+Both shortened protected saves passed at both widths.
+
 ### Collect the diagnostic history
 
 [Finishing the module read](Revision.cod#L145-L149) needs a separate
