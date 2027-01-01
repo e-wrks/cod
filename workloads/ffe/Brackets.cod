@@ -5,6 +5,7 @@ using "bytes" { ByteOffset, ByteLength, (+) }
 using "cod/operators" { (==) }
 using "string/Builder.cod" StringBuilder
 using "pcl" ByteSpan
+using "compiler/Syntax.cod" { Argument, Expression, ExpressionKind }
 using "compiler/Concrete.cod" {
     RevisionId, ConcreteTree, PartialTree, ConcreteRead { Complete, MisplacedItems, Damaged },
     CallSite, BracketSite, read_concrete, brackets, replay_bytes,
@@ -61,6 +62,17 @@ func check_lists(read:const ConcreteRead in N, written:Written,
         case cursor of {
             null -> { assert seen_inner && seen_outer; return }
             ref site:const BracketSite in N -> {
+                case site.arguments of {
+                    null -> { assert false }
+                    ref item:const Argument in N -> {
+                        assert item.value.first == site.opening + 1:ByteLength
+                        if (site.opening == 5:ByteOffset) {
+                            assert item.value.kind == (Name:ExpressionKind)
+                            assert item.value.past == 9:ByteOffset
+                        } else { assert item.value.kind == (Ungrouped:ExpressionKind) }
+                        case item.next of { null -> {}; _ -> { assert false } }
+                    }
+                }
                 if (site.opening == 5:ByteOffset) {
                     assert !seen_inner
                     check_close(site.close, inner, written != (Neither:Written))
@@ -102,7 +114,52 @@ func single(read:const ConcreteRead in N, opening:ByteOffset) -> void ∀[const 
     }
 }
 
+# Empty brackets have no items. A leading comma leaves a missing value,
+# while a final comma after 7 contributes no further item.
+proc consecutive() -> void {
+    const ref input = text_bytes("table[][ , 7,]") where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(input, 124:RevisionId, errors)
+    case read of { Damaged {} -> {}; _ -> { assert false } }
+    const ref copy = replay_bytes(read) where [here -> R]
+    assert same(input, copy)
+    ptr cursor:const BracketSite in here = brackets(read)
+    val empty <- false
+    val damaged <- false
+    while (true) {
+        case cursor of {
+            null -> { assert empty && damaged; return }
+            ref site:const BracketSite in here -> {
+                case site.arguments of {
+                    null -> {
+                        assert !empty && site.opening == 5:ByteOffset
+                        check_close(site.close, 6:ByteOffset, true)
+                        empty <- true
+                    }
+                    ref gap:const Argument in here -> {
+                        assert !damaged && site.opening == 7:ByteOffset
+                        check_close(site.close, 13:ByteOffset, true)
+                        assert gap.value.kind == (MissingArgument:ExpressionKind)
+                        assert gap.value.first == 9:ByteOffset && gap.value.past == 9:ByteOffset
+                        case gap.next of {
+                            null -> { assert false }
+                            ref item:const Argument in here -> {
+                                assert item.value.kind == (Integer:ExpressionKind)
+                                assert item.value.first == 11:ByteOffset
+                                case item.next of { null -> {}; _ -> { assert false } }
+                            }
+                        }
+                        damaged <- true
+                    }
+                }
+                cursor = site.next
+            }
+        }
+    }
+}
+
 export proc check_brackets() -> void {
+    consecutive()
     nested("f(x[y[界)", Neither:Written, 9:ByteOffset, 9:ByteOffset)
     nested("f(x[y[界])", Inner:Written, 9:ByteOffset, 10:ByteOffset)
     nested("f(x[y[界]])", Both:Written, 9:ByteOffset, 10:ByteOffset)
