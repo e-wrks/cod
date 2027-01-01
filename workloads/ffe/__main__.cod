@@ -4,7 +4,7 @@ using "os" { argv, exit }
 using "./Methods.cod" check_methods
 using "./Lexical.cod" check_lexical
 using "./Brackets.cod" check_brackets
-using "./Initializer.cod" check_initializer
+using "./Initializer.cod" { check_initializer, check_boundaries }
 using "./Cases.cod" check_cases
 using "./Generics.cod" check_generics
 using "./Contracts.cod" check_contracts
@@ -118,6 +118,7 @@ check_methods()
 check_lexical()
 check_brackets()
 check_initializer()
+check_boundaries()
 check_cases()
 check_generics()
 check_contracts()

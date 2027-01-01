@@ -123,6 +123,31 @@ visible. Copy a controller and offset together for movable storage.
 Preserve the live slots of writable references and callbacks through
 their use. Only then pass the prepared inputs in formal order.
 
+### Forward a readonly array to a nullable result
+
+A [protected binding](Parsing.md#format-safe-parts-of-a-damaged-revision)
+can keep its exact bytes together with its statement and finding. An
+earlier interface offered a separate optional copy. This smaller caller
+exposes the same seed limitation with [copy_span](../compiler/Spelling.cod).
+
+```cod
+func copied(source:const SourceBytes in N, keep:bool)
+    -> ptr const SourceBytes in R ∀[const owner N, owner R] {
+    if (!keep) return null in R
+    const ref copy = copy_span(source, 0:ByteOffset, source.size) where [R -> S]
+    return copy
+}
+```
+
+With `keep` true the required readonly result of `copy_span` supplies
+the present pointer in R. Preserve [CoD v0.13.1 access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement)
+on that same target. At [d09ed8ea](https://github.com/e-wrks/cod/blob/d09ed8ea9c6ed67c19196ef0a4d86dd4ae8b851c/translator/src/CoD/Calls.hs#L2008-L2011)
+seed `bde5ba90` stopped at `wrong pointer result` when the caller received
+`copied(input, true) where [N -> R]` into `ptr output:const SourceBytes in N`.
+The nullable array return path expects a pointer or a writable array loan
+with allocation permission. Revisit this conversion when a caller needs
+that interface. The current optional binding has a required bytes field.
+
 ## Decide in CoD before generating C++
 
 Trust the validity of the input. For every admitted operation the

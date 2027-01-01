@@ -5,15 +5,16 @@ using "bytes" { ByteOffset, ByteLength, (+), (-) }
 using "cod/operators" { (==), (<) }
 using "std:text-storage" utf8_size
 using "string/Builder.cod" StringBuilder
-using "pcl" { ByteSpan, SourceBytes }
+using "pcl" { ByteSpan, SourceBytes, Diagnostic, UnexpectedKind, Expectation }
 using "compiler/Concrete.cod" {
     RevisionId, ConcreteRead { Complete, MisplacedItems, Damaged }, ConcreteTree, PartialTree,
-    read_concrete, replay_bytes, lexical, Lexical, PieceRole, TokenKind,
+    read_concrete, replay_bytes, lexical, Lexical, Piece, PieceRole, TokenKind,
+    ProtectedBinding, protected_binding,
 }
 using "compiler/Syntax.cod" {
     Unit, Routine, Statement, StatementKind, Transfer, Expression, ExpressionKind,
 }
-using "compiler/Spelling.cod" { named, text_bytes, same }
+using "compiler/Spelling.cod" { named, text_bytes, same, matches }
 using "./Lexical.cod" expect
 
 func neighbors(unit:const Unit in N, later:ByteOffset, bytes:const SourceBytes in N)
@@ -72,6 +73,31 @@ func middle(unit:const Unit in N, bytes:const SourceBytes in N, first:ByteOffset
     }
 }
 
+func withheld(read:const ConcreteRead in N) -> void ∀[const owner N] {
+    case protected_binding(read) of { null -> {}; _ -> { assert false } }
+}
+
+func fragment(read:const ConcreteRead in N, input:const SourceBytes in N,
+    first:ByteOffset, semi:ByteOffset, later:ByteOffset) -> void ∀[const owner N] {
+    case protected_binding(read) of {
+        null -> { assert false }
+        ref kept:const ProtectedBinding in N -> {
+            assert kept.site.first == 36:ByteOffset && kept.site.past == later
+            assert kept.statement.first == first && kept.statement.past == semi + 1:ByteLength
+            assert kept.missing.kind == (MissingInitializer:ExpressionKind)
+            assert kept.missing.first == semi && kept.missing.past == semi
+            const ref report = kept.finding
+            val correct <- report.expects_only(Label:Expectation, "initializer")
+            assert correct
+            assert kept.finding.unexpected == (UnexpectedBytes:UnexpectedKind)
+            assert kept.finding.offset == semi && kept.finding.unexpected_past == kept.statement.past
+            assert kept.following.site.first == later
+            assert named(input, later, kept.following.site.past, "proc")
+            assert matches(kept.bytes, input, 36:ByteOffset, later)
+        }
+    }
+}
+
 proc compare(line:const String in L, expected:ExpressionKind, ending:const String in E,
     long:bool) -> void ∀[const owner L, const owner E] {
     const ref source = make StringBuilder()
@@ -109,6 +135,9 @@ proc compare(line:const String in L, expected:ExpressionKind, ending:const Strin
         }
         MisplacedItems {} -> { assert false }
     }
+    if (expected == (MissingInitializer:ExpressionKind)) {
+        fragment(read, input, first, semi, later)
+    } else { withheld(read) }
     const ref view_sites = lexical(read)
     assert view_sites.revision == 61:RevisionId
     expect(view_sites, Whitespace:PieceRole, End:TokenKind, 36:ByteOffset, first)
@@ -129,4 +158,44 @@ export proc check_initializer() -> void {
     compare("val count   <-   ;", MissingInitializer:ExpressionKind, "\r\n", true)
     compare("val count <- 7;", Integer:ExpressionKind, "\r\n", false)
     compare("count = ;", MissingSource:ExpressionKind, "\r\n", false)
+}
+
+# Extra declarations may separate a binding from a routine. Only a
+# neighboring statement with its own committed edge can replace it here.
+proc boundary(text:const String in T, isolated:bool) -> void ∀[const owner T] {
+    const ref input = text_bytes(text) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(input, 62:RevisionId, errors)
+    case read of { Damaged {} -> {}; _ -> { assert false } }
+    const ref copy = replay_bytes(read) where [here -> R]
+    assert same(input, copy)
+    if (!isolated) { withheld(read); return }
+    const ref expected = text_bytes("\nval x <- ; # keep\n") where [here -> W]
+    check_isolated(read, input, expected)
+}
+
+func check_isolated(read:const ConcreteRead in N, input:const SourceBytes in N,
+    expected:const SourceBytes in N) -> void ∀[const owner N] {
+    case protected_binding(read) of {
+        null -> { assert false }
+        ref kept:const ProtectedBinding in N -> {
+            assert same(expected, kept.bytes)
+            assert matches(kept.bytes, input, kept.site.first, kept.following.site.first)
+            assert kept.site.past == kept.following.site.first
+        }
+    }
+}
+
+export proc check_boundaries() -> void {
+    boundary("proc a() {}\nval y <- 1;\nval x <- ; # keep\nproc b() {}", true)
+    boundary("proc a() {}\nval x <- ; # keep\nval z <- 2;\nproc b() {}", true)
+    boundary("proc a() {}\nval x <- ; # keep\nval z <- ;\nproc b() {}", false)
+    boundary("proc a() {}\nval x <- ; # keep\nproc b() { val y <- ; }", false)
+    boundary("proc a() {}\nval x <- ; # keep\nproc b() {", false)
+    boundary("proc a() {} val x <- ; # keep\nproc b() {}", false)
+    boundary("proc a() {}\nval x <- ; proc b() {}", false)
+    boundary("proc a() {}\nval x <- ; # keep\n# separate\nproc b() {}", false)
+    boundary("proc a() {}\n# separate\nval x <- ; # keep\nproc b() {}", false)
+    boundary("proc a() {}\nval x <- ; # keep\ndata Box {}\nproc b() {}", false)
+    boundary("proc a() {}\nval x <- ; # keep\n\"\"\"doc\"\"\"\nproc b() {}", false)
 }

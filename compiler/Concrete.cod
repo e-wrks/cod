@@ -14,6 +14,7 @@ using "./SourcePosition.cod" source_lines
 using "./Lexer.cod" { TokenKind, Lexeme, spells }
 using "./Spelling.cod" { named, copy_bytes }
 using "./ConcreteLexical.cod" { Piece, PieceRole, lexical_pieces }
+using "./ConcreteProtection.cod" { ProtectedBinding, protect_initializer }
 using "./TokenReader.cod" new_lexeme
 using "./Parser.cod" { collect_sites, new_unit, CaseSite }
 using "pcl/Diagnostics.cod" diagnostic_scratch
@@ -32,6 +33,7 @@ using "./Grouping.cod" { Chain, Arguments, visit_suffixes }
 export TokenKind
 export Piece
 export PieceRole
+export ProtectedBinding
 export CasePart
 export ContractPart
 export type Columns =: UInt64
@@ -125,6 +127,7 @@ export data ConcreteTree {
 # must retain written and rejected bytes as well as missing roles.
 # Keep separate gaps even when two missing closers share one byte offset.
 export data PartialTree {
+    ptr protected_binding:const ProtectedBinding,
     revision:RevisionId, const ref syntax:const Unit, ptr calls:const CallSite,
     const ref snapshot:const Snapshot,
 }
@@ -149,6 +152,14 @@ export func lexical(read:const ConcreteRead in N) -> ref const Lexical in N ∀[
 export func brackets(read:const ConcreteRead in N) -> ptr const BracketSite in N ∀[const owner N] {
     const ref snapshot = snapshot_of(read)
     return snapshot.brackets
+}
+
+export func protected_binding(read:const ConcreteRead in N)
+    -> ptr const ProtectedBinding in N ∀[const owner N] {
+    case read of {
+        Damaged { const ref parsed = partial } -> { return parsed.protected_binding }
+        _ -> { return null in N }
+    }
 }
 
 # Walk the partition even when recovery stopped before EOF. A UTF-8
@@ -438,14 +449,19 @@ func call_contracts(parts:ContractParts in N, ptr first:const CallSite in N)
     }
 }
 
+func completed(run:const ParseSession in P, source:const SourceBytes in N)
+    -> bool ∀[const owner P, const owner N] {
+    val success <- run.outcome == (ConsumedSuccess:ParseOutcome) ||
+        run.outcome == (EmptySuccess:ParseOutcome)
+    return success && run.state.offset == source.size
+}
+
 # collect_sites delivers closed lists after grammar and placement reports.
 # A committed arm can still contain recovered syntax. Only a complete
 # read or a placement-only preview can index parameter sites for layout.
 func intact(run:const ParseSession in P, source:const SourceBytes in N, cases:const CaseIndex in N)
     -> bool ∀[const owner P, const owner N] {
-    val success <- run.outcome == (ConsumedSuccess:ParseOutcome) ||
-        run.outcome == (EmptySuccess:ParseOutcome)
-    return success && run.state.offset == source.size &&
+    return completed(run, source) &&
         (run.state.registered == 0 || cases.placement_only)
 }
 
@@ -504,14 +520,19 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
             opening <- opening; close = close; next = snapshot.brackets
         }
     }, snapshot.chains)
+    ptr binding:const ProtectedBinding in N = null
     if (reports.size != 0) {
         reports.visit() (issue) => {
+            if (reports.size == 1 && completed(run.session, source)) {
+                binding = protect_initializer(unit, written.first, source, issue)
+            }
             val rendered <- render_diagnostic(errors, issue, source, lines)
             assert rendered
         }
     }
     if (!intact(run.session, source, cases)) {
         const ref partial = make PartialTree in N {
+            protected_binding = binding
             revision <- revision; syntax = unit; calls = calls.first; snapshot = snapshot
         }
         return make Damaged in N { partial = partial }
