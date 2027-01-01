@@ -1650,13 +1650,9 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                         }
                     }
                 }
-                case actions.result_build of {
+                case result_build(facts, item) of {
                     null -> {}
                     ref build:const ResultBuild in N -> {
-                        case actions.returned of {
-                            null -> { return false }
-                            ref returned:const Statement in N -> { if (item is not returned) return false }
-                        }
                         case build.anchor of {
                             null -> { if (result != (PlacedResult:ResultForm)) return false }
                             ref input:const CallInput in N -> {
@@ -2716,23 +2712,37 @@ func result_placement(facts:const Computation in N, call:const Application in N)
     }
 }
 
+# A direct make is local to one return. When checking the terminal
+# placement, an earlier arm cannot supply its construction.
+func returned_value(facts:const Computation in N, ptr item:const Statement in N)
+    -> ptr const CheckedValue in N ∀[const owner N] {
+    case item of {
+        null -> { return null in N }
+        ref site:const Statement in N -> {
+            case site.value of {
+                null -> { return null in N }
+                ref expr:const Expression in N -> { return fact(facts, expr) }
+            }
+        }
+    }
+}
+
+func result_build(facts:const Computation in N, ptr item:const Statement in N)
+    -> ptr const ResultBuild in N ∀[const owner N] {
+    case returned_value(facts, item) of {
+        null -> { return null in N }
+        ref value:const CheckedValue in N -> { return value.result_build }
+    }
+}
+
 func placed_receipt(actions:const Actions in N) -> bool ∀[const owner N] {
-    case actions.returned of {
+    case returned_value(actions.facts, actions.returned) of {
         null -> { return false }
-        ref item:const Statement in N -> {
-            case item.value of {
-                null -> { return false }
-                ref expr:const Expression in N -> {
-                    case fact(actions.facts, expr) of {
-                        null -> { return false }
-                        ref read:const CheckedValue in N -> {
-                            return case read.loan of {
-                                null -> false
-                                ref loan:const RequiredLoan in N -> result_placement(actions.facts, loan.source)
-                            }
-                        }
-                    }
-                }
+        ref read:const CheckedValue in N -> {
+            case read.result_build of { null -> {}; _ -> { return true } }
+            return case read.loan of {
+                null -> false
+                ref loan:const RequiredLoan in N -> result_placement(actions.facts, loan.source)
             }
         }
     }
@@ -2950,7 +2960,7 @@ func lexical_read(graph:Functions in G, facts:const Computation in N, arg:const 
             case loan.source.actions of {
                 null -> { return null in G }
                 ref source:const Actions in N -> {
-                    case source.result_build of {
+                    case result_build(source.facts, source.returned) of {
                         null -> { return null in G }
                         ref build:const ResultBuild in N -> {
                             if (!scalar_fields(build.fields.product)) return null in G
@@ -3655,11 +3665,7 @@ func checked_body(graph:Functions in G, entry:const ReachedText in N, call:const
             case actions.buffer of {
                 null -> {
                     if (result == (PlacedResult:ResultForm)) {
-                        case actions.returned of { null -> { return null in G }; _ -> {} }
-                        case actions.result_build of {
-                            null -> { if (!placed_receipt(actions)) return null in G }
-                            _ -> {}
-                        }
+                        if (!placed_receipt(actions)) return null in G
                     }
                 }
                 ref buffer:const ArrayAllocation in N -> {

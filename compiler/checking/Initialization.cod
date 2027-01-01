@@ -5,10 +5,10 @@ using "cod/operators" (==)
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" named
 using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, Member, FieldMode }
-using "./../Formation.cod" { ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, LocalUse, links_to, same_key }
+using "./../Formation.cod" { DefinitionKey, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, LocalUse, links_to, same_key }
 using "./../formation" { FormalInput, ArrayShape, octets, MethodType { ArrayReference, ArrayType, NullableProduct, RequiredProduct, ProductType } }
 using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
-using "./Locals.cod" { Environment, loan_anchor, field_owner, bound_value, fixed_input, record_at }
+using "./Locals.cod" { Environment, loan_anchor, field_owner, bound_value, fixed_at, fixed_input, record_at }
 using "./Entries.cod" { Checking, allocator }
 using "./Scalars.cod" { Context, checked_operand, record, save_value, word_product, word_pair, cell_literal }
 using "./Records.cod" selected_product
@@ -358,9 +358,31 @@ func read_record(ctx:Context in N, env:Environment in N, build:const RecordBuild
     return read
 }
 
+# The receiving role is checked by the caller. A fixed reference
+# retains the selected target when copied to a slot or returned.
+export func read_loan(ctx:Context in N, env:Environment in N, loan:const RequiredLoan in N,
+    expr:const Expression in N, key:const DefinitionKey in N, limited:bool, target_type:const MethodType in N)
+    -> bool ∀[owner N] {
+    case selected_result(loan.source) of {
+        null -> { return false }
+        ref result:const MethodType in N -> {
+            case result of {
+                RequiredProduct { const ref target = product, val readonly <-, } -> {
+                    if (!same_key(target, key) || (readonly && !limited)) return false
+                }
+                _ -> { return false }
+            }
+        }
+    }
+    if (!bound_value(env, loan.declaration, expr)) return false
+    const ref read = record(ctx, expr, ReadRecord:ValueAction, target_type)
+    read.loan = loan
+    return true
+}
+
 # Both operands remain attached to their own expressions. The selected
 # construction determines the source, independently of the old field.
-# A local pointer can receive a new allocation, an earlier make,
+# A local pointer can receive a new allocation, an earlier make or call,
 # a matched target or a link from it. Only the first can grow here.
 export func assign_local(ctx:Context in N, check:Checking in N, env:Environment in N,
     dest:const ProductReceipt in N, left:const Expression in N, expr:const Expression in N)
@@ -373,6 +395,18 @@ export func assign_local(ctx:Context in N, check:Checking in N, env:Environment 
                 case env.current of {
                     null -> { return false }
                     ref use:const LocalUse in N -> {
+                        case fixed_at(env.loan, use.binder) of {
+                            null -> {}
+                            ref loan:const RequiredLoan in N -> {
+                                case dest.owner_input of {
+                                    null -> { return false }
+                                    ref owner_input:const CallInput in N -> {
+                                        if (!shares_owner(ctx, loan_anchor(loan), owner_input)) return false
+                                    }
+                                }
+                                return read_loan(ctx, env, loan, expr, dest.slot.target, dest.slot.readonly, place.target)
+                            }
+                        }
                         case record_at(env.records, use.binder) of {
                             null -> { return false }
                             ref build:const RecordBuild in N -> {

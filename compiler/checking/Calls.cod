@@ -88,6 +88,7 @@ export data SumBuild {
     const ref selected:const SumCase, ptr first:FieldWrite,
 }
 export data CheckedValue {
+    ptr result_build:const ResultBuild,
     ptr invocation:const BodyInvocation,
     ptr bits:const Initializers, ptr variant:const SumBuild,
     const ref expression:const Expression, operation_kind:ValueAction, const ref target:const MethodType,
@@ -291,7 +292,6 @@ export data Actions {
     ptr components:const ViewReturn,
     ptr borrowed:const ViewReceipt, ptr installed:const ViewInstallation,
     ptr delayed:const Statement,
-    ptr result_build:const ResultBuild,
     ptr initialization:const Initializers, ptr invocations:BodyInvocation,
     ptr acquired:const Acquisition,
     ptr records:const RecordBuild,
