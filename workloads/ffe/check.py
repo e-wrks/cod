@@ -200,11 +200,18 @@ def contracts(command, path):
             "proc f({}) -> void {{}}",
             "proc f(here h({}) -> B) -> B {{}}",
             "func Box(x:T) of {{ ({}) => {{}} }}",
+            "func F(n:T) of {{ (x:T) => {{ effect @g({}) -> B {{}}; n <- x }} }}",
+            "func f(n:T) -> B of {{ (_) => {{ effect @g({}) -> B {{}}; n }} }}",
+            "func f(n:T) -> B of {{ (_) => {{{{ effect @g({}) -> B {{}}; n }}}} }}",
             "export knowhow Y[T] {{ proc f({}) -> B ∀[owner G] }}",
             "effect @g({}) -> B {{}}",
             "proc f() -> void {{ if (ok) {{ effect @g({}) -> B {{}} }} }}",
         ]:
             check(outer.format(written), outer.format(canonical))
+
+        before = "func rate(n:UInt64) -> UInt64 of { (0:UInt64) => read_fee(); (x:UInt64) => { effect @g("
+        after = ") -> B {}; 1 } }"
+        check(before + written + after, before + "\n            " + canonical + after)
 
         # The inserted marker, the keyword and the parameter name count together.
         for end in (100, 101):
