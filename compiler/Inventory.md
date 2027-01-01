@@ -13,6 +13,48 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Visit each sorted diagnostic through a fixed bundle
+
+[The visitor](../bundled/pcl/DiagnosticBundles.cod#L137-L152)
+passes the diagnostic inside each entry. A different diagnostic
+at the same byte cannot replace it. [Project analysis](Project.cod#L74-L96)
+supplies the parameter after the call's parentheses. See CoD v0.13.1
+[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+At [bc1346bd](https://github.com/e-wrks/cod/commit/bc1346bd9abcd3468de4886ef2fcbf0df8e07f48)
+a [trailing member callback](Entry.cod#L232-L255) with a written
+head uses the [positional parameter scope](Entry.cod#L87-L116).
+The [member call](checking/Entries.cod#L518-L543) keeps its receiver
+first and [supplies the group](checking/Entries.cod#L685-L706)
+before the other explicit arguments. When the receiver is a
+fixed result, [checking](checking/Installations.cod#L232-L281)
+finds that exact loan among the saved declarations and requires
+its owner to resolve to a formal of the supplier. The [received
+parameter](checking/Installations.cod#L346-L372) keeps the selected
+access and the actual matched slot. Single braces remain limited
+to [ordinary fallthrough](#propagate-failure-from-a-request-callback).
+
+Private 129-source observer `43d8fb73` extended the
+[complete sort](#merge-diagnostic-entries-in-stable-order)
+with the unedited visitor. Thirteen modules passed 87,104 checks
+at packaged `-O0` and `-O2` across both widths, shared and separate
+input, moving storage and refusal at each reserve. Callback entry
+observations matched the owner and every diagnostic offset in order,
+including equal source positions, a terminal copy and an extra
+allocation after saving the bundle. Positional and trailing bodies
+agreed. A full body wrote the last visited offset to the live issue.
+A failing assertion in the body or a helper skipped all later entries.
+A second parameter, an explicit annotation, a single-brace return,
+local declaration or field write each withheld output (203).
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `47e744ed` and cod `000f9302`. Both read
+137 sources including 24 pcl through EOF (2,475,376 and 2,475,358
+bytes) and returned 1 at preparation without a successor. Both
+shortened protected saves passed at both widths. The local acquisition
+in `analyze` and its complete rendering callback remain separate.
+
 ### Merge diagnostic entries in stable order
 
 The [merge](../bundled/pcl/DiagnosticBundles.cod#L30-L74) compares

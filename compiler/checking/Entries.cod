@@ -522,7 +522,12 @@ export func member_invocation(here prepare(ref inputs:CallInputs in N, ref recei
     case expression.clause of { null -> {}; _ -> { return stop(check, expression) } }
     case expression.literal of {
         null -> {}
-        ref literal:const CallbackLiteral in N -> { if (literal.body.form != (FullScope:BlockForm)) return stop(check, expression) }
+        ref literal:const CallbackLiteral in N -> {
+            case literal.head of {
+                null -> { if (literal.body.form != (FullScope:BlockForm)) return stop(check, expression) }
+                _ -> {}
+            }
+        }
     }
     case expression.child of {
         null -> { return stop(check, expression) }
@@ -685,7 +690,8 @@ export func trailing(check:Checking in N, inputs:CallInputs in N, expression:con
             case check.env of {
                 null -> { return stop(check, expression) }
                 ref env:const Environment in N -> {
-                    if (body.body.form == (FullScope:BlockForm)) {
+                    val headed <- case body.head of { null -> false; _ -> true }
+                    if (headed || body.body.form == (FullScope:BlockForm)) {
                         if (!supplied(check, inputs, expression)) return stop(check, expression)
                     } else {
                         const ref input = supply(inputs, expression, SuppliedBody:InputForm)

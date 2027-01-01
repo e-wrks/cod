@@ -229,11 +229,37 @@ func forwarded_input(relay:const Application in N, input:const CallInput in N)
     return null in N
 }
 
+# A fixed receiver can lend a field to the callback. Check the
+# actual loan retained at supply, independently of the field offset.
+func receiver_owner(body:const CallInput in N, anchor:const CallInput in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    if (anchor.form != (RequiredLoanInput:InputForm)) return null in N
+    case body.captured of {
+        null -> { return null in N }
+        ref saved:const CapturedSlots in N -> {
+            case anchor.loan of {
+                null -> {}
+                ref loan:const RequiredLoan in N -> {
+                    case loan.declaration.binding of {
+                        null -> {}
+                        ref site:const ByteSpan in N -> {
+                            if (fixed_at(saved.loan, site) is loan) return loan_anchor(loan)
+                        }
+                    }
+                }
+            }
+            return null in N
+        }
+    }
+}
+
 func supplied_owner(facts:const Computation in N, body:const CallInput in N, anchor:const CallInput in N)
     -> ptr const CallInput in N ∀[const owner N] {
     case body.relay of {
         null -> {
-            case anchor.forwarded of {
+            ptr origin:const CallInput in N = anchor.forwarded
+            case origin of { null -> { origin = receiver_owner(body, anchor) }; _ -> {} }
+            case origin of {
                 null -> { return null in N }
                 ref source:const CallInput in N -> {
                     case formal(facts, source) of { null -> { return null in N }; _ -> {} }

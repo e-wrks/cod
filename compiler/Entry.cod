@@ -230,21 +230,28 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
         }
     }
     case value.literal of {
-        null -> {}
+        null -> { return true }
         ref supplied:const CallbackLiteral in N -> {
-            if (value.kind == (Call:ExpressionKind) && supplied.body.form == (FullScope:BlockForm)) {
-                case supplied.head of { null -> {}; _ -> { return stop(names, value.first, value.past) } }
+            if (value.kind != (Call:ExpressionKind)) return stop(names, value.first, value.past)
+            # A trailing member callback binds its parameter in the
+            # same scope as the positional spelling.
+            case supplied.head of {
+                null -> {}
+                _ -> {
+                    case value.child of {
+                        null -> {}
+                        ref callee:const Expression in N -> {
+                            if (callee.kind == (Field:ExpressionKind)) return callback(names, scope, source, locals, value)
+                        }
+                    }
+                    return stop(names, value.first, value.past)
+                }
+            }
+            if (supplied.body.form == (FullScope:BlockForm)) {
                 const ref body = supplied_names(names, value)
                 statements(body, scope, source, locals, true, supplied.body.body):void
                 return true
             }
-        }
-    }
-    case value.literal of {
-        null -> { return true }
-        ref supplied:const CallbackLiteral in N -> {
-            if (value.kind != (Call:ExpressionKind)) return stop(names, value.first, value.past)
-            case supplied.head of { null -> {}; _ -> { return stop(names, value.first, value.past) } }
             return statements(names, scope, source, locals, false, supplied.body.body)
         }
     }
