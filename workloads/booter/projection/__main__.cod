@@ -1,4 +1,0 @@
-using "os" exit
-using "./Emit.cod" run
-val status <- run()
-exit(status)

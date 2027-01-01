@@ -243,7 +243,6 @@ when a parser needs to try a closing rule and checkpoint each advancing item.
 ## Unicode data
 
 [Characters.cod](Characters.cod) uses the [Unicode 18.0.0 profile](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Source.md#unicode-names-and-operator-characters).
-The same packed data supplies [the Lean seed](../../Seed/CharacterData.lean).
 The [generator](../../workloads/unicode/generate.py) checks the SHA-256
 digests of [DerivedCoreProperties.txt](https://www.unicode.org/Public/18.0.0/ucd/DerivedCoreProperties.txt)
 and [extracted/DerivedGeneralCategory.txt](https://www.unicode.org/Public/18.0.0/ucd/extracted/DerivedGeneralCategory.txt).
