@@ -77,6 +77,17 @@ export func placement(ctx:const Context in N, env:const Environment in N, expr:c
     }
 }
 
+# An inline field supplies its value. A stored link to the
+# same product supplies a target and needs its own owner check.
+func pair_source(value:const CheckedValue in N) -> bool ∀[const owner N] {
+    if (copy_source(value)) return true
+    if (value.operation_kind != (ReadField:ValueAction)) return false
+    return case value.projection of {
+        null -> false
+        ref field:const Projection in N -> field.field.declaration.mode == (Plain:FieldMode)
+    }
+}
+
 func inline_value(ctx:Context in N, check:Checking in N, env:Environment in N,
     write:FieldWrite in N) -> bool ∀[owner N] {
     case write.field.target of {
@@ -85,7 +96,7 @@ func inline_value(ctx:Context in N, check:Checking in N, env:Environment in N,
                 case checked_operand(ctx, check, env, write.input.value) of {
                     null -> { return false }
                     ref value:const CheckedValue in N -> {
-                        if (!copy_source(value) || !word_pair(ctx.entry, value.target)) return false
+                        if (!pair_source(value) || !word_pair(ctx.entry, value.target)) return false
                         case value.target of {
                             ProductType { const ref actual = product } -> { if (!same_key(expected, actual)) return false }
                             _ -> { return false }
