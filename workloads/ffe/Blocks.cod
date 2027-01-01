@@ -8,7 +8,7 @@ using "pcl" { SourceBytes, Expectation, UnexpectedKind, Diagnostic }
 using "compiler/Concrete.cod" {
     RevisionId, ConcreteRead { Damaged }, PartialTree, read_concrete, replay_bytes, lexical,
     Lexical, Piece, PieceRole, TokenKind, ProtectedStatement, protected_statement,
-    ProtectedSection, ProtectedLayout, protected_layout, Occurrence,
+    ProtectedSection, ProtectedLayout, protected_layout, Occurrence, Form,
 }
 using "compiler/Syntax.cod" {
     Unit, Routine, Block, BlockForm, Statement, StatementKind, Expression, ExpressionKind,
@@ -392,6 +392,21 @@ func check_copy(section:const ProtectedSection in N, span:const SourceBytes in W
         null -> { assert false }
         ref child:const Occurrence in N -> {
             assert child.site.first == kept.site.past && child.site.past == kept.following.site.past
+            case kept.statement.next of {
+                null -> {
+                    assert child.form == (Close:Form)
+                    assert child.site.past == child.site.first + 1:ByteLength
+                    assert kept.statement.past == semi + 1:ByteLength
+                    case kept.block of {
+                        null -> { assert false }
+                        ref group:const Block in N -> {
+                            assert group.past == child.site.past
+                            last_item(group, kept.statement.first)
+                        }
+                    }
+                }
+                _ -> { assert child.form != (Close:Form) }
+            }
         }
     }
     case kept.block of {
@@ -440,6 +455,29 @@ func render(read:const ConcreteRead in N, span:const SourceBytes in W, id:Revisi
     return copy
 }
 
+proc compare_layout(source:const StringBuilder in S, result:const StringBuilder in T,
+    original:const String in U, span:const StringBuilder in V, open:ByteOffset, edge:ByteOffset,
+    next_edge:ByteOffset) -> void ∀[const owner S, const owner T, const owner U, const owner V] {
+    const ref revised = make String(span)
+    const ref text = make String(source)
+    const ref expected = make String(result)
+    const ref input = text_bytes(text) where [here -> W]
+    const ref before = text_bytes(original) where [here -> W]
+    const ref after = text_bytes(revised) where [here -> W]
+    const ref wanted = text_bytes(expected) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(input, 92:RevisionId, errors)
+    const ref once = render(read, before, 92:RevisionId, open, edge)
+    assert same(once, wanted)
+    const ref next = read_concrete(once, 93:RevisionId, errors)
+    const ref twice = render(next, after, 93:RevisionId, 9:ByteOffset, next_edge)
+    assert same(once, twice)
+    case protected_layout(read) of {
+        null -> { assert false }
+        ref parts:const ProtectedLayout in here -> { check_copy(parts.first, before, open, edge) }
+    }
+}
+
 # The second read owns any extra break and margin placed after the
 # original gap. Exercise the return from the group to another routine.
 proc resume(head:const String in T, open:ByteOffset, initial:bool, spaces:UInt64, wide:bool)
@@ -479,27 +517,32 @@ proc resume(head:const String in T, open:ByteOffset, initial:bool, spaces:UInt64
     }
     source.append("\n   work(   7  );\n     }\n proc  after( ){ }")
     result.append("\n    work(7);\n}\nproc after() {}\n")
-    const ref revised = make String(span)
-    const ref text = make String(source)
-    const ref expected = make String(result)
-    const ref input = text_bytes(text) where [here -> W]
-    const ref before = text_bytes(original) where [here -> W]
-    const ref after = text_bytes(revised) where [here -> W]
-    const ref wanted = text_bytes(expected) where [here -> W]
-    const ref errors = make StringBuilder()
-    const ref read = read_concrete(input, 92:RevisionId, errors)
-    const ref once = render(read, before, 92:RevisionId, open, edge)
-    assert same(once, wanted)
-    const ref next = read_concrete(once, 93:RevisionId, errors)
-    const ref twice = render(next, after, 93:RevisionId, 9:ByteOffset, next_edge)
-    assert same(once, twice)
-    case protected_layout(read) of {
-        null -> { assert false }
-        ref parts:const ProtectedLayout in here -> { check_copy(parts.first, before, open, edge) }
-    }
+    compare_layout(source, result, original, span, open, edge, next_edge)
+}
+
+# The copy ends before the brace. At 100 spaces only the first
+# pass appends LF. The next revision includes that LF in the copy.
+proc closing(spaces:UInt64) -> void {
+    const ref span = make StringBuilder()
+    span.append("\r\n val x  <- ; # }; 界\r\n")
+    for (i in 0:UInt64 .. spaces) { span.append(" ") }
+    const ref original = make String(span)
+    const ref source = make StringBuilder()
+    source.append("proc   f( )  {\n val  a  <-    1;")
+    source.append(span)
+    source.append("}\n   proc  after( ){ }")
+    const ref result = make StringBuilder()
+    result.append("proc f() {\n    val a <- 1;")
+    if (spaces == 100) { span.append("\n") }
+    result.append(span)
+    result.append("}\nproc after() {}\n")
+    compare_layout(source, result, original, span, 13:ByteOffset, 32:ByteOffset, 26:ByteOffset)
 }
 
 export proc check_blocks() -> void {
+    closing(0)
+    closing(99)
+    closing(100)
     resume("proc   f( )  {", 13:ByteOffset, false, 97, false)
     resume("proc   f( )  {", 13:ByteOffset, false, 98, false)
     resume("proc   f( )  {", 13:ByteOffset, false, 5, true)
