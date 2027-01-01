@@ -157,7 +157,7 @@ func adjacent(left:const ProtectedStatement in N, item:const Statement in N)
     case left.statement.next of {
         null -> { return false }
         ref next:const Statement in N -> {
-            return next.first == item.first && next.past == item.past
+            return next is item
         }
     }
 }
@@ -205,7 +205,7 @@ func interior(block:const Block in N, item:const Statement in N, first:ByteOffse
             case block.last of {
                 null -> { return false }
                 ref last:const Statement in N -> {
-                    if (last.first != item.first || last.past != item.past) return false
+                    if (last is not item) return false
                 }
             }
             if (following.site.past != block.past || following.kind != (Delimiter:TokenKind) ||
@@ -223,10 +223,10 @@ func interior(block:const Block in N, item:const Statement in N, first:ByteOffse
         case cursor of {
             null -> { return false }
             ref member:const Statement in N -> {
-                if (member.first == item.first) {
+                if (member is item) {
                     # An adjacent fragment starts at this very token.
                     # Its predecessor already verified and copied the gap.
-                    return member.past == item.past && (shared || edge == first)
+                    return shared || edge == first
                 }
                 edge <- member.past
                 cursor = member.next

@@ -141,13 +141,13 @@ errors or the validity of the enclosing construct.
 must follow from the revision and committed CST alone. Diagnostics
 may be suppressed, relabeled, regrouped, reordered or rendered differently
 for each client. None may select a span, authorize a join or substitute
-for missing syntax. The [reader](../compiler/Concrete.cod) now enumerates
-statement gaps before visiting the bundle. Each copy keeps the syntax
-that owns it. A separate list retains the input messages after the
-session retires. During migration, an unmatched report, placement
-registration and parse completion can still affect eligibility.
-Retire the separate enumeration as the ordinary traversal gains
-the local structure needed to decide before emitting a fragment.
+for missing syntax. The [reader](../compiler/Concrete.cod) checks ordinary and protected
+layouts through the same [block traversal](Parsing.md#keep-damage-on-its-grammatical-owner).
+Each copy keeps the syntax that owns it. A separate list retains the
+input messages after the session retires. During migration, an
+unmatched report, placement registration and parse completion can
+still affect eligibility. An unmatched committed payload also vetoes
+publication, even when its report is absent.
 An index for looking up an occurrence must never become an
 independent authority on which children are missing.
 

@@ -8,7 +8,7 @@ None.
 
 ### Dev
 
-- **In progress** `ffe` — Layout now borrows each [written piece](design/Parsing.md#use-piece-as-the-written-leaf) and checks protected joins by identity. Grammar lookahead still scans bytes. Next use the [shared block](design/Parsing.md#keep-damage-on-its-grammatical-owner) to preserve an unfinished binding in a callback while formatting its neighbors.
+- **In progress** `ffe` — The [shared block walk](design/Parsing.md#keep-damage-on-its-grammatical-owner) formats both calls around an unfinished binding in a callback, catch, case arm or branch. An unverified join still withholds the whole result. Next replace the temporary block lookup with direct containment and retire the [remaining guards](design/Parsing.md#derive-protection-from-committed-syntax) as the grammar retains their evidence.
 - **Planned** `pcl` — [One input cursor per session](design/Parsing.md#read-tokens-with-one-session-cursor). The reader still refreshes token scratch after a comma. Check whole-token selection, retry and committed recovery over shared leaves while retaining byte clients.
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
 - **In progress** `prod-compiler` — Return the [module diagnostic bundle](compiler/Revision.cod#L130-L166) through the installed progress scope. Preserve the supplied target and its owner on success and withhold delivery on failure.
