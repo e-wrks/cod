@@ -113,6 +113,8 @@ export func value_contracts(parts:ContractParts in N, value:const Expression in 
         NamedReturn -> { argument_contracts(parts, value.arguments) }
         ArrayLiteral -> { argument_contracts(parts, value.arguments) }
         Positional -> { argument_contracts(parts, value.arguments) }
+        PositionalException -> { argument_contracts(parts, value.arguments) }
+        ExceptionConstruction -> { argument_contracts(parts, value.arguments) }
         PositionalInit -> { argument_contracts(parts, value.arguments) }
         Construction -> { argument_contracts(parts, value.arguments) }
         FieldWrites -> { argument_contracts(parts, value.arguments) }
