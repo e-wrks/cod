@@ -780,10 +780,19 @@ func ordered_operands(result:Term in G, graph:Functions in G, entry:const Reache
                                         if (!input.managed) return null in G
                                         # A copied link also retains its controller
                                         # when its target is absent.
-                                        if (input.operation_kind != (Grouping:ValueAction) &&
-                                            input.operation_kind != (ReadSlot:ValueAction) &&
-                                            input.operation_kind != (ReadField:ValueAction) &&
-                                            input.operation_kind != (ReadRecord:ValueAction)) return null in G
+                                        case input.operation_kind of {
+                                            Grouping -> {}
+                                            ReadSlot -> {}
+                                            ReadField -> {}
+                                            ReadRecord -> {}
+                                            Number -> {
+                                                # acquired_term paired this root offset with
+                                                # the binder of the local acquisition.
+                                                if (arg.form != (RootLoan:InputForm) || captured) return null in G
+                                                case arg.forwarded of { null -> {}; _ -> { return null in G } }
+                                            }
+                                            _ -> { return null in G }
+                                        }
                                         result.binder <- input.binder
                                         pending = null in N
                                     }
