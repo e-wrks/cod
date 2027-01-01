@@ -883,12 +883,15 @@ there. An intervening comment breaks the match.
 
 Require LF in each gap. Copy both gaps and any same-line comment
 after the semicolon. The next statement must start at the first token
-after the trailing whitespace. If there is no next statement, require
-a clean predecessor and match the binding to `Block.last` through its
-written semicolon. The following token must then be the group's own
-closing brace ending at `Block.past`. A sole binding, a standalone
-comment at either join, another finding or a binding in a nested
-block withholds the view.
+after the trailing whitespace. If there is no next statement, match
+the binding to `Block.last` through its written semicolon. The following
+token must then be the group's own closing brace ending at `Block.past`.
+
+For a sole binding, the first member at `Block.body` and the last
+member have the same written bounds. Apply both checks. The copy
+begins just after the opener and ends just before the closer, leaving
+both braces editable. A standalone comment at either join, another
+finding or a binding in a nested block withholds the view.
 
 **Procedure layout.** Splitting at the module root would separate an
 opener from its children and lose the indentation for the next statement.
