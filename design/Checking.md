@@ -29,6 +29,20 @@ to the standard family can survive a user extension.
 
 Keep the selected formal's [argument and default contract](Calls.md) through [invocation and cleanup](ControlFlow.md). A [readonly indexed argument](Construction.md#borrowing-a-row) uses ordinary operand checks and reference receipt. A named intermediate cannot be required just because the slot contains a reference.
 
+When [repeated checking](../compiler/Inventory.md#share-completed-function-checks)
+obstructs a read, share the completed body within that demand. First
+select and link the actual call and handle any edge to an active
+ancestor. For an ordinary function require the same interpreted body,
+free header and input forms. A pending child, recursive dependency,
+supplied group or installed effect prevents sharing this path.
+Preparation still chooses each layout and evaluates the written inputs.
+
+Keep returned loans separate. In [find](../compiler/Discovery.cod#L50),
+the matched publication borrows the particular sources input of that
+call. Reusing a previous check of this nullable result made the second
+call point to the first one's input. The [two notifications](../compiler/Discovery.cod#L68)
+also need their own allocation grant for the filename.
+
 The [command entries](../compiler/Inventory.md#calls-in-the-command-entries)
 need the same distinction. The first three inputs to `save` widen
 from `CString` to `String`. Each loan retains the selected indexed read
