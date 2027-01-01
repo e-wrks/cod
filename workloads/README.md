@@ -418,13 +418,43 @@ plain gaps and comments, with and without a prior protected declaration.
 Both commands refused all 256 damaged inputs with empty stdout. The
 suppressed build still delivered the prior initializer report when
 present. All 32 valid controls formatted twice identically, including
-open bounds, a default request and a trailing callback. Four rejected
+slices with omitted bounds, a default request and a trailing callback. Four rejected
 heads retained their callback binding diagnostics.
 
 In a separate copy suppress only the `MissingArgument` registration in
 `report_gaps`. At this pin `visit(   , 7 )` then became `visit(, 7)`.
 Keep a trailing comma in `visit(7, )` and an explicit default request
 in `visit(-> result)` distinct from that missing argument.
+
+**Call arguments.** At [4ee6f36f](https://github.com/e-wrks/cod/tree/4ee6f36fbc38bdc3b706e497e32a977dac98d7a2)
+the [call observer](ffe/CallArguments.cod) reads the
+[committed lists](../design/Parsing.md#inspect-the-arguments-of-a-selected-call)
+after the parse session retires. Use CRLF after the comment and two
+spaces before the closing parentheses.
+
+```cod
+outer(visit(7 ->  ,   , -> # -> , 界
+  ))
+```
+
+The outer parentheses span `[5,43)` and the inner span `[11,42)`.
+The arrows occupy `[14,16)` and `[24,26)`. Their empty labels are
+at offsets 18 and 41. Between them the missing argument at 22 has
+neither marker nor label. Check all three sites, exact byte replay
+and no replacement. Keep the valid default request with a trailing
+comma and the rejected callback head as controls.
+
+In a disposable build suppress only the two registrations reached
+from `report_gaps` for a missing argument and an empty label. Keep
+`report_operand` and the grammar unchanged. Repeat the observer.
+Both builds refused all 256 damaged inputs with empty stdout across
+file and pipe, LF and CRLF, direct and nested calls, comments with
+false delimiters and an optional earlier protected binding. The
+suppressed build still delivered the binding diagnostic when present.
+All 40 valid controls formatted identically twice. Eight rejected
+callback and `where` controls kept their independent diagnostics.
+Compare `init target(-> )` with `init target()(-> )` separately.
+Only the latter exposes the empty label on a call suffix.
 
 On revision 91 the [block observer](ffe/Blocks.cod) follows `protected_statement(read)`
 after the session ends. Check the detached `initializer` expectation,

@@ -1086,8 +1086,9 @@ the very same expression to the first step. With a prefix in
 
 [visit_chains](../compiler/Grouping.cod) visits `Chain.value` and
 each private `Step.operand` on the returned chains. Only a present
-`MissingOperand` supplies a site. An open range can carry an
-`OmittedBound`. An explicit default request like `visit(-> result)`
+`MissingOperand` supplies a site. In `items[2..]` the [slice](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Iteration.md#range-and-slice-values)
+keeps an `OmittedBound` for its stop. An explicit default request
+like `visit(-> result)`
 does not start a chain. No rank or callable selection is needed.
 See CoD v0.13.1 [symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#symbolic-tokens-and-operations).
 
@@ -1103,8 +1104,40 @@ Without verified joins for a damaged chain, withhold the replacement
 even if the operand message is absent. This is a temporary limit on
 [local protection](#format-by-visiting-the-cst). Direct missing exception
 causes and alias places have no such chain guarantee. An empty argument
-in `visit(   , 7 )` has a different role. Suppressing its registration
-can still allow `visit(, 7)`. See the [contrasts](../workloads/README.md#format-a-file).
+has its own [list position](#inspect-the-arguments-of-a-selected-call).
+
+### Inspect the arguments of a selected call
+
+At [#1366](https://github.com/e-wrks/cod/pull/1366) suppressing the
+argument and label reports in `report_gaps` let ffe rewrite
+`visit(   , 7 )` as `visit(, 7)` and `visit(-> )` as `visit(->)`.
+Neither gap needs an operator chain of its own.
+
+The [reader](../compiler/Parser.cod) can still reject a provisional
+list as a callback head. Follow only the returned chains' call sites.
+Once [read_revision](../compiler/Concrete.cod) has collected every
+suffix, walk each `CallSite.arguments` list before selecting layout.
+This separate pass can stop at the first unsafe join without losing
+the remaining arguments, nested calls or other suffixes on the CST.
+
+| Written input | Selected argument |
+| --- | --- |
+| `visit(   , 7 )` | The first value is a zero-width `MissingArgument` at the comma. It has no marker or label. |
+| `visit(7 -> )` | The integer keeps the whole arrow. Its label is present and empty at the close. |
+| `visit(-> )` | A `DefaultRequest` also keeps the arrow and an empty label. |
+| `visit(-> result, )` | The request has a written label. The trailing comma adds no argument. |
+
+Withhold the edit on a missing value or a present empty label until
+its enclosing bytes can be protected. A positional argument without
+a label has no label site. See CoD v0.13.1 [argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults)
+and [comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#comma-separated-lists).
+
+The walk excludes `where` clauses and other lists. In particular,
+`init target(-> )` stores its arguments on the initialization
+expression. Suppressing the same registration can still change that
+spelling to `init target(->)`. In `init target()(-> )` the second
+list belongs to a call suffix and already withholds the edit.
+See the [nested comparison](../workloads/README.md#format-a-file).
 
 **Remaining gates.** A malformed piece, unclassified tail, missing
 postfix bracket close or retained missing routine input close already
