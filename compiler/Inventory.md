@@ -13,6 +13,41 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Pass recursive results to the diagnostic merge
+
+After [separating the halves](../bundled/pcl/DiagnosticBundles.cod#L76-L100),
+the two calls to `sort_entries` can return different heads. Both
+belong to the same owner. The first argument that witnesses that
+owner for `merge_entries` is itself a nested result. See CoD v0.13.1
+[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults).
+
+At [b329ce8b](https://github.com/e-wrks/cod/commit/b329ce8b9ba8c24d335be5c3a42c932ef19b4f5d)
+[the nested argument](checking/Scalars.cod#L454-L467) keeps the
+selected application and the [actual matching its result role](checking/Calls.cod#L1168-L1191).
+[Checking the return](checking/Locals.cod#L254-L272) follows that
+actual back to the enclosing activation. A [relay](checking/Locals.cod#L652-L698)
+still uses the intervening formal. [Preparation](Values.cod#L4207-L4219)
+keeps each nested call and its own operands.
+
+Private 129-source observer `de507300` used the shortened reader,
+the recursive sort and a merge returning either argument. Seven
+modules passed 22,944 checks with packaged `-O0` and `-O2`, both
+owner widths, shared or separate input, moving storage and refusal
+at each reserve. Instrumented entries recorded controllers, offsets
+and counts through the complete call tree. Exchanging the two written
+calls reversed evaluation order. Moving the draft before the first
+entry in the signature preserved its identity. With five entries an
+assertion at count two failed on the left and skipped the right.
+Failure at three followed a completed left half. Neither reached the
+outer merge or returned a bundle. The actual merge still withheld
+output at the nested match on the local pointers.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `d3e26518` and cod `859499cb`.
+Each read 137 sources including 24 pcl through EOF (2,469,324 and
+2,469,306 bytes), then returned 1 at preparation without a successor.
+Both shortened protected saves passed at both widths.
+
 ### Receive the diagnostic head and split the list
 
 The [diagnostic method](../bundled/pcl/DiagnosticBundles.cod#L102-L135)
