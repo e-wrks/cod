@@ -363,14 +363,6 @@ func match_statement(unit:const Unit in N, ptr block:const Block in N, ptr start
                         ref gap:const Expression in N -> {
                             if (gap.first != gap.past || gap.first != issue.offset ||
                                 !statement_gap(item, gap, source, issue)) return null in N
-                            case block of {
-                                null -> {}
-                                _ -> {
-                                    if (gap.kind != (MissingInitializer:ExpressionKind)) {
-                                        return null in N
-                                    }
-                                }
-                            }
                             return surround(unit, block, item, gap, start, prior, source, issue)
                         }
                     }
