@@ -1346,6 +1346,45 @@ func match_call(step:Step in G, graph:Functions in G, entry:const ReachedText in
     return false
 }
 
+func increment_value(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
+    source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, read:Term in G, right:const Expression in N)
+    -> bool ∀[owner G, const owner N] {
+    read.next = term(graph, entry, source, facts, edge, right)
+    const ref sum = operation(graph, Add:ValueAction)
+    sum.first = read
+    step.value = sum
+    return case read.next of { null -> false; _ -> true }
+}
+
+# Prepare the terminal pair as one transfer. Use the same field
+# for the read in the addition and the destination of its result.
+func increment_field(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
+    source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, item:const Statement in N)
+    -> bool ∀[owner G, const owner N] {
+    case item.value of {
+        null -> { return false }
+        ref place:const Expression in N -> {
+            case term(graph, entry, source, facts, edge, place) of {
+                null -> { return false }
+                ref dest:Term in G -> {
+                    if (dest.operation_kind != (ReadField:ValueAction)) return false
+                    step.destination = dest
+                    step.kind <- ValueTransfer:StatementKind
+                    case item.next of {
+                        null -> { return false }
+                        ref update:const Statement in N -> {
+                            return case update.value of {
+                                null -> false
+                                ref rhs:const Expression in N -> increment_value(step, graph, entry, source, facts, edge, dest, rhs)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func transfer(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength,
     storage_edge:ByteLength, left:const Expression in N, right:const Expression in N)
@@ -1389,12 +1428,7 @@ func transfer(step:Step in G, graph:Functions in G, entry:const ReachedText in N
                 ref slot:const ValueSlot in N -> {
                     step.binder <- slot.binder.first
                     if (dest.operation_kind == (AddToSlot:ValueAction)) {
-                        const ref read = slot_read(graph, step.binder)
-                        read.next = term(graph, entry, source, facts, edge, right)
-                        const ref sum = operation(graph, Add:ValueAction)
-                        sum.first = read
-                        step.value = sum
-                        return case read.next of { null -> false; _ -> true }
+                        return increment_value(step, graph, entry, source, facts, edge, slot_read(graph, step.binder), right)
                     }
                     if (dest.operation_kind == (ReadBits:ValueAction)) {
                         step.value = term(graph, entry, source, facts, edge, right)
@@ -1673,6 +1707,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N, fn:const Function in G, item:const Statement in N)
     -> bool ∀[owner G, const owner N] {
     val result <- fn.result
+    if (item.kind == (PlaceAlias:StatementKind)) return increment_field(step, graph, entry, source, facts, edge, item)
     if (item.kind == (Installation:StatementKind) || item.kind == (Deferred:StatementKind)) {
         if (result != (VoidResult:ResultForm) &&
             (item.kind != (Deferred:StatementKind) || result != (ImmediateResult:ResultForm))) return false
@@ -2267,6 +2302,7 @@ func steps(graph:Functions in G, entry:const ReachedText in N, source:const Sour
                     ref prior:Step in G -> { prior.next = step }
                 }
                 last = step
+                if (item.kind == (PlaceAlias:StatementKind)) return first
                 cursor = item.next
             }
         }

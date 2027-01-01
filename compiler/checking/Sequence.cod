@@ -21,7 +21,7 @@ using "./Calls.cod" { FieldMatch, copied_product, Projection, InputForm, supply,
 using "./Entries.cod" { Checking, EntryChecks, annotation_at, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Substitution.cod" { local_sites, group_result }
 using "./Locals.cod" { Environment, borrow_owner, destination_input, clause_owner, matches_local_role, actual, bound_slot, visible_slot, fixed_at, loan_anchor, argument_anchor, field_owner, record_at, anchor, environment, materialize, bound_value }
-using "./Scalars.cod" { nullable_field, remember_site, record, Context, slot, product_result, receiver_input, bind_component, value_context, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
+using "./Scalars.cod" { nullable_field, alias_increment, remember_site, record, Context, slot, product_result, receiver_input, bind_component, value_context, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
 using "./Links.cod" { return_absence, returned_link, return_link, receive_product, rebind, shares_owner, local_owner, bind_subject, bind_target, selected_link, expose_link, read_slot }
@@ -1694,6 +1694,14 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                     }
                                 } else {
                                     case item.kind of {
+                                        PlaceAlias -> {
+                                            case item.next of {
+                                                null -> { return null in N }
+                                                ref update:const Statement in N -> {
+                                                    if (!alias_increment(ctx, check, env, item, expr, update)) return null in N
+                                                }
+                                            }
+                                        }
                                         ViewBinding -> {
                                             if (!step(ctx, check, env, names, item, expr, true)) return null in N
                                             # Only a supplied group or an installation needs
@@ -1809,7 +1817,10 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                         case ctx.result of { BottomType -> { returned = item }; _ -> {} }
                     }
                     case env.pending of {
-                        null -> { cursor = item.next }
+                        null -> {
+                            if (item.kind == (PlaceAlias:StatementKind)) { cursor = null }
+                            else { cursor = item.next }
+                        }
                         ref pending:const Statement in N -> { cursor = pending; more <- false }
                     }
                 }
