@@ -482,6 +482,12 @@ export func argument(ctx:Context in N, inputs:CallInputs in N, value:const Check
             case value.projection of {
                 null -> { return relay_slot(null in N, inputs, value) }
                 ref source:const Projection in N -> {
+                    if (source.field.declaration.mode == (Plain:FieldMode)) {
+                        if (!word_pair(ctx.entry, value.target)) return false
+                        const ref copy = supply(inputs, value.expression, BitsInput:InputForm)
+                        copy.computed = value
+                        return true
+                    }
                     if (source.field.declaration.mode != (Nullable:FieldMode)) return false
                     const ref arg = supply(inputs, value.expression, LinkInput:InputForm)
                     arg.computed = value
@@ -1236,6 +1242,10 @@ func installed_component(ctx:Context in N, expr:const Expression in N, symbol:co
     }
 }
 
+func inline_word(field:const ProductField in N) -> bool ∀[const owner N] {
+    return field.declaration.mode == (Plain:FieldMode) && word(field.target)
+}
+
 # The value receipt currently supports a product of inline words.
 # A product header alone could also describe a loan-bearing record.
 export func word_product(entry:const ReachedText in N, ty:const MethodType in N) -> bool ∀[const owner N] {
@@ -1248,12 +1258,33 @@ export func word_product(entry:const ReachedText in N, ty:const MethodType in N)
         case cursor of {
             null -> { return true }
             ref field:const ProductField in N -> {
-                if (field.declaration.mode != (Plain:FieldMode) || !word(field.target)) return false
+                if (!inline_word(field)) return false
                 cursor = field.next
             }
         }
     }
     return true
+}
+
+# A whole inline copy occupies exactly the two payload words of
+# the immediate value, in declaration order.
+export func word_pair(entry:const ReachedText in N, ty:const MethodType in N) -> bool ∀[const owner N] {
+    case product_type(entry, ty) of {
+        null -> { return false }
+        ref product:const RootProduct in N -> {
+            case product.first of {
+                null -> { return false }
+                ref first:const ProductField in N -> {
+                    case first.next of {
+                        null -> { return false }
+                        ref second:const ProductField in N -> {
+                            return second is product.last && inline_word(first) && inline_word(second)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 # Select the same declared component on a saved pair or a fresh

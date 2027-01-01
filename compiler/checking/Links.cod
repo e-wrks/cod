@@ -8,7 +8,7 @@ using "./../Syntax.cod" { Expression, ExpressionKind, Statement, Member, FieldMo
 using "./../Formation.cod" { links_to, same_key, DefinitionKey, ProductSlot, ProductField, PresenceBinding, LocalUse }
 using "./../formation" MethodType { RequiredProduct, NullableProduct, ProductType }
 using "./Calls.cod" { ProductReceipt, ProductMatch, Projection, Computation, ValueSlot, ValueAction, Application, ResultOwner, formal, CallInput, CheckedValue, selected_result }
-using "./Entries.cod" Checking
+using "./Entries.cod" { Checking, allocator }
 using "./Locals.cod" { Environment, owner_role, borrow_owner, field_owner, bound_slot, matches_owner, bound_by, bound_value }
 using "./Regions.cod" result_input
 using "./Scalars.cod" { Context, matched_slot, placed_value, checked_operand, slot as local_slot, record }
@@ -166,7 +166,14 @@ export func receive_product(ctx:Context in N, env:Environment in N, check:Checki
         if (lexical) {
             return make ProductReceipt in N { lexical = ctx.facts; slot = slot; call = null; owner_input = null; prior = env.link }
         }
-        case borrow_owner(ctx.source, env.caller, slot.owner_name) of {
+        # A result-only owner has no input on this activation.
+        # Keep the selected destination even for the initial absence.
+        ptr origin:const CallInput in N = borrow_owner(ctx.source, env.caller, slot.owner_name)
+        case origin of {
+            null -> { origin = allocator(ctx.source, env.caller, slot.owner_name) }
+            _ -> {}
+        }
+        case origin of {
             null -> { return null in N }
             ref input:const CallInput in N -> {
                 return make ProductReceipt in N { lexical = null; slot = slot; call = null; owner_input = input; prior = env.link }

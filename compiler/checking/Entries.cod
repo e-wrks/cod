@@ -596,7 +596,7 @@ func bind_result_owner(check:Checking in N, call:Application in N) -> bool ∀[o
     return case call.expression.clause of { null -> true; _ -> false }
 }
 
-func allocator(source:const SourceBytes in N, caller:const Application in N, written:ByteSpan)
+export func allocator(source:const SourceBytes in N, caller:const Application in N, written:ByteSpan)
     -> ptr const CallInput in N ∀[const owner N] {
     case caller.destination of {
         null -> {}

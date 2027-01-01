@@ -3,14 +3,14 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" { ByteSpan, SourceBytes }
-using "./../Spelling.cod" { named, same_word }
+using "./../Spelling.cod" named
 using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, Member, FieldMode }
 using "./../Formation.cod" { ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, LocalUse, links_to, same_key }
 using "./../formation" { FormalInput, ArrayShape, octets, MethodType { ArrayReference, ArrayType, NullableProduct, RequiredProduct, ProductType } }
 using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
-using "./Locals.cod" { Environment, anchor, loan_anchor, field_owner, bound_value, fixed_input, record_at }
-using "./Entries.cod" Checking
-using "./Scalars.cod" { Context, checked_operand, record, save_value, word_product, cell_literal }
+using "./Locals.cod" { Environment, loan_anchor, field_owner, bound_value, fixed_input, record_at }
+using "./Entries.cod" { Checking, allocator }
+using "./Scalars.cod" { Context, checked_operand, record, save_value, word_product, word_pair, cell_literal }
 using "./Records.cod" selected_product
 using "./Construction.cod" field_writes
 using "./Links.cod" { selected_link, shares_owner, placed_link }
@@ -72,16 +72,7 @@ export func placement(ctx:const Context in N, env:const Environment in N, expr:c
     -> ptr const CallInput in N ∀[const owner N] {
     case expr.placement of {
         null -> { return null in N }
-        ref role:const ByteSpan in N -> {
-            # A result-only role has no ordinary input on this activation.
-            case env.caller.destination of {
-                null -> {}
-                ref dest:const ResultOwner in N -> {
-                    if (same_word(ctx.source, role.first, role.past, dest.binder.first, dest.binder.past)) return dest.allocator
-                }
-            }
-            return anchor(ctx.source, env.caller, role)
-        }
+        ref role:const ByteSpan in N -> { return allocator(ctx.source, env.caller, role) }
     }
 }
 
@@ -89,6 +80,20 @@ func inline_value(ctx:Context in N, check:Checking in N, env:Environment in N,
     write:FieldWrite in N) -> bool ∀[owner N] {
     case write.field.target of {
         ProductType { const ref expected = product } -> {
+            if (write.input.value.kind == (Name:ExpressionKind)) {
+                case checked_operand(ctx, check, env, write.input.value) of {
+                    null -> { return false }
+                    ref value:const CheckedValue in N -> {
+                        if (value.operation_kind != (ReadBits:ValueAction) || !word_pair(ctx.entry, value.target)) return false
+                        case value.target of {
+                            ProductType { const ref actual = product } -> { if (!same_key(expected, actual)) return false }
+                            _ -> { return false }
+                        }
+                        write.value = value
+                        return true
+                    }
+                }
+            }
             case plain_value(ctx, check, env, write.input.value) of {
                 null -> { return false }
                 ref value:const CheckedValue in N -> {
