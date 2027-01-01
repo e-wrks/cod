@@ -1,14 +1,15 @@
 """Bind a named product and owner to a result with its declared access."""
 default {}
 
+using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Statement, CaseArm, Expression, Argument }
-using "./../Formation.cod" { EntryNames, parameter_owner, ParameterSite, ParameterUse { PointerSite, PresentSite }, ProductSlot, PresenceBinding, MethodBody }
+using "./../Formation.cod" { EntryNames, SuppliedGroup, same_key, parameter_owner, ParameterSite, ParameterUse { PointerSite, PresentSite }, ProductSlot, PresenceBinding, MethodBody }
 using "./../formation" { DefinitionKey, MethodType { RequiredProduct, NullableProduct } }
 using "./../Spelling.cod" { copy_span, same_word }
 using "./Definitions.cod" selected_key
 using "./Locals.cod" { Environment, borrow_owner, owner_role, destination_input }
-using "./Calls.cod" { Substitution, parameter_pair, Application, CallInputs, CallInput, ResultOwner, BodyInvocation }
+using "./Calls.cod" { Substitution, CapturedSlots, parameter_pair, Application, CallInputs, CallInput, ResultOwner, BodyInvocation }
 
 func bind_pair(call:Application in N, key:const DefinitionKey in N, input:const CallInput in N,
     ty:const Argument in N, owner_arg:const Argument in N, label:const SourceBytes in N,
@@ -101,26 +102,72 @@ func supplier_role(source:const SourceBytes in N, caller:const Application in N,
     }
 }
 
+# A forwarded producer keeps the original group and lexical slots.
+# Follow one checked relay, never a similar input higher on the path.
+func from_supplier(input:const CallInput in N, relay:const Application in N)
+    -> bool ∀[const owner N] {
+    ptr cursor:const CallInput in N = relay.inputs.first
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref prior:const CallInput in N -> {
+                if (input.forwarded is prior) {
+                    case prior.relay of { null -> {}; _ -> { return false } }
+                    return prior.supplier is input.supplier && prior.group is input.group &&
+                        prior.captured is input.captured
+                }
+                cursor = prior.next
+            }
+        }
+    }
+    return false
+}
+
+# Only the clause at the supply site names a role in the supplier's
+# source. Keep the immediate selection on the receiving assignment.
+func producer_role(source:const SourceBytes in N, caller:const Application in N,
+    input:const CallInput in N, current:const Substitution in N, key:const DefinitionKey in N, limited:bool)
+    -> ptr const ByteSpan in N ∀[const owner N] {
+    case input.relay of {
+        null -> { return supplier_role(source, caller, current) }
+        ref relay:const Application in N -> {
+            if (!from_supplier(input, relay)) return null in N
+            case relay.substitution of {
+                null -> { return null in N }
+                ref supplied:const Substitution in N -> {
+                    if (supplied.owner_input is not current.owner_input) return null in N
+                    case supplied.producer of {
+                        RequiredProduct { const ref target = product, val readonly <-, } -> {
+                            if (readonly != limited || !same_key(key, target)) return null in N
+                            return supplier_role(source, caller, supplied)
+                        }
+                        _ -> { return null in N }
+                    }
+                }
+            }
+        }
+    }
+}
+
 export func group_result(source:const SourceBytes in N, caller:const Application in N, site:const BodyInvocation in N)
     -> ptr const MethodType in N ∀[owner N] {
     case site.selection of {
         null -> { return site.result }
         ref actual:const Substitution in N -> {
             if (site.input.supplier is not caller) return null in N
-            case site.input.relay of { null -> {}; _ -> { return null in N } }
-            case supplier_role(source, caller, actual) of {
-                null -> { return null in N }
-                ref role:const ByteSpan in N -> {
-                    case actual.producer of {
-                        RequiredProduct { const ref key = product, val readonly <-, } -> {
+            case actual.producer of {
+                RequiredProduct { const ref key = product, val readonly <-, } -> {
+                    case producer_role(source, caller, site.input, actual, key, readonly) of {
+                        null -> { return null in N }
+                        ref role:const ByteSpan in N -> {
                             return make RequiredProduct in N {
                                 product = key; role = role; readonly <- readonly
                                 label = copy_span(source, role.first, role.past) where [N -> S]
                             }
                         }
-                        _ -> { return null in N }
                     }
                 }
+                _ -> { return null in N }
             }
         }
     }

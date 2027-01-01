@@ -354,7 +354,7 @@ proc read_request(here committed(ref request:Request in N) -> void, here factory
     -> void ∀[const owner I, owner P, const owner L, owner N] {
     val level <- BeforeList:SelectionLevel
     ptr accepted:Request in N = recover_committed(
-        () => {{ return selection(factory_continues, r, published, level) where [N] }},
+        () => {{ return selection(factory_continues, r, published, level) where [N -> N] }},
         (original_at) => {{ return recover_selection(r, original_at, level) }}
     ) where [Request -> T, N -> O]
     case accepted of {

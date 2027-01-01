@@ -13,6 +13,60 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Follow the request producer
+
+[read_request](grammar/Selections.cod#L352-L375) supplies a required
+Request in the unit’s owner. [recover_committed](../bundled/pcl/Parsing.cod#L196-L199)
+passes the producer to [recover_one](../bundled/pcl/Parsing.cod#L167-L192).
+Its assignment uses the inner substitution. Reading the inner
+`O -> O` spans against the grammar file would look up unrelated text.
+
+[Follow the exact input](checking/Substitution.cod#L105-L151)
+that [relay](checking/Locals.cod#L583-L616) forwarded. Require the
+same supplier, group, captured slots and owner input. Check both
+required producer results for the same defining key and access.
+The nullable routine result cannot stand in for either one.
+Use the supplier’s clause and source to [resolve the role](checking/Substitution.cod#L82-L103).
+Only that activation supplies allocation authority. A second relay
+remains pending.
+
+[selection](grammar/Selections.cod#L183-L184) declares five owners.
+Name its request destination with `where [N -> N]`, as in the
+[member list call](grammar/Selections.cod#L174-L177).
+The earlier `where [N]` works because N is first. With
+`∀[const owner I, owner N]` it would bind I instead.
+[Placement](checking/Entries.cod#L626-L656) still requires a label.
+General positional placement needs the declaration order.
+See CoD v0.13.1 [Binder positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#declaration-and-call-clauses)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+translated a private 77-source collect client before and after
+[4e3d1a07](https://github.com/e-wrks/cod/commit/4e3d1a07057fce58db4ee7a18736f081f973a1b6)
+to identical C++ trees. Two using requests with the semicolon after
+either one delivered the linked targets and updated counters at the
+callback. Both widths passed at packaged `-O0` and `-O2` (86).
+
+At [033a6be7](https://github.com/e-wrks/cod/commit/033a6be7322622bf2008e2dfe5e5a8c9e1381875)
+a private 128-source observer `ccc60e38` followed the supplied scope
+to the unit input on a direct make (181) and a fixed record (182).
+Both held under exchanged and renamed bindings and moving the unit
+to position three. Both had stopped before the scope (180) with
+the [previous checker](#restore-the-parser-checkpoint).
+Making the request in the session owner still stopped there.
+Keeping the call with a shortened callee and passing the level by
+value admitted the scope. The actual writable level alone still
+blocked it. Neither that contrast nor the bounded list runs establish
+execution of the supplied producer.
+
+The [five list modules](#capture-the-inner-list) passed 34,416
+comparisons. Including the request branch withheld emission (203).
+Packaged `-O2` cfe `aa12b4db` and cod `cc715eb8` reached all 137 EOFs
+including 24 pcl files at 2,405,812 and 2,405,794 bytes. Both stopped
+at preparation (1) without a successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths.
+
+
 ### Restore the parser checkpoint
 
 A [request producer](grammar/Selections.cod#L352-L375) can return a target
