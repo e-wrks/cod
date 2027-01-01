@@ -13,6 +13,57 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Deliver the selected loan
+
+In [choose](../bundled/pcl/Parsing.cod#L106-L114), the first producer
+can deliver a target and still leave a failed parse outcome. The second
+producer must then write the same live slot. If it departs before
+delivery there is no second write and no result for the caller.
+See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+[Keep the selected input](checking/Sequence.cod#L1844-L1849) with
+this activation. Its [controller](Values.cod#L1512-L1532) is borrowed.
+[The signature](ValueEmission.cod#L153-L158) carries it like a placed
+result, but the choice has no grant to allocate there. In this path
+[the caller’s own placement](Values.cod#L3146-L3168) must match.
+Reserve [a separate component](GroupCalls.cod#L123-L140) for the
+controller beside the ordinary inputs and live slot. The producer
+[checks its actual destination](Values.cod#L1994-L2016).
+After normal delivery the assignment keeps the new offset. The
+[returned loan](Values.cod#L3124-L3142) follows that same owner.
+Generic recursion and delivery through an unrelated placement
+remain outside this route.
+
+At [c8efdd99](https://github.com/e-wrks/cod/commit/c8efdd99a4e15ccf5a540667169c7ed6eba6e81d)
+the private 128-source observer `1791fb26` kept the
+[one declaration cut](#finish-a-void-match) and both producers in
+[member_list](grammar/Selections.cod#L84-L106). Keep the wildcard
+intact. In the second producer skip the comma reader and return
+the local empty list. Only this private cut accepts an empty list
+here. The emitted reader `f231bc40` passed 3,384 executions with
+wildcards, retries, EOF and bad closes. Restoring the inner callback
+still gives 203 without output. It needs the list created in the
+producer alongside the original reader and alias flag.
+
+Five private variants used member starts 17 and 23. First success
+published 17. After EmptyFailure with delivery or a rejection
+before delivery the retry published 23. Two failed outcomes or a
+rejection after the second list allocation published nothing.
+There were 5,976 executions plus the same 5,976 on copies recording
+each assignment to the selected slot. The former retry wrote both
+offsets to one slot. The late rejection wrote only the first.
+Use packaged `-O0` and `-O2`, both owner widths, shared and separate
+source, moving storage and refusal at every observed reservation.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+built cfe `7649fb29` and cod `f451de4d` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF (2,386,323
+and 2,386,305 bytes), returned 1 pending preparation and produced no
+successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths.
+
+
 ### Finish a void match
 
 [require_wildcard](grammar/Selections.cod#L74-L78) checks the dots

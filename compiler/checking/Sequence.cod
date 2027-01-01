@@ -1842,6 +1842,10 @@ export func actions(entry:const ReachedText in N, source:const SourceBytes in N,
                 null -> { return null in N }
                 ref ctx:Context in N -> {
                     ctx.facts.destination = caller.destination
+                    case caller.substitution of {
+                        null -> {}
+                        ref selected:const Substitution in N -> { ctx.facts.borrowed = selected.owner_input }
+                    }
                     case path.body.routine.block of {
                         null -> { return null in N }
                         ref block:const Block in N -> { return sequence(ctx, path, caller, names, nested, block, null in N) }
