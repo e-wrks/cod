@@ -10,10 +10,10 @@ None.
 
 - **In progress** `ffe` — [Selected operands](design/Parsing.md#visit-selected-operand-roots) expose the missing label in `init target(-> )()` even with reports suppressed. Next follow the postfix list in `table[init t(-> )]` and replace the [remaining layout gates](design/Parsing.md#derive-protection-from-committed-syntax).
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Pass the matched request to [committed](compiler/grammar/Selections.cod#L358-L381) after linking it and updating both counters. Check the [enclosing relay](compiler/Parser.cod#L5098-L5114) separately.
+- **In progress** `prod-compiler` — Check ordinary fallthrough in the [single-brace notification](compiler/Parser.cod#L5098-L5114). Preserve the received request through the next call and the active diagnostic progress state.
 - **In progress** `prod-compiler` — [Share one lossless CST](design/Parsing.md#keep-one-lossless-tree-through-damage) with [highlighting](design/Parsing.md#highlight-a-damaged-revision) and ffe. In `f(x[y[界)` the [two missing closes](design/Parsing.md#retain-each-postfix-bracket-close) keep separate openers. The [unfinished binding](workloads/ffe/Initializer.cod) includes its semicolon. Keep rejected text without [publishing failed selections](design/CompilerState.md#retain-damage-without-publishing-it).
+- **Delivered** `prod-compiler` — [Deliver the matched request to the callback](compiler/Inventory.md#deliver-the-matched-request-to-the-callback). A bounded callback receives the published request even when the nullable pointer is cleared before notification.
 - **Delivered** `prod-compiler` — [Forward the recovery synchronizer](compiler/Inventory.md#forward-the-recovery-synchronizer). In a bounded declaration recovery reports each damaged byte once and leaves the rejected request unpublished.
-- **Delivered** `prod-compiler` — [Capture the enclosing diagnostic in a nested item](compiler/Inventory.md#capture-the-enclosing-diagnostic-in-a-nested-item). A bounded item reads the saved offset after the working issue changes and its backing moves.
 
 ### Proof
 
@@ -27,7 +27,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [f85794a7](compiler/Inventory.md#forward-the-recovery-synchronizer) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [2ae3ae73](compiler/Inventory.md#deliver-the-matched-request-to-the-callback) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Format For Ever](design/Parsing.md#format-one-revision) | [At e7e5fadc](workloads/README.md#format-a-file) 184 of 194 sources formatted twice identically. Ten indivisible spellings exceeded 100 columns. [One traversal](design/Parsing.md#format-by-visiting-the-cst) formats healthy siblings around protected statements. The [observer](workloads/ffe/CallArguments.cod) checks a later gap on an operand or suffix. All 384 damaged inputs withheld output with and without reports. | [Replace remaining layout gates](design/Parsing.md#derive-protection-from-committed-syntax) with committed syntax and local coverage checks. Complete canonical layout. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
