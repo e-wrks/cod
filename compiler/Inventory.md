@@ -13,6 +13,58 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Check the committed request
+
+[read_request](grammar/Selections.cod#L352-L375) calls `committed(list)`
+only after linking the request and advancing both counters. The arm
+binding names the target saved on entry. Reading the live `accepted`
+pointer again could pass a different target. See CoD v0.13.1
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+The [resolved local callee](checking/Locals.cod#L36-L56) supplies
+the signature. Check the [one positional argument](checking/Scalars.cod#L704-L729)
+as for the Boolean callback. For a reference, use the
+[matched slot](checking/Installations.cod#L157-L197) and check its
+owner against the formal’s binder in this activation. The ordinary
+[match check](checking/Calls.cod#L872-L876) covers the product key,
+access and allocation permission. [Record the call](checking/Installations.cod#L205-L267)
+with that slot read. A [scalar parameter](checking/Sequence.cod#L1882-L1898)
+alone cannot supply the reference’s controller.
+
+At [db16a324](https://github.com/e-wrks/cod/commit/db16a3249617704f5754da8709807b7d57d78ce8)
+the 128-source observer `55510a8b` kept the
+[short declaration](#receive-a-recovered-request) and restored
+all of `read_request`. It found one invocation of the first formal
+with the writable Request binding and unit input (77). Renaming
+the binding, moving the unit before the reader or clearing
+`accepted` just before the call kept the same result. Calling twice
+around that clear produced two sites (78). Omitting the callback
+kept the receipt alone (117). The [single-brace relay](Parser.cod#L5054-L5067)
+still has no checked invocation scope. The
+[recovery body](../bundled/pcl/Parsing.cod#L196-L199) remains pending.
+Emission still stops at 203 with that branch.
+
+For the previous scalar path, a private Boolean callback took the
+opening brace’s start or end from a Lexeme. Tests at byte 12 or 13,
+including an inverted test with exchanged branches, controlled
+whether the member list accepted aliases. All 20,064 comparisons
+passed at both widths and packaged `-O0` and `-O2` combined. The
+five earlier list modules matched exactly and passed 34,416 checks.
+A separate 77-source seed client called [collect](Parser.cod#L5003-L5020)
+on two using requests, with a semicolon between them or at the end.
+Each callback saw the new tail, null next, both counters already
+advanced and the same target at the head or its next link. With
+32-bit and 64-bit sessions it returned 86 at both levels.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+built cfe `b692e111` and cod `c8617420` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF (2,394,739
+and 2,394,721 bytes), returned 1 pending preparation and produced
+no successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths.
+
+
 ### Receive a recovered request
 
 In [read_request](grammar/Selections.cod#L352-L375), the producer

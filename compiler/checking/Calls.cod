@@ -869,6 +869,12 @@ func required_input(call:const Application in N, target:const DefinitionKey in N
     }
 }
 
+export func accepts_match(match:const FieldMatch in N, target:const DefinitionKey in N, slot:const FormalInput in N)
+    -> bool ∀[const owner N] {
+    return same_key(match.binding.target, target) &&
+        (!match.binding.readonly || slot.readonly) && grants(match.owner_input, slot)
+}
+
 func product_input(arg:const CallInput in N, target:const DefinitionKey in N, slot:const FormalInput in N) -> bool ∀[const owner N] {
     case arg.forwarded of {
         null -> {}
@@ -951,8 +957,7 @@ func product_input(arg:const CallInput in N, target:const DefinitionKey in N, sl
             ref local:const ValueSlot in N -> {
                 return case local.matched_field of {
                     null -> false
-                    ref match:const FieldMatch in N -> same_key(match.binding.target, target) &&
-                        (!match.binding.readonly || slot.readonly) && grants(match.owner_input, slot)
+                    ref match:const FieldMatch in N -> accepts_match(match, target, slot)
                 }
             }
         }
@@ -1188,7 +1193,7 @@ func same_callback(header:const MethodHeader in N, inputs:const CallInputs in N,
     }
 }
 
-func callback_signature(input:const CallInput in N) -> ptr const BodySignature in N ∀[const owner N] {
+export func callback_signature(input:const CallInput in N) -> ptr const BodySignature in N ∀[const owner N] {
     case input.formal of {
         null -> { return null in N }
         ref slot:const FormalInput in N -> {
