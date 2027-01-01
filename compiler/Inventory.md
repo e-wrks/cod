@@ -13,6 +13,47 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Receive a nullable result beside an earlier pointer
+
+[parse_source](Revision.cod#L183-L211) declares `failed` before
+calling `collect` to initialize `cursor`. Previously checking
+stopped before the next consumer. Removing `failed` exposed a
+store to an undefined slot even when the answer was null. See
+CoD v0.13.1 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+After checking the [selected owner](checking/Links.cod#L259-L293),
+all three call paths [declare the slot](checking/Links.cod#L199-L219).
+Only [a supplied body](checking/Sequence.cod#L1594-L1611) can start
+with an inherited pointer. [Checking the next statement](checking/Sequence.cod#L1813-L1831)
+keeps that boundary. [Preparation](Values.cod#L4667-L4709) admits
+an ordinary call alongside one earlier local with an owner input.
+Placed and specialized results keep their existing restrictions.
+
+At [bec44e76](https://github.com/e-wrks/cod/tree/bec44e76dee7aed8ac6ffe464d530ca2c7984207)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `8a26822f` and cod `8d662806`.
+Both read 137 files including 24 pcl through EOF (2,495,241 and
+2,495,223 bytes) and stopped at preparation with status 1 and no
+successor. Both [protected saves](../design/Building.md#run-the-protected-project-read)
+passed.
+
+Twelve private 32-bit saves per entry passed 480 checks each.
+One cut kept [collection](Parser.cod#L5053-L5070) through pending
+state, the token and the return of `pending.latest`. It skipped
+`read_declarations`, so neither supplied body ran. In particular
+it did not exercise [the write to failed](Revision.cod#L201-L204).
+Another cut omitted just the callback from the misplacement loop
+after skipping the grammar. Restoring that call withheld output.
+
+The twelve modules passed 11,112 instrumented checks at packaged
+`-O0` and `-O2`, with forced growth and each allocation refused.
+The earlier pointer retained the incoming unit while the later
+call delivered a fresh unit or null. A separate variant returned
+operators in the world. The observer checked the destination
+after delivery and on exit, including a marker retained when the
+call failed. A different owner and an enclosing pointer alongside
+an inner declaration still withheld output.
+
 ### Pass the launch path through the progress group
 
 [parse_source](Revision.cod#L183-L190) receives the original
@@ -595,7 +636,7 @@ See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/
 At [4ea9a514](https://github.com/e-wrks/cod/commit/4ea9a514af5682342165cef42806d6fb9a4fc910)
 [checking](checking/Sequence.cod#L869-L894) records the result of
 the selected application and keeps its substitution on the
-[returned invocation](checking/Sequence.cod#L1864-L1880).
+[returned invocation](https://github.com/e-wrks/cod/blob/4ea9a514af5682342165cef42806d6fb9a4fc910/compiler/checking/Sequence.cod#L1864-L1880).
 [Preparation](Values.cod#L3456-L3491) takes the controller for a
 readonly required loan from the selected managed formal when there
 is no placed destination. The [supplied body](Values.cod#L2160-L2183)
@@ -1135,7 +1176,7 @@ backing movement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Regions.m
 and [Root access and owner roles](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Regions.md#root-access-and-owner-roles).
 
 At [0df1d03c](https://github.com/e-wrks/cod/commit/0df1d03cf60ab32a734a083f16d816d9941247e8)
-[the checked acquisition](checking/Sequence.cod#L1873-L1881)
+[the checked acquisition](https://github.com/e-wrks/cod/blob/0df1d03cf60ab32a734a083f16d816d9941247e8/compiler/checking/Sequence.cod#L1873-L1881)
 belongs to the computation that opens it. [File response](https://github.com/e-wrks/cod/blob/0df1d03cf60ab32a734a083f16d816d9941247e8/compiler/FileResponse.cod#L265-L284)
 reads the same fact. A [direct argument](Values.cod#L3890-L3916)
 must identify that exact acquisition. [Forwarding](Values.cod#L4114-L4149)
