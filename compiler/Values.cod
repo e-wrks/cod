@@ -1185,6 +1185,12 @@ func transfer(step:Step in G, graph:Functions in G, entry:const ReachedText in N
     case fact(facts, left) of {
         null -> { return false }
         ref dest:const CheckedValue in N -> {
+            if (dest.operation_kind == (ReadPart:ValueAction)) {
+                step.destination = component(graph, entry, source, facts, edge, dest)
+                case step.destination of { null -> { return false }; _ -> {} }
+                step.value = term(graph, entry, source, facts, edge, right)
+                return case step.value of { null -> false; _ -> true }
+            }
             case dest.slot of {
                 null -> {
                     if (edge == 0:ByteLength) return false
@@ -1220,6 +1226,13 @@ func transfer(step:Step in G, graph:Functions in G, entry:const ReachedText in N
                         sum.first = read
                         step.value = sum
                         return case read.next of { null -> false; _ -> true }
+                    }
+                    if (dest.operation_kind == (ReadBits:ValueAction)) {
+                        step.value = term(graph, entry, source, facts, edge, right)
+                        return case step.value of {
+                            null -> false
+                            ref copy:const Term in G -> immediate(copy)
+                        }
                     }
                     if (dest.operation_kind != (ReadSlot:ValueAction)) return false
                     case fact(facts, right) of {

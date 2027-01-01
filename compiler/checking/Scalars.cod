@@ -18,7 +18,7 @@ using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocati
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { BodyInvocation, niladic_result, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { fact, BodyInvocation, niladic_result, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     ptr sequence_check:Checking, ptr current:const Statement, ptr first_site:BodyInvocation, ptr last_site:BodyInvocation,
@@ -472,8 +472,7 @@ export func argument(ctx:Context in N, inputs:CallInputs in N, value:const Check
         }
         RunePredicate -> { return relay_slot(null in N, inputs, value) }
         ProductType -> {
-            if (value.operation_kind == (PendingCall:ValueAction) || value.operation_kind == (ChooseBits:ValueAction) ||
-                value.operation_kind == (ReadBits:ValueAction)) {
+            if (copy_source(value)) {
                 if (!word_product(ctx.entry, value.target)) return false
                 const ref arg = supply(inputs, value.expression, BitsInput:InputForm)
                 arg.computed = value
@@ -1715,6 +1714,37 @@ func increment(ctx:Context in N, write:const Transfer in N, rhs:const Expression
     }
 }
 
+func copy_source(value:const CheckedValue in N) -> bool ∀[const owner N] {
+    return value.operation_kind == (PendingCall:ValueAction) || value.operation_kind == (ChooseBits:ValueAction) ||
+        value.operation_kind == (ReadBits:ValueAction)
+}
+
+# A projection from a returned value has the same type as a local
+# component. Only the latter has a slot to update.
+func writable_part(ctx:const Context in N, left:const CheckedValue in N) -> bool ∀[const owner N] {
+    case left.part of {
+        null -> { return false }
+        ref field:const ProductField in N -> { if (field.declaration.fixed) return false }
+    }
+    case left.expression.child of {
+        null -> { return false }
+        ref base:const Expression in N -> {
+            case fact(ctx.facts, base) of {
+                null -> { return false }
+                ref read:const CheckedValue in N -> {
+                    if (read.operation_kind != (ReadBits:ValueAction)) return false
+                    case read.slot of {
+                        null -> { return false }
+                        ref slot:const ValueSlot in N -> {
+                            return slot.writable && copied_product(slot) && word_pair(ctx.entry, slot.target)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func destination(ctx:Context in N, dest:const Expression in N) -> ptr const CheckedValue in N ∀[owner N] {
     if (dest.kind == (Brackets:ExpressionKind)) {
         case dest.child of {
@@ -1725,7 +1755,10 @@ func destination(ctx:Context in N, dest:const Expression in N) -> ptr const Chec
     case operand(ctx, dest) of {
         null -> { return null in N }
         ref left:const CheckedValue in N -> {
-            if (left.operation_kind == (ReadPart:ValueAction)) return null in N
+            if (left.operation_kind == (ReadPart:ValueAction)) {
+                if (!writable_part(ctx, left)) return null in N
+                return left
+            }
             case left.slot of {
                 null -> {
                     case left.projection of {
@@ -1748,7 +1781,19 @@ func transfer(ctx:Context in N, dest:const Expression in N, rhs:const Expression
         ref left:const CheckedValue in N -> {
             case operand(ctx, rhs) of {
                 null -> { return false }
-                ref right:const CheckedValue in N -> { return same_scalar(left.target, right.target) }
+                ref right:const CheckedValue in N -> {
+                    if (left.operation_kind != (ReadBits:ValueAction)) return same_scalar(left.target, right.target)
+                    if (!copy_source(right) || !word_pair(ctx.entry, left.target)) return false
+                    case left.target of {
+                        ProductType { const ref a = product } -> {
+                            return case right.target of {
+                                ProductType { const ref b = product } -> same_key(a, b)
+                                _ -> false
+                            }
+                        }
+                        _ -> { return false }
+                    }
+                }
             }
         }
     }
@@ -1833,7 +1878,7 @@ func statement(ctx:Context in N, item:const Statement in N, expr:const Expressio
                         ref site:const ByteSpan in N -> {
                             case value.target of {
                                 ProductType -> {
-                                    if (value.operation_kind != (PendingCall:ValueAction) && value.operation_kind != (ChooseBits:ValueAction)) return false
+                                    if (!copy_source(value)) return false
                                     if (!word_product(ctx.entry, value.target)) return false
                                 }
                                 RuneType -> {}
