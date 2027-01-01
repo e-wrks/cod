@@ -161,7 +161,7 @@ func pointer_owner(ctx:const Context in N, env:const Environment in N, name:cons
     case env.caller.substitution of {
         null -> {}
         ref actual:const Substitution in N -> {
-            case actual.result of {
+            case actual.producer of {
                 RequiredProduct { const ref role = role } -> {
                     if (same_word(ctx.source, name.first, name.past, role.first, role.past)) return actual.owner_input
                 }
@@ -172,6 +172,22 @@ func pointer_owner(ctx:const Context in N, env:const Environment in N, name:cons
     case borrow_owner(ctx.source, env.caller, name) of {
         null -> { return allocator(ctx.source, env.caller, name) }
         ref input:const CallInput in N -> { return input }
+    }
+}
+
+# A placement and an explicit owner argument both name an owner
+# here in the receiving activation. Keep the selected input even
+# when a successful call delivers null.
+func written_receipt(ctx:Context in N, env:const Environment in N, slot:const ProductSlot in N,
+    call:const Application in N, written:const Expression in N, owner_input:const CallInput in N)
+    -> ptr const ProductReceipt in N ∀[owner N] {
+    if (!same_word(ctx.source, written.first, written.past, slot.owner_name.first, slot.owner_name.past)) return null in N
+    case slot.declaration.binding of {
+        null -> { return null in N }
+        ref name:const ByteSpan in N -> { declare_slot(ctx, slot, name):void }
+    }
+    return make ProductReceipt in N {
+        lexical = null; slot = slot; call = call; owner_input = owner_input; prior = env.link
     }
 }
 
@@ -223,18 +239,16 @@ export func receive_product(ctx:Context in N, env:Environment in N, check:Checki
                     case ty of {
                         NullableProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
                             if (!same_key(key, slot.target) || (readonly && !slot.readonly)) return null in N
+                            case call.substitution of {
+                                null -> {}
+                                ref actual:const Substitution in N -> {
+                                    return written_receipt(ctx, env, slot, call, actual.owner_argument.value, actual.owner_input)
+                                }
+                            }
                             case call.destination of {
                                 null -> {}
                                 ref dest:const ResultOwner in N -> {
-                                    const ref written = dest.written.value
-                                    if (!same_word(ctx.source, written.first, written.past, slot.owner_name.first, slot.owner_name.past)) return null in N
-                                    case slot.declaration.binding of {
-                                        null -> { return null in N }
-                                        ref name:const ByteSpan in N -> { declare_slot(ctx, slot, name):void }
-                                    }
-                                    return make ProductReceipt in N {
-                                        lexical = null; slot = slot; call = call; owner_input = dest.allocator; prior = env.link
-                                    }
+                                    return written_receipt(ctx, env, slot, call, dest.written.value, dest.allocator)
                                 }
                             }
                             case result_input(call, role) of {
@@ -294,6 +308,7 @@ export func local_owner(link:const ProductReceipt in N) -> ptr const CallInput i
     case link.call of {
         null -> { return link.owner_input }
         ref call:const Application in N -> {
+            case call.substitution of { null -> {}; _ -> { return link.owner_input } }
             case call.destination of { null -> {}; _ -> { return link.owner_input } }
         }
     }
@@ -346,7 +361,7 @@ func link_result(ctx:Context in N, env:Environment in N, expr:const Expression i
             }
         }
         ref actual:const Substitution in N -> {
-            case actual.result of {
+            case actual.producer of {
                 RequiredProduct { const ref binder = role } -> {
                     if (binder is not role || actual.owner_input is not local_owner(link)) return false
                 }

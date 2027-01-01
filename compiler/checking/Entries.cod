@@ -585,11 +585,11 @@ func bind_result_owner(check:Checking in N, call:Application in N) -> bool ∀[o
         null -> {}
         ref target:const MethodType in N -> {
             case target of {
-                ParameterLoan { const ref ty_name = type_label, const ref owner_name = owner_label, const ref site = role, val readonly <-, } -> {
+                ParameterLoan { const ref ty_name = type_label, const ref owner_name = owner_label, const ref site = role, val readonly <-, val nullable <-, } -> {
                     case check.env of {
                         null -> { return false }
                         ref env:const Environment in N -> {
-                            return specialize(call, check.source, env.caller, env.names, ty_name, owner_name, site, readonly)
+                            return specialize(call, check.source, env.caller, env.names, ty_name, owner_name, site, readonly, nullable)
                         }
                     }
                 }
