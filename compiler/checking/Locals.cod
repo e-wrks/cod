@@ -35,10 +35,9 @@ export func environment(caller:const Application in N, routine:const Routine in 
 
 # A free procedure with the same signature cannot invoke this input.
 # Use the resolved local occurrence and its binder in the provider.
-export func niladic(value:const Expression in N, local:const LocalUse in N)
+export func local_call(value:const Expression in N, local:const LocalUse in N)
     -> bool ∀[const owner N] {
     if (value.kind != (Call:ExpressionKind)) return false
-    case value.arguments of { null -> {}; _ -> { return false } }
     case value.clause of { null -> {}; _ -> { return false } }
     case value.literal of { null -> {}; _ -> { return false } }
     case value.child of {
@@ -48,6 +47,12 @@ export func niladic(value:const Expression in N, local:const LocalUse in N)
         }
     }
     return true
+}
+
+export func niladic(value:const Expression in N, local:const LocalUse in N)
+    -> bool ∀[const owner N] {
+    case value.arguments of { null -> {}; _ -> { return false } }
+    return local_call(value, local)
 }
 
 export func occurrence(value:const Expression in N, local:const LocalUse in N, routine:const Routine in N)

@@ -701,6 +701,18 @@ export func remember_site(ctx:Context in N, site:BodyInvocation in N) -> void �
     ctx.last_site = site
 }
 
+# Both supplied call forms take exactly one unlabelled argument
+# when their signature has an input.
+export func sole_argument(expr:const Expression in N) -> ptr const Expression in N ∀[const owner N] {
+    case expr.arguments of {
+        null -> { return null in N }
+        ref arg:const Argument in N -> {
+            if (!positional(arg)) return null in N
+            case arg.next of { null -> { return arg.value }; _ -> { return null in N } }
+        }
+    }
+}
+
 func body_answer(ctx:Context in N, expr:const Expression in N, input:const CallInput in N, body:const BodySignature in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     if (input.form != (SuppliedBody:InputForm)) return null in N
@@ -710,12 +722,10 @@ func body_answer(ctx:Context in N, expr:const Expression in N, input:const CallI
         null -> { case expr.arguments of { null -> {}; _ -> { return null in N } } }
         ref formal:const FormalInput in N -> {
             case formal.target of { UInt64Brand -> {}; _ -> { return null in N } }
-            case expr.arguments of {
+            case sole_argument(expr) of {
                 null -> { return null in N }
-                ref arg:const Argument in N -> {
-                    if (!positional(arg)) return null in N
-                    case arg.next of { null -> {}; _ -> { return null in N } }
-                    actual = operand(ctx, arg.value)
+                ref written:const Expression in N -> {
+                    actual = operand(ctx, written)
                     case actual of {
                         null -> { return null in N }
                         ref value:const CheckedValue in N -> { if (!same_scalar(formal.target, value.target)) return null in N }
