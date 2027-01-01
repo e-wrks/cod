@@ -13,6 +13,43 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Attach a callback to the right call
+
+At [e0bc7911](https://github.com/e-wrks/cod/tree/e0bc79118177fcf5c7c6ad5657bb5c82ca2971c5),
+[attachments](Parser.cod#L692) keeps the parentheses [1,4) in each of
+three calls. In `f(x) {} ;` the group extends the call to byte 7. In
+`f(x) (a,b) => {{}} ;` the names belong to the header [5,10) and the
+full scope ends at 18. Without the arrow, `f(x)(a,b) ;` has two calls
+[1,4) and [4,9). An independent 76-source seed client of the original
+reader confirmed all three. See CoD v0.13.1 [adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces)
+and [effect installations in callbacks](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#effect-installations-in-here-callbacks).
+
+A list element can reenter the seven-input expression reader. A
+[callback name](Parser.cod#L1089) can also reach the six-input reader
+that called it. Keep each call's own target. [Join the waiting scopes](checking/Bodies.cod#L428)
+at the outermost active root, including earlier siblings. No scope on
+the path may introduce a handler or installation. [Gather and distribute](checking/Bodies.cod#L518)
+the installed record and rejection destination, requiring agreement
+on each. A missing name at a comma returns before acquiring lookahead.
+A written name can [save the pair](ValueEmission.cod#L899) across
+[lexical storage release](Values.cod#L2071). A failure or rejection
+delivers no name.
+
+The [128-source comparison](#keep-the-two-argument-lists-distinct)
+keeps both attachment paths and limits group bodies to empty by
+putting an assertion at the statement call. It passed 44,480 checks
+at packaged `-O0` and `-O2` across matching 32 and 64 bit layouts,
+including moving growth and each failed reservation. Controls entered
+at seven inputs, forced a binding through the expression rejection path,
+returned the lookahead end or failed after reading a name. The earlier
+declaration, primary and payload cuts remain. Restoring the statement
+call or intact collect withheld output.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `7e38b9d8` and cod `11a9543f` at packaged `-O2`. Both read
+137 sources including 24 pcl through EOF, 2,281,195 and 2,281,177 bytes
+respectively, then stopped at preparation with status 1.
+
 ### Keep the two argument lists distinct
 
 At [44c43d1b](https://github.com/e-wrks/cod/tree/44c43d1b819da9ee2ff85135ed3f7f38c079c03f),
