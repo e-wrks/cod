@@ -1870,9 +1870,10 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
             }
         }
     }
+    ctx.facts.acquired = env.acquired
     return make Actions in N {
         components = components; borrowed = borrowed; installed = installed; delayed = delayed; initialization = initialization; invocations = ctx.first_site; handler = handler; departure = env.outgoing; outward = null;
-        acquired = env.acquired; records = env.records;
+        records = env.records;
         present = env.present; link = env.link; facts = ctx.facts; calls = nested.calls; members = nested.first_member
         matched = env.matched; handle = env.handle; buffer = env.buffer; workspace = env.workspace; text = env.text; path = env.bytes; received = env.received; loan = env.loan; returned = returned; continuation = cursor
     }

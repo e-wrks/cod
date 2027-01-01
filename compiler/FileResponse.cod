@@ -272,7 +272,7 @@ func analyze_sequence(graph:Functions in G, entry:const ReachedText in N, ptr se
             answer <- literal.magnitude != 0
         }
     }
-    case steps.acquired of {
+    case steps.facts.acquired of {
         null -> { return null in G }
         ref acquired:const Acquisition in N -> {
             if (!begins(call, acquired.local.declaration)) return null in G

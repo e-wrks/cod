@@ -102,6 +102,9 @@ export data CheckedValue {
     ptr presence:const PresenceBinding, ptr record:const RecordBuild, ptr loan:const RequiredLoan, ptr member:const MemberCall, ptr projection:const Projection, ptr part:const ProductField, ptr alternatives:const SumSchema, magnitude:UInt64, ptr slot:const ValueSlot, ptr call:const Application, ptr next:const CheckedValue,
 }
 export data Computation {
+    # Only this activation opens the region. A supplied group can
+    # have an enclosing acquisition without acquiring one itself.
+    ptr acquired:const Acquisition,
     # A supplied body reads fixed loans from its lexical environment.
     # The current effects instead follow the path of invocation.
     ptr supply:const CallInput, ptr installation:const Actions,
@@ -307,7 +310,6 @@ export data Actions {
     ptr borrowed:const ViewReceipt, ptr installed:const ViewInstallation,
     ptr delayed:const Statement,
     ptr initialization:const Initializers, ptr invocations:BodyInvocation,
-    ptr acquired:const Acquisition,
     ptr records:const RecordBuild,
     ptr present:const ProductMatch,
     ptr link:const ProductReceipt,

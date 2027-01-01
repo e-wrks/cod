@@ -86,28 +86,27 @@ func construction(ptr cursor:const RegionBuild in N, field:const RegionField in 
 
 # The check paired each declaration with one initializer. Walk the
 # declarations up to the selected root to recover its aligned start.
-func place(tree:TreeLayout in G, first:const RegionBuild in N, selected:const RegionBuild in N)
-    -> bool ∀[owner G, const owner N] {
+func locate_root(first:const RegionBuild in N, selected:const RegionField in N, edge:ByteLength)
+    -> ptr const FieldLocation in G ∀[owner G, const owner N] {
     ptr cursor:const RegionField in N = first.start.field
     val at <- 8:ByteOffset
     while (true) {
         case cursor of {
-            null -> { return false }
+            null -> { return null in G }
             ref field:const RegionField in N -> {
                 case construction(first, field) of {
-                    null -> { return false }
+                    null -> { return null in G }
                     ref build:const RegionBuild in N -> {
-                        case dimensions(build.fields, tree.edge) where [G -> G] of {
-                            null -> { return false }
+                        case dimensions(build.fields, edge) where [G -> G] of {
+                            null -> { return null in G }
                             ref shape:const FieldLocation in G -> {
                                 val start <- aligned(at, shape.alignment)
                                 at <- start + shape.extent
-                                if (tree.edge == 4:ByteLength && at:UInt64 > 4294967296:UInt64) return false
-                                if (build is selected) {
-                                    val extent <- byte_distance(0:ByteOffset, at)
-                                    if (extent > tree.extent) { tree.extent <- extent }
-                                    if (shape.alignment > tree.alignment) { tree.alignment <- shape.alignment }
-                                    return initialize(tree, start, first.start.facts, build.fields)
+                                if (edge == 4:ByteLength && at:UInt64 > 4294967296:UInt64) return null in G
+                                if (field is selected) {
+                                    return make FieldLocation in G {
+                                        at <- start; width <- shape.extent; alignment <- shape.alignment; extent <- byte_distance(0:ByteOffset, at)
+                                    }
                                 }
                             }
                         }
@@ -117,7 +116,39 @@ func place(tree:TreeLayout in G, first:const RegionBuild in N, selected:const Re
             }
         }
     }
-    return false
+    return null in G
+}
+
+func place(tree:TreeLayout in G, first:const RegionBuild in N, selected:const RegionBuild in N)
+    -> bool ∀[owner G, const owner N] {
+    case locate_root(first, selected.field, tree.edge) where [G -> G] of {
+        null -> { return false }
+        ref cell:const FieldLocation in G -> {
+            if (cell.extent > tree.extent) { tree.extent <- cell.extent }
+            if (cell.alignment > tree.alignment) { tree.alignment <- cell.alignment }
+            return initialize(tree, cell.at, first.start.facts, selected.fields)
+        }
+    }
+}
+
+func root_edge(format:GraphFormat) -> ByteLength {
+    return case format of {
+        Offset32 -> 4:ByteLength
+        Offset64 -> 8:ByteLength
+        WidthFailure -> 0:ByteLength
+    }
+}
+
+# A managed call still uses one field layout for ordinary inputs.
+export func root_position(acquired:const Acquisition in N, field:const RegionField in N, edge:ByteLength)
+    -> ptr const FieldLocation in G ∀[owner G, const owner N] {
+    case acquired.initializer.construction of {
+        null -> { return null in G }
+        ref first:const RegionBuild in N -> {
+            if (edge == 0:ByteLength || edge != root_edge(first.start.format)) return null in G
+            return locate_root(first, field, edge) where [G -> G]
+        }
+    }
 }
 
 export func region_storage(acquired:const Acquisition in N)
@@ -125,12 +156,8 @@ export func region_storage(acquired:const Acquisition in N)
     case acquired.initializer.construction of {
         null -> { return null in G }
         ref first:const RegionBuild in N -> {
-            val edge <- 4:ByteLength
-            case first.start.format of {
-                Offset32 -> {}
-                Offset64 -> { edge <- 8:ByteLength }
-                WidthFailure -> { return null in G }
-            }
+            val edge <- root_edge(first.start.format)
+            if (edge == 0:ByteLength) return null in G
             const ref tree = make TreeLayout in G {
                 edge <- edge; root <- 8:ByteOffset; extent <- 8:ByteLength; alignment <- edge
                 first = null; last = null
