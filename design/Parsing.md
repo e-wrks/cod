@@ -53,7 +53,7 @@ operations. The parse run can retire before either operation. The CLI
 withholds output on syntax failure. An [in-memory caller](#format-safe-parts-of-a-damaged-revision)
 can format around multiple missing initializers, assignment sources
 and transfer sources in bounded module statements. It can also format
-around [one missing initializer inside a procedure](#observe-a-missing-initializer-inside-a-routine).
+around [one such statement inside a procedure](#observe-a-missing-initializer-inside-a-routine).
 
 Follow CoD v0.13.1 [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision),
 [adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces)
@@ -868,9 +868,10 @@ revision after the parse session retires. Follow `Routine.block`, its
 therefore offers no layout for these examples.
 
 For one finding after a completed read through EOF, the [concrete reader](../compiler/ConcreteProtection.cod)
-can retain a declaration directly inside an ordinary free procedure's
-single-brace group. Check the written braces against that block. Apply
-the [module declaration checks](#format-safe-parts-of-a-damaged-revision)
+can retain a declaration, assignment or transfer directly inside an
+ordinary free procedure's single-brace group. Check the written braces
+against that block. For a declaration apply the
+[module declaration checks](#format-safe-parts-of-a-damaged-revision)
 to the committed kind, name, type and exact initializer marker. Match
 the empty `MissingInitializer` and the declaration's own semicolon to
 the structured `initializer` expectation and unexpected bytes. Detach
@@ -887,10 +888,19 @@ token span and join both ends to the direct child occurrence. Starting
 at the following word would move the qualifier outside the copy.
 The parser gives `ref count:T;` no initializer child. The checker owns
 the [CoD v0.13.1 requirement to bind a reference](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
-An assignment or transfer with a `MissingSource` still withholds
-procedure layout.
 
-For the first binding in the block, take the end of the written
+For an assignment or transfer, use the committed destination and
+marker on `Statement.transfer`. The leading occurrence in
+`items[名].value <-:+ ;` is `items`. The destination extends through
+`value`. Match `MissingSource` to the entire marker and the structured
+expectation. A reference assignment with `=` expects `assignment source`.
+A value transfer with `<-` or one of the five augmented markers expects
+`transfer source`. In `count <-:++ ;` the longer operator lacks an
+operand. That finding withholds layout. See CoD v0.13.1
+[symbolic tokens and operations](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#symbolic-tokens-and-operations).
+Whether a destination is writable belongs to checking.
+
+For the first statement in the block, take the end of the written
 opening brace as the left boundary. Keep the brace editable so both
 `proc f(){` and `proc   f( )  {` can become `proc f() {`. Walk the
 block's own statement list. Each preceding statement moves the boundary
@@ -900,21 +910,21 @@ there. An intervening comment breaks the match.
 Require LF in each gap. Copy both gaps and any same-line comment
 after the semicolon. The next statement must start at the first token
 after the trailing whitespace. If there is no next statement, match
-the binding to `Block.last` through its written semicolon. The following
+the statement to `Block.last` through its written semicolon. The following
 token must then be the group's own closing brace ending at `Block.past`.
 
-For a sole binding, the first member at `Block.body` and the last
+For a sole statement, the first member at `Block.body` and the last
 member have the same written bounds. Apply both checks. The copy
 begins just after the opener and ends just before the closer, leaving
 both braces editable. A standalone comment at either join, another
-finding or a binding in a nested block withholds the view.
+finding or a statement in a nested block withholds the view.
 
 **Procedure layout.** Splitting at the module root would separate an
 opener from its children and lose the indentation for the next statement.
 For this one bounded finding, `ProtectedLayout.prefix` keeps the whole
 occurrence tree. Join the opening to `Block.first` and check the closer
-against `Block.past`. Locate the binding, its semicolon and the following
-piece in the opener's direct children. The binding's leading gap starts
+against `Block.past`. Locate the statement, its semicolon and the following
+piece in the opener's direct children. The statement's leading gap starts
 at the protected left edge even when a preceding call owns its close.
 The one section's `editable` link resumes at the following sibling
 or at the verified close itself. Match the whole following span after
