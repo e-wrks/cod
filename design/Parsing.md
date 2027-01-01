@@ -59,7 +59,9 @@ and transfer sources. Bounded module statements and statements in
 share [one recursive traversal](#format-by-visiting-the-cst). The
 [transitional reader](#derive-protection-from-committed-syntax)
 uses the committed statement lists for these copies. An unaccounted
-recovery can still veto the whole layout.
+recovery can still veto the whole layout. The next step is to
+[reach each damaged child through its owner](#keep-damage-on-its-grammatical-owner)
+during the ordinary traversal.
 
 Follow CoD v0.13.1 [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision),
 [adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces)
@@ -968,6 +970,79 @@ callback and a final procedure. The [whole-document contract](#deliver-a-formatt
 still requires input positions, independent compilation failure and
 the revision check at application. Neither compiler command depends
 on this migration.
+
+### Keep damage on its grammatical owner
+
+**Target.** Build one lossless CST per revision in the production
+parser for both editors and compiler commands. Commit each error child in
+the role that consumed or expected it. A missing child has an empty
+site in that role. A rejected child keeps the written occurrences,
+including skipped or malformed bytes. Keep the extent of an uncertain
+part explicit, including an unclassified tail. A parent with trustworthy
+boundaries can have children in any of these states.
+
+An empty span alone cannot distinguish absence, omission and damage.
+`table[]` has no arguments. The slice `items[2..]` has an intentional
+`OmittedBound`. In `f(x[y[界)` each list lacks its own close, even
+though both empty children have the same offset. Neither the number of
+messages nor an index with one entry per offset can make that distinction.
+Preserve these [roles](#retain-each-postfix-bracket-close) and the
+[written bytes](#retain-the-written-bytes-first) through recovery.
+
+Only the selected alternative contributes children. The enclosing
+production can retain explicitly rejected text without publishing any
+tentative expression, selection, definition or import from it. An
+abandoned factory probe contributes nothing. Keep the [pcl commitment
+rule](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#committing-to-a-production)
+and [publication boundary](CompilerState.md#retain-damage-without-publishing-it)
+in force.
+
+**First caller.** Consider the same statement inside a trailing
+callback, a catch and a braced case arm.
+
+```cod
+visit() {
+    before(  7 )
+    val count   <-   ; # still working
+    after(  7 )
+}
+```
+
+The [reader](../compiler/Parser.cod) already retains the callback's
+`Block`, its statements and the actual `MissingInitializer` in the
+binding's `value`. The list extends the statement through its semicolon.
+Keep the enclosing group, both neighbors and the exact lexical joins
+available at the statement. A catch and an arm also supply their own
+blocks. Pass each block through the same child operation. The callback
+introducer, handler and arm head need no individual rules for finding
+the missing value.
+
+**Local decision.** Before committing any bytes of a fragment, including
+its leading gap, inspect the selected node and the joins needed to
+resume. Visit reliable children normally. Copy an uncertain child
+through the smallest verified boundary and widen to the parent if
+necessary. Retain the protected bytes once, including the semicolon,
+comment and line endings here. Continue with the actual ending column
+and enclosing indentation. In the
+[target result](../workloads/README.md#format-a-file), both calls
+format normally and the damaged declaration stays unchanged. A
+single copy may cover several distinct children. Never synthesize
+a missing token or offer a partial replacement.
+
+**Migration.** The current [reader adapter](../compiler/Concrete.cod)
+still uses `collect_sections`, the committed payload index and a
+separate match in `order_sections`. It projects argument lists before
+layout. At [20aacabd](https://github.com/e-wrks/cod/tree/20aacabd4f5ff372ebb380d713c23a70718e6cff)
+it refused the whole callback example. The recursive writer consumes
+prepared copy links. Keep the conservative checks while the
+tree cannot establish a safe boundary. Replace these searches with
+direct child visits as each owner becomes available. Do not add a
+parallel walk for another surrounding construct or combination of
+findings. Retire the separate indexes used for damage discovery and
+the [remaining gates](#derive-protection-from-committed-syntax) as the
+same traversal covers their obligations. Keep the CLI responsible for
+input diagnostics independently of formatting. This work adds no
+prerequisite to independent self-hosting.
 
 ### Derive protection from committed syntax
 

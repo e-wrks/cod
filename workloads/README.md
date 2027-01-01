@@ -104,6 +104,29 @@ diagnostic and empty stdout. Also delay the second write until the
 first has drained on a blocking pipe and compare with the complete
 file. Repeat both failing deliveries with the [stdin command](../design/Parsing.md#deliver-a-formatted-document).
 
+**Same damaged child in three blocks.** Start with the
+[callback example](../design/Parsing.md#keep-damage-on-its-grammatical-owner).
+Keep its three statements and use `try {} catch(e:T) {` or
+`case n of { _ -> {` as the enclosing form. Close the extra case
+brace. At [20aacabd](https://github.com/e-wrks/cod/tree/20aacabd4f5ff372ebb380d713c23a70718e6cff)
+all 48 file and pipe comparisons withheld the replacement. The
+initializer report was at `3:22` with four leading spaces and `3:18`
+without them. Vary LF and CRLF and use a comment containing `; } 界`.
+With initializer registration suppressed each still returned 1 with
+empty stdout and stderr. With `7` supplied all clean examples formatted
+both calls.
+
+The target is one complete replacement containing `before(7)` and
+`after(7)`. Keep the intervening bytes from the first call's close
+to the next call's name unchanged, including both gaps. Compare the
+block, binding and missing initializer on the copy with the selected
+syntax by reference identity within each read. On reparse require the same role at its new offset and
+byte-identical second output. Repeat with the message suppressed.
+Check the [abandoned draft and factory](ffe/Payloads.cod), both
+[missing closes](ffe/Brackets.cod) and the [omitted slice stop](ffe/Operands.cod)
+independently. A formatter result cannot publish a failed request or
+make the parse succeed.
+
 **Earlier damage checks.** At [edec242a](https://github.com/e-wrks/cod/tree/edec242a202fc0d1be42251b6a1fedd7178cb5db)
 the two example routines each formatted in isolation. Together with
 the unfinished middle statement the command reported a missing

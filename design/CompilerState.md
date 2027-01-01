@@ -108,6 +108,14 @@ Keep tentative links private until selection succeeds. Even a committed
 request needs its own routing and formation result before a use can
 resolve through it.
 
+[Attach committed damage](Parsing.md#keep-damage-on-its-grammatical-owner)
+to the selected construct. A callback's block owns its statements.
+The binding owns the missing initializer even after the list takes
+the semicolon. Keep those identities when linking to the written
+occurrences. An abandoned alternative cannot contribute the child
+of a different statement at the same byte position. Recovery can
+keep the rejected bytes on the surviving parent.
+
 Keep the source occurrences when building [CoD IR](CoDIR.md#resolve-each-relationship-in-its-world).
 Group source operators under the defining vocabulary before overload
 selection. Imports retain that grouping. A rejected node can explain
@@ -132,6 +140,10 @@ statement gaps before visiting the bundle. Each copy keeps the syntax
 that owns it. A separate list retains the input messages after the
 session retires. During migration, an unmatched report, placement
 registration and parse completion can still affect eligibility.
+Retire the separate enumeration as the ordinary traversal gains
+the local structure needed to decide before emitting a fragment.
+An index for looking up an occurrence must never become an
+independent authority on which children are missing.
 
 ### Display the source module's answer
 

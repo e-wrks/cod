@@ -541,6 +541,8 @@ func call_contracts(here incomplete(ref item:const Argument in N) -> void,
     }
 }
 
+# This index supplies the lists until the traversal reaches the suffix
+# through its grammatical owner. Keep the original argument identities.
 # Each postfix list owns its arguments even before we know whether
 # the brackets index a value or construct a typed array.
 func bracket_contracts(here incomplete(ref item:const Argument in N) -> void,
@@ -703,6 +705,8 @@ func free_procedure(routine:const Routine in N) -> bool ∀[const owner N] {
     return true
 }
 
+# Transitional coverage check. Move protection to the selected parent's
+# ordinary child traversal. Do not duplicate new grammar paths here.
 # The unit retains two ordered lists. Merge their written sites so that
 # a shared gap has exactly one owner even if no message was registered.
 func collect_sections(draft:Protection in N, unit:const Unit in N, snapshot:const Snapshot in N)
