@@ -150,6 +150,12 @@ func owns_transfer(fn:const Function in G) -> bool ∀[const owner G] {
     return fn.transfer && case fn.handler of { null -> false; _ -> true }
 }
 
+# Both signatures carry the controller. Only a placed result can
+# authorize the callee to reserve storage there.
+func takes_controller(fn:const Function in G) -> bool ∀[const owner G] {
+    return fn.result == (PlacedResult:ResultForm) || fn.result == (BorrowedResult:ResultForm)
+}
+
 func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
     val plain <- immediate(expr)
     ptr cursor:const Term in G = expr.first
@@ -191,7 +197,7 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
                     else { tag(out, " = call %Scalar @fn", fn.id) }
                     out.append("(")
                     val comma <- false
-                    if (fn.result == (PlacedResult:ResultForm)) {
+                    if (takes_controller(fn)) {
                         controller(out, expr)
                         comma <- true
                     }
@@ -1236,7 +1242,7 @@ func capture_loans(out:StringBuilder in O, first:const LoanSlot in G) -> void �
 
 func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> void ∀[owner O, const owner G] {
     ptr cursor:const Slot in G = fn.slots
-    val comma <- header && (fn.result == (PlacedResult:ResultForm) || fn.result == (LexicalResult:ResultForm))
+    val comma <- header && (takes_controller(fn) || fn.result == (LexicalResult:ResultForm))
     if (comma) { out.append("ptr %destination") }
     if (header && fn.result == (GroupResult:ResultForm)) {
         out.append("ptr %environment")
@@ -1395,7 +1401,7 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
                 parameters(out, fn, true)
                 out.append(") {\n")
                 parameters(out, fn, false)
-                if (fn.result == (PlacedResult:ResultForm)) {
+                if (takes_controller(fn)) {
                     numbered(out, "  %data", fn.site.first)
                     out.append(" = getelementptr i8, ptr %destination, i64 0\n")
                 }
