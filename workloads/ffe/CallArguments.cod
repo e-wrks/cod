@@ -196,6 +196,9 @@ export proc check_call_arguments() -> void {
     later_gap("proc f(){\nval broken   <- ;\nouter((init t(-> )) + 7)\n}")
     later_gap("proc f(){\nval broken   <- ;\ninit target(, 7)()\n}")
     later_gap("proc f(){\nval broken   <- ;\ninit target()(, 7)\n}")
+    later_gap("proc f(){\nval broken   <- ;\nval x <- table[ , 7]\n}")
+    later_gap("proc f(){\nval broken   <- ;\nval x <- table[init t(-> )]\n}")
+    later_gap("proc f(){\nval broken   <- ;\nval x <- table[(init t(-> )) + 1]\n}")
     direct("init target(7 ->  ,   , -> # -> , 界\r\n  )", 11:ByteOffset,
         ExpressionStatement:StatementKind)
     direct("effect init @slot(7 ->  ,   , -> # -> , 界\r\n  );", 17:ByteOffset,

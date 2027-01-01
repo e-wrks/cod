@@ -79,7 +79,8 @@ func visit_operand(here operand(ref value:const Expression in N) -> void,
 # suffix arguments to their own lists. A deferred result.child can
 # alias a missing operand and does not supply another root.
 export func visit_chains(here observe(ref args:const Arguments in N, past:ByteOffset) -> void,
-    here bracket(opening:ByteOffset, ref close:const ByteSpan in N) -> void,
+    here bracket(opening:ByteOffset, ref close:const ByteSpan in N,
+        ref args:const Arguments in N) -> void,
     here operand(ref value:const Expression in N) -> void,
     ptr latest:const Chain in N) -> void ∀[const owner N] {
     ptr cursor:const Chain in N = latest
@@ -104,7 +105,14 @@ export func visit_chains(here observe(ref args:const Arguments in N, past:ByteOf
                             if (step.kind == (Brackets:ExpressionKind)) {
                                 case step.bracket_close of {
                                     null -> { assert false }
-                                    ref close:const ByteSpan in N -> { bracket(step.first, close) }
+                                    ref close:const ByteSpan in N -> {
+                                        case step.suffix of {
+                                            null -> { assert false }
+                                            ref args:const Arguments in N -> {
+                                                bracket(step.first, close, args)
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             part = step.next
