@@ -14,7 +14,7 @@ using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Effects.cod" { effect_read, installing_scope, needs_value }
 using "./Views.cod" { view_input, formal_component }
-using "./Locals.cod" { Environment, bound_value, matches_local_role, reference_origin, visible_slot, field_owner, local_input, root_input, fixed_input, relay }
+using "./Locals.cod" { Environment, bound_value, matches_local_role, link_at, local_owner, matches_binding, reference_origin, visible_slot, field_owner, local_input, root_input, fixed_input, relay }
 using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
@@ -1015,6 +1015,28 @@ func nullable_owner(ctx:const Context in N, value:const CheckedValue in N, bindi
             }
         }
     }
+    # Reading the pointer has consumed the local use. Its slot
+    # identifies the declaration even after a later rebinding.
+    if (value.operation_kind == (ReadSlot:ValueAction)) {
+        case value.target of { NullableProduct -> {}; _ -> { return null in N } }
+        case value.slot of {
+            null -> { return null in N }
+            ref slot:const ValueSlot in N -> {
+                case scope(ctx) of {
+                    null -> { return null in N }
+                    ref env:const Environment in N -> {
+                        case link_at(env.link, slot.binder) of {
+                            null -> { return null in N }
+                            ref link:const ProductReceipt in N -> {
+                                if (!matches_binding(ctx.source, link, binding)) return null in N
+                                return local_owner(link)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     return nullable_call(value, binding.target, binding.readonly)
 }
 
@@ -1094,15 +1116,14 @@ func select_answer(ctx:Context in N, names:const EntryNames in N, expr:const Exp
         ref arm:const CaseArm in N -> {
             case value.target of {
                 EnumType { const ref key = domain } -> { return direct_choice(ctx, names, expr, key, arm, value.target) }
-                NullableProduct -> {
-                    if (value.operation_kind == (ReadSlot:ValueAction)) {
-                        return direct_choice(ctx, names, expr, null in N, arm, make BoolType in N {})
-                    }
-                }
                 _ -> {}
             }
             case binding_for(names.presence, arm) of {
                 null -> {
+                    if (value.operation_kind == (ReadSlot:ValueAction)) {
+                        case value.target of { NullableProduct -> {}; _ -> { return null in N } }
+                        return direct_choice(ctx, names, expr, null in N, arm, make BoolType in N {})
+                    }
                     if (value.operation_kind != (ReadField:ValueAction)) return null in N
                     case value.projection of {
                         null -> { return null in N }

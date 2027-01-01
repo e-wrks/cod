@@ -9,7 +9,7 @@ using "./../Formation.cod" { same_key, DefinitionKey, ProductSlot, ProductField,
 using "./../formation" { FormalInput, MethodType { RequiredProduct, NullableProduct, ProductType } }
 using "./Calls.cod" { copied_product, Substitution, ProductReceipt, ProductMatch, Projection, Computation, ValueSlot, ValueAction, Application, ResultOwner, formal, CallInput, CheckedValue, selected_result }
 using "./Entries.cod" { Checking, allocator }
-using "./Locals.cod" { Environment, owner_role, borrow_owner, bound_slot, matches_owner, matches_local_role, bound_by, bound_value }
+using "./Locals.cod" { Environment, owner_role, borrow_owner, bound_slot, matches_owner, matches_local_role, link_at, local_owner, bound_value }
 using "./Regions.cod" result_input
 using "./Scalars.cod" { Context, nullable_field, matched_slot, nullable_call, placed_value, checked_operand, slot as local_slot, record }
 
@@ -109,25 +109,18 @@ export func selected_link(facts:const Computation in N, env:const Environment in
     case env.current of {
         null -> { return null in N }
         ref use:const LocalUse in N -> {
-            ptr cursor:const ProductReceipt in N = env.link
-            while (true) {
-                case cursor of {
-                    null -> { return null in N }
-                    ref link:const ProductReceipt in N -> {
-                        if (bound_by(link.slot.declaration, use.binder)) {
-                            case link.owner_input of {
-                                null -> { if (link.lexical is not facts) return null in N }
-                                _ -> {}
-                            }
-                            return link
-                        }
-                        cursor = link.prior
+            case link_at(env.link, use.binder) of {
+                null -> { return null in N }
+                ref link:const ProductReceipt in N -> {
+                    case link.owner_input of {
+                        null -> { if (link.lexical is not facts) return null in N }
+                        _ -> {}
                     }
+                    return link
                 }
             }
         }
     }
-    return null in N
 }
 
 func declare_slot(ctx:Context in N, slot:const ProductSlot in N, name:ByteSpan) -> ref const MethodType in N ∀[owner N] {
@@ -327,22 +320,6 @@ export func return_absence(ctx:Context in N, env:Environment in N, expr:const Ex
             }
         }
         _ -> { return false }
-    }
-}
-
-# A field or explicit placement already has the local input.
-# Otherwise follow the producer's formal back into this activation.
-export func local_owner(link:const ProductReceipt in N) -> ptr const CallInput in N ∀[const owner N] {
-    case link.call of {
-        null -> { return link.owner_input }
-        ref call:const Application in N -> {
-            case call.substitution of { null -> {}; _ -> { return link.owner_input } }
-            case call.destination of { null -> {}; _ -> { return link.owner_input } }
-        }
-    }
-    case link.owner_input of {
-        null -> { return null in N }
-        ref arg:const CallInput in N -> { return arg.forwarded }
     }
 }
 

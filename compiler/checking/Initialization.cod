@@ -8,12 +8,12 @@ using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Argument, St
 using "./../Formation.cod" { DefinitionKey, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, LocalUse, links_to, same_key }
 using "./../formation" { FormalInput, ArrayShape, octets, MethodType { ArrayReference, ArrayType, NullableProduct, RequiredProduct, ProductType } }
 using "./Calls.cod" { copied_product, Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, FieldMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild, ResultBuild }
-using "./Locals.cod" { Environment, reference_origin, loan_anchor, field_owner, bound_value, fixed_at, fixed_input, record_at }
+using "./Locals.cod" { Environment, local_owner, reference_origin, loan_anchor, field_owner, bound_value, fixed_at, fixed_input, record_at }
 using "./Entries.cod" { Checking, allocator }
 using "./Scalars.cod" { Context, checked_operand, boolean_test, choice, copy_source, record, save_value, word_product, word_pair, cell_literal }
 using "./Records.cod" selected_product
 using "./Construction.cod" field_writes
-using "./Links.cod" { selected_link, expose_link, shares_owner, placed_link, local_owner, read_slot }
+using "./Links.cod" { selected_link, expose_link, shares_owner, placed_link, read_slot }
 
 func placed_bytes(path:const ArrayLoan in N, expected:const ArrayShape in N, owner_input:const CallInput in N)
     -> bool ∀[const owner N] {
