@@ -91,9 +91,17 @@ hashes. A standalone bad byte has its own site. An unmatched closer
 and an unfinished quote leave later tokens available.
 
 In `f(x[y[界)` the lexical observer checks one written `)` at `[9,10)`.
-Next check two distinct missing children before that same token.
-For layout, format both routines and copy the entire broken statement
-and comment, including the long version. Reparse to verify both routines
+The [bracket observer](ffe/Brackets.cod) checks the [two missing closes](../design/Parsing.md#retain-each-postfix-bracket-close)
+at offset 9 by their separate openers. Write zero, one or both closes,
+then repeat with a comment and CRLF before the outer boundary. Check
+the call parentheses, byte replay and CLI diagnostics independently.
+A factory probe leaves one selected suffix inside an array. With a rejected
+routine only the preceding statement contributes a suffix. A placement
+preview retains the bracket inside its misplaced statement.
+
+For future layout, format both [flanking routines](../design/Parsing.md#format-safe-parts-of-a-damaged-revision)
+and copy the entire broken statement and comment, including the long
+version. Reparse to verify both routines
 and the still missing initializer. Compare the second output byte for
 byte. An adapter using edits must reproduce the same whole document.
 Keep the current refusal checks below until their respective paths
@@ -331,12 +339,20 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [ba3a688d](https://github.com/e-wrks/cod/tree/ba3a688d785befadadbbadef37af2232a887d2fe)
+At [9cd33cae](https://github.com/e-wrks/cod/tree/9cd33cae07557b0d10eca90c841d924dc9f21c21)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 117 compiler, 69 bundled and six formatter sources,
 182 reparsed and formatted identically on the second pass. Ten contained
 an indivisible spelling over 100 columns. The run reports their sites.
 Only the focused examples independently check the resulting syntax.
+
+Both seed-built commands at that revision reached the pending preparation
+diagnostic on their own entries. With postfix lists nested
+to depths 1, 2, 3 and 5, both commands located each missing close at
+the surrounding `)`, including after a comment and CRLF. The
+[pricing checks](launch/commands.py) with indexed `argv` inputs kept
+the expected owner and method diagnostics in both declaration orders.
+
 At [2e2506e4](https://github.com/e-wrks/cod/tree/2e2506e4bd5669697c7e9a6f8ed0de7cacdd334a)
 both seed-built compiler commands read their own entries through to the
 pending preparation diagnostic. Neither produced a successor.
