@@ -1011,20 +1011,21 @@ func returns_under(ctx:const Context in N, call:const Application in N, role:con
     }
 }
 
-# A borrowed pair can carry absence back under the same parameter.
-# Compare the actual grant as well as the role written in this body.
-func forwards_borrow(ctx:const Context in N, call:const Application in N, key:const DefinitionKey in N, limited:bool)
-    -> bool ∀[const owner N] {
-    case ctx.result of { NullableProduct -> {}; _ -> { return false } }
+# Absence requires a nullable recipient. An ordinary result takes
+# its owner from the selected formal. A specialized borrow also
+# needs the exact owner argument of this activation.
+func forwards_borrow(ctx:const Context in N, call:const Application in N, role:const ByteSpan in N,
+    site:const ByteSpan in N) -> bool ∀[const owner N] {
     case call.substitution of {
-        null -> { return false }
+        null -> {
+            case call.placement of { null -> {}; _ -> { return false } }
+            case call.destination of { null -> {}; _ -> { return false } }
+            return returns_under(ctx, call, role, site)
+        }
         ref actual:const Substitution in N -> {
             if (ctx.facts.borrowed is not actual.owner_input) return false
             const ref word = actual.owner_argument.value
-            return case receiving_role(ctx.result, key, limited) of {
-                null -> false
-                ref site:const ByteSpan in N -> same_word(ctx.source, word.first, word.past, site.first, site.past)
-            }
+            return same_word(ctx.source, word.first, word.past, site.first, site.past)
         }
     }
 }
@@ -1051,8 +1052,12 @@ func forwarded_return(ctx:Context in N, check:Checking in N, env:Environment in 
                                 ref site:const ByteSpan in N -> returns_under(ctx, call, role, site)
                             }
                         }
-                        NullableProduct { const ref key = product, val readonly <-, } -> {
-                            return forwards_borrow(ctx, call, key, readonly)
+                        NullableProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
+                            case ctx.result of { NullableProduct -> {}; _ -> { return false } }
+                            return case receiving_role(ctx.result, key, readonly) of {
+                                null -> false
+                                ref site:const ByteSpan in N -> forwards_borrow(ctx, call, role, site)
+                            }
                         }
                         _ -> { return false }
                     }
