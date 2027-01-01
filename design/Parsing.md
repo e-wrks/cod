@@ -676,6 +676,7 @@ and structured expectation together.
 | `const ref count = ;` | `FixedReference` | `MissingInitializer` | `initializer` | Yes |
 | `ptr count:T = ;` | `PointerBinding` | `MissingInitializer` | `initializer` | Yes |
 | `const ptr count:T = ;` | `FixedPointer` | `MissingInitializer` | `initializer` | Yes |
+| `view it := ;` or `view it:RuneIter[O] := ;` | `ViewBinding` | `MissingInitializer` | `initializer` | Yes |
 
 For [reference assignment](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#reference-assignment-and-swap),
 the [parser](../compiler/Parser.cod) retains the destination and the
@@ -719,6 +720,15 @@ followed by a line break and ` = ;`, the reader records an empty
 binding type at `=` and an empty initializer at `;`. In `ptr count:T # =`
 followed by a line break and ` ;`, the reader still expects `=`.
 Neither read supplies a protected layout.
+
+For [named view reception](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#lexical-records),
+require the complete symbolic token `:=` after the name or the entire
+annotation. In `view it:RuneIter[O] := ;` the type ends after `[O]`.
+The missing initializer belongs at the semicolon. With `=` or `:=+`
+in place of `:=`, the reader expects the marker itself. Withhold the
+layout in that case. An ordinary `it = ;` still lacks an assignment
+source. Checking a producer's nominal result and owner bindings remains
+the compiler's responsibility.
 
 For [value transfer](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#symbolic-tokens-and-operations),
 use [value_transfer](../compiler/Spelling.cod) on the entire retained

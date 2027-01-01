@@ -168,6 +168,13 @@ With `const ptr` they move to 35 and 37. Both diagnostics survive.
 With `=` only in a comment the marker remains missing. Check byte
 replay and the absence of a layout view in both cases.
 
+Compare `view it := ;` with `view it:RuneIter[O] := ;`. On each read
+check the binding name, absence or presence of the type, the separate
+`RuneIter` and `[O]` sites when present, the single `:=` token and the
+initializer finding. Keep the typed `=` and `:=+` controls at column 21
+with an expected `:=`. Also round-trip a producer call on its own, in an
+assignment and in both forms of view reception.
+
 Compare each side independently with ordinary formatting. Include sums
 on both sides, a prefixed case, a trailing callback and extra clean
 statements. With 96 protected spaces, `proc` ends at column 100. With
@@ -408,7 +415,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [938b70b0](https://github.com/e-wrks/cod/tree/938b70b02da9fdf7778d2ad094072379a0d27719)
+At [24f070ea](https://github.com/e-wrks/cod/tree/24f070ea8eac6246dc0daf22cb5c3833d2822466)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained
