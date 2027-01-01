@@ -150,11 +150,12 @@ export func fact(facts:const Computation in N, expr:const Expression in N)
 # Termination belongs only to the outer application, after normal
 # receipt of the status. A symbolic call still needs its installation.
 export enum CallForm:UInt8 { FreeInvocation, MemberInvocation, HostExit, PendingSymbol, TextMeasure }
-# The concrete result of a reference parameter substitution. The
-# callee borrows the actual owner and gains no allocation permission.
+# Both results use the same declared binders. A producer must return
+# a target even when the procedure may return null. The callee only
+# borrows the actual owner and gains no allocation permission.
 export data Substitution {
     const ref type_input:const Argument, const ref owner_argument:const Argument,
-    const ref owner_input:const CallInput, const ref result:const MethodType,
+    const ref owner_input:const CallInput, const ref producer:const MethodType, const ref result:const MethodType,
 }
 export data Application {
     # Direct recursion shares the checked body, never the actuals.

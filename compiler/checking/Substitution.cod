@@ -1,17 +1,17 @@
-"""Bind a named product and owner to a required result with its declared access."""
+"""Bind a named product and owner to a result with its declared access."""
 default {}
 
 using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Statement, CaseArm, Expression, Argument, CallClause }
 using "./../Formation.cod" { EntryNames, ParameterSite, ParameterUse { PointerSite, PresentSite }, ProductSlot, PresenceBinding, MethodBody }
-using "./../formation" { DefinitionKey, MethodType { RequiredProduct } }
+using "./../formation" { DefinitionKey, MethodType { RequiredProduct, NullableProduct } }
 using "./../Spelling.cod" { matches, copy_span }
 using "./Definitions.cod" selected_key
 using "./Locals.cod" { Environment, borrow_owner, owner_role, destination_input }
 using "./Calls.cod" { Substitution, Application, CallInputs, CallInput, ResultOwner, BodyInvocation }
 
 func apply(call:Application in N, source:const SourceBytes in N, caller:const Application in N, names:const EntryNames in N,
-    ty:const Argument in N, owner_arg:const Argument in N, label:const SourceBytes in N, role:const ByteSpan in N, readonly:bool) -> bool ∀[owner N] {
+    ty:const Argument in N, owner_arg:const Argument in N, label:const SourceBytes in N, role:const ByteSpan in N, readonly:bool, nullable:bool) -> bool ∀[owner N] {
     case selected_key(names, ty.value) of {
         null -> { return false }
         ref key:const DefinitionKey in N -> {
@@ -24,9 +24,14 @@ func apply(call:Application in N, source:const SourceBytes in N, caller:const Ap
             case owner_input of {
                 null -> { return false }
                 ref input:const CallInput in N -> {
+                    const ref required = make RequiredProduct in N { product = key; role = role; label = label; readonly <- readonly }
+                    ref result = required
+                    if (nullable) {
+                        result = make NullableProduct in N { product = key; role = role; label = label; readonly <- readonly }
+                    }
                     call.substitution = make Substitution in N {
                         type_input = ty; owner_argument = owner_arg; owner_input = input
-                        result = make RequiredProduct in N { product = key; role = role; label = label; readonly <- readonly }
+                        producer = required; result = result
                     }
                     return true
                 }
@@ -45,7 +50,7 @@ func labelled(item:const Argument in N, source:const SourceBytes in N, label:con
 
 export func specialize(call:Application in N, source:const SourceBytes in N, caller:const Application in N,
     names:const EntryNames in N, ty:const SourceBytes in N, dest:const SourceBytes in N,
-    role:const ByteSpan in N, readonly:bool) -> bool ∀[owner N] {
+    role:const ByteSpan in N, readonly:bool, nullable:bool) -> bool ∀[owner N] {
     case call.expression.clause of {
         null -> { return false }
         ref clause:const CallClause in N -> {
@@ -56,8 +61,8 @@ export func specialize(call:Application in N, source:const SourceBytes in N, cal
                         null -> { return false }
                         ref b:const Argument in N -> {
                             case b.next of { null -> {}; _ -> { return false } }
-                            if (labelled(a, source, ty) && labelled(b, source, dest)) return apply(call, source, caller, names, a, b, dest, role, readonly)
-                            if (labelled(b, source, ty) && labelled(a, source, dest)) return apply(call, source, caller, names, b, a, dest, role, readonly)
+                            if (labelled(a, source, ty) && labelled(b, source, dest)) return apply(call, source, caller, names, a, b, dest, role, readonly, nullable)
+                            if (labelled(b, source, ty) && labelled(a, source, dest)) return apply(call, source, caller, names, b, a, dest, role, readonly, nullable)
                             return false
                         }
                     }
@@ -100,7 +105,7 @@ export func group_result(source:const SourceBytes in N, caller:const Application
             case supplier_role(source, caller, actual) of {
                 null -> { return null in N }
                 ref role:const ByteSpan in N -> {
-                    case actual.result of {
+                    case actual.producer of {
                         RequiredProduct { const ref key = product, val readonly <-, } -> {
                             return make RequiredProduct in N {
                                 product = key; role = role; readonly <- readonly
@@ -152,7 +157,7 @@ export func local_sites(env:Environment in N) -> bool ∀[owner N] {
     case env.caller.substitution of {
         null -> { return false }
         ref actual:const Substitution in N -> {
-            case actual.result of {
+            case actual.producer of {
                 RequiredProduct { const ref key = product } -> { instantiate(env, key); return true }
                 _ -> { return false }
             }
