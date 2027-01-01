@@ -192,10 +192,21 @@ the inner initialization alone, so it can still lose the space before
 `(x)` and leave a local marker unwritten. Grouping the chain belongs
 to the defining vocabulary.
 
-Calls outside the returned chains and final block values also remain
-outside this traversal. For example, the inner block in
-`visit() { {{ ... }} }` can supply an expression where the one before
-`; work()` above supplies a statement.
+The final block in `visit() { {{ ... }} }` supplies an `Immediate`
+expression inside a group. In `visit() {{{ ... }}}` it supplies a
+`BlockValue` inside a full scope. The [reader](../compiler/Parser.cod)
+stores each expression's own statements on a headless literal. Visit
+them at either value site and preserve the
+[adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces).
+Adding `; work()` after the inner block makes it a scoped statement
+instead. Its statements are then reached through `Statement.group`.
+
+In `return {{ ... }}` the full scope supplies the return value.
+Use `return ({ ... })` for a plain group. In
+`return {{ ... } -> x }` the first brace opens a
+[named result list](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#lexical-record-results).
+Local contracts inside `NamedReturn.arguments` can still lack the marker.
+Calls outside the returned chains also remain outside this traversal.
 
 A list can close before a later syntax error. The [concrete reader](../compiler/Concrete.cod)
 checks for success at exact EOF with at most placement findings before
