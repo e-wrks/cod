@@ -1000,8 +1000,7 @@ Copying through the last finding as one span would freeze the clean
 binding. The [three spans](../workloads/README.md#format-a-file) leave
 that binding outside the copies. Each finding is detached into the
 revision owner with its own statement. A later operand error or a
-finding in a different procedure or at module level invalidates the
-whole set.
+mixture of module and procedure findings invalidates the whole set.
 
 **Findings in separate procedures.** In the [three-procedure example](../workloads/README.md#format-a-file)
 the first and last blocks each contain an empty child. Each block,
@@ -1010,12 +1009,21 @@ Follow the committed routine list and each block’s own direct statements.
 The initializer belongs to the first procedure and the assignment source
 to the third. The braces in the trailing comments close neither block.
 
-The [current search](../compiler/ConcreteProtection.cod) resumes from
-the previous statement’s successor within its block. It cannot reach
-the third procedure. Both diagnostics survive, but the candidate has
-no protected sections or replacement. The next step needs a new direct
-statement list when the containing procedure changes. Copying one span
-between the findings would freeze the entire clean procedure.
+The [search](../compiler/ConcreteProtection.cod) resumes at the previous
+statement’s successor within its block. Only when the next finding lies
+beyond that block can a later committed procedure supply a new direct
+statement list. Require a disjoint block and check its own written
+braces and both lexical joins. The lexical walk continues from the
+previous following token. A shared gap requires direct successors in
+one list, so it cannot cross a procedure boundary.
+
+Retain each section with its own block, copied bytes and detached finding.
+The earlier closer, clean procedure and later opener stay outside both
+copies. A third unrelated finding discards the whole candidate while
+all diagnostics remain available. Sections are in source order. If the
+last copy extends past the first group’s closer, withhold layout before
+building editable links. Each group will need its own verified resume
+sites before a single document replacement can cover both.
 
 **Procedure layout.** Splitting at the module root would separate an
 opener from its children and lose the indentation for the next statement.

@@ -673,7 +673,13 @@ proc adjacent_pair(text:const String in T) -> void ∀[const owner T] {
 export proc check_boundaries() -> void {
     # Two eligible matches cannot survive an unrelated third finding.
     boundary("proc f() {\nval x <- ;\ncount = ;\ncount <-:++ ;\n}", false)
-    boundary("proc f() {\nval x <- ;\ncount = ;\n}\nproc g() {\nval y <- ;\n}", false)
+    boundary("proc f() {\nval x <- ;\n}\nproc g() {\ncount = ;\ncount <-:++ ;\n}", false)
+    boundary("proc f() {\nval x <- ;\n}\nproc g() {\ncount = ;\n}\nproc h() {\nx <-:++ ;\n}", false)
+    boundary("proc f() {\nval x <- ;\n}\nproc g() {\n# extra\ncount = ;\n}", false)
+    boundary("proc f() {\nval x <- ;\n}\nproc g() {\ncount = ;\n# extra\n}", false)
+    boundary("proc f() {\nval x <- ;\n}\nproc g() {{\ncount = ;\n}}", false)
+    boundary("proc f() {\nval x <- ;\n}\nproc g() { {\ncount = ;\n} }", false)
+    boundary("proc f() {\nval x <- ;\n}\nproc g() {\ncount = ;\n", false)
     boundary("proc f() {\nval x <- ;\ncount = ;\n}\nval y <- ;\nproc g() {}", false)
     boundary("proc f() {\nval x <- ;\ncount = ;\n# separate\nval y <- ;\n}", false)
     boundary("proc f() {\nval x <- ;\ncount = ;\n{\nval y <- ;\n}\n}", false)
