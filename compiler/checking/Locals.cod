@@ -438,7 +438,7 @@ export func anchor(source:const SourceBytes in N, caller:const Application in N,
             ref input:const CallInput in N -> {
                 if ((input.form == (RootLoan:InputForm) || input.form == (RecordLoan:InputForm) ||
                     input.form == (RequiredLoanInput:InputForm) || input.form == (ViewReference:InputForm) ||
-                    input.form == (LinkInput:InputForm)) &&
+                    input.form == (LinkInput:InputForm) || input.form == (NestedCall:InputForm)) &&
                     matches_owner(source, input, role)) {
                     case input.formal of {
                         null -> {}
@@ -491,6 +491,7 @@ export func relay(ptr caller:const Application in N, actuals:CallInputs in N, va
         EnumLiteral -> {}
         ArrayInput -> {}
         RequiredLoanInput -> {}
+        NestedCall -> {}
         ViewReference -> {}
         LexicalView -> {}
         SuppliedBody -> { case caller of { null -> { return false }; _ -> {} } }
