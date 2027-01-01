@@ -2111,7 +2111,8 @@ func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const 
         }
     }
     if (fn.storage != (NoStorage:StorageUse)) {
-        if (fn.result != (ScalarResult:ResultForm)) return false
+        if (fn.result != (ScalarResult:ResultForm) &&
+            !(fn.result == (ImmediateResult:ResultForm) && fn.storage == (LexicalStorage:StorageUse))) return false
         case actions.delayed of { null -> {}; _ -> { return false } }
         case actions.handler of { null -> {}; _ -> { return false } }
         case actions.returned of {
@@ -3122,10 +3123,10 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
                     if (!save_fixed(graph, result, token.declaration, position)) return null in G
                 }
             }
-            ptr flags:const ValueSlot in N = saved.slots
+            ptr locals:const ValueSlot in N = saved.slots
             more <- true
             while (more) {
-                case flags of {
+                case locals of {
                     null -> { more <- false }
                     ref slot:const ValueSlot in N -> {
                         if (uses_local(supply, slot)) {
@@ -3138,7 +3139,7 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
                             result.first = pass
                             result.magnitude <- position:UInt64
                         }
-                        flags = slot.next
+                        locals = slot.next
                     }
                 }
             }

@@ -359,12 +359,12 @@ func ordinary_header(call:const Application in N) -> ptr const MethodHeader in N
 # callee. Keep it between its invoker and the calls in its body.
 data Trail {
     const ref scope:Actions, ptr call:const Application, ptr outer:Trail,
-    ptr target:Trail, ptr waiting:Trail, ptr next:Trail,
+    ptr root:Trail, ptr waiting:Trail, ptr next:Trail,
 }
 
 func enter_scope(scope:Actions in N, ptr call:const Application in N, ptr outer:Trail in N)
     -> ref Trail in N ∀[owner N] {
-    return make Trail in N { scope = scope; call = call; outer = outer; target = null; waiting = null; next = null }
+    return make Trail in N { scope = scope; call = call; outer = outer; root = null; waiting = null; next = null }
 }
 
 func same_product_result(result:const MethodType in N, key:const DefinitionKey in N,
@@ -416,25 +416,56 @@ func reentry(parent:const Application in N, call:const Application in N, direct:
     }
 }
 
-# Defer the two implicit inputs until the ancestor has checked the
-# remaining calls. Admit one target per segment with no new installer.
-func retain_path(frame:Trail in N, target:Trail in N) -> bool ∀[owner N] {
-    case frame.target of {
+# Each call back to an ancestor makes the intervening scopes mutually
+# reachable. Keep one list for their implicit inputs, without changing
+# which application each call enters.
+func wait_for(root:Trail in N, frame:Trail in N) -> void ∀[owner N] {
+    frame.root = root
+    frame.next = root.waiting
+    root.waiting = frame
+}
+
+func join_path(frame:Trail in N, root:Trail in N) -> ptr Trail in N ∀[owner N] {
+    case frame.root of {
         null -> {}
-        ref prior:Trail in N -> { return prior is target }
-    }
-    case frame.scope.installed of { null -> {}; _ -> { return false } }
-    case frame.scope.handler of { null -> {}; _ -> { return false } }
-    if (frame is not target) {
-        case frame.outer of {
-            null -> { return false }
-            ref parent:Trail in N -> { if (!retain_path(parent, target)) return false }
+        ref prior:Trail in N -> {
+            if (prior is root) return root
+            if (prior is not frame) return null in N
         }
-        frame.next = target.waiting
-        target.waiting = frame
     }
-    frame.target = target
-    return true
+    # Include completed siblings waiting on this inner root.
+    wait_for(root, frame)
+    while (true) {
+        case frame.waiting of {
+            null -> { return root }
+            ref member:Trail in N -> {
+                frame.waiting = member.next
+                wait_for(root, member)
+            }
+        }
+    }
+    return root
+}
+
+func retain_path(frame:Trail in N, target:Trail in N) -> ptr Trail in N ∀[owner N] {
+    case frame.scope.installed of { null -> {}; _ -> { return null in N } }
+    case frame.scope.handler of { null -> {}; _ -> { return null in N } }
+    if (frame is target) {
+        case frame.root of {
+            null -> { frame.root = frame; return frame }
+            ref root:Trail in N -> { return root }
+        }
+    }
+    case frame.outer of {
+        null -> { return null in N }
+        ref parent:Trail in N -> {
+            case retain_path(parent, target) of {
+                null -> { return null in N }
+                ref root:Trail in N -> { return join_path(frame, root) }
+            }
+        }
+    }
+    return null in N
 }
 
 func recursive_target(ptr trail:Trail in N, call:const Application in N, body:const MethodBody in N)
@@ -454,7 +485,7 @@ func recursive_target(ptr trail:Trail in N, call:const Application in N, body:co
                                     case reentry(prior, call, frame is start) of {
                                         null -> { return null in N }
                                         ref target:const Actions in N -> {
-                                            if (!retain_path(start, frame)) return null in N
+                                            case retain_path(start, frame) of { null -> { return null in N }; _ -> {} }
                                             return target
                                         }
                                     }
@@ -470,17 +501,30 @@ func recursive_target(ptr trail:Trail in N, call:const Application in N, body:co
     return null in N
 }
 
+func share_demands(scope:Actions in N, source:const Actions in N) -> bool ∀[owner N] {
+    if (!needs_view(scope, source.facts.installation)) return false
+    case source.outward of {
+        null -> { return true }
+        ref target:const ExitHandler in N -> { return destination(scope, target) }
+    }
+}
+
+# No intervening scope handles either input. Gather both requirements
+# before distributing them so later siblings also reach earlier ones.
 func complete_path(root:Trail in N) -> bool ∀[owner N] {
+    return propagate(root, true) && propagate(root, false)
+}
+
+func propagate(root:Trail in N, gathering:bool) -> bool ∀[owner N] {
     ptr cursor:Trail in N = root.waiting
     while (true) {
         case cursor of {
             null -> { return true }
             ref frame:Trail in N -> {
-                if (!needs_view(frame.scope, root.scope.facts.installation)) return false
-                case root.scope.outward of {
-                    null -> {}
-                    ref target:const ExitHandler in N -> { if (!destination(frame.scope, target)) return false }
+                if (gathering) {
+                    if (!share_demands(root.scope, frame.scope)) return false
                 }
+                else { if (!share_demands(frame.scope, root.scope)) return false }
                 cursor = frame.next
             }
         }
