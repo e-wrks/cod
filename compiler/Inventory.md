@@ -13,6 +13,52 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Restore the enclosing cut count
+
+[with_recovery](../bundled/pcl/Choice.cod#L420-L449) saves the
+enclosing cut count and registers a write before resetting it.
+A successful parser returns early. A failed one can move the
+session backing before returning. In both cases the deferred write
+must read the saved slot at exit and reach the current session.
+The enclosing installation can restore its own count later and
+hide a missed write here. See CoD v0.13.1 [Deferred registration
+and execution](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+At [959d40a2](https://github.com/e-wrks/cod/commit/959d40a2dce8c1e4abb6b7506cf4b9339e07c5b4)
+[preparation](Values.cod#L2591-L2626) admits an ordinary void
+procedure with the existing [single restoration](Values.cod#L2363-L2382).
+The destination is a field on a slot. The source is a slot or number.
+This leaves the installed and reporting paths unchanged. The
+[drain](ValueEmission.cod#L1388-L1402) tests registration and
+disarms before executing the write.
+
+The private 129-source observer kept the [shortened request and
+direct registration](#receive-the-saved-diagnostic-in-recovery)
+and restored the defer. Five variants passed 17,760 comparisons
+at packaged `-O0` and `-O2` with both owner widths. Another
+17,760 observed the count and current backing immediately after
+cleanup inside `with_recovery`. The observations included early
+success, recovery, an empty failure after registration, moving
+storage and refusal at each reserve. Initial counts included
+4,294,967,311. Changing the saved local to 97 before recovery
+restored 97 inside the helper, then the caller restored its own
+count. Returning at 99 before registration skipped cleanup.
+Restoring [the inner item](../bundled/pcl/Parsing.cod#L182-L189)
+still withheld output.
+
+The same comparisons passed with observer `3dedeb91` on
+`959d40a2` and `8b903816` on [b3b7a338](https://github.com/e-wrks/cod/commit/b3b7a338129f3ab11b647df360fa89792554304c)
+after the Grouping update. The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built both command pairs. Each read 137 sources
+including 24 pcl files to EOF, returned 1 at preparation and
+produced no successor. Both shortened protected saves passed at
+both widths on each revision.
+
+| Source | cfe and bytes read | cod and bytes read |
+| --- | --- | --- |
+| `959d40a2` | `e887fa0a` · 2,443,554 | `aa403c90` · 2,443,536 |
+| `b3b7a338` | `bb194641` · 2,444,179 | `c0015fae` · 2,444,161 |
+
 ### Receive the saved diagnostic in recovery
 
 [Recovery](../bundled/pcl/Choice.cod#L420-L449) snapshots a

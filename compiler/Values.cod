@@ -2607,7 +2607,15 @@ func activation(graph:Functions in G, fn:Function in G, actions:const Actions in
                         null -> { return false }
                         ref write:Step in G -> {
                             case actions.installed of {
-                                null -> { if (!reporting(graph, fn, step, write)) return false }
+                                null -> {
+                                    # A void helper can restore an enclosing field
+                                    # without installing an effect of its own.
+                                    if (write.kind == (ValueTransfer:StatementKind)) {
+                                        if (fn.result != (VoidResult:ResultForm) || !restoration(write)) return false
+                                    } else {
+                                        if (!reporting(graph, fn, step, write)) return false
+                                    }
+                                }
                                 _ -> { if (fn.installed || !restoration(write)) return false }
                             }
                             fn.cleanup = step
