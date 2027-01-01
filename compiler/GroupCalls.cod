@@ -5,7 +5,7 @@ using "cod/operators" { (==), (+) }
 using "bytes" ByteLength
 using "pcl" ByteSpan
 using "./ResultSlots.cod" ComponentIndex
-using "./formation" { FormalInput, MethodType { WordReference, ProductType, NullableProduct, ArrayType, BoolType, RuneType, EnumType, StringType, ViewResult, ParameterLoan, HereType } }
+using "./formation" { FormalInput, MethodType { WordReference, ProductType, NullableProduct, ArrayType, BoolType, UInt64Brand, RuneType, EnumType, StringType, ViewResult, ParameterLoan, HereType } }
 using "./Syntax.cod" { Routine, Parameter, Statement, StatementKind, Expression, ExpressionKind }
 using "./Formation.cod" { ProductSlot, MethodBody, EntryNames, SuppliedGroup, LocalUse, ExitInstallation }
 using "./checking/Locals.cod" { live_slot, bound_by, bound_slot }
@@ -219,6 +219,7 @@ func position_of(supply:const CallInput in N, ptr input:const CallInput in N,
                                         NullableProduct -> position
                                         ArrayType -> position
                                         BoolType -> position
+                                        UInt64Brand -> position
                                         RuneType -> position
                                         EnumType -> position
                                         WordReference -> if (item.form == (WordPlace:InputForm)) { position } else { 0:ComponentIndex }
@@ -453,11 +454,54 @@ func received_inputs(body:const MethodBody in N, names:const EntryNames in N, in
     return false
 }
 
+# The discard has its own expression. Its child is the checked call
+# whose ordinary operands and result still need evaluation.
+export func discarded_call(receipt:const ViewReceipt in N) -> ptr const Expression in N ∀[const owner N] {
+    case receipt.declaration.next of {
+        null -> { return null in N }
+        ref following:const Statement in N -> {
+            case following.value of {
+                null -> { return null in N }
+                ref value:const Expression in N -> {
+                    if (value.kind != (Discard:ExpressionKind)) return null in N
+                    return value.child
+                }
+            }
+        }
+    }
+}
+
+func received_view(ptr cursor:const CallInput in N, receipt:const ViewReceipt in N)
+    -> bool ∀[const owner N] {
+    val found <- false
+    while (true) {
+        case cursor of {
+            null -> { return found }
+            ref input:const CallInput in N -> {
+                if (input.form == (LexicalView:InputForm)) {
+                    if (input.view_argument is not receipt) return false
+                    found <- true
+                }
+                cursor = input.next
+            }
+        }
+    }
+    return false
+}
+
 export func uses_receipt(actions:const Actions in N, call:const Application in N,
     receipt:const ViewReceipt in N, uniform:bool) -> bool ∀[const owner N] {
     case receipt.invocation of {
         null -> { return false }
         ref site:const BodyInvocation in N -> { if (site.scope is not actions) return false }
+    }
+    # With one layout the ordinary supplied slots also serve the
+    # discarded call. Check its loans in the called activation.
+    case discarded_call(receipt) of {
+        null -> {}
+        ref expr:const Expression in N -> {
+            return uniform && call.expression is expr && received_view(call.inputs.first, receipt)
+        }
     }
     case receipt.declaration.next of {
         null -> { return false }
