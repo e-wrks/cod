@@ -51,8 +51,8 @@ comment. Exact reconstruction keeps both kinds.
 receives just the tree. It obtains spellings and locations through tree
 operations. The parse run can retire before either operation. The CLI
 withholds output on syntax failure. An [in-memory caller](#format-safe-parts-of-a-damaged-revision)
-can format around one isolated missing initializer, assignment source
-or transfer source.
+can format around multiple missing initializers, assignment sources
+and transfer sources in bounded module statements.
 
 Follow CoD v0.13.1 [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision),
 [adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces)
@@ -654,16 +654,20 @@ changing the statement extent. In `val count <- 7;` the integer has
 a nonempty site. In `count = ;` the assignment has a `MissingSource`.
 All three semicolons retain their own written sites.
 
-**Current protection.** [protected_statement(read)](../compiler/Concrete.cod)
-returns an optional [ProtectedStatement](../compiler/ConcreteProtection.cod) for
-one committed module-level statement. It keeps the statement, missing
-child, detached diagnostic, protected span, exact bytes and next lexical
-piece together. The read stays `Damaged`. The CLI still withholds output.
+**Current protection.** A [ProtectedStatement](../compiler/ConcreteProtection.cod)
+keeps one committed module statement, its missing child, detached
+diagnostic, protected span, exact bytes and next lexical piece together.
+[protected_statement(read)](../compiler/Concrete.cod) gives the first
+match. Use `protected_layout(read)` for the ordered list. The read
+stays `Damaged`. The CLI withholds output.
 
-Require successful grammar completion at EOF with one registered
-finding. Match its offset to the empty child and its unexpected span
-to the written semicolon ending the statement. Check the statement kind
-and structured expectation together.
+Require successful grammar completion at EOF. Visit the
+[finished bundle](../bundled/pcl/DiagnosticBundles.cod) in byte order.
+Each finding must identify a distinct statement. Match the offset to
+the empty child and the unexpected span to the written semicolon ending
+that statement. Check the statement kind and structured expectation
+together. Resume from the previous statement's successor. If any match
+fails, withhold the entire layout and continue reporting diagnostics.
 
 | Written statement | Committed kind | Missing child | Expected label | Protected |
 | --- | --- | --- | --- | --- |
@@ -762,35 +766,49 @@ changes its operation.
 Keep the finding with [retain_diagnostic](../bundled/pcl/DiagnosticStorage.cod)
 before the parse session and its expectation list retire.
 
-Both gaps belong to the fragment. In the LF example, stop the left
+An isolated fragment owns both gaps. In the LF example, stop the left
 routine at 36, copy `[36,72)` once and resume at the right routine at
 72. With CRLF, copy `[36,74)`. Neither neighbor supplies another line
 ending at that boundary. The fragment also includes a same-line comment
 of any width. [copy_span](../compiler/Spelling.cod) copies the selected
 bytes into the revision owner without decoding or normalizing them.
 
-Require whitespace with LF immediately before the binding and after the
-terminator or its same-line comment. Match the outer edges of those
-whitespace pieces to committed routines or statements. A clean statement
-can bound either side without entering the copy. A separate comment,
-doclet, intervening type declaration, same-line neighbor or second
-diagnostic can leave the boundary uncertain. Withhold this view in those
-cases and retain the [lexical sequence](#retain-the-written-bytes-first)
-and diagnostics.
+Require whitespace with LF immediately before the statement and after
+the semicolon or its same-line comment. Match the outer edges to
+committed routines or statements. A clean statement can bound either
+side without entering the copy. A standalone comment, doclet,
+intervening type declaration or same-line neighbor can leave a boundary
+uncertain. A finding inside a routine is also outside this walk. Retain
+the [lexical sequence](#retain-the-written-bytes-first) and diagnostics
+even when there is no replacement.
+
+For adjacent unfinished statements the earlier fragment owns the entire
+shared gap. With `val x <- ; # keep` followed by CRLF and `count = ;`,
+the first copy includes the comment, both line-ending bytes and any
+indentation before `count`. Require the earlier statement's `next` link
+to identify the later statement by both bounds. Its first token must be
+the piece already found after the line break. Begin the second copy at
+`count`. Both semicolons and both zero-width children keep separate
+sites. No editable space remains between the copies.
 
 **In-memory layout.** [protected_layout(read)](../compiler/Concrete.cod)
-offers two root lists around the isolated statement. `ProtectedLayout.fragment`
-keeps that statement and its bytes. Stop before the first protected gap
-and resume at the first written token of the next
-committed item. Keep the head of the committed case lists until this
-decision. Then follow `CaseSite.prior` and mark the same case and argument
-sites as on an ordinary read. Mark sums on each list independently.
-When an earlier sum ends before the suffix starts, `mark_sum` returns
-the first suffix occurrence unconsumed.
+offers a prefix and a list starting at `ProtectedLayout.first`. Each
+`ProtectedSection` pairs its fragment with the following editable root
+occurrences up to the next fragment or EOF. Stop at the exact left edge
+of each copy and resume at its recorded following piece. Keep the head
+of the committed case lists until all findings have matched. Then follow
+`CaseSite.prior` and mark the same case and argument sites as on an
+ordinary read. Mark sums independently on every editable list. An earlier
+sum cannot consume the first occurrence of a later list.
 
-[format_protected](../ffe/Format.cod) uses ordinary layout on both lists.
-It omits the final newline on the left, copies the protected bytes once
-and appends the formatted right side with the document's final LF.
+[format_protected](../ffe/Format.cod) uses ordinary layout on the prefix
+and each nonempty editable list. An empty list between adjacent copies
+produces no newline or column adjustment. Only the final editable list
+gets the document's final LF. The formatter collects the formatted bytes
+and the raw copies in order. A separate pass copies them once into the
+exact-sized result. This keeps protected bytes out of text conversion
+and avoids rebuilding the preceding output at each join.
+
 The last protected line break resets the column. Count any indentation
 after it toward the next spelling. At 96 spaces, `proc` fits exactly.
 At 97 spaces, insert one LF outside the copied span before `proc`.
@@ -799,10 +817,14 @@ A long protected gap or comment can therefore stay intact. An editable
 spelling that cannot fit even on a fresh line still gives a located
 `ProtectedWidth` and no output.
 
-`ProtectedOutput` keeps the input revision and its detached diagnostic.
+`ProtectedOutput` keeps the input revision. Follow `first` and each
+section's `next` to retrieve every detached `fragment.finding`.
 With LF the original finding still points at 54. A [fresh read](../workloads/ffe/Initializer.cod)
 of the output finds the same missing role and semicolon at 53.
-Both reads stay `Damaged`. Only the in-memory caller uses this operation.
+Both reads stay `Damaged`. In the [three-statement example](../workloads/ffe/Multiple.cod)
+the first routine shrinks by one byte and a clean statement between
+the second and third findings shrinks by five more. Only the third
+finding moves by all six bytes.
 
 **Further coverage.** The missing initializer occupies no bytes.
 Protecting just that gap would let layout alter the unfinished statement. Use the smallest
