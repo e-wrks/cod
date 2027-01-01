@@ -630,6 +630,33 @@ val count   <-   ; # still working
 proc later() -> UInt64 { return 7 }
 ```
 
+**Observed boundaries.** With LF endings, the [syntax client](../workloads/ffe/Initializer.cod)
+finds the following [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision)
+through `PartialTree.syntax` and the revision's lexical sequence.
+
+| Site in the input | Half-open byte span |
+| --- | --- |
+| First routine | `[0,36)` |
+| Line ending before the binding | `[36,37)` |
+| Value binding through its semicolon | `[37,55)` |
+| Missing initializer | `[54,54)` |
+| Written semicolon | `[54,55)` |
+| Space and trailing comment | `[55,56)` and `[56,71)` |
+| Line ending after the comment | `[71,72)` |
+| Later routine | `[72,111)` |
+
+[The parser](../compiler/Parser.cod) places a `MissingInitializer` in
+`Statement.value` at the semicolon. The statement includes the terminator
+but ends before the space and comment. Each CR in a CRLF pair belongs
+to the line ending. A longer comment moves the later routine without
+changing the statement extent. In `val count <- 7;` the integer has
+a nonempty site. In `count = ;` the assignment has a `MissingSource`.
+All three semicolons retain their own written sites.
+
+**Future protection.** The two routine bounds delimit the intervening
+bytes in this example. Keep both routines eligible for layout. Today the
+damaged read still has no replacement.
+
 The missing initializer occupies no bytes. Protecting just that gap
 would let layout alter the unfinished statement. Use the smallest
 enclosing span whose boundaries are safe, including the semicolon,
