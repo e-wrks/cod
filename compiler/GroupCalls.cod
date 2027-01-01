@@ -8,6 +8,7 @@ using "./ResultSlots.cod" ComponentIndex
 using "./formation" { BodySignature, FormalInput, MethodType { VoidType, WordReference, ProductType, NullableProduct, ArrayType, BoolType, UInt64Brand, RuneType, EnumType, StringType, ViewResult, ParameterLoan, HereType } }
 using "./Syntax.cod" { Routine, Parameter, Statement, StatementKind, Expression, ExpressionKind }
 using "./Formation.cod" { RegionLocal, ProductSlot, MethodBody, EntryNames, SuppliedGroup, LocalUse, ExitInstallation }
+using "./checking/Launch.cod" LaunchRead
 using "./checking/Locals.cod" { live_slot, link_at, bound_slot, received_parameter }
 using "./checking/Calls.cod" { Computation, Acquisition, niladic_result, ProductReceipt, ValueSlot, ViewReceipt, InputForm, Actions, RecordBuild, Application, CallInputs, CallInput, RequiredLoan, CapturedSlots, BodyInvocation, ExitHandler, CheckedValue, ValueAction }
 
@@ -78,13 +79,21 @@ export func invoked_site(ptr routine:const Actions in N, item:const Statement in
     return null in N
 }
 
-# A readonly text parameter alone cannot justify retaining its byte
-# address. Follow relays to the literal in the immutable image.
-func image_text(input:const CallInput in N) -> bool ∀[const owner N] {
-    if (input.form != (ImageText:InputForm)) return false
-    return case input.forwarded of {
-        null -> input.expression.kind == (Text:ExpressionKind)
-        ref prior:const CallInput in N -> image_text(prior)
+# Only the image and the launch vector keep these bytes in place
+# throughout invocation. A readonly String can also refer to movable storage.
+func stable_text(input:const CallInput in N) -> bool ∀[const owner N] {
+    case input.forwarded of {
+        null -> {}
+        ref prior:const CallInput in N -> {
+            if (prior.form != input.form || prior.read is not input.read) return false
+            return stable_text(prior)
+        }
+    }
+    if (input.form == (ImageText:InputForm)) return input.expression.kind == (Text:ExpressionKind)
+    if (input.form != (LaunchText:InputForm)) return false
+    return case input.read of {
+        null -> false
+        ref read:const LaunchRead in N -> read.expression is input.expression
     }
 }
 
@@ -282,7 +291,7 @@ func position_of(supply:const CallInput in N, ptr input:const CallInput in N,
                                         RuneType -> position
                                         EnumType -> position
                                         WordReference -> if (item.form == (WordPlace:InputForm)) { position } else { 0:ComponentIndex }
-                                        StringType -> if (image_text(item)) { position } else { 0:ComponentIndex }
+                                        StringType -> if (stable_text(item)) { position } else { 0:ComponentIndex }
                                         HereType { const ref body = signature } -> if (rule_input(item, body)) { position } else { 0:ComponentIndex }
                                         ViewResult -> position
                                         _ -> 0:ComponentIndex
