@@ -13,6 +13,46 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Receive an arm annotation
+
+In `case x of { ref x -> y } ;` the [annotation](Parser.cod#L2551)
+is absent. With `ref x:Name` the name covers [18,22). With `ref x:`
+the empty type is at 19 and the arrow covers [19,21). With
+`(val x:)` the type is again empty at 19 and the arrow covers [21,23).
+Both missing types register one finding. A separate 76-source seed
+client confirmed these positions through the original parser.
+
+At [818b8c3e](https://github.com/e-wrks/cod/tree/818b8c3edd35b16fd2b7d681a4248d7a13cc1039)
+the [boundary test](grammar/targets/Targets.cod#L44) uses the received
+Reader and the selected site. [Rebinding the slot](checking/Links.cod#L407)
+requires the matching target, access and grant even when the returned
+offset is zero. Failed allocation prevents the assignment. See CoD
+v0.13.1 [owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#owner-qualified-construction).
+
+The [match on exits](grammar/targets/Targets.cod#L106) exposed a read
+of the caller’s role span in another file. At 87b45612 this could abort
+the check. [Compare the local binder](checking/Locals.cod#L441) of the
+placed result or a local formal in the current source. For a matched
+field [check the supplying input](Values.cod#L469) and read the offset
+of that match. The full target reader in this comparison now stops at
+203 without output.
+
+A private 128-source observer kept [read_arm](Parser.cod#L2596)
+through the receiver, closing parentheses, a required arrow and a
+free expression. It returned the named type after its qualifier,
+omitting function types, applications, quantities and placement.
+24,064 checks at packaged `-O0` and `-O2` included changing the
+boundary site, changing each [stored Boolean](ProductStorage.cod#L25)
+independently, reading a matched qualifier and renaming the result
+role. Both matching widths included moving storage and each failed
+reservation. Slice patterns remained pending at 203 and intact
+collect at 184.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `d98293ba` and cod `e9d99346` at packaged `-O2`. Both read
+137 sources including 24 pcl through EOF, 2,300,121 and 2,300,103 bytes
+respectively. Both stopped at preparation with status 1.
+
 ### Share a written arm separator
 
 In `case x of { A -> a; B -> b } ;` the [first arm’s terminator](Syntax.cod#L143)
