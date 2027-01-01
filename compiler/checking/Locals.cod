@@ -8,7 +8,7 @@ using "./../Syntax.cod" { Expression, ExpressionKind, TypeUse, Routine, Paramete
 using "./../Formation.cod" { EntryNames, ProductSlot, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { WordReference, ProductType, BoolType, UInt64Type, EnumType, RegionType, RequiredProduct } }
 using "./Definitions.cod" Active
-using "./Calls.cod" { Substitution, formal, result_source, input_projection, Projection, ValueAction, CheckedValue, CapturedSlots, Computation, same_scalar, ExitUse, ResultOwner, ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
+using "./Calls.cod" { Substitution, formal, result_source, input_projection, Projection, ValueAction, CheckedValue, CapturedSlots, Computation, same_scalar, ExitUse, ResultOwner, ViewReceipt, BodyInvocation, Actions, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
 
 export data Environment {
     # A call may add local interpretations ahead of the shared concrete sites.
@@ -159,6 +159,31 @@ export func visible_slot(facts:const Computation in N, site:ByteSpan) -> ptr con
     return available_slot(facts.slots, facts.supply, site)
 }
 
+# A nested group can see the parameter of the enclosing invocation.
+# Keep that exact received loan even when the supplier has similar inputs.
+func received_parameter(saved:const CapturedSlots in N, supply:const CallInput in N, slot:const ValueSlot in N)
+    -> bool ∀[const owner N] {
+    case saved.invocation of {
+        null -> { return false }
+        ref outer:const BodyInvocation in N -> {
+            case supply.supplier of {
+                null -> { return false }
+                ref caller:const Application in N -> { if (outer.input.supplier is not caller) return false }
+            }
+            case outer.scope of {
+                null -> { return false }
+                ref scope:const Actions in N -> {
+                    if (scope.facts.parameter is not slot) return false
+                    return case slot.input of {
+                        null -> false
+                        ref arg:const CallInput in N -> arg.form == (RequiredLoanInput:InputForm)
+                    }
+                }
+            }
+        }
+    }
+}
+
 func available_slot(ptr slots:const ValueSlot in N, ptr supplied:const CallInput in N, site:ByteSpan)
     -> ptr const ValueSlot in N ∀[const owner N] {
     case bound_slot(slots, site) of {
@@ -174,7 +199,7 @@ func available_slot(ptr slots:const ValueSlot in N, ptr supplied:const CallInput
                     case bound_slot(saved.slots, site) of {
                         null -> { return null in N }
                         ref local:const ValueSlot in N -> {
-                            if (live_slot(local) || borrowed_word(local)) return local
+                            if (live_slot(local) || borrowed_word(local) || received_parameter(saved, supply, local)) return local
                             return null in N
                         }
                     }

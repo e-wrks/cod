@@ -10,10 +10,10 @@ None.
 
 - **In progress** `ffe` — [Format whole documents](design/Parsing.md#format-one-revision). [Replay every revision](design/Parsing.md#retain-the-written-bytes-first), including lexable text skipped by recovery. Only an unscanned tail falls back to `Unclassified`. The [in-memory formatter](design/Parsing.md#format-safe-parts-of-a-damaged-revision) preserves unfinished region declarations using the written `=` for a borrow and `<-` after an explicit type for `own region`. Next check how to bound more than one unfinished statement.
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check [the nested item](bundled/pcl/Parsing.cod#L184-L190) and follow the saved offset into [selection recovery](compiler/grammar/Selections.cod#L308-L333).
+- **In progress** `prod-compiler` — Check the [depth reset](compiler/grammar/Selections.cod#L319-L326) in selection recovery and follow the synchronizer through preparation.
 - **In progress** `prod-compiler` — [Share one lossless CST](design/Parsing.md#keep-one-lossless-tree-through-damage) with [highlighting](design/Parsing.md#highlight-a-damaged-revision) and ffe. In `f(x[y[界)` the [two missing closes](design/Parsing.md#retain-each-postfix-bracket-close) keep separate openers. The [unfinished binding](workloads/ffe/Initializer.cod) includes its semicolon. Keep rejected text without [publishing failed selections](design/CompilerState.md#retain-damage-without-publishing-it).
+- **Delivered** `prod-compiler` — [Use the saved offset inside item](compiler/Inventory.md#use-the-saved-offset-inside-item). The checked synchronizer argument comes from the enclosing recovery parameter, even with a live diagnostic in the same scope.
 - **Delivered** `prod-compiler` — [Bind the saved diagnostic in recovery](compiler/Inventory.md#bind-the-saved-diagnostic-in-recovery). The checker follows the readonly snapshot to the registration call and the session to its receiver.
-- **Delivered** `prod-compiler` — [Read the saved path in both alternatives](compiler/Inventory.md#read-the-saved-path-in-both-alternatives). The wildcard and explicit list pass the same two bounds as the ungrouped request.
 
 ### Proof
 
@@ -27,7 +27,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [e80a436f](compiler/Inventory.md#bind-the-saved-diagnostic-in-recovery) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [4fe076cb](compiler/Inventory.md#use-the-saved-offset-inside-item) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Format For Ever](design/Parsing.md#format-one-revision) | [At 45542d7d](workloads/README.md#format-a-file) 183 of 193 sources formatted twice identically. Ten overlong spellings prevented layout. The [observer](workloads/ffe/Initializer.cod) reparses both formatted routines around an unfinished declaration, assignment or transfer, including borrowed and owning region declarations. The CLI still withholds output on syntax damage. | Extend [local preservation](design/Parsing.md#format-safe-parts-of-a-damaged-revision) to other damaged syntax. Complete canonical layout. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
