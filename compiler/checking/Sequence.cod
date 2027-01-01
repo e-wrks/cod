@@ -17,10 +17,10 @@ using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, bound_invocation, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { placement as record_owner, initialized, plain_value, read_loan, bind_reference, rebind_reference, construct_local, field_destination, assign_record, admits_loan, assign_local, builds_value, local_bits, bits_return }
-using "./Calls.cod" { FieldMatch, copied_product, Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
+using "./Calls.cod" { FieldMatch, copied_product, Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, OwnerArgument, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, annotation_at, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
-using "./Substitution.cod" local_sites
-using "./Locals.cod" { Environment, borrow_owner, clause_owner, matches_local_role, actual, bound_slot, fixed_at, loan_anchor, argument_anchor, field_owner, record_at, anchor, environment, materialize, bound_value }
+using "./Substitution.cod" { local_sites, group_result }
+using "./Locals.cod" { Environment, borrow_owner, destination_input, clause_owner, matches_local_role, actual, bound_slot, fixed_at, loan_anchor, argument_anchor, field_owner, record_at, anchor, environment, materialize, bound_value }
 using "./Scalars.cod" { nullable_field, remember_site, record, Context, slot, product_result, receiver_input, bind_component, value_context, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
@@ -1058,7 +1058,7 @@ func return_record(ctx:Context in N, check:Checking in N, env:Environment in N, 
                     if (!same_key(build.fields.product.key, key) || !bound_value(env, build.declaration, expr)) return false
                     case build.anchor of {
                         null -> { return false }
-                        ref input:const CallInput in N -> { if (input is not product_owner(env.caller, role)) return false }
+                        ref input:const CallInput in N -> { if (!matches_local_role(ctx.facts, ctx.source, input, role)) return false }
                     }
                     const ref read = record(ctx, expr, ReadRecord:ValueAction, ctx.result)
                     read.record = build
@@ -1416,24 +1416,28 @@ func build_under(ctx:Context in N, check:Checking in N, env:Environment in N, ca
         null -> { return null in N }
         ref role:const ByteSpan in N -> {
             if (!same_word(ctx.source, role.first, role.past, binder.first, binder.past)) return null in N
+            # A supplied body can return under a formal while the supplier
+            # receives an unrelated placement for its own result.
             case caller.placement of {
                 null -> {}
-                _ -> {
-                    case product_fields(ctx, names, expr, key) of {
-                        null -> { return null in N }
-                        ref fields:const Initializers in N -> { return make ResultBuild in N { fields = fields; anchor = null } }
+                ref here_site:const OwnerArgument in N -> {
+                    if (same_word(ctx.source, role.first, role.past, here_site.binder.first, here_site.binder.past)) {
+                        case product_fields(ctx, names, expr, key) of {
+                            null -> { return null in N }
+                            ref fields:const Initializers in N -> { return make ResultBuild in N { fields = fields; anchor = null } }
+                        }
                     }
                 }
             }
             ptr input:const CallInput in N = null
-            ptr owner_input:const CallInput in N = null
-            case caller.destination of {
+            ptr owner_input:const CallInput in N = destination_input(ctx.source, caller, role)
+            case owner_input of {
                 null -> {
                     input = anchor(ctx.source, caller, role)
                     case input of { null -> { return null in N }; _ -> {} }
                     owner_input = input
                 }
-                ref dest:const ResultOwner in N -> { owner_input = dest.allocator }
+                _ -> {}
             }
             case selected_product(ctx.entry, names, expr) of {
                 null -> { return null in N }
@@ -1706,7 +1710,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                         ValueTransfer -> true
                                         ReferenceAssignment -> true
                                         _ -> item.kind == (ValueBinding:StatementKind) ||
-                                            (next.kind == (Return:StatementKind) && case ctx.result of { BoolType -> true; _ -> false })
+                                            (next.kind == (Return:StatementKind) && case ctx.result of { BoolType -> true; RequiredProduct -> true; _ -> false })
                                     }
                                 }
                             }
@@ -1855,10 +1859,18 @@ export func group_actions(entry:const ReachedText in N, source:const SourceBytes
         null -> { return null in N }
         ref literal:const CallbackLiteral in N -> {
             if (literal.body.form != (FullScope:BlockForm)) return null in N
-            case value_context(entry, caller.inputs, lexical, group.names, source, site.result) of {
+            ptr context:Context in N = null
+            case group_result(source, caller, site) of {
+                null -> { return null in N }
+                ref result:const MethodType in N -> {
+                    context = value_context(entry, caller.inputs, lexical, group.names, source, result)
+                }
+            }
+            case context of {
                 null -> { return null in N }
                 ref ctx:Context in N -> {
                     ctx.facts.supply = site.input
+                    case site.selection of { null -> {}; _ -> { ctx.facts.destination = caller.destination } }
                     # The argument belongs to this invocation. Only the
                     # literal selects the local spelling in the group.
                     case site.argument of {

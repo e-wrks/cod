@@ -5,10 +5,10 @@ using "pcl" { SourceBytes, ByteSpan }
 using "./../Syntax.cod" { Statement, CaseArm, Expression, Argument, CallClause }
 using "./../Formation.cod" { EntryNames, ParameterSite, ParameterUse { PointerSite, PresentSite }, ProductSlot, PresenceBinding, MethodBody }
 using "./../formation" { DefinitionKey, MethodType { RequiredProduct } }
-using "./../Spelling.cod" matches
+using "./../Spelling.cod" { matches, copy_span }
 using "./Definitions.cod" selected_key
-using "./Locals.cod" { Environment, borrow_owner, destination_input }
-using "./Calls.cod" { Substitution, Application, CallInputs, CallInput }
+using "./Locals.cod" { Environment, borrow_owner, owner_role, destination_input }
+using "./Calls.cod" { Substitution, Application, CallInputs, CallInput, ResultOwner, BodyInvocation }
 
 func apply(call:Application in N, source:const SourceBytes in N, caller:const Application in N, names:const EntryNames in N,
     ty:const Argument in N, owner_arg:const Argument in N, label:const SourceBytes in N, role:const ByteSpan in N, readonly:bool) -> bool ∀[owner N] {
@@ -60,6 +60,54 @@ export func specialize(call:Application in N, source:const SourceBytes in N, cal
                             if (labelled(b, source, ty) && labelled(a, source, dest)) return apply(call, source, caller, names, b, a, dest, role, readonly)
                             return false
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# Read both the written owner argument and its binder in the supplier.
+# A placed result uses the allocator already granted there. A formal
+# retains its own permissions, even when the generic routine borrows it.
+func supplier_role(source:const SourceBytes in N, caller:const Application in N, actual:const Substitution in N)
+    -> ptr const ByteSpan in N ∀[const owner N] {
+    const ref written = actual.owner_argument.value
+    val word <- make ByteSpan { first <- written.first; past <- written.past }
+    case borrow_owner(source, caller, word) of {
+        null -> {}
+        ref input:const CallInput in N -> {
+            if (input is not actual.owner_input) return null in N
+            return owner_role(input)
+        }
+    }
+    case caller.destination of {
+        null -> { return null in N }
+        ref dest:const ResultOwner in N -> {
+            if (destination_input(source, caller, word) is not actual.owner_input) return null in N
+            return dest.binder
+        }
+    }
+}
+
+export func group_result(source:const SourceBytes in N, caller:const Application in N, site:const BodyInvocation in N)
+    -> ptr const MethodType in N ∀[owner N] {
+    case site.selection of {
+        null -> { return site.result }
+        ref actual:const Substitution in N -> {
+            if (site.input.supplier is not caller) return null in N
+            case site.input.relay of { null -> {}; _ -> { return null in N } }
+            case supplier_role(source, caller, actual) of {
+                null -> { return null in N }
+                ref role:const ByteSpan in N -> {
+                    case actual.result of {
+                        RequiredProduct { const ref key = product, val readonly <-, } -> {
+                            return make RequiredProduct in N {
+                                product = key; role = role; readonly <- readonly
+                                label = copy_span(source, role.first, role.past) where [N -> S]
+                            }
+                        }
+                        _ -> { return null in N }
                     }
                 }
             }
