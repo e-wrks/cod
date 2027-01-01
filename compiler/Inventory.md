@@ -1819,7 +1819,7 @@ unused (`f663d775`). All 9,728 comparisons passed at packaged
 `-O0` and `-O2`, including both link widths, shared and separate
 input storage, movement and every refused reservation.
 
-The [actual request notification](grammar/Selections.cod#L357-L376)
+The [actual request notification](grammar/Selections.cod#L358-L381)
 after publication remains beyond this comparison. Adding the
 initial doclet read, substituting a fresh group for the relay,
 or using the niladic body to advance the captured token stopped
