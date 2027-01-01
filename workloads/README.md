@@ -64,12 +64,15 @@ changes `pair` at the same path before formatting. It compares the original
 bytes with [reconstruction](../design/Parsing.md#format-one-revision),
 checks two distinct integer arguments, the replacement revision and exact
 comment placement, then parses revision 42 and formats it again.
+The input has two CR bytes before the first LF and a final CR after
+the last comment. Reconstruction retains them all. The replacement
+ends each comment with one LF.
 The [command checks](ffe/check.py) also exercise the 100-column brace
 boundary, a literal containing `#`, a required comma, two diagnostics and
 a positive short write. Delivery failure returns 74 and can leave a prefix.
 A syntax or width failure returns 1 without sending source bytes.
 
-At [8bfda9c2](https://github.com/e-wrks/cod/tree/8bfda9c2ddc66e5a16b68d32e626d0d62c0125c5)
+At [04d23457](https://github.com/e-wrks/cod/tree/04d23457ee34f360a85db41621bb546794505b62)
 the focused checks passed with the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
 (`567c1add`). Of 114 compiler, 69 bundled and three formatter sources,
 176 reparsed and formatted identically on the second pass. Ten contained

@@ -31,6 +31,10 @@ from leading trivia once, without recording speculative reads or treating
 a literal's `#` as a comment. Delimiter groups include their closing tokens.
 Each occurrence keeps its half-open site and the preceding gap, including
 the gap at byte zero. The root retains the remainder through EOF.
+A comment leaves all trailing CR bytes before LF or EOF in the following
+gap. Keeping one on the comment at EOF would make it part of CRLF after
+formatting, then lose it on the second pass. An interior CR stays in the
+comment. Exact reconstruction keeps both kinds.
 `reconstruct` emits those spans in tree order. The [layout operation](../ffe/Format.cod)
 receives just the tree. It obtains spellings and locations through tree
 operations. Parse failures deliver located diagnostics and withhold formatting.
