@@ -220,9 +220,25 @@ inner array has one. Each block keeps its own scope.
 
 In `table[...]` the brackets have a head. Leave the postfix step to
 the existing chain, including a trailing `[0]` on an array literal.
-A local marker can still be missing behind that step or inside
-`make Box({{ ... }}, 7)`. Calls outside the returned chains also remain
-outside this traversal.
+A local marker can still be missing behind that step. Calls outside
+the returned chains also remain outside this traversal.
+
+For [construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#nominal-declarations-and-construction),
+visit `Positional.arguments` in `make Box({{ ... }}, 7)` and
+`PositionalInit.arguments` in `make Box { {{ ... }}, 7 }`. Keep the
+constructor's argument labels and the initializer's braces. Type
+arguments and [region settings](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#region-construction-options)
+have their own lists.
+
+Check the [comma](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#comma-separated-lists)
+in `make Box { field <- 7, {{ ... }} }`. In the [reader](../compiler/Parser.cod),
+`initializer_source` puts the name and marker back into the first
+operand's chain through [`prepend_write`](../compiler/Grouping.cod).
+The same applies to `=`. The first argument has no separate field
+label or marker. Leave its `Ungrouped` expression intact and visit
+the second operand. A lone named write before the close instead gives
+`Construction`. A semicolon or successive writes give `FieldWrites`.
+Their local contracts can still lack the marker.
 
 A list can close before a later syntax error. The [concrete reader](../compiler/Concrete.cod)
 checks for success at exact EOF with at most placement findings before

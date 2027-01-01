@@ -191,13 +191,21 @@ an array, a final comma and an initialization element. Keep `table[...]`
 and a following `[0]` separate. A missing closing bracket must withhold
 the replacement even before a result label.
 
+Compare `make Box[T](7, {{ ... }} -> y)` with
+`make Box { field <- 7, {{ ... }} }`. On both reads check the integer
+and label in the first list, the single ungrouped `field <- 7` span
+without a field label or marker in the second, and each full scope.
+Compare independent marker spellings, `=` before a comma, a final comma,
+a lone field write, a semicolon and region settings. A missing closing
+delimiter or constructor label must withhold the replacement.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [6ca8a10b](https://github.com/e-wrks/cod/tree/6ca8a10bf6c0cfc0e360ece50022fd20de6d3599)
+At [9a3d88b0](https://github.com/e-wrks/cod/tree/9a3d88b0e0f732304a658868200de6591061dea6)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained
