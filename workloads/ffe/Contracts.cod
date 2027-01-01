@@ -127,7 +127,9 @@ func installed(ptr item:const Statement in N, input:const SourceBytes in N,
     }
 }
 
-enum Example:UInt8 { Here, Arms, InnerScope, OuterScope, Results, Arrays, Round, Braced }
+enum Example:UInt8 {
+    Here, Arms, InnerScope, OuterScope, Results, Arrays, Round, Braced, Lone, Writes,
+}
 
 func headless(ptr body:const CallbackLiteral in N, form:BlockForm)
     -> ptr const Statement in N ∀[const owner N] {
@@ -197,6 +199,16 @@ func block_operand(item:const Argument in N, form:BlockForm, input:const SourceB
     installed(headless(item.value.literal, form), input, inserted, true)
 }
 
+func spelling(ptr site:const ByteSpan in N, input:const SourceBytes in N,
+    expected:const String in T) -> void ∀[const owner N, const owner T] {
+    case site of {
+        null -> { assert false }
+        ref span:const ByteSpan in N -> {
+            assert named(input, span.first, span.past, expected)
+        }
+    }
+}
+
 # The first result is a group delivered to x. The second is a full
 # scope delivered to y, also used as a labeled constructor argument.
 func delivered(ptr current:const Argument in N, input:const SourceBytes in N,
@@ -204,19 +216,9 @@ func delivered(ptr current:const Argument in N, input:const SourceBytes in N,
     case current of {
         null -> { assert false }
         ref item:const Argument in N -> {
-            case item.marker of {
-                null -> { assert false }
-                ref arrow:const ByteSpan in N -> {
-                    assert named(input, arrow.first, arrow.past, "->")
-                }
-            }
-            case item.label of {
-                null -> { assert false }
-                ref label:const ByteSpan in N -> {
-                    if (first) { assert named(input, label.first, label.past, "x") }
-                    else { assert named(input, label.first, label.past, "y") }
-                }
-            }
+            spelling(item.marker, input, "->")
+            if (first) { spelling(item.label, input, "x") }
+            else { spelling(item.label, input, "y") }
             val form <- if (first) { Group:BlockForm } else { FullScope:BlockForm }
             block_operand(item, form, input, inserted)
             return item.next
@@ -251,6 +253,28 @@ func make_inputs(ptr first:const Argument in N, input:const SourceBytes in N,
                 case delivered(item.next, input, inserted, false) of {
                     null -> {}
                     _ -> { assert false }
+                }
+            }
+        }
+    }
+}
+
+func fields(ptr first:const Argument in N, input:const SourceBytes in N,
+    inserted:bool, lone:bool) -> void ∀[const owner N] {
+    case first of {
+        null -> { assert false }
+        ref item:const Argument in N -> {
+            spelling(item.label, input, "x")
+            spelling(item.marker, input, "<-")
+            block_operand(item, FullScope:BlockForm, input, inserted)
+            case item.next of {
+                null -> { assert lone }
+                ref last:const Argument in N -> {
+                    assert !lone
+                    spelling(last.label, input, "y")
+                    spelling(last.marker, input, "=")
+                    block_operand(last, Group:BlockForm, input, inserted)
+                    case last.next of { null -> {}; _ -> { assert false } }
                 }
             }
         }
@@ -331,6 +355,16 @@ proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool, example
                         ValueBinding:StatementKind, PositionalInit:ExpressionKind)
                     make_inputs(args, input, inserted, true)
                 }
+                Lone -> {
+                    ptr args:const Argument in N = operands(tree.syntax.statements,
+                        ValueBinding:StatementKind, Construction:ExpressionKind)
+                    fields(args, input, inserted, true)
+                }
+                Writes -> {
+                    ptr args:const Argument in N = operands(tree.syntax.statements,
+                        ValueBinding:StatementKind, FieldWrites:ExpressionKind)
+                    fields(args, input, inserted, false)
+                }
                 Results -> {
                     case tree.calls of { null -> {}; _ -> { assert false } }
                     ptr args:const Argument in N = operands(tree.syntax.statements,
@@ -395,4 +429,13 @@ export proc check_contracts() -> void {
     braced.append("val a <- make Box { field <- 7, {{ effect @g([arg P, A -> P] action k:")
     braced.append("[P -> B] in G) -> B {} }} }")
     compare(braced, Braced:Example)
+    const ref lone = make StringBuilder()
+    lone.append("val b <- make Box { x <- {{ effect @g([arg P, A -> P] action k:[P -> B] ")
+    lone.append("in G) -> B {} }} }")
+    compare(lone, Lone:Example)
+    const ref writes = make StringBuilder()
+    writes.append("val b <- make Box { x <- {{ effect @g([arg P, A -> P] action k:[P -> B] ")
+    writes.append("in G) -> B {} }}; y = { effect @g([arg P, A -> P] action k:[P -> B] ")
+    writes.append("in G) -> B {} }; }")
+    compare(writes, Writes:Example)
 }
