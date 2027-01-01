@@ -16,7 +16,7 @@ using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
-using "./Initialization.cod" { placement as record_owner, initialized, read_loan, construct_local, assign_record, assign_local, local_bits, bits_return }
+using "./Initialization.cod" { placement as record_owner, initialized, read_loan, construct_local, field_destination, assign_record, admits_loan, assign_local, local_bits, bits_return }
 using "./Calls.cod" { copied_product, Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, annotation_at, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Locals.cod" { Environment, borrow_owner, matches_local_role, actual, bound_slot, fixed_at, loan_anchor, argument_anchor, field_owner, record_at, anchor, environment, materialize, bound_value }
@@ -333,6 +333,49 @@ func assigned_owner(ctx:const Context in N, call:const Application in N, role:co
     case result_input(call, role) of {
         null -> { return null in N }
         ref arg:const CallInput in N -> { return supplied_owner(ctx.facts, arg) }
+    }
+}
+
+# Select the receiving field before checking the producer. An ordinary
+# call returns a loan under one of its arguments, without a placement.
+func assign_field(ctx:Context in N, check:Checking in N, env:Environment in N,
+    left:const Expression in N, expr:const Expression in N) -> bool ∀[owner N] {
+    case field_destination(ctx, check, env, left) of {
+        null -> { return false }
+        ref dest:const Projection in N -> {
+            if (!dest.rebindable) return false
+            if (expr.kind == (Call:ExpressionKind)) {
+                case expr.clause of {
+                    null -> { return assign_call(ctx, check, env, dest, expr) }
+                    _ -> {}
+                }
+            }
+            return assign_record(ctx, check, env, dest, expr)
+        }
+    }
+}
+
+func assign_call(ctx:Context in N, check:Checking in N, env:Environment in N,
+    dest:const Projection in N, expr:const Expression in N) -> bool ∀[owner N] {
+    case field_owner(env, dest.owner_input) of {
+        null -> { return false }
+        ref grant:const CallInput in N -> {
+            case required_call(ctx, check, env, expr) of {
+                null -> { return false }
+                ref call:const Application in N -> {
+                    case selected_result(call) of {
+                        null -> { return false }
+                        ref result:const MethodType in N -> {
+                            if (!admits_loan(dest.field, result)) return false
+                            return case result of {
+                                RequiredProduct { const ref role = role } -> shares_owner(ctx, assigned_owner(ctx, call, role), grant)
+                                _ -> false
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1101,7 +1144,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                 case item.transfer of {
                     null -> { return false }
                     ref write:const Transfer in N -> {
-                        if (write.destination.kind == (Field:ExpressionKind)) return assign_record(ctx, check, env, write.destination, expr)
+                        if (write.destination.kind == (Field:ExpressionKind)) return assign_field(ctx, check, env, write.destination, expr)
                         case selected_link(ctx.facts, env) of {
                             null -> { return false }
                             ref dest:const ProductReceipt in N -> {
@@ -1116,7 +1159,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             }
             case item.transfer of {
                 null -> { return false }
-                ref write:const Transfer in N -> { return assign_record(ctx, check, env, write.destination, expr) }
+                ref write:const Transfer in N -> { return assign_field(ctx, check, env, write.destination, expr) }
             }
         }
         FixedReference -> {
@@ -1214,7 +1257,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                     ref write:const Operation in N -> {
                         if (outer && named(ctx.source, write.first, write.past, "=") &&
                             write.right.kind != (NullLiteral:ExpressionKind)) {
-                            return assign_record(ctx, check, env, write.left, write.right)
+                            return assign_field(ctx, check, env, write.left, write.right)
                         }
                     }
                 }
