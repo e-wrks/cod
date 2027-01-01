@@ -1009,15 +1009,12 @@ includes suppressing the initializer registration while retaining the
 assignment report, and suppressing both. The same protected bytes
 survive either choice.
 
-**Remaining gates.** A malformed piece, unclassified tail, missing
-postfix bracket close or retained missing routine input close already
-withholds layout structurally. For recovery outside the projection,
-`covered` can still veto layout if a message lacks a matching unexpected
-semicolon span. Each message can match any supported child. No message
-is required for a child. The adapter also checks the parser outcome
-and EOF in `completed`, and registration state for placement alone.
-Consequently the invariant above remains unfinished. For example,
-a trailing callback's body is outside the direct statement walk.
+### Track missing statement payloads through commitment
+
+An unfinished statement in a trailing callback is outside the direct
+statement walk. At [08bd9077](https://github.com/e-wrks/cod/tree/08bd9077da04cb1c45882b97fb8cb87e151a3c9b)
+the command refused this input. A private build suppressing initializer
+registration changed the binding to `val count <-;`.
 
 ```cod
 proc   f( ) { visit() {
@@ -1025,15 +1022,43 @@ val count   <-   ;
 } }
 ```
 
-The production command refuses this input. In a private build that
-suppresses the initializer registration, the same child inside the
-callback can still become `val count <-;`. The corresponding child
-in a direct `if` group retains its bytes in both builds.
+The [grammar](../compiler/Parser.cod) now records the actual statement
+after `read_statement` binds its `value` to a `MissingInitializer` or
+`MissingSource` returned by `payload`. Keeping the reference matters.
+The enclosing list can still extend `past` through the semicolon.
+A copy of the bounds at the point of recovery would lose that byte.
 
-Next retain committed recovery sites where the grammar currently leaves
-only a report, including damage inside callback bodies. Preserve branch
-selection and rollback. Replace the remaining gates as that coverage
-becomes available. A missing message cannot establish a reliable join.
+Prepend the site to `Draft.gaps`. Only the selected declaration,
+knowhow head or module statement publishes the head to `Pending.gaps`
+alongside its case sites and chains. A new draft starts with the last
+published head. A later abandoned draft can retain a diagnostic without
+publishing a site. The factory probe starts empty in its own owner.
+See CoD v0.13.1 [commitment](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#committing-to-a-production)
+and [reference identity](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#reference-identity).
+
+After collection, `payload_gaps(read)` exposes the committed head,
+latest statement first. The [reader](../compiler/Concrete.cod) also
+prepends each proposed section as it walks the source. One pass can
+now restore source order and compare both lists. Require the same
+statement and the same empty child by identity at each step. A
+mismatch or leftover site withholds the entire layout before any
+copy link is installed. In the example the callback leaves an unmatched
+site. Both builds refuse it. A direct `if` group with verified joins
+keeps its protected bytes in both builds. See the [observer](../workloads/ffe/Payloads.cod)
+and [command comparisons](../workloads/README.md#format-a-file).
+
+**Remaining gates.** A malformed piece, unclassified tail, missing
+postfix bracket close or retained missing routine input close already
+withholds layout structurally. Outside structural coverage, `covered`
+can still veto layout on an unmatched report. `completed` checks the
+parser outcome and EOF. `placement_only` still uses registration state.
+
+In `return make Box { x <- ; }`, `initializer_source` calls `payload`
+without a statement. The field's missing value belongs to an argument.
+It supplies no statement site. The command currently refuses that
+input but suppressing registration can still turn `x <- ;` into
+`x <-;`. Keep the [diagnostic independence requirement](#derive-protection-from-committed-syntax)
+open until recovery coverage can replace the remaining checks.
 
 ### Observe a missing initializer inside a routine
 
