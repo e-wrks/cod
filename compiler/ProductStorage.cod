@@ -7,7 +7,7 @@ using "cod/operators" { (==), (>), (%), (-) }
 using "bytes" { ByteLength, ByteOffset, (+), byte_distance }
 using "./Syntax.cod" { Member, FieldMode }
 using "./Formation.cod" { ProductField, RootProduct }
-using "./formation" MethodType { UInt8Type, UInt64Type, UInt64Brand, EnumType, ProductType, ArrayType }
+using "./formation" MethodType { BoolType, UInt8Type, UInt64Type, UInt64Brand, EnumType, ProductType, ArrayType }
 
 using "./Revision.cod" ReachedText
 using "./checking/Definitions.cod" declared_product
@@ -22,6 +22,7 @@ func width(field:const ProductField in N, edge:ByteLength) -> ByteLength ∀[con
         return case field.target of {
             UInt64Brand -> 8:ByteLength
             UInt64Type -> 8:ByteLength
+            BoolType -> 1:ByteLength
             UInt8Type -> 1:ByteLength
             EnumType -> 1:ByteLength
             _ -> 0:ByteLength

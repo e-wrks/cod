@@ -838,7 +838,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                         case call.destination of {
                             null -> {}
                             ref grant:const ResultOwner in N -> {
-                                case value.target of { RequiredProduct -> {}; _ -> { return null in G } }
+                                case value.target of { RequiredProduct -> {}; NullableProduct -> {}; _ -> { return null in G } }
                                 return anchored_call(graph, entry, source, facts, call, grant.allocator, edge)
                             }
                         }
