@@ -360,6 +360,21 @@ returned 1 at preparation with no successor.
 
 ## Run the protected project read
 
+The [saved-command comparison](../workloads/launch/commands.py#L550-L617)
+keeps both source notifications and the acquired run. In addition to
+the literal return below, it ends `analyze` with
+`return source.size == 7:ByteOffset` after constructing the line table.
+Both saved commands return 37 for `界\r\nX\n` and 1 for `ab\r\nX\n`.
+Closing stderr changes only the latter result to 74. Even an empty
+rejection report must attempt delivery.
+
+The [ordinary call](../compiler/Inventory.md#use-the-analysis-result-in-the-saved-command)
+currently requires a 32-bit document to match lexical `Sources`.
+The command passes its own diagnostic builder separately from the
+joined filename. Rejection borrows the final bytes until delivery
+returns. Neither the analysis nor cleanup can mutate them during
+that call. The read handler continues to report its own literal.
+
 At [a21b5c0e](../compiler/Inventory.md#run-line-indexing-under-the-acquired-parser)
 the [launch comparison](../workloads/launch/commands.py) keeps the
 entire `load` procedure and the first two steps in `analyze`. In a
