@@ -90,6 +90,8 @@ proc here_signature(view r:Reader[I,P,L], keyword:ByteSpan)
     val arrow <- r.expect("->")
     ptr reference:const HereReference in N = null
     val ref_word <- r.at("ref")
+    ptr view_mode:const ByteSpan in N = null
+    if (r.at("view")) { view_mode = saved(r.take()) where [N -> N] }
     val result <- if (formal_delimiter(r.source, r.token)) { r.missing("callback result") }
         else { if (ref_word) { r.take() } else { r.name() } }
     if (ref_word) {
@@ -111,6 +113,7 @@ proc here_signature(view r:Reader[I,P,L], keyword:ByteSpan)
     return make HereInput in N {
         keyword <- keyword; parentheses <- extent; inputs = inputs.first
         arrow <- arrow; result <- result; reference = reference; failure = failure
+        view_mode = view_mode
     }
 }
 

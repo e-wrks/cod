@@ -354,6 +354,8 @@ func parameter(here resolve(name:ByteSpan) -> ref const MethodType in W, header:
     case param.callback of {
         null -> { return false }
         ref callback:const HereInput in N -> {
+            # Even view bool can be a loan. A plain bool header would lose its target.
+            case callback.view_mode of { null -> {}; _ -> { return false } }
             ptr formal:const FormalInput in W = null
             case callback.inputs of {
                 null -> {}

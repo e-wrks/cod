@@ -145,6 +145,7 @@ proc callable_member(view r:Reader[I,P,L], member:CapMember in N, kind:MemberKin
     const ref callback = make HereInput in N {
         keyword <- keyword; parentheses <- extent; inputs = inputs.first
         arrow <- arrow; result <- result; reference = null; failure = null
+        view_mode = null
     }
     member.callback = callback
     member.past <- if (result.first == result.past) { arrow.past } else { result.past }
