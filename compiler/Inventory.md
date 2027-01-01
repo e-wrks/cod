@@ -13,6 +13,54 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Check the active diagnostic flags
+
+[read_module](Revision.cod#L130-L166) installs diagnostic progress
+for one module. A child read starts with its own flags. After the
+child returns, its diagnostic must not turn the parent into the
+source of the error. See [module progress](../design/Parsing.md#L2289-L2305)
+and CoD v0.13.1 [Symbol declarations and installations](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#symbol-declarations-and-installations).
+
+At [eaaddeac](https://github.com/e-wrks/cod/commit/eaaddeac0ece6c8895ceae58a5cb9830a38859ad)
+[formation](Formation.cod#L498-L516) retains the defining capability
+and member site for a plain symbol read. [Checking](checking/Installations.cod#L126-L141)
+keeps the selected installation with its constructor writes.
+The [dynamic walk](checking/Effects.cod#L33-L80) finds the nearest
+matching activation. Its product determines the [Boolean field](checking/Scalars.cod#L1407-L1445).
+Writes still require a [nonfixed field](checking/Scalars.cod#L1954-L1961).
+[Callers](checking/Bodies.cod#L754-L773) retain that provider
+separately from the parser’s installed view.
+
+Two private 129-source observers checked the following paths.
+
+- `b6500bfa` shortened the supplied body of [with_progress](grammar/Progress.cod#L24-L52)
+  to the setters and getters. Each field and provider matched
+  (77 for one use, 78 for two, 79 for four). A second installation
+  between the two pairs of calls had its own provider. Both
+  variants, including the same field on both sides, resumed the
+  outer provider (80).
+- `8eda7e66` kept the [bounded declaration](#forward-the-received-request)
+  and restored the [syntax note](Parser.cod#L5107-L5110). The
+  supplied module body, `parse_source` and `collect` needed the same
+  provider (121). Omitting the note removed that requirement from
+  the latter two in this comparison (119). Discovery remains pending.
+
+Separately a 90-source [seed](../translator/README.md#read-boolean-slots-at-cleanup)
+client ran [acquire and origin](../workloads/declarations/Check.cod#L736-L829)
+at packaged `-O0` and `-O2` (86). Private helpers took the acquired
+document, session and issue as formals. Direct placement using
+`where [tree -> W]` and the presence binding `in run` stopped this
+seed on the workload. The adapted client checked registration
+before a later request and the parent’s flags after a failed
+child. Production preparation still withholds the installation
+and calls requiring its storage.
+
+The verified seed and packaged `-O2` built cfe `c4eb8a20` and
+cod `b62c9f5d`. Both read 137 files including 24 pcl through EOF
+(2,458,692 and 2,458,674 bytes) and returned 1 at preparation
+without a successor. Both shortened protected saves passed at
+both widths.
+
 ### Forward the received request
 
 [read_declarations](Parser.cod#L5098-L5114) calls
