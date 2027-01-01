@@ -276,6 +276,13 @@ def contracts(command, path):
                      "visit() { {{ LOCAL }}; work() }", "visit() {{{ LOCAL }; work() }}"):
             check(call.replace("LOCAL", local), call.replace("LOCAL", marked))
 
+        # Closing after a lone write, a semicolon and a following write
+        # have distinct syntax. Preserve the written separator, if any.
+        for op in ("<-", "="):
+            for end in ("", ";", "; y <- 7", " y <- 7"):
+                prefix = "val b <- make Box { x " + op + " {{ "
+                check(prefix + local + " }}" + end + " }", prefix + marked + " }}" + end + " }")
+
         # The return list keeps its own opener before either kind of block.
         for result in ("{ LOCAL } -> x, 7 -> y }", "{{ LOCAL }} -> x, 7 -> y }"):
             check("return { # 界\r\n " + result.replace("LOCAL", local),
@@ -304,6 +311,7 @@ def contracts(command, path):
                      "visit([{{ %s }}, [{ %s }]])",
                      "val a <- make Box({{ %s }}, 7, {{ %s }} -> y)",
                      "val a <- make Box { {{ %s }}, 7, {{ %s }} }",
+                     "val b <- make Box { x <- {{ %s }}; y = { %s }; }",
                      "init target(() => {{ %s }}, 7) {{ %s }}",
                      "outer(init target() (x) => {{ %s }}) (y) => {{ %s }}",
                      "wrap((((x) => {{ %s }}))) (y) => {{ %s }}",
@@ -338,7 +346,7 @@ def contracts(command, path):
     for source in ["wrap(((name))) (y) => {{ 7 }}", "wrap(((name)))()",
                    "wrap(((name + x))) (y) => {{ 7 }}", "wrap(((cb -> state)) -> arena)",
                    "val a <- [{{ " + marked + " }}][0]", "val a <- table[{{ " + marked + " }}]",
-                   "val a <- make Box { field <- 7 }", "val a <- make Box { field <- 7; }",
+                   "val a <- make Box {}", "val a <- make Box { field <- 7, }",
                    "val a <- make region(7 -> budget) { 8 }",
                    "return {{ 7 } -> x }", "return { {{ 7 }} -> x }",
                    "defer log(k,)", "val arg <- items[arg]", 'val s <- "[arg P, A -> P]" # ∃',
@@ -354,6 +362,8 @@ def contracts(command, path):
                            ("val a <- make Box({{ " + bare + " }}, 7", b'expected ")"'),
                            ("val a <- make Box { {{ " + bare + " }}, 7", b'expected "}"'),
                            ("val a <- make Box({{ " + bare + " }} -> )", b'expected label "identifier"'),
+                           ("val b <- make Box { x <- {{ " + bare + " }}; y = }",
+                            b'expected label "initializer"'),
                            ("return { 7 }", b'expected "->"'),
                            ("return {{ " + bare + " } -> x, a -> }", b'expected label "identifier"'),
                            ("return {{ " + bare + " }", b"unexpected end of input"),
