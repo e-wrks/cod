@@ -702,9 +702,52 @@ def routine_findings(command, path):
                            "proc  b( ){val    good  <-  7;}", "proc  c( ){",
                            "val    good  <-  7;", "count = ; # {", "}"))
         findings = [(2, 10, "initializer"), (8, 9, "assignment source")]
-        expect_findings(command, path, source, ";", findings)
+        wanted = ("proc a() {" + end + "val x <- ; # }" + end + "val good <- 7;\n}\n"
+                  "proc b() { val good <- 7; }\nproc c() {\n    val good <- 7;" + end
+                  + "count = ; # {" + end + "}\n")
+        expect_findings(command, path, source, ";", findings, wanted)
+        expect_findings(command, path, wanted, ";", findings, wanted)
         later = end.join(("", "proc d() {", "count <-:++ ;", "}"))
         expect_findings(command, path, source + later, ";", findings + [(11, 13, "operand")])
+
+
+def recursive_layout(command, path):
+    def check(source, expected):
+        for data in (source, expected):
+            path.write_text(data)
+            disk = invoke(command, path)
+            pipe = subprocess.run([command, "-"], input=data.encode(), capture_output=True,
+                                  env={}, timeout=90)
+            assert disk.returncode == pipe.returncode == 0, (disk, pipe)
+            assert disk.stderr and disk.stderr == pipe.stderr
+            assert disk.stdout == pipe.stdout == expected.encode(), disk
+
+    check("proc  a( ){if (true) {\nval x <- ; # }\nwork(  )\n} else {\ncount = ;\n}}\n"
+          "val z <- ;\nproc  c( ){\nval y <- ;\n}",
+          "proc a() { if (true) {\nval x <- ; # }\nwork()\n    } else {\ncount = ;\n}}\n"
+          "val z <- ;\nproc c() {\nval y <- ;\n}\n")
+    check("proc f() {\nval x <- ;\n}\ndata X=A{}\n|B{}\n"
+          "proc g() {visit( ){ work( 7 ) }\ncount = ;\n}proc h(){\nval y <- ;\n}",
+          "proc f() {\nval x <- ;\n}\ndata X\n  = A {}\n  | B {}\n"
+          "proc g() { visit() { work(7) }\ncount = ;\n} proc h() {\nval y <- ;\n}\n")
+    check("proc f() {\nval x <- ;\ncount = ;\n}\nval y <- ;\nproc g() {}",
+          "proc f() {\nval x <- ;\ncount = ;\n}\nval y <- ;\nproc g() {}\n")
+    check("proc f() {\nval x <- ;\ncount = ;\n{\nval y <- ;\n}\n}",
+          "proc f() {\nval x <- ;\ncount = ;\n{\nval y <- ;\n}\n}\n")
+    check("proc f() {\nval x <- ;\n}\nproc g() { {\ncount = ;\n} }",
+          "proc f() {\nval x <- ;\n}\nproc g() { {\ncount = ;\n} }\n")
+    for before, after in [("", ""), ("", "val z <- 2;"), ("val a <- 1;", "val z <- 2;")]:
+        span = "\nval x <- ;\n"
+        check("proc f() { {" + before + span + after + "} }",
+              "proc f() { {" + (" " + before if before else "") + span
+              + (after + " " if after else "") + "} }\n")
+
+    broken = ("proc f() {\nval x <- ;\n}\nproc g() {\ncount = ;\nvisit() { "
+              + "x" * 101 + "() }\n}")
+    path.write_text(broken)
+    result = invoke(command, path)
+    assert result.returncode == 1 and not result.stdout, result
+    assert result.stderr.count(b": error") == 2 and b"6:11: cannot fit" in result.stderr, result
 
 
 def delivery(command, path):
@@ -842,6 +885,7 @@ def focused(command, probe, work):
     initializer_boundary(command, path)
     multiple_findings(command, path)
     routine_findings(command, path)
+    recursive_layout(command, path)
     delivery(command, path)
     standard_input(command, path)
     generics(command, path)

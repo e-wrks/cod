@@ -3,7 +3,7 @@ default {}
 
 using "cod/operators" { (==), (<), (+), (-) }
 using "compiler/Concrete.cod" {
-    ConcreteTree, ProtectedLayout, ProtectedSection, ProtectedStatement, Occurrence, RevisionId,
+    ConcreteTree, ProtectedLayout, ProtectedSection, Copy, Occurrence, RevisionId,
     append_item, layout_extent, following, matches,
     Columns, Extent, Gap, Form, SumPart, CasePart, ContractPart,
 }
@@ -28,8 +28,7 @@ export data ProtectedResult
     }
     | ProtectedWidth { const ref problem:const Occurrence }
 
-data Interior { ref section:const ProtectedSection, const ref chunks:Chunks }
-data Layout { ptr prior:const Occurrence, column:Columns, ptr pending:Interior }
+data Layout { ptr prior:const Occurrence, column:Columns, const ref chunks:Chunks }
 
 func plus(left:Columns, right:Columns) -> Columns {
     return (left:UInt64 + right:UInt64):Columns
@@ -175,95 +174,57 @@ func flush(chunks:Chunks in N, text:const StringBuilder in R)
     -> void ∀[owner N, const owner R] {
     const ref value = make String(text)
     const ref bytes = text_bytes(value) where [N -> W]
-    keep(chunks, bytes)
+    if (bytes.size != 0:ByteOffset) { keep(chunks, bytes) }
 }
 
-# Keep the prefix and suffix builders in their original frames. Each
-# intervening list gets a fresh builder and the enclosing group margin.
-func write_runs(pending:Interior in N, indent:Columns, prefixed:bool)
-    -> ptr const Occurrence in N ∀[owner N] {
-    while (true) {
-        const ref section = pending.section
-        keep(pending.chunks, section.fragment.bytes)
-        case section.next of {
-            null -> { return null in N }
-            ref next:const ProtectedSection in N -> {
-                case section.editable of {
-                    null -> {}
-                    ref start:const Occurrence in N -> {
-                        const ref middle = make StringBuilder()
-                        const ref local = make Layout in N {
-                            prior = null; column <- section.column; pending = null
-                        }
-                        case write_items(start, local, indent, prefixed, middle, middle, next) of {
-                            null -> { flush(pending.chunks, middle) }
-                            ref problem:const Occurrence in N -> { return problem }
-                        }
-                    }
-                }
-                pending.section = next
-            }
-        }
-    }
-    return null in N
-}
-
+# One walk handles every list, including the root. Keep the current
+# sum style in this frame. Only the last occurrence and column cross
+# a child boundary. Finish the text run before emitting raw bytes.
 func write_items(ptr head:const Occurrence in N, layout:Layout in N, indent:Columns,
-    prefixed:bool, before:StringBuilder in R, out:StringBuilder in S,
-    ptr stop:const ProtectedSection in N) -> ptr const Occurrence in N ∀[owner N, owner R, owner S] {
+    prefixed:bool) -> ptr const Occurrence in N ∀[owner N] {
     val style <- Inline:SumLayout
     ptr cursor:const Occurrence in N = head
     while (true) {
-        case cursor of {
-            null -> { return null in N }
-            ref current:const Occurrence in N -> {
-                # Stop only among direct siblings. A child list must
-                # still emit its own closing delimiter.
-                case stop of {
-                    null -> {}
-                    ref limit:const ProtectedSection in N -> {
-                        if (current.before.first == limit.fragment.site.first) return null in N
-                    }
-                }
-                ref item = current
-                case layout.pending of {
-                    null -> {}
-                    ref pending:Interior in N -> {
-                        if (item.before.first == pending.section.fragment.site.first) {
-                            flush(pending.chunks, before)
-                            case write_runs(pending, indent, prefixed) of {
-                                null -> {}
-                                ref problem:const Occurrence in N -> { return problem }
+        const ref out = make StringBuilder()
+        val writing <- true
+        while (writing) {
+            case cursor of {
+                null -> { flush(layout.chunks, out); return null in N }
+                ref item:const Occurrence in N -> {
+                    case item.copy of {
+                        null -> {
+                            cursor = following(item)
+                            if (!omit(item.direct, prefixed)) {
+                                val spaces <- indent
+                                if (item.form == (Close:Form)) {
+                                    spaces <- (indent:UInt64 - 4):Columns
+                                }
+                                if (item.sum == (Head:SumPart)) { style <- sum_layout(item) }
+                                if (style != (Inline:SumLayout)) {
+                                    spaces <- sum_indent(style, item, spaces)
+                                }
+                                if (!emit(item, layout, spaces, style, prefixed, out)) return item
+                                if (item.sum == (LastPayload:SumPart)) { style <- Inline:SumLayout }
+                                if (item.form == (Open:Form) &&
+                                    item.direct != (Misplaced:CasePart)) {
+                                    flush(layout.chunks, out)
+                                    val inner <- plus(spaces, 4:Columns)
+                                    val inside <- item.direct == (PrefixedList:CasePart)
+                                    case write_items(item.children, layout, inner, inside) of {
+                                        null -> {}
+                                        ref problem:const Occurrence in N -> { return problem }
+                                    }
+                                    writing <- false
+                                }
                             }
-                            case pending.section.editable of {
-                                null -> { assert false }
-                                ref resume:const Occurrence in N -> { item = resume }
-                            }
-                            layout.column <- pending.section.column
-                            layout.prior = null
-                            layout.pending = null
                         }
-                    }
-                }
-                cursor = following(item)
-                if (!omit(item.direct, prefixed)) {
-                    val spaces <- indent
-                    if (item.form == (Close:Form)) { spaces <- (indent:UInt64 - 4):Columns }
-                    if (item.sum == (Head:SumPart)) { style <- sum_layout(item) }
-                    if (style != (Inline:SumLayout)) { spaces <- sum_indent(style, item, spaces) }
-                    val fits <- case layout.pending of {
-                        null -> emit(item, layout, spaces, style, prefixed, out)
-                        _ -> emit(item, layout, spaces, style, prefixed, before)
-                    }
-                    if (!fits) return item
-                    if (item.sum == (LastPayload:SumPart)) { style <- Inline:SumLayout }
-                    if (item.form == (Open:Form) && item.direct != (Misplaced:CasePart)) {
-                        val inner <- plus(spaces, 4:Columns)
-                        val inside <- item.direct == (PrefixedList:CasePart)
-                        case write_items(item.children, layout, inner, inside, before, out,
-                            null in N) of {
-                            null -> {}
-                            ref problem:const Occurrence in N -> { return problem }
+                        ref kept:const Copy in N -> {
+                            flush(layout.chunks, out)
+                            keep(layout.chunks, kept.bytes)
+                            layout.prior = null
+                            layout.column <- kept.column
+                            cursor = kept.resume
+                            writing <- false
                         }
                     }
                 }
@@ -271,22 +232,6 @@ func write_items(ptr head:const Occurrence in N, layout:Layout in N, indent:Colu
         }
     }
     return null in N
-}
-
-export func format(tree:const ConcreteTree in R) -> ref const FormatResult in R ∀[owner R] {
-    const ref out = make StringBuilder()
-    const ref layout = make Layout in R { prior = null; column <- 0:Columns; pending = null }
-    case write_items(tree.first, layout, 0:Columns, false, out, out, null in R) of {
-        null -> {}
-        ref item:const Occurrence in R -> { return make TooWide in R { problem = item } }
-    }
-    case layout.prior of { null -> {}; _ -> { out.append("\n") } }
-    const ref text = make String(out)
-    const ref bytes = text_bytes(text) where [R -> W]
-    if (tree.placement_only) {
-        return make Preview in R { revision <- tree.revision; output = bytes }
-    }
-    return make Replacement in R { revision <- tree.revision; output = bytes }
 }
 
 func append_bytes(target:Bytes in R, start:ByteOffset, source:const Bytes in S)
@@ -332,60 +277,39 @@ func join(chunks:const Chunks in R) -> ref const Bytes in R ∀[owner R] {
     return bytes
 }
 
-func editable(chunks:Chunks in R, items:const Occurrence in R, column:Columns, final:bool,
-    ptr pending:Interior in R) -> ptr const Occurrence in R ∀[owner R] {
-    const ref out = make StringBuilder()
-    const ref before = make StringBuilder()
-    const ref layout = make Layout in R { prior = null; column <- column; pending = pending }
-    case write_items(items, layout, 0:Columns, false, before, out, null in R) of {
+func document(ptr first:const Occurrence in N, chunks:Chunks in N)
+    -> ptr const Occurrence in N ∀[owner N] {
+    const ref layout = make Layout in N { prior = null; column <- 0:Columns; chunks = chunks }
+    case write_items(first, layout, 0:Columns, false) of {
         null -> {}
-        ref problem:const Occurrence in R -> { return problem }
+        ref item:const Occurrence in N -> { return item }
     }
-    case layout.pending of { null -> {}; _ -> { assert false } }
-    if (final) { out.append("\n") }
-    flush(chunks, out)
-    return null in R
+    case layout.prior of {
+        null -> {}
+        _ -> { keep(chunks, text_bytes("\n") where [N -> W]) }
+    }
+    return null in N
+}
+
+export func format(tree:const ConcreteTree in R) -> ref const FormatResult in R ∀[owner R] {
+    const ref chunks = make Chunks in R { size <- 0:ByteOffset; first = null; last = null }
+    case document(tree.first, chunks) of {
+        null -> {}
+        ref item:const Occurrence in R -> { return make TooWide in R { problem = item } }
+    }
+    const ref bytes = join(chunks)
+    if (tree.placement_only) {
+        return make Preview in R { revision <- tree.revision; output = bytes }
+    }
+    return make Replacement in R { revision <- tree.revision; output = bytes }
 }
 
 export func format_protected(parts:const ProtectedLayout in R)
     -> ref const ProtectedResult in R ∀[owner R] {
     const ref chunks = make Chunks in R { size <- 0:ByteOffset; first = null; last = null }
-    ptr cursor:const ProtectedSection in R = parts.first
-    ptr pending:Interior in R = null
-    val final_prefix <- false
-    case parts.first.fragment.block of {
-        null -> {}
-        _ -> {
-            pending = make Interior in R { section = parts.first; chunks = chunks }
-            cursor = null
-            final_prefix <- true
-        }
-    }
-    case editable(chunks, parts.prefix, 0:Columns, final_prefix, pending) of {
+    case document(parts.root, chunks) of {
         null -> {}
         ref item:const Occurrence in R -> { return make ProtectedWidth in R { problem = item } }
-    }
-    val more <- true
-    while (more) {
-        case cursor of {
-            null -> { more <- false }
-            ref section:const ProtectedSection in R -> {
-                keep(chunks, section.fragment.bytes)
-                cursor = section.next
-                case section.editable of {
-                    null -> {}
-                    ref items:const Occurrence in R -> {
-                        val final <- case cursor of { null -> true; _ -> false }
-                        case editable(chunks, items, section.column, final, null in R) of {
-                            null -> {}
-                            ref problem:const Occurrence in R -> {
-                                return make ProtectedWidth in R { problem = problem }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
     return make ProtectedOutput in R {
         revision <- parts.revision; output = join(chunks); first = parts.first
