@@ -263,6 +263,9 @@ def contracts(command, path):
                      "return {{ LOCAL } -> x }", "return { {{ LOCAL }} -> x }",
                      "return { a -> x, {{ LOCAL }} -> y }",
                      "return { init t() (x) => {{ LOCAL }} -> op }",
+                     "val a <- [7, {{ LOCAL }},]",
+                     "val a <- [init t() (x) => {{ LOCAL }}]",
+                     "return { [{{ LOCAL }}] -> items }",
                      "visit(7, { LOCAL }, 9)", "visit(7, {{ LOCAL }}, 9)",
                      "visit() { {{ LOCAL }} }", "visit() {{{ LOCAL }}}",
                      "visit() { {{ LOCAL }}; work() }", "visit() {{{ LOCAL }; work() }}"):
@@ -293,6 +296,7 @@ def contracts(command, path):
     bare = marked.replace("∃", "")
     for template in ("visit(() => {{ %s }}, () => {{ %s }}) {{ %s }}",
                      "return {{ %s } -> x, {{ %s }} -> y }",
+                     "visit([{{ %s }}, [{ %s }]])",
                      "init target(() => {{ %s }}, 7) {{ %s }}",
                      "outer(init target() (x) => {{ %s }}) (y) => {{ %s }}",
                      "wrap((((x) => {{ %s }}))) (y) => {{ %s }}",
@@ -326,6 +330,7 @@ def contracts(command, path):
           "proc f(" + canonical + ") -> B ∀[view A, view B] {}\nval y <- f(k) where [UInt64 -> A]")
     for source in ["wrap(((name))) (y) => {{ 7 }}", "wrap(((name)))()",
                    "wrap(((name + x))) (y) => {{ 7 }}", "wrap(((cb -> state)) -> arena)",
+                   "val a <- [{{ " + marked + " }}][0]", "val a <- table[{{ " + marked + " }}]",
                    "return {{ 7 } -> x }", "return { {{ 7 }} -> x }",
                    "defer log(k,)", "val arg <- items[arg]", 'val s <- "[arg P, A -> P]" # ∃',
                    "proc f(action k:[P -> B] in G) -> B { return k(x) }",
@@ -335,6 +340,8 @@ def contracts(command, path):
                            ("defer catch (e) { " + marked + " } finally {", b"unexpected end of input"),
                            ("visit(() => {{ " + bare + " }}, (x:) => {{ " + bare + " }})",
                             b'expected label "parameter type"'),
+                           ("return { [{{ " + bare + " }} -> items }", b'expected "]"'),
+                           ("val a <- [{{ " + bare + " }}, 7", b'expected "]"'),
                            ("return { 7 }", b'expected "->"'),
                            ("return {{ " + bare + " } -> x, a -> }", b'expected label "identifier"'),
                            ("return {{ " + bare + " }", b"unexpected end of input"),
