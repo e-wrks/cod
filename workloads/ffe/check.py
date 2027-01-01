@@ -119,6 +119,20 @@ def cases(command, path):
         check("true -> { " + method + " }", "    true -> { " + marked + " }")
         check("; 1 -> {{ " + method + " }} _ -> throw;",
               "    ; 1 -> {{ " + marked + " }}\n    ; _ -> throw;")
+    # A statement already supplies its subject in Statement.value. A
+    # case expression carries it in child, separately from the arm body.
+    for prefix, missing in [("", b"case arm body"), ("val a <- ", b"case result")]:
+        for shape in ("{{ %s }}", "({{ %s }})"):
+            head = prefix + "case " + shape + " of {"
+            expected = head % marked + "\n    _ -> { " + marked + " }\n}\n"
+            for subject, arm in product((local, marked), repeat=2):
+                source = head % subject + " _ -> { " + arm + " } }"
+                path.write_text(source)
+                round_trip(command, path, source, expected.encode())
+            path.write_text(head % local + " _ -> }")
+            result = invoke(command, path)
+            assert result.returncode == 1 and not result.stdout and missing in result.stderr, result
+
     verbatim = "audit(  case y of { true -> { effect @g([arg P,A->P]action k:[P->B]in G)->B{} } }  );"
     preview(verbatim + " ; true -> { " + local + " }",
             "    " + verbatim + "\n    ; true -> { " + marked + " }")
