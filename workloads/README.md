@@ -114,10 +114,16 @@ the routine must survive and replay must retain all skipped bytes.
 Use the [factory probe](ffe/Payloads.cod) to check that the live
 cursor and committed children survive a private read. Repeat the
 [malformed comment and quote](ffe/Lexical.cod) contrasts after parse
-scratch retires. Today these checks establish sites and replay. As
-clients adopt the shared sequence, also compare the actual leaf reached
-through lexical order, containment and the typed role. Equal offsets
-alone would miss a duplicate.
+scratch retires.
+
+The [lexical observer](ffe/Lexical.cod) overwrites the supplied input
+and compares every layout item's piece **by identity** with the lexical
+sequence, skipping only whitespace. Descend into protected statements
+and misplaced items even when the writer would emit one copy. Check
+the repeated `7`, the shared case separator and the following piece
+after a protected binding. A damaged read without a layout still
+replays its pieces. Direct identity through all typed grammatical roles
+remains to be checked as those clients migrate.
 
 **One occurrence with two roles.** Compare the [two ways to read
 the tree](../design/Parsing.md#read-one-tree-in-source-order-and-by-grammatical-role)
