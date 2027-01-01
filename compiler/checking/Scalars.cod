@@ -781,6 +781,16 @@ func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse 
     -> ptr const CheckedValue in N ∀[owner N] {
     if (use.role != (FreeFamily:FreeRole)) return null in N
     const ref call = application(expr, use)
+    case expr.literal of {
+        null -> {}
+        _ -> {
+            if (use.facility != (Ordinary:Facility)) return null in N
+            case ctx.sequence_check of {
+                null -> { return null in N }
+                ref check:Checking in N -> { if (!trailing(check, call.inputs, expr)) return null in N }
+            }
+        }
+    }
     ptr cursor:const Argument in N = expr.arguments
     if (use.facility == (TextDecode:Facility)) {
         case cursor of {
@@ -1644,10 +1654,10 @@ func operand(ctx:Context in N, expr:const Expression in N) -> ptr const CheckedV
                 Call -> {
                     if (child.kind == (Field:ExpressionKind)) return method_operand(ctx, expr)
                     if (child.kind != (Name:ExpressionKind)) return null in N
-                    case expr.literal of { null -> {}; _ -> { return null in N } }
                     case expr.clause of { null -> {}; _ -> { return null in N } }
                     case family(ctx, child.first, child.past) of {
                         null -> {
+                            case expr.literal of { null -> {}; _ -> { return null in N } }
                             case local(ctx, child) of {
                                 null -> { return null in N }
                                 ref slot:const ValueSlot in N -> { return invoke_slot(ctx, expr, slot) }
