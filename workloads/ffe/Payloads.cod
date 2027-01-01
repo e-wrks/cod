@@ -1,0 +1,105 @@
+"""Inspect selected statements after recovery and after the parse run retires."""
+default {}
+
+using "bytes" { ByteOffset, ByteLength, (+) }
+using "cod/operators" (==)
+using "pcl" { SourceBytes, ByteSpan }
+using "compiler/Spelling.cod" { text_bytes, named, same }
+using "compiler/Concrete.cod" {
+    RevisionId, ConcreteRead { Damaged }, read_revision, replay_bytes, PayloadSite, payload_gaps,
+    ProtectedStatement, ProtectedSection, protected_sections, protected_layout,
+}
+using "compiler/Syntax.cod" { Statement, Expression, ExpressionKind }
+
+func check_site(site:const PayloadSite in N, source:const SourceBytes in N,
+    at:ByteOffset, kind:ExpressionKind) -> void ∀[const owner N] {
+    const ref item = site.statement
+    assert named(source, at, item.past, ";")
+    assert item.past == at + 1:ByteLength
+    case item.value of {
+        null -> { assert false }
+        ref gap:const Expression in N -> {
+            assert gap.first == at && gap.past == at && gap.kind == kind
+        }
+    }
+}
+
+func same_site(section:const ProtectedSection in N, site:const PayloadSite in N)
+    -> void ∀[const owner N] {
+    assert site.statement is section.fragment.statement
+    assert site.statement.value is section.fragment.missing
+}
+
+proc adjacent() -> void {
+    const ref bytes = text_bytes(
+        "proc f(){\nval x   <- ; # ; 界\r\ncount = ;\n}"
+    ) where [here -> W]
+    const ref read = read_revision(bytes, 110:RevisionId)
+    case payload_gaps(read) of {
+        null -> { assert false }
+        ref last:const PayloadSite in here -> {
+            check_site(last, bytes, 40:ByteOffset, MissingSource:ExpressionKind)
+            case last.prior of {
+                null -> { assert false }
+                ref first:const PayloadSite in here -> {
+                    check_site(first, bytes, 21:ByteOffset, MissingInitializer:ExpressionKind)
+                    case first.prior of { null -> {}; _ -> { assert false } }
+                    pair(read, first, last)
+                }
+            }
+        }
+    }
+}
+
+func pair(read:const ConcreteRead in N, first:const PayloadSite in N, last:const PayloadSite in N)
+    -> void ∀[const owner N] {
+    case protected_sections(read) of {
+        null -> { assert false }
+        ref left:const ProtectedSection in N -> {
+            same_site(left, first)
+            case left.next of {
+                null -> { assert false }
+                ref right:const ProtectedSection in N -> {
+                    same_site(right, last)
+                    assert left.fragment.site.past == right.fragment.site.first
+                    case right.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+        }
+    }
+}
+
+proc withheld(text:const String in T, at:ByteOffset, kind:ExpressionKind)
+    -> void ∀[const owner T] {
+    const ref input = text_bytes(text) where [here -> W]
+    const ref read = read_revision(input, 111:RevisionId)
+    case read of { Damaged {} -> {}; _ -> { assert false } }
+    case protected_sections(read) of { null -> {}; _ -> { assert false } }
+    case protected_layout(read) of { null -> {}; _ -> { assert false } }
+    const ref copy = replay_bytes(read) where [here -> R]
+    assert same(input, copy)
+    case payload_gaps(read) of {
+        null -> { assert false }
+        ref site:const PayloadSite in here -> {
+            check_site(site, copy, at, kind)
+            case site.prior of { null -> {}; _ -> { assert false } }
+        }
+    }
+}
+
+export proc check_payloads() -> void {
+    adjacent()
+    withheld("proc f(){visit() {\ncount  <-:+   ;\n}}", 33:ByteOffset, MissingSource:ExpressionKind)
+    # A later draft has its own missing source but never closes.
+    withheld("proc f(){\nval x <- ;\n}\nproc bad(){\ncount = ;\n",
+        19:ByteOffset, MissingInitializer:ExpressionKind)
+    # The factory probe receives a private draft. Only the real read contributes.
+    withheld("using \"foo\"\nthrow make exception Error({{\nval count   <-   ;\n7 }});",
+        59:ByteOffset, MissingInitializer:ExpressionKind)
+
+    # A field write also calls payload. It has no owning statement.
+    const ref bytes = text_bytes("proc f(){return make Box { x <- ; }}") where [here -> W]
+    const ref read = read_revision(bytes, 112:RevisionId)
+    case read of { Damaged {} -> {}; _ -> { assert false } }
+    case payload_gaps(read) of { null -> {}; _ -> { assert false } }
+}

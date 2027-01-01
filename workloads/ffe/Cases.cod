@@ -124,7 +124,7 @@ proc observe(source:const SourceBytes in N, lines:const SourceLines in N, visits
                     assert named(source, arm.head.first, arm.head.past, "true")
                 }
             }
-        }, (request) => {}, (entry) => {}, unit, source, lines, run, issue)
+        }, (request) => {}, (entry) => {}, (gap) => {}, unit, source, lines, run, issue)
         return unit
     }}
 }

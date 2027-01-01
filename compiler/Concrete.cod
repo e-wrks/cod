@@ -16,7 +16,7 @@ using "./Spelling.cod" { named, copy_bytes }
 using "./ConcreteLexical.cod" { Piece, PieceRole, lexical_pieces }
 using "./ConcreteProtection.cod" { ProtectedStatement, protect_statement }
 using "./TokenReader.cod" new_lexeme
-using "./Parser.cod" { collect_sites, new_unit, CaseSite }
+using "./Parser.cod" { collect_sites, new_unit, CaseSite, PayloadSite }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 using "./ConcreteContracts.cod" { ContractPart, ContractParts, mark_contracts, callback_contracts }
 using "./ConcreteCases.cod" {
@@ -35,6 +35,7 @@ export TokenKind
 export Piece
 export PieceRole
 export ProtectedStatement
+export PayloadSite
 export CasePart
 export ContractPart
 export type Columns =: UInt64
@@ -53,7 +54,7 @@ export data Lexical { revision:RevisionId, ptr first:const Piece }
 export data Finding { const ref issue:const Diagnostic, ptr next:Finding }
 
 data Snapshot {
-    ptr findings:const Finding,
+    ptr findings:const Finding, ptr gaps:const PayloadSite,
     const ref lexical:const Lexical,
     const ref bytes:const SourceBytes, const ref lines:const SourceLines,
     ptr chains:const Chain, ptr brackets:const BracketSite, ptr listed:const CaseSite,
@@ -145,7 +146,7 @@ export data ProtectedLayout {
     revision:RevisionId, const ref root:const Occurrence, const ref first:const ProtectedSection,
 }
 
-data Protection { ptr first:ProtectedSection, ptr last:ProtectedSection }
+data Protection { ptr first:ProtectedSection }
 
 # Temporary until every revision has one lossless CST. A failed read
 # must retain written and rejected bytes as well as missing roles.
@@ -176,6 +177,14 @@ export func lexical(read:const ConcreteRead in N) -> ref const Lexical in N ∀[
 export func brackets(read:const ConcreteRead in N) -> ptr const BracketSite in N ∀[const owner N] {
     const ref snapshot = snapshot_of(read)
     return snapshot.brackets
+}
+
+# Newest committed statement first, including gaps below expressions
+# whose enclosing blocks are not yet projected for layout.
+export func payload_gaps(read:const ConcreteRead in N)
+    -> ptr const PayloadSite in N ∀[const owner N] {
+    const ref snapshot = snapshot_of(read)
+    return snapshot.gaps
 }
 
 export func findings(read:const ConcreteRead in N) -> ptr const Finding in N ∀[const owner N] {
@@ -534,6 +543,8 @@ proc read_syntax(unit:Unit in N, snapshot:Snapshot in N, cases:CaseIndex in N,
             kept[entry.first] <- entry.past
             placement.custom_failure(entry.first, "A direct case item must be an arm.")
             run.register_diagnostic(placement)
+        }, (gap) => {
+            case snapshot.gaps of { null -> { snapshot.gaps = gap }; _ -> {} }
         }, unit, snapshot.bytes, snapshot.lines, run, issue)
         snapshot.chains = pending
         return run.finish_diagnostics(issue)
@@ -566,7 +577,7 @@ func add_section(draft:Protection in N, unit:const Unit in N, snapshot:const Sna
     ptr block:const Block in N, item:const Statement in N, gap:const Expression in N)
     -> bool ∀[owner N] {
     ptr prior:const ProtectedStatement in N = null
-    case draft.last of {
+    case draft.first of {
         null -> {}
         ref last:const ProtectedSection in N -> { prior = last.fragment }
     }
@@ -575,11 +586,8 @@ func add_section(draft:Protection in N, unit:const Unit in N, snapshot:const Sna
         null -> { return false }
         ref kept:const ProtectedStatement in N -> {
             const ref section = section_for(kept)
-            case draft.last of {
-                null -> { draft.first = section }
-                ref last:ProtectedSection in N -> { last.next = section }
-            }
-            draft.last = section
+            section.next = draft.first
+            draft.first = section
             return true
         }
     }
@@ -665,6 +673,36 @@ func collect_sections(draft:Protection in N, unit:const Unit in N, snapshot:cons
                     }
                     routines = routine.next
                 }
+            }
+        }
+    }
+    return false
+}
+
+# Both heads point to the latest statement. Restore source order while
+# requiring the same statement and child on both paths. An omitted
+# callback body leaves an unmatched site even with no diagnostics.
+func order_sections(draft:Protection in N, ptr latest:const PayloadSite in N)
+    -> bool ∀[owner N] {
+    ptr sites:const PayloadSite in N = latest
+    ptr pending:ProtectedSection in N = draft.first
+    draft.first = null
+    while (true) {
+        case pending of {
+            null -> { return case sites of { null -> true; _ -> false } }
+            ref section:ProtectedSection in N -> {
+                case sites of {
+                    null -> { return false }
+                    ref site:const PayloadSite in N -> {
+                        const ref kept = section.fragment
+                        if (site.statement is not kept.statement ||
+                            site.statement.value is not kept.missing) return false
+                        sites = site.prior
+                    }
+                }
+                pending = section.next
+                section.next = draft.first
+                draft.first = section
             }
         }
     }
@@ -901,7 +939,7 @@ export proc read_revision(input:const SourceBytes in N, revision:RevisionId)
         revision <- revision; first = lexical_pieces(source)
     }
     const ref snapshot = make Snapshot in N {
-        lexical = written; listed = null; findings = null
+        lexical = written; listed = null; findings = null; gaps = null
         bytes = source; lines = lines; chains = null; brackets = null
     }
     const ref parts = make Parts(source.size, Ordinary:CasePart) in N
@@ -921,9 +959,9 @@ export proc read_revision(input:const SourceBytes in N, revision:RevisionId)
             opening <- opening; close = close; next = snapshot.brackets
         }
     }, snapshot.chains)
-    const ref draft = make Protection in N { first = null; last = null }
+    const ref draft = make Protection in N { first = null }
     val safe <- completed(run.session, source) && known_pieces(snapshot) &&
-        collect_sections(draft, unit, snapshot)
+        collect_sections(draft, unit, snapshot) && order_sections(draft, snapshot.gaps)
     ptr tail:Finding in N = null
     reports.visit() (issue) => {
         const ref entry = make Finding in N {
