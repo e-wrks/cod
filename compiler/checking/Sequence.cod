@@ -19,7 +19,7 @@ using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { placement as record_owner, initialized, read_loan, construct_local, assign_record, assign_local, local_bits, bits_return }
 using "./Calls.cod" { copied_product, Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, annotation_at, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
-using "./Locals.cod" { Environment, borrow_owner, matches_owner, actual, bound_slot, fixed_at, loan_anchor, field_owner, record_at, anchor, environment, materialize, bound_value }
+using "./Locals.cod" { Environment, borrow_owner, matches_owner, actual, bound_slot, fixed_at, loan_anchor, argument_anchor, field_owner, record_at, anchor, environment, materialize, bound_value }
 using "./Scalars.cod" { remember_site, record, Context, slot, required_result, receiver_input, bind_component, value_context, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
@@ -758,15 +758,11 @@ func receiving_role(result:const MethodType in N, key:const DefinitionKey in N, 
     return null in N
 }
 
-func forwards_owner(source:const SourceBytes in N, arg:const CallInput in N, site:ByteSpan)
+func forwards_owner(ctx:const Context in N, arg:const CallInput in N, site:ByteSpan)
     -> bool ∀[const owner N] {
-    case arg.link_owner of {
+    case argument_anchor(ctx.facts, arg) of {
         null -> {}
-        ref witness:const CallInput in N -> { return matches_owner(source, witness, site) }
-    }
-    case arg.forwarded of {
-        null -> {}
-        ref original:const CallInput in N -> { return matches_owner(source, original, site) }
+        ref witness:const CallInput in N -> { return matches_owner(ctx.source, witness, site) }
     }
     # A received result can supply this role without a
     # same-position formal at the forwarding site.
@@ -775,7 +771,7 @@ func forwards_owner(source:const SourceBytes in N, arg:const CallInput in N, sit
         ref loan:const RequiredLoan in N -> {
             return case loan_anchor(loan) of {
                 null -> false
-                ref input:const CallInput in N -> matches_owner(source, input, site)
+                ref input:const CallInput in N -> matches_owner(ctx.source, input, site)
             }
         }
     }
@@ -802,18 +798,18 @@ func field_result(ctx:const Context in N, env:const Environment in N, value:cons
     }
 }
 
-func returns_under(source:const SourceBytes in N, call:const Application in N, role:const ByteSpan in N,
+func returns_under(ctx:const Context in N, call:const Application in N, role:const ByteSpan in N,
     site:const ByteSpan in N) -> bool ∀[const owner N] {
     case call.destination of {
         null -> {}
         ref dest:const ResultOwner in N -> {
             const ref written = dest.written.value
-            return same_word(source, written.first, written.past, site.first, site.past)
+            return same_word(ctx.source, written.first, written.past, site.first, site.past)
         }
     }
     return case result_input(call, role) of {
         null -> false
-        ref arg:const CallInput in N -> forwards_owner(source, arg, site)
+        ref arg:const CallInput in N -> forwards_owner(ctx, arg, site)
     }
 }
 
@@ -836,7 +832,7 @@ func forwarded_return(ctx:Context in N, check:Checking in N, env:Environment in 
                         RequiredProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
                             return case receiving_role(ctx.result, key, readonly) of {
                                 null -> false
-                                ref site:const ByteSpan in N -> returns_under(ctx.source, call, role, site)
+                                ref site:const ByteSpan in N -> returns_under(ctx, call, role, site)
                             }
                         }
                         _ -> { return false }

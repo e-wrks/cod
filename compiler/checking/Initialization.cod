@@ -56,7 +56,8 @@ func prior_link(env:const Environment in N, field:const ProductField in N, value
     case value.projection of {
         null -> { return false }
         ref source:const Projection in N -> {
-            if (field_owner(env, source.owner_input) is not owner_input || source.field.declaration.mode != (Nullable:FieldMode)) return false
+            if (field_owner(env, source.owner_input) is not owner_input) return false
+            case source.field.declaration.mode of { Nullable -> {}; Required -> {}; _ -> { return false } }
             if (source.readonly) {
                 case field.declaration.readonly of { null -> { return false }; _ -> {} }
             }
