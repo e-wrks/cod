@@ -123,6 +123,13 @@ revision even when one protected span covers several of them. The
 number of copies made for layout says nothing about the number of
 errors or the validity of the enclosing construct.
 
+[Layout eligibility and bytes](Parsing.md#derive-protection-from-committed-syntax)
+must follow from the revision and committed CST alone. Diagnostics
+may be suppressed, relabeled, regrouped, reordered or rendered differently
+for each client. None may select a span, authorize a join or substitute
+for missing syntax. The current reader still gates the layout view on
+reports and parse completion during this migration.
+
 ### Display the source module's answer
 
 **Editor design.** Start with [syntax for the entire revision](Parsing.md#highlight-a-damaged-revision),

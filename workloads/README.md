@@ -62,7 +62,7 @@ Apply stdout only on success. Diagnostics on stderr refer to the input.
 | --- | --- | --- |
 | Formatted, including unchanged or empty | 0 | Complete replacement on stdout |
 | Safe protected layout or placement-only preview | 0 | Input findings on stderr, complete replacement on stdout |
-| No safe layout, mixed damage or width refusal | 1 | Findings on stderr, empty stdout |
+| No safe layout, unsupported damage or width refusal | 1 | Findings on stderr, empty stdout |
 | Wrong argument count | 1 | Usage on stderr, empty stdout |
 | Missing input, other I/O or delivery failure | 74 | A write can leave a prefix. Discard the output. |
 
@@ -242,8 +242,7 @@ The CLI also reads a variant with `proc later() { count <-:++ ; }`
 on line seven. Expect an additional `operand` at byte column 28,
 status 1 and empty stdout. The [boundary checks](ffe/Initializer.cod)
 require the entire section list to be absent for an unrelated operand,
-a nested group, mixed module and procedure findings, a missing
-terminator or a separate comment at the join.
+a full scope, a missing terminator or a separate comment at the join.
 
 On revision 99 the [routine observer](ffe/Blocks.cod) follows three
 procedures with LF and no final newline.
@@ -285,25 +284,49 @@ For the three-procedure example with LF and CRLF, require `initializer`
 at `2:10` and `assignment source` at `8:9` in that order. Append a fourth
 procedure with `count <-:++ ;` on line 11. The additional `operand`
 finding at `11:13` must survive.
-Both inputs return 1 with empty stdout.
+At [#1355](https://github.com/e-wrks/cod/pull/1355) both inputs returned
+1 with empty stdout. The independent operand still withholds output.
 
-**Next recursive comparison.** The [target traversal](../design/Parsing.md#format-by-visiting-the-cst)
-must format the healthy bindings in `a`, `b` and `c`. Check the two
-copies against the input byte spans above. The gap after `# }` owns
-the newline up to the next `val`. Inserting indentation there would
-change the protected bytes. The assignment in `c` follows a formatted
-sibling, so its offset can move independently. Compare the two
-diagnostics on the input with the corresponding roles on a fresh read
-of stdout. Require identical bytes on the second format.
+**Recursive comparison.** At [0d14924b](https://github.com/e-wrks/cod/tree/0d14924ba2d146983b237fa7c61ab884e865cbaf)
+the three procedures alone give status 0 and one complete result.
 
-Move an independently supported fragment between siblings and into a
-reliably bounded nested group. Include module statements, comments
-containing delimiters, CRLF, an intervening sum or callback and a final
-affected sibling. Check that each closer returns to the right margin.
-A later editable spelling over the limit must withhold all stdout.
-When a copy widens to cover multiple missing roles, compare each role
-on both reads. These are migration checks. The current restrictions
-above still apply.
+```cod
+proc a() {
+val x <- ; # }
+val good <- 7;
+}
+proc b() { val good <- 7; }
+proc c() {
+    val good <- 7;
+count = ; # {
+}
+```
+
+The gap after `# }` owns the newline up to the next `val`. Inserting
+indentation there would change the protected bytes. On revision 101
+check both copies again at `[10,26)` and `[100,115)`, the empty
+children at 20 and 109 and identical second output. Format the
+original revision again after that read. Compare revisions 100 and
+102 for the adjacent CRLF case. The [CLI checks](ffe/check.py) cover
+module statements between affected procedures, nested groups and
+alternatives, a sum, a callback and a final adjacent procedure. An
+overlong spelling inside a later callback still gives status 1,
+both input diagnostics, the width location and empty stdout.
+
+**Diagnostic independence is incomplete.** Compare the [two-routine
+input](../design/Parsing.md#format-safe-parts-of-a-damaged-revision)
+through a file and stdin, with LF and CRLF. In one disposable build
+of 0d14924b change the initializer label in `Parser.payload` to
+`binding value`. All four runs still gave status 0 with identical
+stdout and the changed label at `2:18`.
+
+In another build, leave the `MissingInitializer` construction in
+`missing_expression` and suppress just its diagnostic registration.
+The LF input still has the binding at `[37,55)` and the empty child at
+54. All four runs gave 0 with empty stderr but changed
+`val count   <-   ;` to `val count <-;`. These private builds expose
+the [remaining report dependency](../design/Parsing.md#derive-protection-from-committed-syntax).
+The next comparison must keep eligibility and exact bytes stable too.
 
 On revision 91 the same observer follows `protected_statement(read)`
 after the session ends. Check the detached `initializer` expectation,
@@ -320,7 +343,7 @@ With CRLF they move to 38 and `[21,54)`. Appending 120 ASCII letters
 to the comment extends the latter copy to `[21,174)`. Check
 replay and compare the whole in-memory result, including the unchanged
 comment. The [boundary controls](ffe/Initializer.cod) withhold layout
-on an unclosed block, mixed damage or standalone comments.
+on an unclosed block, unsupported damage or standalone comments.
 
 On revisions 92 and 93 check the CRLF copy both immediately after
 the opener and between two clean statements. For a first binding
@@ -335,8 +358,8 @@ on each revision and the entire second output including the next routine.
 | Spaced head and an earlier clean binding | 32 → 26 | 45 → 39 |
 
 Both heads become `proc f() {`. A comment on the opener or on its own
-line, a full scope with adjacent openers and a separate inner group
-all withhold layout.
+line or a full scope with adjacent openers still withholds layout.
+A separate inner group with verified joins can now format.
 
 | Spaces at the end of the copy | Next spelling | Expected layout |
 | --- | --- | --- |
@@ -390,8 +413,7 @@ passes the root to `collect` and `copy_parts` with its actual owner.
 This also ends the input handle lifetime before copying the result.
 Revisit the two spellings when a caller needs them.
 
-The formatter passes the prefix and suffix builders
-through the recursive walk. Each intervening list uses a local builder. With `data Writer { ref text:StringBuilder }`
+The formatter uses a local builder for each editable run. With `data Writer { ref text:StringBuilder }`
 and a local `const ref out = make StringBuilder()` in a procedure,
 `const ref writer = make Writer in here { text = out }` stops at
 `unsupported field assignment` with seed `bde5ba90`. The [seed](../translator/src/CoD/Calls.hs)
@@ -738,6 +760,9 @@ the focused checks passed with the [verified seed](../translator/README.md#read-
 184 reparsed and formatted identically on the second pass. Ten contained
 an indivisible spelling over 100 columns. The run reports their sites.
 Only the focused examples independently check the resulting syntax.
+The [recursive traversal](../design/Parsing.md#format-by-visiting-the-cst)
+at [0d14924b](https://github.com/e-wrks/cod/tree/0d14924ba2d146983b237fa7c61ab884e865cbaf)
+repeated the focused checks and 184 of 194 with the same ten refusals.
 
 At [9cd33cae](https://github.com/e-wrks/cod/tree/9cd33cae07557b0d10eca90c841d924dc9f21c21)
 both seed-built commands reached the pending preparation

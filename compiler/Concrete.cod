@@ -95,7 +95,7 @@ export data Occurrence {
     direct:CasePart, needs_terminator:bool, ptr preserved:const Preserved,
     site:ByteSpan, gap:Gap, form:Form, kind:TokenKind, supplied_head:bool, sum:SumPart,
     const ref snapshot:const Snapshot, before:ByteSpan, const ref extent:const Extent,
-    ptr children:const Occurrence, ptr next:Occurrence,
+    ptr children:Occurrence, ptr next:Occurrence, ptr copy:const Copy,
 }
 
 # A call is identified by its own opening parenthesis, even in a chain
@@ -123,17 +123,21 @@ export data ConcreteTree {
     const ref snapshot:const Snapshot, trailing:ByteSpan,
 }
 
-# Only a ProtectedLayout supplies editable occurrence lists.
-# For module statements prefix and editable are disjoint root lists.
-# For interior runs prefix retains the entire tree. Each run's last
-# section resumes at a direct sibling or the closing brace of that group.
+# A copy belongs to the leading occurrence of a verified fragment.
+# Its resume is always a direct sibling, possibly another copy.
+export data Copy {
+    const ref bytes:const SourceBytes, column:Columns, const ref resume:const Occurrence,
+}
+
+# Sections keep the individual findings even without a layout. The
+# editable link skips a shared boundary, where the next copy starts.
 export data ProtectedSection {
     const ref fragment:const ProtectedStatement, column:Columns,
     ptr editable:const Occurrence, ptr next:ProtectedSection,
 }
 
 export data ProtectedLayout {
-    revision:RevisionId, const ref prefix:const Occurrence, const ref first:const ProtectedSection,
+    revision:RevisionId, const ref root:const Occurrence, const ref first:const ProtectedSection,
 }
 
 data Protection { ptr first:ProtectedSection, ptr last:ProtectedSection }
@@ -304,7 +308,7 @@ export func reconstruct(tree:const ConcreteTree in N, out:StringBuilder in R)
 }
 
 data Cursor {
-    at:ByteOffset, limit:ByteOffset, ptr remaining:const Piece, const ref snapshot:const Snapshot,
+    at:ByteOffset, ptr remaining:const Piece, const ref snapshot:const Snapshot,
     const ref cases:const CaseIndex, const ref contracts:const ContractParts,
 }
 
@@ -315,7 +319,6 @@ func next_item(cursor:Cursor in N) -> ptr const Piece in N ∀[owner N] {
         case cursor.remaining of {
             null -> { return null in N }
             ref part:const Piece in N -> {
-                if (cursor.limit <= part.site.first) return null in N
                 cursor.remaining = part.next
                 if (part.role != (Whitespace:PieceRole)) return part
             }
@@ -374,7 +377,7 @@ func occurrence(cursor:Cursor in N, token:Lexeme in L)
         gap <- gap; form <- form; kind <- token.kind; snapshot = cursor.snapshot
         before <- make ByteSpan { first <- cursor.at; past <- first }
         extent = measure(source, first, past)
-        children = null; next = null
+        children = null; next = null; copy = null
     }
     cursor.at <- past
     if (form == (Open:Form)) { item.children = sequence(cursor, token) }
@@ -542,8 +545,9 @@ func section_for(kept:const ProtectedStatement in N) -> ref ProtectedSection in 
     }
 }
 
-# DiagnosticBundle.visit delivers findings in byte order. Match each
-# one before its parse session retires. Never publish a partial match.
+# Transitional adapter. Reports still locate candidate statements until
+# committed recovery nodes can account for the entire revision. Message
+# text cannot identify the missing role. Never publish a partial match.
 func add_section(draft:Protection in N, unit:const Unit in N, snapshot:const Snapshot in N,
     issue:const Diagnostic in P) -> bool ∀[owner N, const owner P] {
     ptr prior:const ProtectedStatement in N = null
@@ -561,63 +565,6 @@ func add_section(draft:Protection in N, unit:const Unit in N, snapshot:const Sna
             }
             draft.last = section
             return true
-        }
-    }
-}
-
-func editable_sections(cursor:Cursor in N, token:Lexeme in L, unit:const Unit in N,
-    first:ProtectedSection in N) -> bool ∀[owner N, const owner L] {
-    ptr current:ProtectedSection in N = first
-    while (true) {
-        case current of {
-            null -> {
-                case cursor.remaining of { null -> { return true }; _ -> { return false } }
-            }
-            ref section:ProtectedSection in N -> {
-                cursor.at <- section.fragment.site.past
-                cursor.remaining = section.fragment.following
-                current = section.next
-                case current of {
-                    null -> { cursor.limit <- cursor.snapshot.bytes.size }
-                    ref next:const ProtectedSection in N -> {
-                        cursor.limit <- next.fragment.site.first
-                    }
-                }
-                # Only verified neighbors share an edge. There is
-                # nothing to format between them.
-                if (cursor.limit < cursor.at) return false
-                if (cursor.at < cursor.limit) {
-                    case sequence(cursor, token) of {
-                        null -> { return false }
-                        ref items:Occurrence in N -> {
-                            mark_sums(unit, items)
-                            section.editable = items
-                        }
-                    }
-                    case current of {
-                        null -> {}
-                        _ -> { if (cursor.at != cursor.limit) return false }
-                    }
-                }
-            }
-        }
-    }
-    return false
-}
-
-func split_layout(cursor:Cursor in N, token:Lexeme in L, unit:const Unit in N,
-    first:ProtectedSection in N) -> ptr const ProtectedLayout in N ∀[owner N, const owner L] {
-    cursor.limit <- first.fragment.site.first
-    ptr prefix:Occurrence in N = sequence(cursor, token)
-    if (cursor.at != cursor.limit) return null in N
-    mark_sums(unit, prefix)
-    if (!editable_sections(cursor, token, unit, first)) return null in N
-    case prefix of {
-        null -> { return null in N }
-        ref left:const Occurrence in N -> {
-            return make ProtectedLayout in N {
-                revision <- cursor.snapshot.lexical.revision; prefix = left; first = first
-            }
         }
     }
 }
@@ -660,81 +607,86 @@ func after_fragment(kept:const ProtectedStatement in N, ptr start:const Occurren
     return null in N
 }
 
-func closes_group(start:const Occurrence in N, block:const Block in N)
-    -> bool ∀[const owner N] {
-    ref item = start
-    while (item.form != (Close:Form)) {
-        case item.next of {
-            null -> { return false }
-            ref next:const Occurrence in N -> { item = next }
-        }
-    }
-    return item.site.past == block.past && matches(item, "}")
+# Stage the links until all selected joins and enclosing delimiters
+# have matched. A failed check leaves the retained sections untouched.
+data Join {
+    const ref item:Occurrence, const ref section:ProtectedSection,
+    const ref resume:const Occurrence, ptr prior:Join,
 }
+data Joins { ptr pending:ProtectedSection, ptr last:Join, shared:bool }
 
-# Sections survive a failed layout. Validate all joins and the group's
-# own close before publishing any editable link on the retained list.
-func valid_runs(block:const Block in N, first:const ProtectedSection in N,
-    ptr children:const Occurrence in N) -> bool ∀[const owner N] {
-    ref section = first
-    ptr cursor:const Occurrence in N = children
-    val shared <- false
-    while (true) {
-        case after_fragment(section.fragment, cursor, shared) of {
-            null -> { return false }
-            ref resume:const Occurrence in N -> {
-                case section.next of {
-                    null -> { return closes_group(resume, block) }
-                    ref next:const ProtectedSection in N -> {
-                        shared <- section.fragment.site.past == next.fragment.site.first
-                        section = next
-                        cursor = resume
-                    }
+func attach(item:Occurrence in N, section:ProtectedSection in N,
+    ptr parent:const Occurrence in N, joins:Joins in N) -> bool ∀[owner N] {
+    case section.fragment.block of {
+        null -> { case parent of { null -> {}; _ -> { return false } } }
+        ref block:const Block in N -> {
+            case parent of {
+                null -> { return false }
+                ref opening:const Occurrence in N -> {
+                    if (opening.site.first != block.first || !matches(opening, "{")) return false
                 }
             }
         }
     }
-    return false
+    case after_fragment(section.fragment, item, joins.shared) of {
+        null -> { return false }
+        ref resume:const Occurrence in N -> {
+            joins.last = make Join in N {
+                item = item; section = section; resume = resume; prior = joins.last
+            }
+            joins.pending = section.next
+            joins.shared <- case section.next of {
+                null -> false
+                ref next:const ProtectedSection in N ->
+                    next.fragment.site.first == resume.site.first
+            }
+            return true
+        }
+    }
 }
 
-# The verified following sites occur in direct sibling order. Skip
-# shared boundaries, where no editable token belongs between the copies.
-func link_runs(first:ProtectedSection in N, ptr children:const Occurrence in N)
-    -> void ∀[owner N] {
-    ref section = first
-    ptr cursor:const Occurrence in N = children
+func matching(open:const Occurrence in N, close:const Occurrence in N)
+    -> bool ∀[const owner N] {
+    if (matches(open, "{")) return matches(close, "}")
+    if (matches(open, "[")) return matches(close, "]")
+    return matches(open, "(") && matches(close, ")")
+}
+
+# Join in written order. A close belongs to its own child list.
+# A fragment must reach its following occurrence on that same list.
+func validate(ptr first:Occurrence in N, ptr parent:const Occurrence in N, joins:Joins in N)
+    -> bool ∀[owner N] {
+    ptr cursor:Occurrence in N = first
+    ptr owner_block:const Block in N = null
     while (true) {
         case cursor of {
-            null -> { assert false; return }
-            ref item:const Occurrence in N -> {
-                if (item.site.first == section.fragment.site.past) {
-                    case section.next of {
-                        null -> { section.editable = item; return }
-                        ref next:ProtectedSection in N -> {
-                            if (item.site.first != next.fragment.site.first) {
-                                section.editable = item
-                            }
-                            section = next
+            null -> { return case parent of { null -> true; _ -> false } }
+            ref item:Occurrence in N -> {
+                if (item.form == (Close:Form)) {
+                    case owner_block of {
+                        null -> {}
+                        ref block:const Block in N -> {
+                            if (item.site.past != block.past) return false
+                        }
+                    }
+                    case parent of {
+                        null -> { return false }
+                        ref open:const Occurrence in N -> { return matching(open, item) }
+                    }
+                }
+                case joins.pending of {
+                    null -> {}
+                    ref section:ProtectedSection in N -> {
+                        val start <- section.fragment.leading.site.first
+                        if (start < item.site.first) return false
+                        if (start == item.site.first) {
+                            if (!attach(item, section, parent, joins)) return false
+                            owner_block = section.fragment.block
                         }
                     }
                 }
-                cursor = item.next
-            }
-        }
-    }
-}
-
-func routine_resume(first:const Occurrence in N, block:const Block in N,
-    section:ProtectedSection in N) -> bool ∀[owner N] {
-    ptr cursor:const Occurrence in N = first
-    while (true) {
-        case cursor of {
-            null -> { return false }
-            ref item:const Occurrence in N -> {
-                if (item.site.first == block.first && item.form == (Open:Form)) {
-                    if (!valid_runs(block, section, item.children)) return false
-                    link_runs(section, item.children)
-                    return true
+                if (item.form == (Open:Form)) {
+                    if (!validate(item.children, item, joins)) return false
                 }
                 cursor = item.next
             }
@@ -743,21 +695,33 @@ func routine_resume(first:const Occurrence in N, block:const Block in N,
     return false
 }
 
-func interior_layout(cursor:Cursor in N, token:Lexeme in L, unit:const Unit in N,
-    section:ProtectedSection in N, block:const Block in N)
-    -> ptr const ProtectedLayout in N ∀[owner N, const owner L] {
-    ptr root:Occurrence in N = sequence(cursor, token)
-    case cursor.remaining of { null -> {}; _ -> { return null in N } }
-    mark_sums(unit, root)
-    case root of {
-        null -> { return null in N }
-        ref first:const Occurrence in N -> {
-            if (!routine_resume(first, block, section)) return null in N
-            return make ProtectedLayout in N {
-                revision <- cursor.snapshot.lexical.revision; prefix = first; first = section
+func protected_tree(root:Occurrence in N, first:ProtectedSection in N)
+    -> ptr const ProtectedLayout in N ∀[owner N] {
+    const ref joins = make Joins in N { pending = first; last = null; shared <- false }
+    if (!validate(root, null in N, joins)) return null in N
+    case joins.pending of { null -> {}; _ -> { return null in N } }
+    ptr cursor:Join in N = joins.last
+    while (true) {
+        case cursor of {
+            null -> {
+                return make ProtectedLayout in N {
+                    revision <- root.snapshot.lexical.revision; root = root; first = first
+                }
+            }
+            ref link:Join in N -> {
+                link.item.copy = make Copy in N {
+                    bytes = link.section.fragment.bytes
+                    column <- link.section.column; resume = link.resume
+                }
+                case link.resume.copy of {
+                    null -> { link.section.editable = link.resume }
+                    _ -> {}
+                }
+                cursor = link.prior
             }
         }
     }
+    return null in N
 }
 
 export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
@@ -801,35 +765,32 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
     }
     val ordinary <- intact(run.session, source, cases)
     if (!isolated) { draft.first = null }
+    ptr first:Occurrence in N = null
+    const ref cursor = make Cursor in N {
+        contracts = contracts
+        at <- 0:ByteOffset; remaining = written.first; snapshot = snapshot; cases = cases
+    }
+    const ref token = new_lexeme() where [here -> L]
     if (ordinary || isolated) {
         mark_cases(snapshot, parts, boundaries, contracts)
         mark_contracts(contracts, unit)
         call_contracts(contracts, calls.first)
+        first = sequence(cursor, token)
+        mark_sums(unit, first)
     }
-    const ref cursor = make Cursor in N {
-        contracts = contracts; limit <- source.size
-        at <- 0:ByteOffset; remaining = written.first; snapshot = snapshot; cases = cases
-    }
-    const ref token = new_lexeme() where [here -> L]
     if (!ordinary) {
         ptr layout:const ProtectedLayout in N = null
         case draft.first of {
             null -> {}
             ref selected:ProtectedSection in N -> {
-                case selected.fragment.block of {
-                    null -> { layout = split_layout(cursor, token, unit, selected) }
-                    ref block:const Block in N -> {
-                        # The writer resumes inside one group. In source
-                        # order its close must follow even the final copy.
-                        case draft.last of {
+                case cursor.remaining of {
+                    null -> {
+                        case first of {
                             null -> {}
-                            ref last:const ProtectedSection in N -> {
-                                if (last.fragment.site.past < block.past) {
-                                    layout = interior_layout(cursor, token, unit, selected, block)
-                                }
-                            }
+                            ref root:Occurrence in N -> { layout = protected_tree(root, selected) }
                         }
                     }
+                    _ -> {}
                 }
             }
         }
@@ -839,8 +800,6 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
         }
         return make Damaged in N { partial = partial }
     }
-    ptr first:Occurrence in N = sequence(cursor, token)
-    mark_sums(unit, first)
     const ref tree = make ConcreteTree in N {
         placement_only <- cases.placement_only
         revision <- revision; syntax = unit; calls = calls.first; first = first; snapshot = snapshot
