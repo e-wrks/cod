@@ -13,6 +13,64 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Lend the selection level
+
+The [request producer](grammar/Selections.cod#L352-L360) passes a
+writable SelectionLevel. The [selector](grammar/Selections.cod#L167-L178)
+changes it before reading members and restores it only on success.
+On failure [synchronization](grammar/Selections.cod#L308-L335)
+takes the current value. A copy made before the selector ran would
+lose the distinction between an inner close and an outer one.
+See CoD v0.13.1 [Typed enum domains](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#typed-enum-domains)
+and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+[WordReference](formation/Methods.cod#L35-L39) carries its
+[declared scalar type](formation/Methods.cod#L568-L589) through
+[header copying](formation/Methods.cod#L145-L156) and
+[parameter binding](checking/Scalars.cod#L77-L96). Const owner R
+provides no allocation permission. Keep the [original slot](checking/Locals.cod#L328-L350)
+available while [testing the candidate](checking/Calls.cod#L1294-L1320).
+Only [selection](checking/Calls.cod#L1564-L1586) changes a read
+to a loan. The existing [slot argument](Values.cod#L3677-L3689)
+then passes the slot itself.
+
+At [06141795](https://github.com/e-wrks/cod/commit/06141795aecd2fccc55bd1bd7707832f6e2ca3a6)
+a private 128-source observer `451d21dc` followed the producer to
+the selected fourth argument, a writable SelectionLevel, with the
+request still allocated under the unit input. The unedited selection
+had a body but no checked actions (76). Returning a request just
+before [the fixed path](grammar/Selections.cod#L194) gave 78.
+Including that binding gave 76 even without the span arithmetic.
+Changing only `const val` to `val` in that cut gave 78.
+
+The bounded reader observer `725b0548` supplied these separate native
+comparisons at packaged `-O0` and `-O2` with both widths, moving
+storage and each refused reservation.
+
+- 26,304 exercised a direct write, a forwarded write, a later read
+  by value and a local captured by both choice arms.
+- 13,152 preserved two different writable slots and a saved value
+  with the two reference parameters in either order. Another 13,152
+  advanced a UInt64 past 2³²−1 directly and through a second call.
+- The [five earlier list modules](#capture-the-inner-list) passed
+  34,416. A different enum with identical labels, another supplied
+  group over the received reference and the full request branch
+  each withheld emission (203).
+
+A private 77-source [seed](../translator/README.md#read-boolean-slots-at-cleanup)
+client observed the level immediately before recovery during collect.
+In `using "./A.cod" { T { } }; using "./B.cod"` it saw NestedMembers.
+Replacing the selectors with `{ T { x }, Z as }` gave OuterSelectors.
+Each registered one finding and published only the second request.
+The 32-bit cases and 64-bit variants with 名 and no first semicolon
+passed at both levels (86). These runs used the seed-built parser.
+
+Packaged `-O2` cfe `b5d340f8` and cod `e6dea660` reached EOF on
+137 sources including 24 pcl files at 2,406,679 and 2,406,661 bytes.
+Both stopped at preparation (1) without a successor. Both
+[shortened saves](../workloads/launch/commands.py#L550-L600) passed at both widths.
+
+
 ### Follow the request producer
 
 [read_request](grammar/Selections.cod#L352-L375) supplies a required
