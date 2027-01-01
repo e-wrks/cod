@@ -13,6 +13,48 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Collect the diagnostic history
+
+[Finishing the module read](Revision.cod#L145-L149) needs a separate
+view of registered reports. At [ddd82cbd](https://github.com/e-wrks/cod/commit/ddd82cbd88c8a6c04fdff8546ff3cbea87f0fb45)
+each [entry](../bundled/pcl/DiagnosticBundles.cod#L16-L28) and the
+[draft](../bundled/pcl/DiagnosticBundles.cod#L106-L127) retain their
+targets. Both targets remain writable. Only the cursor changes its
+binding as it walks back through history. The loop has no result
+receiver, so its final case arm can advance the cursor directly.
+See CoD v0.13.1 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement)
+and [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+
+**Seed.** A private 33-source adaptation of [Review](../workloads/bundles/Review.cod)
+used `fresh_run` at both widths, one session selection, in-place
+checks instead of named receipts and `&&` for the identity test.
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+produced identical C++ on the parent and this revision. Packaged
+`-O0` and `-O2` returned 86 after checking the empty visit, six
+sorted reports (starts 144447, ends 276658), the two distinct
+snapshots at [4,6) and the restored singleton [4,5). This comparison
+includes sorting and visiting. The unmodified workload still uses
+forms outside seed coverage.
+
+**Production.** Private 129-source observer `424065af` kept the
+fixed result under [progress](grammar/Progress.cod#L24-L27) and
+returned the draft head and count immediately before sorting.
+Module `65c1afd9` passed 2,368 comparisons at both levels and
+owner widths. They checked all four parser outcomes, up to five
+registrations, offsets above 2³², movement and each failed reserve.
+The draft links ran from the optional terminal copy through newest
+to oldest, with the last link null. The original history and working
+issue were unchanged. A failed reserve withheld delivery.
+The explicit discard of a local pointer update and rebindable
+make results remain outside this path. The assignment of the sorted head and
+[direct method return](Revision.cod#L257) still withheld output.
+
+**Commands.** The same seed and packaged `-O2` built cfe `de940b46`
+and cod `4c1a1908`. Each read 137 files including 24 pcl through
+EOF (2,465,930 and 2,465,912 bytes), then returned 1 at preparation
+without a successor. Both shortened protected saves passed at both
+widths.
+
 ### Return a diagnostic through progress
 
 [Module reading](Revision.cod#L130-L166) installs progress while it
