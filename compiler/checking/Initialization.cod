@@ -181,7 +181,7 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
 
 # Both a saved loan and a producer at the field site must preserve
 # target identity and access. Their owner witnesses are checked separately.
-func admits_loan(field:const ProductField in N, result:const MethodType in N) -> bool ∀[const owner N] {
+export func admits_loan(field:const ProductField in N, result:const MethodType in N) -> bool ∀[const owner N] {
     case result of {
         RequiredProduct { const ref key = product, val readonly <-, } -> {
             if (!links_to(field, key)) return false
@@ -342,7 +342,7 @@ export func construct_local(ctx:Context in N, check:Checking in N, env:Environme
     }
 }
 
-func destination(ctx:Context in N, check:Checking in N, env:Environment in N, left:const Expression in N)
+export func field_destination(ctx:Context in N, check:Checking in N, env:Environment in N, left:const Expression in N)
     -> ptr const Projection in N ∀[owner N] {
     case checked_operand(ctx, check, env, left) of {
         null -> { return null in N }
@@ -556,31 +556,25 @@ func fixed_link(ctx:Context in N, env:Environment in N, dest:const ProductField 
     }
 }
 
-export func assign_record(ctx:Context in N, check:Checking in N, env:Environment in N, left:const Expression in N,
+export func assign_record(ctx:Context in N, check:Checking in N, env:Environment in N, dest:const Projection in N,
     expr:const Expression in N) -> bool ∀[owner N] {
-    case destination(ctx, check, env, left) of {
+    case dest.owner_input of {
+        null -> { return case local_link(ctx, check, env, dest.field, expr) of { null -> false; _ -> true } }
+        _ -> {}
+    }
+    ptr target:const CallInput in N = field_owner(env, dest.owner_input)
+    case target of {
         null -> { return false }
-        ref dest:const Projection in N -> {
-            if (!dest.rebindable) return false
-            case dest.owner_input of {
-                null -> { return case local_link(ctx, check, env, dest.field, expr) of { null -> false; _ -> true } }
-                _ -> {}
-            }
-            ptr target:const CallInput in N = field_owner(env, dest.owner_input)
-            case target of {
-                null -> { return false }
-                ref grant:const CallInput in N -> {
-                    if (expr.kind == (Construction:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind)) {
-                        return case dest.field.target of {
-                            ProductType { const ref key = product } -> assigned_make(ctx, check, env, expr, key, grant)
-                            _ -> false
-                        }
-                    }
-                    return case product_link(ctx, check, env, dest.field, grant, expr) of {
-                        null -> false
-                        _ -> true
-                    }
+        ref grant:const CallInput in N -> {
+            if (expr.kind == (Construction:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind)) {
+                return case dest.field.target of {
+                    ProductType { const ref key = product } -> assigned_make(ctx, check, env, expr, key, grant)
+                    _ -> false
                 }
+            }
+            return case product_link(ctx, check, env, dest.field, grant, expr) of {
+                null -> false
+                _ -> true
             }
         }
     }
