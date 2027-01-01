@@ -12,7 +12,8 @@ using "compiler/Concrete.cod" {
     ProtectedStatement, protected_statement, ProtectedLayout, protected_layout, Occurrence,
 }
 using "compiler/Syntax.cod" {
-    Unit, Routine, Block, Statement, StatementKind, TypeUse, Transfer, Expression, ExpressionKind,
+    Unit, Routine, Block, Statement, StatementKind, TypeUse, Transfer, RawMode,
+    Expression, ExpressionKind,
 }
 using "compiler/Spelling.cod" { named, text_bytes, same, matches }
 using "./Lexical.cod" expect
@@ -112,6 +113,18 @@ func middle(unit:const Unit in N, read:const ConcreteRead in N, bytes:const Sour
             assert item.first == first && item.past == semi + 1:ByteLength
             case item.next of { null -> {}; _ -> { assert false } }
             assert item.kind == kind
+            if (kind == (PointerBinding:StatementKind) || kind == (FixedPointer:StatementKind)) {
+                case item.target of { null -> { assert false }; _ -> {} }
+                if (named(bytes, first, first + 3:ByteLength, "raw")) {
+                    case item.raw of {
+                        null -> { assert false }
+                        ref mode:const RawMode in N -> {
+                            assert named(bytes, mode.qualifier.first, mode.qualifier.past, "raw")
+                            assert named(bytes, mode.marker.first, mode.marker.past, "ptr")
+                        }
+                    }
+                } else { case item.raw of { null -> {}; _ -> { assert false } } }
+            }
             if (kind == (ReferenceAssignment:StatementKind) || kind == (ValueTransfer:StatementKind)) {
                 case item.transfer of {
                     null -> { assert false }
@@ -140,7 +153,11 @@ func middle(unit:const Unit in N, read:const ConcreteRead in N, bytes:const Sour
                     assert value.kind == expected && value.past == semi
                     if (expected == (Integer:ExpressionKind)) {
                         assert named(bytes, value.first, value.past, "7")
-                    } else { assert value.first == semi }
+                    } else {
+                        if (expected == (NullLiteral:ExpressionKind)) {
+                            assert named(bytes, value.first, value.past, "null")
+                        } else { assert value.first == semi }
+                    }
                 }
             }
         }
@@ -160,7 +177,8 @@ func expectation(report:const Diagnostic in N, kind:StatementKind) -> bool ∀[c
         return report.expects_only(Label:Expectation, "transfer source")
     }
     assert kind == (ValueBinding:StatementKind) || kind == (ReferenceBinding:StatementKind) ||
-        kind == (FixedValue:StatementKind) || kind == (FixedReference:StatementKind)
+        kind == (FixedValue:StatementKind) || kind == (FixedReference:StatementKind) ||
+        kind == (PointerBinding:StatementKind) || kind == (FixedPointer:StatementKind)
     return report.expects_only(Label:Expectation, "initializer")
 }
 
@@ -262,20 +280,22 @@ proc compare(line:const String in L, kind:StatementKind, expected:ExpressionKind
     val comment_end <- past + 16:ByteLength
     if (long) { comment_end <- comment_end + 120:ByteLength }
     val later <- comment_end + width
+    val missing <- expected == (MissingInitializer:ExpressionKind) ||
+        expected == (MissingSource:ExpressionKind)
     case read of {
         Damaged { const ref parsed = partial } -> {
-            assert expected != (Integer:ExpressionKind)
+            assert missing
             neighbors(parsed.syntax, later, input, 36:ByteOffset, 39:ByteLength)
             middle(parsed.syntax, read, input, first, semi, kind, expected, marker)
         }
         Complete { const ref parsed = tree } -> {
-            assert expected == (Integer:ExpressionKind)
+            assert !missing
             neighbors(parsed.syntax, later, input, 36:ByteOffset, 39:ByteLength)
             middle(parsed.syntax, read, input, first, semi, kind, expected, marker)
         }
         MisplacedItems {} -> { assert false }
     }
-    if (expected != (Integer:ExpressionKind)) {
+    if (missing) {
         reparse(read, input, first, semi, later, kind, expected, marker)
     } else { withheld(read) }
     const ref view_sites = lexical(read)
@@ -359,6 +379,14 @@ export proc check_initializer() -> void {
     compare("const val count:T <- # 界 = <-:+\r\n  ;", bits, initializer, "<-", "\r\n", true)
     compare("const val count <- 7;", bits, Integer:ExpressionKind, "<-", "\n", false)
     check_slot()
+    val pointer <- PointerBinding:StatementKind
+    val fixed_ptr <- FixedPointer:StatementKind
+    compare("ptr count:T = ;", pointer, initializer, "=", "\n", false)
+    compare("ptr count:const T = ;", pointer, initializer, "=", "\r\n", false)
+    compare("const ptr count:T = ;", fixed_ptr, initializer, "=", "\n", false)
+    compare("const ptr count:const T = # 界 <-\r\n  ;", fixed_ptr, initializer, "=", "\r\n", true)
+    compare("raw ptr count:T = ;", pointer, initializer, "=", "\n", false)
+    compare("ptr count:T = null;", pointer, NullLiteral:ExpressionKind, "=", "\n", false)
     compare("count <- ;", ValueTransfer:StatementKind, missing, "<-", "\n", false)
     compare("count <-:+ 7;", ValueTransfer:StatementKind, Integer:ExpressionKind, "<-:+",
         "\n", false)
@@ -396,7 +424,52 @@ func check_isolated(read:const ConcreteRead in N, input:const SourceBytes in N,
     }
 }
 
+# The type is missing at the equals sign. The initializer has its
+# own empty site two bytes later. Neither gap can stand in for the other.
+func pointer_gaps(read:const ConcreteRead in N, at:ByteOffset) -> void ∀[const owner N] {
+    withheld(read)
+    case read of {
+        Damaged { const ref parsed = partial } -> {
+            case parsed.syntax.statements of {
+                null -> { assert false }
+                ref item:const Statement in N -> {
+                    case item.target of {
+                        null -> { assert false }
+                        ref target:const TypeUse in N -> {
+                            assert target.type_name.first == at && target.type_name.past == at
+                        }
+                    }
+                    case item.value of {
+                        null -> { assert false }
+                        ref gap:const Expression in N -> {
+                            assert gap.kind == (MissingInitializer:ExpressionKind)
+                            assert gap.first == at + 2:ByteLength && gap.past == gap.first
+                        }
+                    }
+                }
+            }
+        }
+        _ -> { assert false }
+    }
+}
+
+proc missing_type(text:const String in T, at:ByteOffset) -> void ∀[const owner T] {
+    const ref input = text_bytes(text) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(input, 72:RevisionId, errors)
+    pointer_gaps(read, at)
+    const ref copy = replay_bytes(read) where [here -> R]
+    assert same(input, copy)
+    assert named(copy, at, at + 3:ByteLength, "= ;")
+}
+
 export proc check_boundaries() -> void {
+    missing_type("proc a() {}\nptr count: # T\r\n = ;\nproc b() {}", 29:ByteOffset)
+    missing_type("proc a() {}\nconst ptr count: # T\r\n = ;\nproc b() {}", 35:ByteOffset)
+    boundary("proc a() {}\nptr count:T # =\r\n ;\nproc b() {}", false)
+    boundary("proc a() {}\nconst ptr count:T # =\r\n ;\nproc b() {}", false)
+    boundary("proc a() {}\nptr count = ;\nproc b() {}", false)
+    boundary("proc a() {}\nptr count:T;\nproc b() {}", false)
     boundary("proc a() {}\nconst val count <-:+ ;\nproc b() {}", false)
     boundary("proc a() {}\nconst ref count <- ;\nproc b() {}", false)
     boundary("proc a() {}\nconst ref count:T;\nproc b() {}", false)

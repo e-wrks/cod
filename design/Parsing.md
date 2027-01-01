@@ -674,6 +674,8 @@ and structured expectation together.
 | `ref count:T;` | `ReferenceBinding` | None | None | No |
 | `const val count <- ;` | `FixedValue` | `MissingInitializer` | `initializer` | Yes |
 | `const ref count = ;` | `FixedReference` | `MissingInitializer` | `initializer` | Yes |
+| `ptr count:T = ;` | `PointerBinding` | `MissingInitializer` | `initializer` | Yes |
+| `const ptr count:T = ;` | `FixedPointer` | `MissingInitializer` | `initializer` | Yes |
 
 For [reference assignment](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#reference-assignment-and-swap),
 the [parser](../compiler/Parser.cod) retains the destination and the
@@ -703,6 +705,20 @@ the semicolon. Only the second form needs protection. This is a syntax
 distinction. A successful read alone cannot authorize using the slot.
 For `const ref count:T;` the reader expects the marker itself. Leave the
 protected view absent.
+
+For pointer declarations the [reader](../compiler/Parser.cod) requires
+a written type and `=`. Require a nonempty type name before accepting
+the initializer gap. The marker follows the entire type, including any
+owner. Keep slot and target qualifiers independent here too. When the
+reader selects `PointerBinding` for `raw ptr`, the two written sites
+remain in `Statement.raw`. A written `null` is an expression and takes
+the ordinary formatting path.
+
+A comment cannot supply the type or marker. In `ptr count: # T`
+followed by a line break and ` = ;`, the reader records an empty
+binding type at `=` and an empty initializer at `;`. In `ptr count:T # =`
+followed by a line break and ` ;`, the reader still expects `=`.
+Neither read supplies a protected layout.
 
 For [value transfer](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#symbolic-tokens-and-operations),
 use [value_transfer](../compiler/Spelling.cod) on the entire retained
