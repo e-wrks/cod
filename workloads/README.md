@@ -99,10 +99,18 @@ A factory probe leaves one selected suffix inside an array. With a rejected
 routine only the preceding statement contributes a suffix. A placement
 preview retains the bracket inside its misplaced statement.
 
-For future layout, format both [flanking routines](../design/Parsing.md#format-safe-parts-of-a-damaged-revision)
-and copy the entire broken statement and comment, including the long
-version. Reparse to verify both routines
-and the still missing initializer. Compare the second output byte for
+The [initializer observer](ffe/Initializer.cod) at
+[4da4d22b](https://github.com/e-wrks/cod/tree/4da4d22b2f057738a755e5381bd7d68e74429adc)
+checks the [two neighboring routines](../design/Parsing.md#format-safe-parts-of-a-damaged-revision),
+the binding through its semicolon, its empty initializer and the separate
+comment and gaps. Compare the written integer and missing assignment
+source as controls. With LF, CRLF and a comment extended by 120 letters,
+the CLI still locates the missing initializer at `2:18` and the missing
+assignment source at `2:9`. Both withhold output.
+
+For future layout, format both routines and copy the entire broken
+statement and comment, including the long version. Reparse to verify
+both routines and the still missing initializer. Compare the second output byte for
 byte. An adapter using edits must reproduce the same whole document.
 Keep the current refusal checks below until their respective paths
 can deliver that result.

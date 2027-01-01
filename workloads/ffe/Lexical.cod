@@ -59,7 +59,7 @@ func check_piece(written:const Lexical in N, role:PieceRole, kind:TokenKind,
     return null in N
 }
 
-func expect(written:const Lexical in N, role:PieceRole, kind:TokenKind,
+export func expect(written:const Lexical in N, role:PieceRole, kind:TokenKind,
     first:ByteOffset, past:ByteOffset) -> void ∀[const owner N] {
     case check_piece(written, role, kind, first, past) of {
         null -> {}

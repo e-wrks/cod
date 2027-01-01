@@ -537,6 +537,23 @@ def bracket_closes(command, path):
                 assert result.stderr == finding * (2 - count), result
 
 
+def initializer_boundary(command, path):
+    for ending, extra in [("\n", ""), ("\r\n", ""), ("\r\n", "x" * 120)]:
+        before = "proc  first( ) -> UInt64 {return  1}"
+        after = "proc  later(  ) -> UInt64 { return  7 }"
+        for statement, column, role in [
+            ("val count   <-   ;", 18, "initializer"),
+            ("count = ;", 9, "assignment source"),
+        ]:
+            middle = statement + " # still working" + extra
+            path.write_bytes(ending.join((before, middle, after, "")).encode())
+            result = invoke(command, path)
+            location = f"2:{column}: error\n".encode()
+            assert result.returncode == 1 and not result.stdout, result
+            assert result.stderr.startswith(location) and result.stderr.count(b": error") == 1
+            assert f'expected label "{role}"'.encode() in result.stderr, result
+
+
 def focused(command, probe, work):
     path = work / "input.cod"
     original = "pair(  7   ,   # 界\r\r\n\t 7 ) \t# end\r".encode()
@@ -576,6 +593,7 @@ def focused(command, probe, work):
     sums(command, path)
     cases(command, path)
     bracket_closes(command, path)
+    initializer_boundary(command, path)
     generics(command, path)
     contracts(command, path)
     # The trusted seed can accept a reserved local name in an observer.
