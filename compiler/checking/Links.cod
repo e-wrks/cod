@@ -121,8 +121,10 @@ func declare_slot(ctx:Context in N, slot:const ProductSlot in N, name:ByteSpan) 
     return pointer
 }
 
-export func read_slot(ctx:Context in N, subject:const ProductReceipt in N, expr:const Expression in N)
-    -> ptr CheckedValue in N ∀[owner N] {
+# A captured pointer can first appear in a scalar clear or a field write.
+# Keep the declaration's target and role when making its live slot visible.
+export func expose_link(ctx:Context in N, subject:const ProductReceipt in N)
+    -> ptr const ByteSpan in N ∀[owner N] {
     case subject.slot.declaration.binding of {
         null -> { return null in N }
         ref name:const ByteSpan in N -> {
@@ -130,8 +132,16 @@ export func read_slot(ctx:Context in N, subject:const ProductReceipt in N, expr:
                 null -> { declare_slot(ctx, subject.slot, name):void }
                 _ -> {}
             }
-            return read_link(ctx, expr, name)
+            return name
         }
+    }
+}
+
+export func read_slot(ctx:Context in N, subject:const ProductReceipt in N, expr:const Expression in N)
+    -> ptr CheckedValue in N ∀[owner N] {
+    case expose_link(ctx, subject) of {
+        null -> { return null in N }
+        ref name:const ByteSpan in N -> { return read_link(ctx, expr, name) }
     }
 }
 

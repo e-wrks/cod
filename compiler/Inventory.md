@@ -13,6 +13,60 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Restore the parser checkpoint
+
+A [request producer](grammar/Selections.cod#L352-L375) can return a target
+and still report failure. [The supplied parser](../bundled/pcl/Parsing.cod#L167-L192)
+clears that target. After a cut it also restores the report count and
+history before [synchronization](../bundled/pcl/Choice.cod#L437-L471).
+Keeping the new head while restoring just the count would leave a
+speculative report in the next diagnostic bundle. See CoD v0.13.1
+[Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Committing to a production](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#committing-to-a-production).
+
+Use the [pointer declaration](checking/Links.cod#L124-L147) even when
+the first local use is a [clear](checking/Sequence.cod#L1250-L1262)
+or the [source of a field write](checking/Initialization.cod#L284-L293).
+The [writable check](checking/Scalars.cod#L1994-L2011) still applies.
+The [live count](checking/Locals.cod#L121-L124) takes the initialized
+writable slot route. Its full UInt64 value is independent of link width.
+
+At [b7425886](https://github.com/e-wrks/cod/commit/b74258860005c66976682e1e8fa7cc29f562d498)
+a private 128-source observer `00c5a915` found the first supplied scope,
+the null Request write and both saved reads. It followed the inner item
+to the producer assignment. Both clause orders and four renamings
+reached this point (180). Changing the producer, access, owner or
+synchronization brand withheld the relay (77). The producer invocation
+still lacked its own checked scope, as did the synchronization body.
+
+A separate observer `9af8ef33` emitted bounded readers with the request
+branch omitted. At packaged `-O0` and `-O2`, both widths, shared or
+separate source, moving storage and each refused reservation, the comparisons covered these cases.
+
+- 14,448 comparisons exercised the operations in private supplied groups.
+  Registering another diagnostic then restoring the saved slots kept
+  the original head (including null) and count. Omitting the history
+  write left the new head linked to the old. Clearing the selected
+  wildcard after its allocation prevented publication. The other
+  controls changed the count through the group or cleared the session
+  before restoring it.
+- 6,576 comparisons wrote 2³² over 2³²−1 in either member producer.
+  The five [list controls](#capture-the-inner-list) passed another 34,416.
+  Including the request branch still gave 203 without emission.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+ran the separate 34-source [recovery clients](../workloads/context/Recovery.cod)
+with original and renamed parameters at both levels (85). Synchronization
+after a cut delivered absence and report order 135. Refusal retained the
+earlier target and order 13. Before a cut there was no synchronization.
+
+Packaged `-O2` cfe `ffe91620` and cod `92ef42bc` reached all 137 EOFs
+including 24 pcl files, 2,403,704 and 2,403,686 bytes. Both stopped at
+pending preparation (1) without a successor. Both
+[shortened saves](../workloads/launch/commands.py#L550-L600) passed
+at both widths.
+
+
 ### Pass the saved diagnostic
 
 [with_recovery](../bundled/pcl/Choice.cod#L420-L471) takes a

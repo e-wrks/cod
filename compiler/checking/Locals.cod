@@ -6,7 +6,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "./../Spelling.cod" { named, matches, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, TypeUse, Routine, Parameter, Statement }
 using "./../Formation.cod" { EntryNames, ProductSlot, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
-using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { BoolType, EnumType, RegionType, RequiredProduct } }
+using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { BoolType, UInt64Type, EnumType, RegionType, RequiredProduct } }
 using "./Definitions.cod" Active
 using "./Calls.cod" { Substitution, formal, result_source, input_projection, Projection, CheckedValue, CapturedSlots, Computation, ExitUse, ResultOwner, ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
 
@@ -119,7 +119,7 @@ export func reference_origin(slot:const ValueSlot in N) -> ptr const RecordBuild
 # A mutable local lives in the supplying activation. Its initializer
 # distinguishes it from a parameter or a projection of a managed target.
 export func live_slot(slot:const ValueSlot in N) -> bool ∀[const owner N] {
-    case slot.target of { BoolType -> {}; EnumType -> {}; RequiredProduct -> {}; _ -> { return false } }
+    case slot.target of { BoolType -> {}; UInt64Type -> {}; EnumType -> {}; RequiredProduct -> {}; _ -> { return false } }
     return case slot.initializer of { null -> false; _ -> slot.writable }
 }
 
