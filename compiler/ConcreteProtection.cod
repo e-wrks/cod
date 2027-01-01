@@ -90,10 +90,17 @@ func declaration_marker(item:const Statement in N, ptr previous:const Piece in N
     case item.binding of {
         null -> { return false }
         ref name:const ByteSpan in N -> {
+            val pointer <- item.kind == (PointerBinding:StatementKind) ||
+                item.kind == (FixedPointer:StatementKind)
             val past <- name.past
             case item.target of {
-                null -> {}
-                ref target:const TypeUse in N -> { past <- target.past }
+                null -> { if (pointer) return false }
+                ref target:const TypeUse in N -> {
+                    # A recovered binding type can have an empty name.
+                    # Only a written type can precede a pointer initializer.
+                    if (pointer && target.type_name.first == target.type_name.past) return false
+                    past <- target.past
+                }
             }
             case previous of {
                 null -> { return false }
@@ -104,7 +111,7 @@ func declaration_marker(item:const Statement in N, ptr previous:const Piece in N
                     if (value_binding(item.kind)) return named(source, first, marker.site.past, "<-")
                     # The slot qualifier belongs to the statement. A
                     # read-only target can occur with either slot kind.
-                    return (item.kind == (ReferenceBinding:StatementKind) ||
+                    return (pointer || item.kind == (ReferenceBinding:StatementKind) ||
                         item.kind == (FixedReference:StatementKind)) &&
                         named(source, first, marker.site.past, "=")
                 }
