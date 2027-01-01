@@ -216,7 +216,8 @@ such as `[7, {{ ... }}]`, the [reader](../compiler/Grouping.cod) supplies
 `ArrayLiteral.arguments` with no preceding head. Follow the same operand
 list walk, including nested arrays. In `visit([{{ ... }}, [{ ... }]])`
 the call has one argument, the outer array has two elements, and the
-inner array has one. Each block keeps its own scope.
+inner array has one. The first block opens a full scope. The plain
+group in the inner array [shares its surrounding scope](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#forwarded-lexical-placement).
 
 In `table[...]` the brackets have a head. Leave the postfix step to
 the existing chain, including a trailing `[0]` on an array literal.
@@ -244,9 +245,10 @@ keep the field name in `label` and the written `<-` or `=` in `marker`.
 An empty initializer has no such arguments. A lone write in
 `make Box { x <- {{ ... }} }` retains both sites even though selection
 can still affect its interpretation. In `make Box { x <- {{ ... }}; y = { ... }; }`
-the two blocks keep independent scopes and parameter lists. Preserve
-each semicolon and leave adjacent writes without a separator when
-written that way.
+both block literals are headless. Keep the full scope for `x` and the
+plain group for `y`. Each nested installation keeps its own argument
+contract. Preserve each semicolon and leave adjacent writes without
+a separator when written that way.
 
 In `make Box { x <- {{ ... }}, 7 }` the block is inside the first
 ungrouped operand described above. The marker can still be absent
