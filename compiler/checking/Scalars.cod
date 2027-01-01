@@ -2073,6 +2073,28 @@ func clear_link(ctx:Context in N, dest:const Expression in N, rhs:const Expressi
     }
 }
 
+func bind_value(ctx:Context in N, item:const Statement in N, value:const CheckedValue in N,
+    writable:bool) -> bool ∀[owner N] {
+    case item.binding of {
+        null -> { return false }
+        ref site:const ByteSpan in N -> {
+            case value.target of {
+                ProductType -> {
+                    if (!writable || !copy_source(value)) return false
+                    if (!word_product(ctx.entry, value.target)) return false
+                }
+                RuneType -> {}
+                UInt8Type -> {}
+                EnumType -> {}
+                BoolType -> {}
+                _ -> { if (!word(value.target)) return false }
+            }
+            save_value(ctx, site, value, writable)
+            return true
+        }
+    }
+}
+
 func statement(ctx:Context in N, item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
     case item.target of { null -> {}; _ -> { return false } }
     if (item.kind == (Iteration:StatementKind)) {
@@ -2116,26 +2138,8 @@ func statement(ctx:Context in N, item:const Statement in N, expr:const Expressio
                 Branch -> { return case value.target of { BoolType -> true; _ -> false } }
                 Loop -> { return case value.target of { BoolType -> true; _ -> false } }
                 Return -> { return same_scalar(ctx.result, value.target) }
-                ValueBinding -> {
-                    case item.binding of {
-                        null -> { return false }
-                        ref site:const ByteSpan in N -> {
-                            case value.target of {
-                                ProductType -> {
-                                    if (!copy_source(value)) return false
-                                    if (!word_product(ctx.entry, value.target)) return false
-                                }
-                                RuneType -> {}
-                                UInt8Type -> {}
-                                EnumType -> {}
-                                BoolType -> {}
-                                _ -> { if (!word(value.target)) return false }
-                            }
-                            save_value(ctx, site, value, true)
-                            return true
-                        }
-                    }
-                }
+                ValueBinding -> { return bind_value(ctx, item, value, true) }
+                FixedValue -> { return bind_value(ctx, item, value, false) }
                 _ -> { return false }
             }
         }
