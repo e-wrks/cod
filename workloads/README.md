@@ -53,17 +53,17 @@ There is no CLI line range, selection or IDE range formatting. An editor
 may apply a minimal set of edits that gives exactly the full result on
 the same document revision.
 
-**Current command behavior.** At [39e5aca2](https://github.com/e-wrks/cod/tree/39e5aca2dd0f79a79295cef1b1a293042deed559)
+**Current command behavior.** At [8a315815](https://github.com/e-wrks/cod/tree/8a315815bc6ac7fea6ab16093f930605c707fc00)
 the command reads a regular file. A lone `-` names a file in the current
 directory. It does not select stdin yet.
 
 | Outcome | Exit | Delivery |
 | --- | --- | --- |
 | Formatted, including unchanged or empty | 0 | Complete replacement on stdout |
-| Only misplaced direct case items | 1 | Located findings on stderr and complete preview on stdout |
-| Syntax damage or width refusal | 1 | Findings on stderr, empty stdout |
-| Missing file or wrong argument count | 1 | Error or usage on stderr, empty stdout |
-| Input exception or delivery failure | 74 | A write can leave a prefix. Discard the output. |
+| Safe protected layout or placement-only preview | 0 | Input findings on stderr, complete replacement on stdout |
+| No safe layout, mixed damage or width refusal | 1 | Findings on stderr, empty stdout |
+| Wrong argument count | 1 | Usage on stderr, empty stdout |
+| Missing input, other I/O or delivery failure | 74 | A write can leave a prefix. Discard the output. |
 
 ```bash
 work="$(mktemp -d)"
@@ -73,26 +73,29 @@ python3 -EB workloads/ffe/check.py "$exe" --corpus
 rm -r "$work"
 ```
 
-**Planned CLI comparisons.** Under the [approved contract](../design/Parsing.md#deliver-a-formatted-document),
+**File delivery.** In the [two-routine example](../design/Parsing.md#format-safe-parts-of-a-damaged-revision),
+check both formatted routines and the protected middle bytes. Read the
+replacement again and require identical stdout. A procedure name of
+95 ASCII letters forces a break before `()`. The assignment diagnostic
+is at `2:11` on the first read and `3:11` only when the output becomes
+input. The placement-only case beginning with `audit()` similarly
+moves from `1:13` to `2:5`. A later independent syntax error withholds
+the preview. An overlong editable spelling between two findings reports
+its original position and leaves stdout empty.
+
+Check a missing path and a directory. Force a positive short write
+on each output using a protected statement with a long comment. Each
+failure returns 74. Check that a prefix appears once and discard it.
+A diagnostic write failure must leave stdout empty. Repeat the
+placement-only comparison with each output directed to a full device.
+
+**Planned stdin comparisons.** Under the [approved contract](../design/Parsing.md#deliver-a-formatted-document),
 compare `ffe FILE` and `ffe -` on the same bytes. Supply stdin in short
 chunks through EOF. Check an empty stream, unchanged output, a split
-UTF-8 spelling and an incomplete edit. Compare the full stdout bytes,
-stderr and exit status for each pair.
+UTF-8 spelling and an incomplete edit. Compare stdout bytes, stderr
+and status. A read failure after a prefix must return 74 without output.
 
-- Expect 0 for a complete applicable result. In the [two-routine example](../design/Parsing.md#format-safe-parts-of-a-damaged-revision)
-  keep the unfinished binding and comment verbatim. Expect the original
-  diagnostic on stderr, the formatted document alone on stdout and the
-  same missing role on reparse. Check a second formatting byte for byte.
-- Check that a preview is safe to apply before accepting it. A genuine
-  formatting refusal stays nonzero with no source output.
-- Try a missing file and a stream read failure after a prefix. Separately
-  force short stdout and diagnostic writes. Expect 74 for each I/O failure.
-  Check that a written prefix occurs only once and discard it. A failed
-  diagnostic write before source delivery must leave stdout empty.
-
-**Damage during editing.** The following checks distinguish today's
-refusals from the [target behavior](../design/Parsing.md#format-safe-parts-of-a-damaged-revision).
-At [edec242a](https://github.com/e-wrks/cod/tree/edec242a202fc0d1be42251b6a1fedd7178cb5db)
+**Earlier damage checks.** At [edec242a](https://github.com/e-wrks/cod/tree/edec242a202fc0d1be42251b6a1fedd7178cb5db)
 the two example routines each formatted in isolation. Together with
 the unfinished middle statement the command reported a missing
 initializer at `2:18`, returned 1 and wrote no replacement. The same
@@ -132,7 +135,9 @@ operand and `ref count = ;` expects an initializer. For `ref count:T = ;`
 the initializer diagnostic moves to `2:15`. For `const ref count = ;` it
 appears at `2:19`. In `const val count <- ;` the missing initializer is
 at `2:20`. In `const val count <-:+ ;` the reader expects `<-` at `2:17`
-and reports the entire `<-:+` token. All these CLI cases withhold output.
+and reports the entire `<-:+` token. The wrong declaration marker and
+the missing operand withhold output. The matched initializers and
+sources give complete replacements with status 0.
 
 After the parse session ends, compare the [protected fragment](../compiler/ConcreteProtection.cod)
 with the original bytes from the first routine's end to the next
@@ -339,8 +344,9 @@ word and full destination have different extents. Both must survive
 reparse.
 
 The [CLI controls](ffe/check.py) put each line at the start of line 2
-in a procedure. Compare the entire stderr message, status 1 and empty
-stdout. The in-memory layout is available for the first four forms.
+in a procedure. Compare the entire stderr message. The first four forms
+give status 0 with the protected bytes and the final LF. The missing
+operand gives status 1 and empty stdout.
 
 | Line | Semicolon byte column | Expected label |
 | --- | --- | --- |
@@ -414,7 +420,7 @@ statements. With 96 protected spaces, `proc` ends at column 100. With
 97, 98, 100 or 145, check that one LF follows the protected bytes
 and the next pass adds none. A 101-column name on either side still
 gives its own width site.
-The CLI continues to withhold output for the same syntax damage.
+A width refusal withholds the replacement even with protected statements.
 
 The [CoD observer](ffe/__main__.cod) parses revision 41. Its stdout is
 the same temporary input opened without truncation, so writing `next`
@@ -648,7 +654,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [39e5aca2](https://github.com/e-wrks/cod/tree/39e5aca2dd0f79a79295cef1b1a293042deed559)
+At [8a315815](https://github.com/e-wrks/cod/tree/8a315815bc6ac7fea6ab16093f930605c707fc00)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained

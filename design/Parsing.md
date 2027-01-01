@@ -49,8 +49,8 @@ formatting, then lose it on the second pass. An interior CR stays in the
 comment. Exact reconstruction keeps both kinds.
 `reconstruct` emits those spans in tree order. The [layout operation](../ffe/Format.cod)
 receives just the tree. It obtains spellings and locations through tree
-operations. The parse run can retire before either operation. The CLI
-withholds output on syntax failure. An [in-memory caller](#format-safe-parts-of-a-damaged-revision)
+operations. The parse run can retire before either operation. The
+[file command and in-memory formatter](#format-safe-parts-of-a-damaged-revision)
 can format around multiple missing initializers, assignment sources
 and transfer sources in bounded module statements. It can also format
 around [adjacent or separated statements in one procedure group](#observe-a-missing-initializer-inside-a-routine).
@@ -122,13 +122,19 @@ and [bundled I/O](../bundled/os/file/StandardWrite.h). CoD v0.13.1
 [standard exceptions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/BuiltinModules.md#standard-exceptions-and-output)
 define the checked `IOException` used at that boundary.
 
-**Delivery today.** The [file command](../ffe/__main__.cod) still treats
-`-` as a path. It reports a missing path with status 1, emits a
-placement-only `Preview` with status 1 and withholds stdout for a
-`Damaged` read even when in-memory formatting succeeds. See the
-[current outcomes and planned comparisons](../workloads/README.md#format-a-file).
-Stage file delivery and stream acquisition independently. Defer
-`--check` and any corresponding status convention until a CI caller
+**Delivery today.** The [file command](../ffe/__main__.cod) uses
+`protected_layout(read)` on damage. Only a complete `ProtectedOutput`
+can reach stdout on this path. A width refusal reports the original
+occurrence alongside the input findings. No layout means no replacement.
+The [placement-only preview](#keep-case-boundaries) preserves the
+misplaced statement, its role and the surrounding syntax, so the
+command can deliver it as a replacement too. A mixed failure withholds it.
+
+Finish the diagnostic write before sending either result. A missing
+requested file, an input exception or a failed write takes status 74.
+See the [command checks](../workloads/README.md#format-a-file). The file
+command still treats `-` as a path. Standard input follows separately.
+Defer `--check` and any corresponding status convention until a CI caller
 needs it. Neither compiler entry depends on this work.
 
 ### Format a written generic declaration
@@ -574,7 +580,7 @@ the same lexical view on `Complete`, `MisplacedItems` and `Damaged`.
 Only a [confirmed boundary](#format-safe-parts-of-a-damaged-revision)
 lets layout run `sequence` on the intact parts of a damaged revision.
 Running it across arbitrary damage would assume matching closers and
-decodable spellings. The CLI [withholds output on syntax damage](../workloads/README.md#format-a-file).
+decodable spellings. The CLI [withholds output without a safe layout](../workloads/README.md#format-a-file).
 
 ### Retain the written bytes first
 
@@ -713,7 +719,7 @@ matches. `protected_statement(read)` projects the first fragment.
 A null `block` identifies a module statement. Otherwise all fragments
 belong to the same [procedure group](#observe-a-missing-initializer-inside-a-routine).
 Use `protected_layout(read)` to obtain editable occurrences when available.
-The read stays `Damaged`. The CLI withholds output.
+The read stays `Damaged` even after a successful replacement.
 
 Require successful grammar completion at EOF. Visit the
 [finished bundle](../bundled/pcl/DiagnosticBundles.cod) in byte order.
@@ -1030,8 +1036,8 @@ stays intact. Returning to the root keeps the suffix builder active for
 later routines.
 
 The [observer](../workloads/README.md#format-a-file) checks both
-revisions and identical second output. The CLI still withholds output
-and the read stays `Damaged`.
+revisions and identical second output. The CLI reports the original
+findings on stderr and delivers the replacement with status 0.
 
 In `proc f() {val x <- ;   val z <- 2;}` the first binding starts just
 after the opener. Its empty initializer is at byte 19. The semicolon is
