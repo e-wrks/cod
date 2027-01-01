@@ -1342,7 +1342,7 @@ func receive_fields(arm:ChoiceArm in G, graph:Functions in G, selected:const Sum
 
 func alternatives(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N,
-    fn:const Function in G, schema:const SumSchema in N, ptr cursor:const ArmPattern in N)
+    fn:Function in G, schema:const SumSchema in N, ptr cursor:const ArmPattern in N)
     -> bool ∀[owner G, const owner N] {
     ptr last:ChoiceArm in G = null
     while (true) {
@@ -1382,7 +1382,7 @@ func alternatives(step:Step in G, graph:Functions in G, entry:const ReachedText 
 
 func match_call(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N,
-    fn:const Function in G, item:const Statement in N, subject:const CheckedValue in N, schema:const SumSchema in N)
+    fn:Function in G, item:const Statement in N, subject:const CheckedValue in N, schema:const SumSchema in N)
     -> bool ∀[owner G, const owner N] {
     case subject.call of {
         null -> { return false }
@@ -1811,7 +1811,7 @@ func recursive_call(actions:const Actions in N, item:const Statement in N)
 }
 
 func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
-    source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N, fn:const Function in G, item:const Statement in N)
+    source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N, fn:Function in G, item:const Statement in N)
     -> bool ∀[owner G, const owner N] {
     val result <- fn.result
     if (item.kind == (DirectInstallation:StatementKind)) {
@@ -1990,7 +1990,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                         }
                     }
                 }
-                step.value = construction(graph, entry, source, actions, item, edge, fn.storage_edge)
+                step.value = construction(graph, entry, source, actions, item, edge, fn)
                 case step.value of {
                     null -> { return false }
                     ref build:const Term in G -> {
@@ -2451,7 +2451,7 @@ func under_installation(actions:const Actions in N, site:const BodyInvocation in
 }
 
 func steps(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
-    facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N, fn:const Function in G, block:const Block in N)
+    facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N, fn:Function in G, block:const Block in N)
     -> ptr Step in G ∀[owner G, const owner N] {
     ptr cursor:const Statement in N = block.body
     ptr target:const Handler in G = null
@@ -3613,9 +3613,28 @@ func anchored_call(graph:Functions in G, entry:const ReachedText in N, source:co
     return invoke
 }
 
+# An owner argument has no value expression to trigger a capture. A
+# formal used only for placement still needs its supplier's controller.
+# A result destination without a formal has its own incoming position.
+func unpack_allocator(graph:Functions in G, fn:Function in G, facts:const Computation in N,
+    caller:const Application in N, input:const CallInput in N) -> bool ∀[owner G, const owner N] {
+    case formal(facts, input) of {
+        null -> { return true }
+        ref slot:const ValueSlot in N -> {
+            case facts.supply of {
+                null -> { return false }
+                ref supply:const CallInput in N -> {
+                    return caller is supply.supplier && unpack_slot(graph, fn, facts, supply, slot)
+                }
+            }
+        }
+    }
+}
+
 func construction(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
-    actions:const Actions in N, item:const Statement in N, edge:ByteLength, storage_edge:ByteLength)
+    actions:const Actions in N, item:const Statement in N, edge:ByteLength, fn:Function in G)
     -> ptr Term in G ∀[owner G, const owner N] {
+    val storage_edge <- fn.storage_edge
     ptr cursor:const RequiredLoan in N = actions.loan
     val more <- true
     while (more) {
@@ -3632,6 +3651,15 @@ func construction(graph:Functions in G, entry:const ReachedText in N, source:con
                                         (loan.source.inputs.first is not owner_input || owner_input.form != (LinkInput:InputForm))) return null in G
                                 }
                                 _ -> { if (storage_edge != edge) return null in G }
+                            }
+                            if (fn.result == (GroupResult:ResultForm)) {
+                                case loan.source.destination of {
+                                    null -> {}
+                                    ref grant:const ResultOwner in N -> {
+                                        if (grant.allocator is not owner_input ||
+                                            !unpack_allocator(graph, fn, actions.facts, grant.caller, owner_input)) return null in G
+                                    }
+                                }
                             }
                             return anchored_call(graph, entry, source, actions.facts, loan.source, owner_input, storage_edge)
                         }
@@ -3712,6 +3740,14 @@ func construction(graph:Functions in G, entry:const ReachedText in N, source:con
                         null -> { return null in G }
                         ref build:const RecordBuild in N -> {
                             if (build.declaration is not item) return null in G
+                            if (fn.result == (GroupResult:ResultForm)) {
+                                case build.anchor of {
+                                    null -> { return null in G }
+                                    ref input:const CallInput in N -> {
+                                        if (!unpack_allocator(graph, fn, actions.facts, build.activation, input)) return null in G
+                                    }
+                                }
+                            }
                             return placed_record(graph, entry, source, actions.facts, edge, storage_edge, build.anchor, build.fields)
                         }
                     }
