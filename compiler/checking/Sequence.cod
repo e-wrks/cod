@@ -14,7 +14,7 @@ using "./Effects.cod" departure
 using "./Views.cod" { view_return, forwarded_view, installation_site }
 using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
-using "./Installations.cod" { initialize_value, invocation_site, bound_invocation, assignment, exit_handler }
+using "./Installations.cod" { initialize_value, invocation_site, received_loan, bound_invocation, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { placement as record_owner, initialized, plain_value, read_loan, bind_reference, rebind_reference, construct_local, field_destination, assign_record, admits_loan, assign_local, builds_value, local_bits, bits_return }
 using "./Calls.cod" { FieldMatch, copied_product, Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, OwnerArgument, ResultOwner, selected_result, same_array, same_scalar }
@@ -44,7 +44,7 @@ func scalar_input(ctx:const Context in N, env:const Environment in N, value:cons
                 case visible_slot(ctx.facts, use.binder) of {
                     null -> { return false }
                     ref slot:const ValueSlot in N -> {
-                        if (copied_product(slot)) return true
+                        if (slot is ctx.facts.parameter || copied_product(slot)) return true
                         return case slot.target of { UInt64Brand -> true; UInt64Type -> true; UInt8Type -> true; RuneType -> true; BoolType -> true; NullableProduct -> true; _ -> false }
                     }
                 }
@@ -1914,8 +1914,15 @@ export func group_actions(entry:const ReachedText in N, source:const SourceBytes
                     case site.argument of {
                         null -> {}
                         ref actual:const CheckedValue in N -> {
-                            # A matched reference also needs its owner at entry.
-                            case actual.target of { UInt64Brand -> {}; _ -> { return null in N } }
+                            ptr input:const CallInput in N = null
+                            case actual.target of {
+                                UInt64Brand -> {}
+                                ProductType -> {
+                                    input = received_loan(ctx.facts, caller, site, actual)
+                                    case input of { null -> { return null in N }; _ -> {} }
+                                }
+                                _ -> { return null in N }
+                            }
                             case literal.head of {
                                 null -> { return null in N }
                                 ref head:const CallbackHead in N -> {
@@ -1926,7 +1933,7 @@ export func group_actions(entry:const ReachedText in N, source:const SourceBytes
                                                 null -> {}
                                                 _ -> { return null in N }
                                             }
-                                            slot(ctx.facts, param.name, actual.target, null in N, false)
+                                            slot(ctx.facts, param.name, actual.target, input, false)
                                             ctx.facts.parameter = ctx.facts.slots
                                         }
                                     }

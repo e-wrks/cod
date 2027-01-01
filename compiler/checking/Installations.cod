@@ -7,8 +7,8 @@ using "./../Syntax.cod" { ExpressionKind, InstallationSite, BlockForm, CallbackH
 using "./../Spelling.cod" { named, same_word }
 using "./../Formation.cod" { SuppliedGroup, ExitInstallation, LocalUse, EntryNames, ValueInstallation, ProductField, RootProduct }
 using "./../formation" { BodySignature, FormalInput, MethodType { BoolType, ProductType, ParameterLoan, VoidType } }
-using "./Calls.cod" { Application, BodyInvocation, Substitution, callback_signature, accepts_match, accepts_loan, RequiredLoan, Computation, ValueSlot, FieldMatch, ValueAction, ExitHandler, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
-using "./Locals.cod" { Environment, actual, local_call, visible_slot, fixed_at, loan_anchor, matches_local_role }
+using "./Calls.cod" { Application, BodyInvocation, Substitution, formal, prepared_input, callback_signature, accepts_match, accepts_loan, RequiredLoan, Computation, ValueSlot, FieldMatch, ValueAction, ExitHandler, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
+using "./Locals.cod" { Environment, actual, local_call, visible_slot, fixed_at, loan_anchor, owner_role, matches_local_role }
 using "./Entries.cod" Checking
 using "./Scalars.cod" { Context, checked_operand, sole_argument, record }
 using "./Construction.cod" { product_member, initialized, append_field, complete }
@@ -191,6 +191,65 @@ func accepts_fixed(ctx:const Context in N, loan:const RequiredLoan in N, formal:
     return case formal.target of {
         ProductType { const ref key = product } -> accepts_loan(loan, key, formal)
         _ -> false
+    }
+}
+
+# The callback input and the fixed loan belong to the invoking routine.
+# Only its granting input is traced back into the supplying routine.
+func supplied_owner(facts:const Computation in N, loan:const RequiredLoan in N)
+    -> ptr const ByteSpan in N ∀[const owner N] {
+    case loan_anchor(loan) of {
+        null -> { return null in N }
+        ref anchor:const CallInput in N -> {
+            case anchor.forwarded of {
+                null -> { return null in N }
+                ref source:const CallInput in N -> {
+                    case formal(facts, source) of { null -> { return null in N }; _ -> {} }
+                    return owner_role(source)
+                }
+            }
+        }
+    }
+}
+
+# Substitute only the owner spelling. The target and access come from
+# the selected callback even when the supplying formal is writable.
+func received_formal(input:const CallInput in N, role:const ByteSpan in N)
+    -> ptr const FormalInput in N ∀[owner N] {
+    case callback_signature(input) of {
+        null -> { return null in N }
+        ref body:const BodySignature in N -> {
+            case body.first of {
+                null -> { return null in N }
+                ref arg:const FormalInput in N -> {
+                    return make FormalInput in N {
+                        label = arg.label; target = arg.target; binder = role; next = null
+                        readonly <- arg.readonly; requires_allocation <- arg.requires_allocation
+                    }
+                }
+            }
+        }
+    }
+}
+
+export func received_loan(facts:const Computation in N, caller:const Application in N,
+    site:const BodyInvocation in N, value:const CheckedValue in N) -> ptr const CallInput in N ∀[owner N] {
+    if (site.input.supplier is not caller || value.operation_kind != (ReadRecord:ValueAction)) return null in N
+    case value.loan of {
+        null -> { return null in N }
+        ref loan:const RequiredLoan in N -> {
+            case formal(loan.lexical, site.input) of { null -> { return null in N }; _ -> {} }
+            case supplied_owner(facts, loan) of {
+                null -> { return null in N }
+                ref role:const ByteSpan in N -> {
+                    const ref received = prepared_input(value.expression, RequiredLoanInput:InputForm)
+                    received.loan = loan
+                    received.formal = received_formal(site.input, role)
+                    case received.formal of { null -> { return null in N }; _ -> {} }
+                    return received
+                }
+            }
+        }
     }
 }
 
