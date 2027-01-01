@@ -1163,8 +1163,7 @@ func answer(graph:Functions in G, entry:const ReachedText in N, source:const Sou
             case value.slot of {
                 null -> {}
                 ref slot:const ValueSlot in N -> {
-                    case slot.initializer of { null -> { return null in G }; _ -> {} }
-                    case slot.target of { ProductType -> {}; _ -> { return null in G } }
+                    if (!copied_product(slot)) return null in G
                     result.saved = slot_read(graph, slot.binder.first)
                     return result
                 }

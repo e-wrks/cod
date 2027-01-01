@@ -13,6 +13,41 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Return the original transfer field
+
+A [transfer declaration](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#transfer-declarations)
+names fields. The [field rule](Parser.cod#L3452-L3486) checks for a
+longer invalid path before consuming a separator. If either lookahead
+test fails, it returns the incoming span. [Check the product key](checking/Initialization.cod#L779-L809)
+and use [the same slot distinction](checking/Calls.cod#L79-L85) in
+[preparation](Values.cod#L1156-L1173). A value initializer or a
+copied formal supplies both words to [delivery](ValueEmission.cod#L912-L944).
+A product loan supplies an offset instead.
+
+At [5b531884](https://github.com/e-wrks/cod/commit/5b531884f072c8b133a1cf663514307a21c2fcc0)
+a 128-source observer `956ab35a` read one field from a shortened
+policy. In `next. }` and `next::,` the identifier was absent. In
+`next.tree ;` the list boundary was absent. Each left the separator
+current and kept [0,4) without a finding. In `next.tree,` and
+`Entry::tree }` the rule saved [0,9) and [0,11), left the delimiter
+and registered the finding at [4,5) and [5,7) respectively.
+
+The field rule (`72341309`), exchanged formals (`ab3e3a60`) and
+reconstructed early answers (`e9147cab`) agreed. Returning the input
+unconditionally (`301d545f`) also left complete paths unconsumed.
+All 17,728 comparisons passed at packaged `-O0` and `-O2` with
+both link widths, shared and separate source, relocation, scratch
+release and every refused reservation. Passing the span as a loan
+or restoring the list writes through the captured record stopped at
+203 without output. Intact collection stopped at 184.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `33c28dad` and cod `e21e31b0` at packaged `-O2`.
+Both read 137 sources including 24 pcl files to EOF (2,348,547
+and 2,348,529 bytes), returned 1 pending preparation and produced
+no successor. Both [shortened saves](../workloads/launch/commands.py#L532-L582)
+passed at both widths.
+
 ### Return the leading doclet
 
 At the [start of a declaration](Parser.cod#L4276-L4284),
