@@ -45,14 +45,14 @@ Preserve the separate [member type rules](https://github.com/e-wrks/cod-lang/blo
 ## Check an imported helper before fusion
 
 Use the [two calls to direct](https://github.com/e-wrks/cod-lang/blob/main/design/ModuleWorlds.md#importing-a-helper-can-change-its-calls).
-The written verb matters during formation under CoD v0.12.1
-[Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Modules.md#public-selectors).
+The written verb matters during formation under CoD v0.13.1
+[Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Modules.md#public-selectors).
 
 1. Base's `direct(s)` calls `price(s, s)`. Base has only the independent
    owner pattern, returning 11. Preserve that call for `using`.
 2. Adapter imports the family as `quote`, adds an overload requiring one
    owner, and imports `direct`. Establish its receiving interpretation.
-   The same loan satisfies the [stronger pattern](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#specificity-of-input-owner-equalities),
+   The same loan satisfies the [stronger pattern](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#specificity-of-input-owner-equalities),
    so this `direct` must call the operation returning 29.
 3. Reconnect callable dependencies by the selected identity. Preserve
    private references and fixed source calls. Follow changes through
@@ -66,6 +66,16 @@ The written verb matters during formation under CoD v0.12.1
 Review the original and imported paths in one executable. Change just
 the helper to `using` and expect 11 twice. A separate call to `quote`
 checks the overload in isolation and cannot detect a stale helper body.
+
+For [editor display](CompilerState.md#display-the-source-modules-answer),
+inspect the `price` occurrence **inside Base's written `direct`** in both
+runs. Its declaration link must still lead to Base's independent-owner
+method returning 11. In the import case, the call returning 29 belongs in
+Adapter's CoD IR. Check Adapter both before and after Base publishes its
+display. While Base's answer is pending, leave the display pending. Once
+it arrives, both orders must show the same link. Never fill a gap with
+Adapter's answer.
+
 Retain incomplete records where needed during formation. An unavailable
 header, result or body cannot establish a checked target. Refuse the
 unsupported demand before emitting usable output.
