@@ -629,6 +629,13 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
         invoke(out, expr)
         return
     }
+    if (kind == (BuildBits:ValueAction)) {
+        case expr.bits of {
+            null -> { assert false }
+            ref fields:const PlainResult in G -> { assemble(out, id, fields) }
+        }
+        return
+    }
     if (kind == (ReadBits:ValueAction)) {
         case expr.first of {
             null -> {}
@@ -930,7 +937,18 @@ func deliver(out:StringBuilder in O, step:const Step in G, answer:const PlainRes
             return
         }
     }
-    tag(out, "  %tag", id)
+    assemble(out, id, answer)
+    publish_pair(out, step, hold, "%answer", id)
+}
+
+# Keep construction separate from delivery. A conditional arm contributes
+# the complete value to its join before the caller can publish it.
+func assemble(out:StringBuilder in O, id:ValueId, answer:const PlainResult in G)
+    -> void ∀[owner O, const owner G] {
+    case answer.first of {
+        null -> { tag(out, "  %answer", id) }
+        _ -> { tag(out, "  %tag", id) }
+    }
     out.append(" = insertvalue %Plain { i1 true, i64 0, i64 0, i64 0 }, i64 ")
     decimal(out, answer.variant:UInt64)
     out.append(", 1\n")
@@ -938,16 +956,13 @@ func deliver(out:StringBuilder in O, step:const Step in G, answer:const PlainRes
     ptr last:const Component in G = null
     while (true) {
         case cursor of {
-            null -> {
-                case last of {
-                    null -> { publish_pair(out, step, hold, "%tag", id) }
-                    ref final:const Component in G -> { publish_pair(out, step, hold, "%part", final.value.id) }
-                }
-                return
-            }
+            null -> { return }
             ref item:const Component in G -> {
                 evaluate(out, item.value)
-                tag(out, "  %part", item.value.id)
+                case item.next of {
+                    null -> { tag(out, "  %answer", id) }
+                    _ -> { tag(out, "  %part", item.value.id) }
+                }
                 out.append(" = insertvalue %Plain ")
                 case last of {
                     null -> { tag(out, "%tag", id) }

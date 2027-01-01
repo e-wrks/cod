@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Prepare both [comma alternatives](compiler/Parser.cod#L3038-L3039) so a missing separator leaves the opening brace for the group.
+- **In progress** `prod-compiler` — Keep [parameter list](compiler/grammar/signatures/Parameters.cod#L42-L46) writes when an installed procedure explicitly discards each returned parameter.
+- **Delivered** `prod-compiler` — The [reference header](compiler/Inventory.md#choose-the-written-or-missing-reference-comma) saves written commas and reports a missing final comma at the opening brace. The body still starts there.
 - **Delivered** `prod-compiler` — The [reference list](compiler/Inventory.md#advance-the-live-reference-list-tail) links each written slot after the current tail while the header retains the first slot.
-- **Delivered** `prod-compiler` — The [first reference slot](compiler/Inventory.md#keep-the-first-reference-comma) holds the original comma span after the reader advances. A failed advance leaves that field unwritten.
 
 ### Proof
 
@@ -25,7 +25,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [2c1afbaa](compiler/Inventory.md#advance-the-live-reference-list-tail) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [77b76191](compiler/Inventory.md#choose-the-written-or-missing-reference-comma) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
 | [Two commands](design/Building.md#one-compiler-two-entries) | [Both entries](workloads/launch/commands.py) compile [guarded exits](design/Building.md#keep-the-launch-count-at-execution), the [root and entry checks](design/Building.md#run-the-entry-name-check) and the checked [usage branch](design/Building.md#run-the-protected-usage-branch) through LLVM. | For a rate of 42, `cod` prints 42 once. `cfe` builds silently and the saved program prints 42 on launch. Failure prevents launch or replacement. |

@@ -13,6 +13,50 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Choose the written or missing reference comma
+
+The [reference header](Parser.cod#L3035-L3045) in
+[LinkTarget](../workloads/projects/types/LinkTarget.cod#L24)
+copies both bounds of a written comma before the list consumes it.
+With `ref a:Node, b:Node, c:Node {}` the last comma is absent.
+The reader reports it once, saves [27,27) and starts the body at
+the same brace. Evaluating both alternatives would report a missing
+comma even on the written path.
+
+At [77b76191](https://github.com/e-wrks/cod/commit/77b76191ce0b324db29c9e937a93544a79dea035)
+the [local initializer](checking/Initialization.cod#L723) checks
+the condition and each alternative in source order. The
+[common choice](checking/Scalars.cod#L1094) needs two copies of
+the same product with the supported word layout. A loan alone
+does not supply a copy. See CoD v0.13.1
+[Payload transfer and place selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#payload-transfer-and-place-selection).
+[Preparation](Values.cod#L878) keeps the construction on its arm.
+The [pair builder](ValueEmission.cod#L946) used for returns now
+also supplies a [branch result](ValueEmission.cod#L319). It evaluates
+fields in written order and puts each word in its declared position.
+Only the selected arm can reach the join with a normal result.
+
+The private 128-source observer restored the whole reference group
+inside the [same statement cut](#advance-the-live-reference-list-tail).
+Three modules passed 16,144 comparisons at packaged `-O0` and `-O2`
+with both matching link widths, separate and shared document and
+input storage, movement at every growth and each reservation refused
+in turn. Checks covered links, cursor, diagnostic history and the
+bytes left on failure. The original rule (`e32069a1`) and the reversed
+test with exchanged arms and reversed field writes (`6b096170`)
+agreed. An extra allocation after linking and before rebinding
+(`5e7869a9`) left the new link in place even on failure.
+
+Capturing the earlier copied label and restoring the wider statement
+reader separately stopped at 203. Intact collection stopped at 184.
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `f7af41aa` and cod `537978b4` at packaged `-O2`. Both read
+137 sources including 24 pcl files to EOF (2,332,142 and 2,332,124
+bytes respectively), returned 1 with preparation pending and produced
+no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+passed at both widths. Their entry path stops before the grammar.
+
+
 ### Advance the live reference list tail
 
 In [reference_group](Parser.cod#L3025-L3045) the header needs

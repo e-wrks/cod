@@ -80,7 +80,7 @@ export data Store {
 }
 export data Term {
     forward_destination:bool,
-    component:ComponentIndex, second:bool, id:ValueId, operation_kind:ValueAction, magnitude:UInt64, binder:ByteOffset, counted:bool, managed:bool, ptr field:const FieldLocation,
+    component:ComponentIndex, second:bool, id:ValueId, operation_kind:ValueAction, magnitude:UInt64, binder:ByteOffset, counted:bool, managed:bool, ptr field:const FieldLocation, ptr bits:const PlainResult,
     edge:ByteLength, ptr writes:Store, ptr called:const Function, ptr first:Term, ptr next:Term,
 }
 export data LiteralData { id:ValueId, const ref bytes:const SourceBytes, ptr next:const LiteralData }
@@ -393,7 +393,7 @@ func operation(graph:Functions in G, kind:ValueAction) -> ref Term in G ∀[owne
     return make Term in G {
         forward_destination <- false
         component <- 0:ComponentIndex; second <- false; id <- fresh(graph); operation_kind <- kind; magnitude <- 0
-        binder <- 0:ByteOffset; counted <- false; managed <- false; field = null
+        binder <- 0:ByteOffset; counted <- false; managed <- false; field = null; bits = null
         edge <- 0:ByteLength; writes = null; called = null; first = null; next = null
     }
 }
@@ -624,7 +624,8 @@ func managed_offset(input:Term in G) -> bool ∀[const owner G] {
 # The whole value crosses a successful call edge. Its tag alone
 # cannot represent either of the two components.
 export func immediate(input:const Term in G) -> bool ∀[const owner G] {
-    if (input.operation_kind == (ChooseBits:ValueAction) || input.operation_kind == (ReadBits:ValueAction)) return true
+    if (input.operation_kind == (ChooseBits:ValueAction) || input.operation_kind == (ReadBits:ValueAction) ||
+        input.operation_kind == (BuildBits:ValueAction)) return true
     return case input.called of {
         null -> false
         ref target:const Function in G -> target.result == (ImmediateResult:ResultForm)
@@ -874,8 +875,12 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     case fact(facts, expr) of {
         null -> { return null in G }
         ref value:const CheckedValue in N -> {
-            if (value.operation_kind == (BuildBits:ValueAction) ||
-                value.operation_kind == (BuildSum:ValueAction) || value.operation_kind == (ClearLink:ValueAction) ||
+            if (value.operation_kind == (BuildBits:ValueAction)) {
+                const ref built = operation(graph, BuildBits:ValueAction)
+                built.bits = answer(graph, entry, source, facts, edge, expr)
+                case built.bits of { null -> { return null in G }; _ -> { return built } }
+            }
+            if (value.operation_kind == (BuildSum:ValueAction) || value.operation_kind == (ClearLink:ValueAction) ||
                 value.operation_kind == (ElementPlace:ValueAction)) return null in G
             case value.target of {
                 ArrayType { const ref vector = shape } -> { if (edge == 0:ByteLength && !octets(vector)) return null in G }
