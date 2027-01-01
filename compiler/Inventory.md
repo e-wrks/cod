@@ -13,6 +13,50 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Give each parser fresh return flags
+
+The [label](../bundled/pcl/Choice.cod#L147-L151) needs a record
+whose lifetime covers its supplied parser. A stale delivery bit
+could run another invocation’s hint handling. Use the same
+[ordinary producer](../bundled/pcl/Choice.cod#L14-L21) for
+[continuation](../bundled/pcl/Choice.cod#L49-L55),
+[choice](../bundled/pcl/Choice.cod#L361-L366) and
+[each repetition step](../bundled/pcl/Choice.cod#L504-L515).
+The explicit lexical destination belongs to the caller. Keep
+[outward returns](../bundled/pcl/Rules.cod) separate. See CoD v0.13.1
+[Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#owner-qualified-construction).
+For a [placed field](checking/RegionResults.cod#L81-L121) of
+Boolean type, [check the literal](checking/Scalars.cod#L200-L213)
+as for an ordinary operand. Implicit local construction of this
+record remains pending.
+
+At [6a14199d](https://github.com/e-wrks/cod/commit/6a14199d22a4961151c81e51d7d593fe79ef0d3d)
+and on the preceding reviewed tree, a 32-source seed client
+returned 93 at packaged `-O0` after both widths. On `abcc!` it
+checked quiet and named misses, a failed labelled alternative,
+successful sequencing of a and b, then two items and the closer.
+These calls used the complete pcl implementations.
+
+The 128-source production observer `1f82ca70` selected the wildcard
+directly as in the [label check](#check-the-outcome-of-a-labelled-parser). It called the supplied parser immediately
+after acquisition (`0adc55e7`) or through a shortened
+`resume_with_hints` (`3efa0b63`). Reading both fields before
+and after the parser distinguished the original pair (`2e8e7b99`)
+from changing only delivered (`4f0fef1d`) or outward (`5398978f`).
+All 18,880 checks passed at packaged `-O0` and `-O2`, including
+both widths, moving storage, shared and separate input, rejection,
+every refused reservation and release. Repeating the last three
+with direct byte checks at release confirmed offsets 8 and 9
+after the lexical header. Full hint handling stopped at 203 and
+intact collection at 184 without output.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `697b6832` and cod `9256fb97` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF (2,350,752
+and 2,350,734 bytes), returned 1 pending preparation and produced
+no successor. Both [shortened saves](../workloads/launch/commands.py#L532-L582)
+passed at both widths.
+
 ### Check the outcome of a labelled parser
 
 The [wildcard](grammar/Selections.cod#L74-L104) uses an empty
