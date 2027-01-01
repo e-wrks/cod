@@ -48,7 +48,10 @@ func ends_in_pack(inputs:const ActionInputs in N) -> bool ∀[const owner N] {
     }
 }
 
-func append_action_input(inputs:ActionInputs in N, item:ActionInput in N) -> void ∀[const owner N] {
+proc action_input(view r:Reader[I,P,L], inputs:ActionInputs in N)
+    -> void ∀[const owner I, owner P, const owner L, owner N] {
+    if (ends_in_pack(inputs)) { reject(r.source, r.run, r.issue, r.token, Token:Expectation, "->") }
+    const ref item = signature_input(r) where [N -> N]
     case inputs.last of {
         null -> { inputs.first = item };
         ref previous:ActionInput in N -> { previous.next = item }
@@ -61,8 +64,7 @@ proc action_contract(view r:Reader[I,P,L], site:ClauseSite)
     val left <- r.expect("[")
     const ref inputs = make ActionInputs in N { first = null; last = null }
     r.commas("->", AllowEmpty:FirstItem) {{
-        if (ends_in_pack(inputs)) { reject(r.source, r.run, r.issue, r.token, Token:Expectation, "->") }
-        append_action_input(inputs, signature_input(r) where [N -> N])
+        action_input(r, inputs)
     }}
     val arrow <- r.expect("->")
     val possible_action <- r.at("action")

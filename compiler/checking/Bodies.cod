@@ -351,8 +351,12 @@ func same_inputs(ptr first:const FormalInput in N, ptr second:const FormalInput 
 }
 
 func ordinary_header(call:const Application in N) -> ptr const MethodHeader in N ∀[const owner N] {
-    case call.placement of { null -> {}; _ -> { return null in N } }
     case call.destination of { null -> {}; _ -> { return null in N } }
+    return free_header(call)
+}
+
+func free_header(call:const Application in N) -> ptr const MethodHeader in N ∀[const owner N] {
+    case call.placement of { null -> {}; _ -> { return null in N } }
     case call.function_slot of { null -> {}; _ -> { return null in N } }
     case call.substitution of { null -> {}; _ -> { return null in N } }
     case call.method of {
@@ -424,11 +428,20 @@ func same_product_result(result:const MethodType in N, key:const DefinitionKey i
 
 func reentry(parent:const Application in N, call:const Application in N)
     -> ptr const Actions in N ∀[const owner N] {
-    case ordinary_header(parent) of {
+    case free_header(parent) of {
         null -> { return null in N }
         ref left:const MethodHeader in N -> {
             case left.departure of { null -> {}; _ -> { return null in N } }
-            case ordinary_header(call) of {
+            # A recursive action contract supplies the destination
+            # anew. The active body must take the same kind of grant.
+            case parent.destination of {
+                null -> { case call.destination of { null -> {}; _ -> { return null in N } } }
+                _ -> {
+                    case call.destination of { null -> { return null in N }; _ -> {} }
+                    case left.result of { RequiredProduct -> {}; _ -> { return null in N } }
+                }
+            }
+            case free_header(call) of {
                 null -> { return null in N }
                 ref right:const MethodHeader in N -> {
                     if (left.procedure != right.procedure) return null in N

@@ -2259,8 +2259,12 @@ func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const 
         }
     }
     if (fn.storage != (NoStorage:StorageUse)) {
-        if (fn.result != (ScalarResult:ResultForm) &&
-            !(fn.result == (ImmediateResult:ResultForm) && fn.storage == (LexicalStorage:StorageUse))) return false
+        # signature_input returns an offset in its caller's destination.
+        # The local lookahead can be released after saving that answer.
+        if (fn.result != (ScalarResult:ResultForm)) {
+            if (fn.storage != (LexicalStorage:StorageUse)) return false
+            if (fn.result != (ImmediateResult:ResultForm) && fn.result != (PlacedResult:ResultForm)) return false
+        }
         case actions.delayed of { null -> {}; _ -> { return false } }
         case actions.handler of { null -> {}; _ -> { return false } }
         case actions.returned of {
@@ -2930,17 +2934,16 @@ func anchored_call(graph:Functions in G, entry:const ReachedText in N, source:co
     facts:const Computation in N, call:const Application in N,
     anchor:const CallInput in N, edge:ByteLength) -> ptr Term in G ∀[owner G, const owner N] {
     const ref invoke = operation(graph, Invoke:ValueAction)
-    case call.destination of {
-        null -> {
-            case call.reentry of {
-                null -> { invoke.called = routine_body(graph, entry, call, edge, ScalarResult:ResultForm, facts.installation) }
-                ref target:const Actions in N -> { invoke.called = ancestor_target(graph, call, target, edge, ScalarResult:ResultForm) }
-            }
-        }
-        _ -> { invoke.called = routine_body(graph, entry, call, edge, PlacedResult:ResultForm, facts.installation) }
-    }
     ptr witness:const CallInput in N = null
-    case call.destination of { null -> { witness = anchor }; _ -> {} }
+    val result <- ScalarResult:ResultForm
+    case call.destination of {
+        null -> { witness = anchor }
+        _ -> { result <- PlacedResult:ResultForm }
+    }
+    case call.reentry of {
+        null -> { invoke.called = routine_body(graph, entry, call, edge, result, facts.installation) }
+        ref target:const Actions in N -> { invoke.called = ancestor_target(graph, call, target, edge, result) }
+    }
     case ordered_operands(invoke, graph, entry, source, facts, edge, call.inputs, false, witness) of {
         null -> { return null in G }
         _ -> {}
