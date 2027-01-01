@@ -13,7 +13,7 @@ using "./../formation" { DefinitionKey, ArrayShape, octets, MemberMethod, Receiv
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" { view_input, formal_component }
-using "./Locals.cod" { Environment, matches_owner, visible_slot, field_owner, local_input, fixed_input, relay }
+using "./Locals.cod" { Environment, matches_local_role, visible_slot, field_owner, local_input, fixed_input, relay }
 using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
@@ -1016,7 +1016,7 @@ func select_answer(ctx:Context in N, names:const EntryNames in N, expr:const Exp
                     case nullable_owner(value, binding) of {
                         null -> { return null in N }
                         ref origin:const CallInput in N -> {
-                            if (!matches_owner(ctx.source, origin, binding.owner_name)) return null in N
+                            if (!matches_local_role(ctx.facts, ctx.source, origin, binding.owner_name)) return null in N
                             return arm_results(ctx, expr, binding, value, origin)
                         }
                     }

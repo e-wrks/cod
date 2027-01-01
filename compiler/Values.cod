@@ -465,7 +465,14 @@ func field_read(result:Term in G, graph:Functions in G, entry:const ReachedText 
                                 ref destination:const ByteSpan in G -> {
                                     # The arm supplies the selected offset below.
                                     case field.receiver of {
-                                        null -> { return false }
+                                        null -> {
+                                            case field.matched of {
+                                                null -> { return false }
+                                                ref match:const FieldMatch in N -> {
+                                                    if (match.owner_input is not input) return false
+                                                }
+                                            }
+                                        }
                                         ref arm:const ProductMatch in N -> {
                                             if (arm.subject.owner_input is not input) return false
                                         }

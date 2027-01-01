@@ -9,7 +9,7 @@ using "./../Formation.cod" { links_to, same_key, DefinitionKey, ProductSlot, Pro
 using "./../formation" MethodType { RequiredProduct, NullableProduct, ProductType }
 using "./Calls.cod" { ProductReceipt, ProductMatch, Projection, Computation, ValueSlot, ValueAction, Application, ResultOwner, formal, CallInput, CheckedValue, selected_result }
 using "./Entries.cod" { Checking, allocator }
-using "./Locals.cod" { Environment, owner_role, borrow_owner, field_owner, bound_slot, matches_owner, bound_by, bound_value }
+using "./Locals.cod" { Environment, owner_role, borrow_owner, field_owner, bound_slot, matches_owner, matches_local_role, bound_by, bound_value }
 using "./Regions.cod" result_input
 using "./Scalars.cod" { Context, matched_slot, placed_value, checked_operand, slot as local_slot, record }
 
@@ -29,7 +29,7 @@ func nullable_field(ctx:Context in N, check:Checking in N, env:Environment in N,
                     case field_owner(env, link.owner_input) of {
                         null -> { return null in N }
                         ref input:const CallInput in N -> {
-                            if (!matches_owner(ctx.source, input, role)) return null in N
+                            if (!matches_local_role(ctx.facts, ctx.source, input, role)) return null in N
                             case binding of {
                                 null -> {}
                                 ref present:const PresenceBinding in N -> {
@@ -188,7 +188,7 @@ export func receive_product(ctx:Context in N, env:Environment in N, check:Checki
                 case copied_input(slot, value) of {
                     null -> { return null in N }
                     ref input:const CallInput in N -> {
-                        if (!matches_owner(ctx.source, input, slot.owner_name)) return null in N
+                        if (!matches_local_role(ctx.facts, ctx.source, input, slot.owner_name)) return null in N
                         case slot.declaration.binding of {
                             null -> { return null in N }
                             ref name:const ByteSpan in N -> { declare_slot(ctx, slot, name):void }
@@ -238,7 +238,7 @@ export func receive_product(ctx:Context in N, env:Environment in N, check:Checki
                                     case input.forwarded of {
                                         null -> { return null in N }
                                         ref prior:const CallInput in N -> {
-                                            if (!matches_owner(check.source, prior, slot.owner_name)) return null in N
+                                            if (!matches_local_role(ctx.facts, check.source, prior, slot.owner_name)) return null in N
                                         }
                                     }
                                     return make ProductReceipt in N { lexical = null; slot = slot; call = call; owner_input = input; prior = env.link }
@@ -267,7 +267,7 @@ export func return_absence(ctx:Context in N, env:Environment in N, expr:const Ex
                         null -> {
                             case result_input(env.caller, role) of {
                                 null -> { return false }
-                                ref arg:const CallInput in N -> { if (!matches_owner(ctx.source, arg, site)) return false }
+                                ref arg:const CallInput in N -> { if (!matches_local_role(ctx.facts, ctx.source, arg, site)) return false }
                             }
                         }
                         ref dest:const ResultOwner in N -> {
@@ -435,7 +435,7 @@ export func rebind(ctx:Context in N, check:Checking in N, env:Environment in N, 
                     ref role:const ByteSpan in N -> {
                         case local_owner(link) of {
                             null -> { return false }
-                            ref input:const CallInput in N -> { if (!matches_owner(ctx.source, input, role)) return false }
+                            ref input:const CallInput in N -> { if (!matches_local_role(ctx.facts, ctx.source, input, role)) return false }
                         }
                         record(ctx, expr, NullLink:ValueAction, place.target):void
                         return true
