@@ -323,6 +323,15 @@ func action_type(out:StringBuilder in D, text:const String in S, contract:const 
     }
     assert end <= contract.arrow.first
     append_written(out, text, contract.arrow.first, contract.arrow.past)
+    case contract.view_mode of {
+        null -> {}
+        ref mark:const ByteSpan in N -> {
+            assert contract.arrow.past <= mark.first && mark.past <= contract.output.first
+            case contract.nested of { null -> {}; _ -> { assert false } }
+            append_written(out, text, mark.first, mark.past)
+            out.append(" ")
+        }
+    }
     if (contract.output.first == contract.output.past) {
         assert contract.output.first + 1:ByteLength == contract.signature.past && byte_at(text, contract.output.first) == 93
         case contract.nested of { null -> {}; _ -> { assert false } }
