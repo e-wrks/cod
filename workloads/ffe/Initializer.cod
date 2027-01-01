@@ -808,7 +808,9 @@ func check_width(read:const ConcreteRead in N, offset:ByteOffset) -> void ∀[ow
         null -> { assert false }
         ref parts:const ProtectedLayout in N -> {
             case format_protected(parts) of {
-                ProtectedWidth { const ref item = problem } -> { assert item.site.first == offset }
+                ProtectedWidth { const ref item = problem } -> {
+                    assert item.piece.site.first == offset
+                }
                 ProtectedOutput {} -> { assert false }
             }
         }

@@ -98,9 +98,9 @@ data Preserved { past:ByteOffset, const ref extent:const Extent }
 
 # Each opening delimiter owns a list ending with its matching close.
 # Comments occupy their own sites. A quoted token is always one leaf.
-# This delimiter view is transitional. As grammar parents adopt Piece,
-# keep typed roles and layout on the same written leaves. Copying site
-# and kind below still creates a second representation of the leaf.
+# This temporary layout view borrows the actual written leaf. Its next
+# skips whitespace and descendants. Piece.next keeps lexical order.
+# A preserved extent can cover many pieces without widening the first.
 # Visit each spelling once, even when two arm roles share a semicolon.
 # Only analysis of the source module may fill this occurrence's future display.
 # Base's price(s, s) still shows the method returning 11 when Adapter checks
@@ -108,7 +108,7 @@ data Preserved { past:ByteOffset, const ref extent:const Extent }
 export data Occurrence {
     declaration_marker:bool, contract:ContractPart,
     direct:CasePart, needs_terminator:bool, ptr preserved:const Preserved,
-    site:ByteSpan, gap:Gap, form:Form, kind:TokenKind, supplied_head:bool, sum:SumPart,
+    const ref piece:const Piece, gap:Gap, form:Form, supplied_head:bool, sum:SumPart,
     const ref snapshot:const Snapshot, before:ByteSpan, const ref extent:const Extent,
     ptr children:Occurrence, ptr next:Occurrence, ptr copy:const Copy,
 }
@@ -287,12 +287,13 @@ export func replay_bytes(read:const ConcreteRead in N)
 
 export func matches(item:const Occurrence in N, text:const String in T)
     -> bool ∀[const owner N, const owner T] {
-    return named(item.snapshot.bytes, item.site.first, item.site.past, text)
+    return named(item.snapshot.bytes, item.piece.site.first, item.piece.site.past, text)
 }
 
 export func append_spelling(item:const Occurrence in N, out:StringBuilder in R)
     -> void ∀[const owner N, owner R] {
-    val copied <- try_append_utf8_span(out, item.snapshot.bytes, item.site.first, item.site.past)
+    val copied <- try_append_utf8_span(out, item.snapshot.bytes,
+        item.piece.site.first, item.piece.site.past)
     assert copied
 }
 
@@ -308,7 +309,8 @@ export func append_item(item:const Occurrence in N, out:StringBuilder in R)
     case item.preserved of {
         null -> { append_spelling(item, out) }
         ref kept:const Preserved in N -> {
-            val copied <- try_append_utf8_span(out, item.snapshot.bytes, item.site.first, kept.past)
+            val copied <- try_append_utf8_span(out, item.snapshot.bytes,
+                item.piece.site.first, kept.past)
             assert copied
         }
     }
@@ -323,7 +325,7 @@ export func following(item:const Occurrence in N) -> ptr const Occurrence in N �
                 case cursor of {
                     null -> { return null in N }
                     ref part:const Occurrence in N -> {
-                        if (kept.past <= part.site.first) return part
+                        if (kept.past <= part.piece.site.first) return part
                         cursor = part.next
                     }
                 }
@@ -336,7 +338,7 @@ export func following(item:const Occurrence in N) -> ptr const Occurrence in N �
 export func write_position(item:const Occurrence in N, out:StringBuilder in R)
     -> void ∀[const owner N, owner R] {
     const ref pos = make SourcePosition { line <- 0:UInt64; byte_column <- 0:UInt64 }
-    locate_source_position(item.snapshot.bytes, item.snapshot.lines, item.site.first, pos)
+    locate_source_position(item.snapshot.bytes, item.snapshot.lines, item.piece.site.first, pos)
     render_position(out, pos)
 }
 
@@ -386,22 +388,14 @@ func next_item(cursor:Cursor in N) -> ptr const Piece in N ∀[owner N] {
     return null in N
 }
 
-func occurrence(cursor:Cursor in N, token:Lexeme in L)
-    -> ptr Occurrence in N ∀[owner N, const owner L] {
+func occurrence(cursor:Cursor in N, part:const Piece in N, token:Lexeme in L)
+    -> ref Occurrence in N ∀[owner N, const owner L] {
     const ref source = cursor.snapshot.bytes
     val form <- Token:Form
-    case next_item(cursor) of {
-        null -> { return null in N }
-        ref part:const Piece in N -> {
-            token.first <- part.site.first
-            token.past <- part.site.past
-            token.kind <- part.kind
-            if (part.role == (Comment:PieceRole)) { form <- Comment:Form }
-            else { assert part.role == (Token:PieceRole) }
-        }
-    }
-    val first <- token.first
-    val past <- token.past
+    if (part.role == (Comment:PieceRole)) { form <- Comment:Form }
+    else { assert part.role == (Token:PieceRole) }
+    val first <- part.site.first
+    val past <- part.site.past
     val gap <- Adjacent:Gap
     for (i in cursor.at .. first) {
         if (gap == (Adjacent:Gap)) { gap <- Space:Gap }
@@ -411,6 +405,10 @@ func occurrence(cursor:Cursor in N, token:Lexeme in L)
         }
     }
     if (form == (Token:Form)) {
+        # The spelling predicates borrow scratch only for this token.
+        token.first <- first
+        token.past <- past
+        token.kind <- part.kind
         if (spells(source, token, "(") || spells(source, token, "[") ||
             spells(source, token, "{")) { form <- Open:Form }
         if (spells(source, token, ")") || spells(source, token, "]") ||
@@ -432,8 +430,7 @@ func occurrence(cursor:Cursor in N, token:Lexeme in L)
         needs_terminator <- cursor.cases.boundaries[boundary] == 1
         supplied_head <- cursor.contracts[first] == (SuppliedHead:ContractPart)
         sum <- Ordinary:SumPart
-        site <- make ByteSpan { first <- first; past <- past }
-        gap <- gap; form <- form; kind <- token.kind; snapshot = cursor.snapshot
+        piece = part; gap <- gap; form <- form; snapshot = cursor.snapshot
         before <- make ByteSpan { first <- cursor.at; past <- first }
         extent = measure(source, first, past)
         children = null; next = null; copy = null
@@ -448,9 +445,10 @@ func sequence(cursor:Cursor in N, token:Lexeme in L)
     ptr first:Occurrence in N = null
     ptr tail:Occurrence in N = null
     while (true) {
-        case occurrence(cursor, token) of {
+        case next_item(cursor) of {
             null -> { return first }
-            ref item:Occurrence in N -> {
+            ref part:const Piece in N -> {
+                const ref item = occurrence(cursor, part, token)
                 case tail of {
                     null -> { first = item }
                     ref prior:Occurrence in N -> { prior.next = item }
@@ -474,12 +472,12 @@ func mark_sum(decl:const TypeDeclaration in N, first:const Variant in N,
         case cursor of {
             null -> { return null in N }
             ref item:Occurrence in N -> {
-                if (decl.first <= item.site.first) {
-                    if (decl.past <= item.site.first) return item
-                    if (item.site.first == decl.first) { item.sum <- Head:SumPart }
+                if (decl.first <= item.piece.site.first) {
+                    if (decl.past <= item.piece.site.first) return item
+                    if (item.piece.site.first == decl.first) { item.sum <- Head:SumPart }
                     if (matches(item, "=") || matches(item, "|")) { item.sum <- Marker:SumPart }
-                    if (item.site.first == variant.name.first) { item.sum <- Name:SumPart }
-                    if (variant.name.past <= item.site.first && item.form == (Open:Form)) {
+                    if (item.piece.site.first == variant.name.first) { item.sum <- Name:SumPart }
+                    if (variant.name.past <= item.piece.site.first && item.form == (Open:Form)) {
                         case variant.next of {
                             null -> { item.sum <- LastPayload:SumPart; more <- false }
                             ref next:const Variant in N -> {
@@ -857,21 +855,18 @@ func after_fragment(kept:const ProtectedStatement in N, ptr start:const Occurren
             null -> { return null in N }
             ref item:const Occurrence in N -> {
                 if (ended) {
-                    if (item.site.first == kept.following.site.first &&
-                        item.site.past == kept.following.site.past) return item
+                    if (item.piece is kept.following) return item
                     if (item.form != (Comment:Form)) return null in N
                 } else {
                     if (item.form == (Close:Form)) return null in N
-                    if (item.site.first == kept.leading.site.first) {
-                        val edge <- if (shared) { item.site.first } else { item.before.first }
-                        if (edge != kept.site.first || item.site.past != kept.leading.site.past) {
-                            return null in N
-                        }
+                    if (item.piece is kept.leading) {
+                        val edge <- if (shared) { item.piece.site.first } else { item.before.first }
+                        if (edge != kept.site.first) return null in N
                         started <- true
                     }
                     if (shared && !started) { return null in N }
-                    if (item.site.first == kept.missing.first) {
-                        if (!started || item.site.past != kept.statement.past ||
+                    if (item.piece.site.first == kept.missing.first) {
+                        if (!started || item.piece.site.past != kept.statement.past ||
                             !matches(item, ";")) return null in N
                         ended <- true
                     }
@@ -899,7 +894,9 @@ func attach(item:Occurrence in N, section:ProtectedSection in N,
             case parent of {
                 null -> { return false }
                 ref opening:const Occurrence in N -> {
-                    if (opening.site.first != block.first || !matches(opening, "{")) return false
+                    if (opening.piece.site.first != block.first || !matches(opening, "{")) {
+                        return false
+                    }
                 }
             }
         }
@@ -914,7 +911,7 @@ func attach(item:Occurrence in N, section:ProtectedSection in N,
             joins.shared <- case section.next of {
                 null -> false
                 ref next:const ProtectedSection in N ->
-                    next.fragment.site.first == resume.site.first
+                    next.fragment.site.first == resume.piece.site.first
             }
             return true
         }
@@ -942,7 +939,7 @@ func validate(ptr first:Occurrence in N, ptr parent:const Occurrence in N, joins
                     case owner_block of {
                         null -> {}
                         ref block:const Block in N -> {
-                            if (item.site.past != block.past) return false
+                            if (item.piece.site.past != block.past) return false
                         }
                     }
                     case parent of {
@@ -954,8 +951,8 @@ func validate(ptr first:Occurrence in N, ptr parent:const Occurrence in N, joins
                     null -> {}
                     ref section:ProtectedSection in N -> {
                         val start <- section.fragment.leading.site.first
-                        if (start < item.site.first) return false
-                        if (start == item.site.first) {
+                        if (start < item.piece.site.first) return false
+                        if (start == item.piece.site.first) {
                             if (!attach(item, section, parent, joins)) return false
                             owner_block = section.fragment.block
                         }

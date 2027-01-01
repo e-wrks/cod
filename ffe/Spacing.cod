@@ -2,10 +2,12 @@
 default {}
 
 using "cod/operators" (==)
-using "compiler/Concrete.cod" { Occurrence, Gap, Form, TokenKind, SumPart, ContractPart, matches }
+using "compiler/Concrete.cod" {
+    Occurrence, Piece, Gap, Form, TokenKind, SumPart, ContractPart, matches,
+}
 
 func number(item:const Occurrence in N) -> bool ∀[const owner N] {
-    return item.kind == (Digits:TokenKind) || item.kind == (Decimal:TokenKind)
+    return item.piece.kind == (Digits:TokenKind) || item.piece.kind == (Decimal:TokenKind)
 }
 
 func after_word(item:const Occurrence in N) -> bool ∀[const owner N] {
@@ -31,14 +33,16 @@ export func between(left:const Occurrence in N, right:const Occurrence in N)
     if (right.sum == (Marker:SumPart)) return Space:Gap
     if (left.form == (Comment:Form)) return Line:Gap
     if (right.form == (Comment:Form)) return Space:Gap
+    val prior <- left.piece.kind
+    val next <- right.piece.kind
     # These boundaries can change a scope, quoted block, sign or dot token.
     if ((matches(left, "{") && (matches(right, "{") || matches(right, "'"))) ||
         (matches(left, "'") && matches(right, "}")) ||
         (matches(left, "-") && number(right)) ||
-        (left.kind == (Dot:TokenKind) && (right.kind == (Dot:TokenKind) || number(right))) ||
-        (number(left) && right.kind == (Dot:TokenKind))) return right.gap
+        (prior == (Dot:TokenKind) && (next == (Dot:TokenKind) || number(right))) ||
+        (number(left) && next == (Dot:TokenKind))) return right.gap
     if (matches(left, "]") && (matches(right, "<-") || matches(right, "="))) return right.gap
-    if (left.kind == (Symbolic:TokenKind) && right.kind == (Symbolic:TokenKind)) {
+    if (prior == (Symbolic:TokenKind) && next == (Symbolic:TokenKind)) {
         return Space:Gap
     }
     if (matches(right, ",") || matches(right, ";") || matches(right, ")") ||
@@ -51,8 +55,8 @@ export func between(left:const Occurrence in N, right:const Occurrence in N)
         matches(left, "!")) return Adjacent:Gap
     if (matches(right, "(") || matches(right, "[")) {
         if (right.supplied_head) return Space:Gap
-        if (left.kind == (Word:TokenKind) && !after_word(left)) return Adjacent:Gap
-        if (left.kind == (SymbolName:TokenKind) || matches(left, ")") ||
+        if (prior == (Word:TokenKind) && !after_word(left)) return Adjacent:Gap
+        if (prior == (SymbolName:TokenKind) || matches(left, ")") ||
             matches(left, "]") || matches(left, "∃")) return Adjacent:Gap
     }
     return Space:Gap

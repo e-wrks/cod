@@ -631,10 +631,10 @@ position proves neither shared identity nor a shared grammatical role.
 
 **Current representation.** [Unit](../compiler/Syntax.cod) carries
 grammatical lists and typed links. The [concrete adapter](../compiler/Concrete.cod)
-keeps lexical pieces and builds a separate `Occurrence` delimiter tree
-for eligible layouts. The two arm roles already share a `ByteSpan` in
-the one-semicolon example. That span and the corresponding occurrence
-are still different representations. [Replay](../workloads/README.md#format-a-file)
+keeps lexical pieces and builds a temporary `Occurrence` delimiter view
+for eligible layouts. Each layout item borrows its written piece. The
+two arm roles already share a `ByteSpan` in the one-semicolon example,
+but that grammatical span still lives separately from the piece. [Replay](../workloads/README.md#format-a-file)
 and agreement on byte offsets alone cannot establish a unified tree.
 
 **Migration.** Let the grammar construct the contained children and
@@ -671,12 +671,26 @@ Choose links, indexes and storage as callers need them.
 comments and whitespace, and repeats `skip` on malformed input.
 [TokenReader.look](../compiler/TokenReader.cod) scans the bytes again
 during parsing. [Parser](../compiler/Parser.cod) also calls `scan`
-directly for lookahead. For eligible layouts, `occurrence` takes a
-token or comment from the sequence and copies its site and kind into
-an `Occurrence` with a preceding gap and delimiter links. This last
-step duplicates leaf information even though it uses the existing
-boundaries. The compiler commands call `collect` without the concrete
-adapter's lexical sequence.
+directly for lookahead. The compiler commands call `collect` without
+the concrete adapter's lexical sequence.
+
+**What layout shares.** For eligible reads, `next_item` skips only
+whitespace. Each temporary `Occurrence` borrows that exact token or
+comment through `piece`. Its site and kind supply spelling, spacing
+and width diagnostics. Scratch for spelling predicates expires after
+the read. A layout item's `next` skips descendants. The lexical
+`Piece.next` includes every intervening leaf, including whitespace
+through EOF. [Replay](#retain-the-written-bytes-first) still works
+when there is no layout.
+
+In `case x of { audit( 7 ); ; true -> { work() } }`, the first
+piece of the misplaced statement spells just `audit`. Its preserved
+extent runs through the first semicolon. The remaining pieces still
+belong to the revision, including the second separator. For an
+unfinished binding, match the protected statement's leading and
+following pieces by identity. Check the gap, terminator and
+enclosing delimiters before publishing the resume link. Neither copy
+changes the span of its first piece.
 
 **Cursor obligations.** Retain CoD v0.13.1 [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision)
 and [backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#backtracking-at-choice).
@@ -713,8 +727,8 @@ failure position or recovery cursor.
 **Migration.** Have the lexer emit the trivia and full spelling bounds
 as it recognizes them. Replace rescans by access to that sequence at
 the existing reader boundaries, including direct lookahead. Keep
-typed links to the same leaves as containment, and move layout facts
-off duplicate written nodes as each caller changes. Compare [reader
+typed links to the same leaves as containment and retire the remaining
+delimiter projection as grammatical parents take over. Compare [reader
 positions and leaf identity](../workloads/README.md#format-a-file)
 before retiring each adapter. This work introduces no prerequisite
 for independent self-hosting and leaves the seed translator's own

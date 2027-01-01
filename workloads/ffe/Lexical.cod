@@ -7,6 +7,7 @@ using "string/Builder.cod" StringBuilder
 using "pcl" { SourceBytes, ByteSpan, Diagnostic, UnexpectedKind, Expectation }
 using "compiler/Concrete.cod" {
     RevisionId, ConcreteRead { Complete, MisplacedItems, Damaged }, read_concrete,
+    ConcreteTree, Occurrence, ProtectedLayout, protected_layout,
     Finding, findings, Lexical, Piece, PieceRole, TokenKind, lexical, replay_bytes,
 }
 using "compiler/Spelling.cod" text_bytes
@@ -33,7 +34,43 @@ export func check_finding(read:const ConcreteRead in N, semi:ByteOffset, label:c
     }
 }
 
-enum Outcome:UInt8 { Clean, Placement, Failed }
+# Layout skips whitespace. Follow all the original children even when
+# one verbatim copy covers several tokens or a whole statement.
+func compare_leaves(ptr head:const Occurrence in N, ptr start:const Piece in N)
+    -> ptr const Piece in N ∀[const owner N] {
+    ptr cursor:const Occurrence in N = head
+    ptr written:const Piece in N = start
+    while (true) {
+        case written of {
+            null -> {
+                case cursor of { null -> {}; _ -> { assert false } }
+                return null in N
+            }
+            ref part:const Piece in N -> {
+                if (part.role == (Whitespace:PieceRole)) {
+                    written = part.next
+                } else {
+                    case cursor of {
+                        null -> { return part }
+                        ref item:const Occurrence in N -> {
+                            assert item.piece is part
+                            written = compare_leaves(item.children, part.next)
+                            cursor = item.next
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+func whole(ptr first:const Occurrence in N, written:const Lexical in N)
+    -> void ∀[const owner N] {
+    case compare_leaves(first, written.first) of { null -> {}; _ -> { assert false } }
+}
+
+enum Outcome:UInt8 { Clean, Placement, Protected, Failed }
 
 # '?' stands for one invalid byte. Overwrite the supplied buffer before
 # replay, then compare against the independent spelling in the example.
@@ -46,11 +83,6 @@ proc example(text:const String in T, expected:Outcome)
     }
     const ref errors = make StringBuilder()
     const ref read = read_concrete(input, 41:RevisionId, errors)
-    case read of {
-        Complete {} -> { assert expected == (Clean:Outcome) }
-        MisplacedItems {} -> { assert expected == (Placement:Outcome) }
-        Damaged {} -> { assert expected == (Failed:Outcome) }
-    }
     for (i in 0:ByteOffset .. input.size) { input[i] <- 0 }
     const ref copy = replay_bytes(read) where [here -> R]
     assert copy.size == original.size
@@ -60,6 +92,25 @@ proc example(text:const String in T, expected:Outcome)
     }
     const ref written = lexical(read)
     assert written.revision == 41:RevisionId
+    case read of {
+        Complete { const ref parsed = tree } -> {
+            assert expected == (Clean:Outcome)
+            whole(parsed.first, written)
+        }
+        MisplacedItems { const ref parsed = tree } -> {
+            assert expected == (Placement:Outcome)
+            whole(parsed.first, written)
+        }
+        Damaged {} -> {
+            case protected_layout(read) of {
+                null -> { assert expected == (Failed:Outcome) }
+                ref layout:const ProtectedLayout in N -> {
+                    assert expected == (Protected:Outcome)
+                    whole(layout.root, written)
+                }
+            }
+        }
+    }
     return written
 }
 
@@ -102,6 +153,11 @@ func malformed(written:const Lexical in N, role:PieceRole,
 export proc check_lexical() -> void {
     const ref empty = example("", Clean:Outcome) where [here -> N]
     case empty.first of { null -> {}; _ -> { assert false } }
+    const ref arms = example("case n of { 0 -> {} ; 1 -> {} }", Clean:Outcome) where [here -> N]
+    expect(arms, Token:PieceRole, Delimiter:TokenKind, 20:ByteOffset, 21:ByteOffset)
+    const ref block = example("proc f() {\nval count   <-   ; # 界\nwork()\n}",
+        Protected:Outcome) where [here -> N]
+    expect(block, Token:PieceRole, Delimiter:TokenKind, 28:ByteOffset, 29:ByteOffset)
     const ref pair = example("pair( 7, # 界\r\n 7 ) # end\r", Clean:Outcome) where [here -> N]
     expect(pair, Token:PieceRole, Digits:TokenKind, 6:ByteOffset, 7:ByteOffset)
     expect(pair, Comment:PieceRole, End:TokenKind, 9:ByteOffset, 14:ByteOffset)
