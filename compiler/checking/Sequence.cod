@@ -1822,7 +1822,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                         null -> {}
                                         ref prior:const ProductReceipt in N -> {
                                             if (saved.link is not link &&
-                                                (link.lexical is not ctx.facts || prior.lexical is not ctx.facts)) more <- false
+                                                (link.lexical is not ctx.facts || prior.lexical is not ctx.facts)) { more <- false }
                                         }
                                     }
                                 }
