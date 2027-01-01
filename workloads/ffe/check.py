@@ -550,6 +550,10 @@ def initializer_boundary(command, path):
             ("ref count = ;", 13, "initializer"),
             ("ref count:T = ;", 15, "initializer"),
             ("const ref count = ;", 19, "initializer"),
+            ("const val count <- ;", 20, "initializer"),
+            ("ref count:const T = ;", 21, "initializer"),
+            ("const ref count:T = ;", 21, "initializer"),
+            ("const ref count:const T = ;", 27, "initializer"),
         ]:
             middle = statement + " # still working" + extra
             path.write_bytes(ending.join((before, middle, after, "")).encode())
@@ -558,6 +562,11 @@ def initializer_boundary(command, path):
             assert result.returncode == 1 and not result.stdout, result
             assert result.stderr.startswith(location) and result.stderr.count(b": error") == 1
             assert f'expected label "{role}"'.encode() in result.stderr, result
+        path.write_bytes(ending.join((before, "const val count <-:+ ;", after, "")).encode())
+        result = invoke(command, path)
+        assert result.returncode == 1 and not result.stdout, result
+        assert result.stderr.startswith(b"2:17: error") and b'expected "<-"' in result.stderr, result
+        assert b'unexpected "<-:+"' in result.stderr, result
 
 
 def focused(command, probe, work):
