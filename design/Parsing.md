@@ -1129,9 +1129,56 @@ The same holds for a `func` sibling.
 
 The [observer](../workloads/ffe/Generics.cod) checks two producer
 markers and the enclosing result on both a complete head and a
-recovered first input. The [action reader](../compiler/grammar/signatures/actions/Action.cod)
-still expects an identifier at the inner `view` in the action example.
-No new invocation or result join runs at this pin.
+recovered first input. At that revision the action reader still
+expects an identifier at the inner `view` in the action example.
+
+### Retain each action invocation result
+
+At [e53df84c](https://github.com/e-wrks/cod/commit/e53df84c8a7d195f0912c90a59d327e3b4c6ef7e)
+the [action reader](../compiler/grammar/signatures/actions/Action.cod)
+reads the optional marker after its own arrow. In the following
+[unreleased syntax](https://github.com/e-wrks/cod-lang/blob/main/spec/Calls.md#view-results-of-action-invocations)
+the outer invocation returns an action. Only the inner invocation
+has a view result.
+
+```cod
+action source:[-> action[-> view E] with M in G] with M in S
+```
+
+Keep `action` as the outer output and S as its receiver owner.
+The nested [ActionContract](../compiler/Syntax.cod) has its own
+`view_mode`, output E and receiver owner G. Neither owner supplies
+a loan's lifetime merely by appearing here. The same reader handles
+an action input. In `[action[-> view E] in G -> view T] in S` each
+invocation has a marker.
+
+The [syntax observer](../workloads/ffe/Generics.cod) checks a stored
+action followed by a knowhow operation returning the nested action.
+Removing E from the field's `[-> view E]` leaves the marker, an empty
+identifier at `]` and the owner after the bracket. The later operation
+retains both signatures. The ordinary routine result reader still
+stops at `action` in `proc wrap() -> action[-> E] in G` with or without
+the inner marker.
+
+**Checking limits.** An action parameter has a contract and no plain
+target or callback. [Method formation](../compiler/formation/Methods.cod)
+withholds its header. Add `rate(action read:[-> view bool] in G)` to
+the [billing example](../workloads/launch/commands.py) beside a plain
+Boolean overload and the zero-input function. Both commands report
+the unsupported action header in either order, including when the
+invocation returns a nested action. Method formation also withholds
+the header for a plain `[-> bool]` action.
+[Cap inputs](../compiler/formation/contracts/Inputs.cod)
+still require the plain form.
+
+A stored action has no ordinary `field_type`. In
+[formation](../compiler/Formation.cod) this prevents `resolved_field`
+from publishing an ordinary field. Collecting a nominal head or a
+knowhow operation name does not establish an invocation contract.
+Even a plain Boolean field gave the same unsupported header on a
+sibling taking `Store[G]`. Check storage, rebind and
+[composition](https://github.com/e-wrks/cod-lang/blob/main/spec/libraries/Monad.md#composing-actions-with-view-results)
+separately when the selected producer can deliver its result.
 
 ### Retain the written bytes first
 
