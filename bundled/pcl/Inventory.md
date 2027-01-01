@@ -56,7 +56,7 @@ keeps `@active` private. `RuneRead` has the constructors `AtEnd`,
 | [Session](Session.cod) | `GrammarMark`, `ParseState`, `Hints`, `ParseError`, `ParseOutcome`, `ParseSession` | `RegisteredDiagnostic`, `ParseSession.move_cursor`, `ParseSession.restore_choice_entry`, `ParseSession.finish_error`, `ParseSession.register_diagnostic` |
 | [SourceStorage](SourceStorage.cod) | `SourceBytes`, `SourceLines`, `SourcePosition`, `locate_source_position` | `source_position` |
 | [State](State.cod) | `GrammarMark`, `ParseState`, `Hints`, `ParseError`, `ParseOutcome` | — |
-| [WorkingDiagnostics](WorkingDiagnostics.cod) | `Expectation`, `ExpectedItem`, `UnexpectedKind`, `CustomMessage`, `Diagnostic` | `diagnostic_scratch`, `Diagnostic.expect`, `continuation_label`, `Diagnostic.expect_byte`, `Diagnostic.expect_token_span`, `Diagnostic.add_missing`, `Diagnostic.union_expected`, `Diagnostic.copy_failure`, `Diagnostic.expects_only`, `select_choice_failure`, `merge_choice_failure`, `Diagnostic.unexpected_at`, `Diagnostic.unexpected_failure`, `Diagnostic.expected_failure`, `Diagnostic.custom_failure` |
+| [WorkingDiagnostics](WorkingDiagnostics.cod) | `Expectation`, `ExpectedItem`, `UnexpectedKind`, `CustomMessage`, `Diagnostic` | `diagnostic_scratch`, `Diagnostic.expect`, `continuation_label`, `Diagnostic.expect_byte`, `Diagnostic.expect_token_span`, `Diagnostic.add_missing`, `Diagnostic.union_expected`, `Diagnostic.copy_failure`, `Diagnostic.expects_only`, `select_choice_failure`, `apply_choice_failure`, `merge_choice_failure`, `Diagnostic.unexpected_at`, `Diagnostic.unexpected_failure`, `Diagnostic.expected_failure`, `Diagnostic.custom_failure` |
 
 ## From source to native calls
 
