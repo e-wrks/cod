@@ -171,13 +171,19 @@ Compare both spellings of the local contract in statement values,
 including an inline callback and the two brace scopes. A missing
 parameter type must give a diagnostic and no output.
 
+Compare `visit() { {{ ... }} }` with `visit() {{{ ... }}}`. Check both
+headless literals, the outer and inner brace forms, the final expression
+kind and the local demand on each read. Repeat in the CLI with a following
+`work()`, and compare block values in bindings, arguments and returns.
+Keep the named result's outer braces and withhold output on truncation.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [e1792ce9](https://github.com/e-wrks/cod/tree/e1792ce95ac29f62d9b61c4ccc0aad3b7b428f09)
+At [3c01f2af](https://github.com/e-wrks/cod/tree/3c01f2afae616f8fa5099fcb0125869097f2db8f)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained

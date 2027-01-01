@@ -51,6 +51,16 @@ func parameters(parts:ContractParts in N, ptr first:const Parameter in N)
     }
 }
 
+# A block value and an immediate scope both have a headless literal.
+# Visit their own statements without changing the written brace form.
+func literal_contracts(parts:ContractParts in N, value:const Expression in N)
+    -> void ∀[owner N] {
+    case value.literal of {
+        null -> { assert false }
+        ref literal:const CallbackLiteral in N -> { installations(parts, literal.body.body) }
+    }
+}
+
 # Follow only written parentheses. Other expressions can also have a
 # child. In particular, leave operator chains for the defining vocabulary.
 func value_contracts(parts:ContractParts in N, value:const Expression in N) -> void ∀[owner N] {
@@ -61,14 +71,9 @@ func value_contracts(parts:ContractParts in N, value:const Expression in N) -> v
                 ref inner:const Expression in N -> { value_contracts(parts, inner) }
             }
         }
-        Callback -> {
-            case value.literal of {
-                null -> { assert false }
-                ref literal:const CallbackLiteral in N -> {
-                    installations(parts, literal.body.body)
-                }
-            }
-        }
+        Callback -> { literal_contracts(parts, value) }
+        BlockValue -> { literal_contracts(parts, value) }
+        Immediate -> { literal_contracts(parts, value) }
         Initialization -> { callback_contracts(parts, value.arguments, value.literal) }
         _ -> {}
     }

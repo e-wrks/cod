@@ -230,8 +230,8 @@ def contracts(command, path):
         for start in ("try {}", "defer {}"):
             check(start + " finally { " + local + " }", start + " finally { " + marked + " }")
 
-        # Follow the nested group with work() so it is a statement in
-        # either scope. A final block can instead supply a value expression.
+        # A final block can supply a value. Following it with work() makes
+        # it a statement. Keep both brace forms in each position.
         for call in ("try {} catch (e) { visit() { LOCAL } }",
                      "defer catch (e) { visit() (x) => {{ LOCAL }} }",
                      "visit() where [UInt64 -> A] (x) => { LOCAL }",
@@ -258,6 +258,10 @@ def contracts(command, path):
                      "return (x) => {{ LOCAL }}",
                      "return (init t() (x) => { {{ LOCAL }}; f() })",
                      "return (init t() (x) => {{{ LOCAL }; f() }})",
+                     "val b <- { LOCAL }", "val b <- {{ LOCAL }}",
+                     "return ({ LOCAL })", "return {{ LOCAL }}",
+                     "visit(7, { LOCAL }, 9)", "visit(7, {{ LOCAL }}, 9)",
+                     "visit() { {{ LOCAL }} }", "visit() {{{ LOCAL }}}",
                      "visit() { {{ LOCAL }}; work() }", "visit() {{{ LOCAL }; work() }}"):
             check(call.replace("LOCAL", local), call.replace("LOCAL", marked))
 
@@ -313,6 +317,7 @@ def contracts(command, path):
           "proc f(" + canonical + ") -> B ∀[view A, view B] {}\nval y <- f(k) where [UInt64 -> A]")
     for source in ["wrap(((name))) (y) => {{ 7 }}", "wrap(((name)))()",
                    "wrap(((name + x))) (y) => {{ 7 }}", "wrap(((cb -> state)) -> arena)",
+                   "return {{ 7 } -> x }", "return { {{ 7 }} -> x }",
                    "defer log(k,)", "val arg <- items[arg]", 'val s <- "[arg P, A -> P]" # ∃',
                    "proc f(action k:[P -> B] in G) -> B { return k(x) }",
                    "export cap X { export proc @f(x:T) -> B }"]:
@@ -321,6 +326,9 @@ def contracts(command, path):
                            ("defer catch (e) { " + marked + " } finally {", b"unexpected end of input"),
                            ("visit(() => {{ " + bare + " }}, (x:) => {{ " + bare + " }})",
                             b'expected label "parameter type"'),
+                           ("return { 7 }", b'expected "->"'),
+                           ("return {{ " + bare + " }", b"unexpected end of input"),
+                           ("visit() { {{ " + bare + " }}", b"unexpected end of input"),
                            ("return (init t() (x:) => {{ 7 }})", b'expected label "parameter type"'),
                            ("val op <- ((x:) => {{ 7 }})", b'expected label "parameter type"'),
                            ("wrap((((x:) => {{ 7 }})))", b'expected label "parameter type"'),
