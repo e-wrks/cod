@@ -76,6 +76,11 @@ proc require_wildcard(view r:Reader[I,P,L]) -> val ByteSpan ∀[const owner I, o
     return r.take()
 }
 
+proc read_member(view r:Reader[I,P,L], list:SelectedMembers in N, aliases:bool)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    append_member(list, explicit_member(r, aliases) where [N -> N])
+}
+
 proc member_list(view r:Reader[I,P,L], aliases:bool)
     -> ref SelectedMembers in N ∀[owner N, const owner I, owner P, const owner L] {
     if (r.token.first != r.run.state.offset) { look(r.source, r.run, r.token) }
@@ -91,7 +96,7 @@ proc member_list(view r:Reader[I,P,L], aliases:bool)
         () => {{
             const ref list = make SelectedMembers in N { first = null; last = null }
             r.commas("}", RequireFirst:FirstItem) {{
-                append_member(list, explicit_member(r, aliases) where [N -> N])
+                read_member(r, list, aliases)
             }}
             return list
         }}
