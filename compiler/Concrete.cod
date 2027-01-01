@@ -98,8 +98,10 @@ data Preserved { past:ByteOffset, const ref extent:const Extent }
 
 # Each opening delimiter owns a list ending with its matching close.
 # Comments occupy their own sites. A quoted token is always one leaf.
-# This delimiter view is transitional. Source order visits each spelling
-# once, even when two arm roles refer to the very same semicolon.
+# This delimiter view is transitional. As grammar parents adopt Piece,
+# keep typed roles and layout on the same written leaves. Copying site
+# and kind below still creates a second representation of the leaf.
+# Visit each spelling once, even when two arm roles share a semicolon.
 # Only analysis of the source module may fill this occurrence's future display.
 # Base's price(s, s) still shows the method returning 11 when Adapter checks
 # its imported direct at 29. Never feed display data back into selection.

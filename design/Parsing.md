@@ -39,7 +39,8 @@ It also collects [operand roots](#visit-selected-operand-roots) for
 the argument walk before any operator grouping.
 
 Before grammar selection the [lexical pass](../compiler/ConcreteLexical.cod)
-covers that snapshot once in source order. The [written sites](#retain-the-written-bytes-first)
+builds a sequence in source order. [Grammar lookahead still scans the bytes](#use-piece-as-the-written-leaf).
+The [written sites](#retain-the-written-bytes-first)
 survive parser retries and damage. On complete and placement-only reads,
 layout takes tokens and comments from this sequence. Delimiter groups
 include their closing tokens.
@@ -644,6 +645,81 @@ as their last callers move. Physical layout and useful derived indexes
 remain open. Neither a parallel grammar nor a new bootstrap prerequisite
 is needed. The seed translator keeps its own representation.
 
+### Use Piece as the written leaf
+
+**Target.** Follow the [production roadmap](https://github.com/e-wrks/cod-lang/blob/ad84eea9716f39de8cb73d84e59c09854d3f78fe/design/ProductionCompilerRoadmap.md#use-each-piece-as-a-written-leaf).
+For each acquired revision the lexer builds one complete sequence of
+[pieces](../compiler/ConcreteLexical.cod) through EOF.
+Each token, comment, whitespace run and damaged spelling is itself a
+written leaf of the [shared tree](#read-one-tree-in-source-order-and-by-grammatical-role).
+The parser attaches those same leaves to grammatical parents. Lookahead,
+retry, recovery, ffe and editor services reuse them. Reading a spelling
+for comparison, decoding, diagnostics or replay remains legitimate.
+None of these clients should have to rediscover lexical boundaries.
+
+Lexical order and grammatical sibling order answer different questions.
+After a comma, the next piece might be whitespace. The grammar can
+look through trivia to a closer while the tree still contains every
+intervening piece. The same semicolon can have two grammatical roles.
+A [missing close](#retain-each-postfix-bracket-close) belongs to its
+parent as a distinct zero-width child and has no written piece. Keep
+rejected pieces in place even when a speculative parent disappears.
+Choose links, indexes and storage as callers need them.
+
+**Where the work repeats today.** On the [concrete read](../compiler/Concrete.cod),
+`lexical_pieces` calls `Lexer.scan`, splits the skipped prefix into
+comments and whitespace, and repeats `skip` on malformed input.
+[TokenReader.look](../compiler/TokenReader.cod) scans the bytes again
+during parsing. [Parser](../compiler/Parser.cod) also calls `scan`
+directly for lookahead. For eligible layouts, `occurrence` takes a
+token or comment from the sequence and copies its site and kind into
+an `Occurrence` with a preceding gap and delimiter links. This last
+step duplicates leaf information even though it uses the existing
+boundaries. The compiler commands call `collect` without the concrete
+adapter's lexical sequence.
+
+**Cursor obligations.** Retain CoD v0.13.1 [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision)
+and [backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#backtracking-at-choice).
+Building the sequence does not move a parse session. Keep the first
+[look inside the item](GrammarRules.md#enter-the-grammar-once) so a comment alone still consumes
+input. A cached piece cannot replace the session's byte offset, marks,
+failure position or recovery cursor.
+
+* In `using "M" { x, # 界` followed by CRLF and ` y, # }` followed
+  by LF and ` }`, the wildcard alternative fails at byte 12.
+  [Selection](../compiler/grammar/Selections.cod) retries the explicit
+  list there. After each comma [pcl](../bundled/pcl/Parsing.cod)
+  advances to byte 14 or 25. [Reader.commas](../compiler/grammar/reader/Reader.cod)
+  must refresh from that position **before** the closer test. The next
+  significant sites are `y` at 23 and the actual `}` at 31. Byte 28 is
+  inside a comment. Testing the stale comma would ask for a third
+  selector despite a legal [trailing comma](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#comma-separated-lists).
+* On retry or synchronization, derive the current piece from the
+  restored or recovery position. Preserve the [selected branch's
+  publication](CompilerState.md#retain-damage-without-publishing-it).
+  A damaged request can leave the next declaration readable without
+  contributing any binding. In `factory_continues`, the private
+  `probe_factory` can inspect a whole exception construction. Share the
+  pieces while keeping its cursor, draft and failure state independent
+  of the live request. Retiring the probe cannot retire those leaves.
+  The Boolean answers a lookahead question. It does not establish
+  that the complete source parses.
+* A malformed comment or quote can put the reported byte inside a
+  single piece. Keep its full extent and the [bad byte](#retain-the-written-bytes-first)
+  separately. Resuming from that position must respect the opaque
+  suffix. A hash or brace inside it cannot open a comment or end a
+  group.
+
+**Migration.** Have the lexer emit the trivia and full spelling bounds
+as it recognizes them. Replace rescans by access to that sequence at
+the existing reader boundaries, including direct lookahead. Keep
+typed links to the same leaves as containment, and move layout facts
+off duplicate written nodes as each caller changes. Compare [reader
+positions and leaf identity](../workloads/README.md#format-a-file)
+before retiring each adapter. This work introduces no prerequisite
+for independent self-hosting and leaves the seed translator's own
+syntax representation alone.
+
 ### Retain the written bytes first
 
 `lexical(read)` returns the revision and the first read-only
@@ -658,8 +734,8 @@ or cannot advance. Ordinary grammar recovery does not create that tail.
 
 A diagnostic can start inside a spelling. [Lexer.quoted](../compiler/Lexer.cod)
 moves `token.first` to the first malformed byte. Keep its one-byte site in
-`bad_byte`. To recover the raw opening, repeat `skip` only for `Malformed`
-at the original scan cursor and limit.
+`bad_byte`. The current adapter recovers the raw opening by repeating
+`skip` only for `Malformed` at the original scan cursor and limit.
 
 - An empty result locates the token start. Keep through `token.past`,
   including both quotes and both hashes in `"a#b`, byte `0xFF`, `c#d"`.

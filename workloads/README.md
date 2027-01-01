@@ -104,6 +104,21 @@ diagnostic and empty stdout. Also delay the second write until the
 first has drained on a blocking pipe and compare with the complete
 file. Repeat both failing deliveries with the [stdin command](../design/Parsing.md#deliver-a-formatted-document).
 
+**One written leaf.** Follow the [comma and retry example](../design/Parsing.md#use-piece-as-the-written-leaf)
+with the exact UTF-8 bytes `using "M" { x, # 界\r\n y, # }\n }`, where
+the escapes denote actual line endings. Check the two selector starts
+at 12 and 23 and the one written close at 31. Compare the session and
+scratch before and after each refresh. Change the first separator to
+`, ,` and append a routine. The failed request must supply no binding,
+the routine must survive and replay must retain all skipped bytes.
+Use the [factory probe](ffe/Payloads.cod) to check that the live
+cursor and committed children survive a private read. Repeat the
+[malformed comment and quote](ffe/Lexical.cod) contrasts after parse
+scratch retires. Today these checks establish sites and replay. As
+clients adopt the shared sequence, also compare the actual leaf reached
+through lexical order, containment and the typed role. Equal offsets
+alone would miss a duplicate.
+
 **One occurrence with two roles.** Compare the [two ways to read
 the tree](../design/Parsing.md#read-one-tree-in-source-order-and-by-grammatical-role)
 on `case n of { 0 -> {} ; 1 -> {} }` and the version with `; ;`.
