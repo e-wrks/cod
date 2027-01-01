@@ -33,10 +33,10 @@ func inspect(items:const CaseItems in N, source:const SourceBytes in N, misplace
     -> void ∀[const owner N] {
     case items.misplaced of {
         null -> { assert !misplaced }
-        ref action:const Statement in N -> {
+        ref item:const Statement in N -> {
             assert misplaced
-            assert named(source, action.first, action.past, "audit( 7 );")
-            case action.next of { null -> {}; _ -> { assert false } }
+            assert named(source, item.first, item.past, "audit( 7 );")
+            case item.next of { null -> {}; _ -> { assert false } }
         }
     }
     case items.first of {

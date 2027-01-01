@@ -2,7 +2,7 @@
 default {}
 
 using "cod/operators" (==)
-using "compiler/Concrete.cod" { Occurrence, Gap, Form, TokenKind, SumPart, matches }
+using "compiler/Concrete.cod" { Occurrence, Gap, Form, TokenKind, SumPart, ContractPart, matches }
 
 func number(item:const Occurrence in N) -> bool ∀[const owner N] {
     return item.kind == (Digits:TokenKind) || item.kind == (Decimal:TokenKind)
@@ -19,7 +19,13 @@ func after_word(item:const Occurrence in N) -> bool ∀[const owner N] {
 export func between(left:const Occurrence in N, right:const Occurrence in N)
     -> Gap ∀[const owner N] {
     if (left.declaration_marker && matches(right, "[")) return Adjacent:Gap
-    if (right.gap == (Blank:Gap) || right.gap == (Line:Gap)) return right.gap
+    # Wrap a parameter qualification as a unit. A line comment keeps its
+    # own gap and the mandatory break after it, even just after ∃.
+    val inside <- right.contract == (Inside:ContractPart) ||
+        right.contract == (Action:ContractPart) || right.contract == (Label:ContractPart)
+    if (!inside || right.form == (Comment:Form) || left.form == (Comment:Form)) {
+        if (right.gap == (Blank:Gap) || right.gap == (Line:Gap)) return right.gap
+    }
     if (right.declaration_marker) return Space:Gap
     if (right.sum == (Head:SumPart)) return Line:Gap
     if (right.sum == (Marker:SumPart)) return Space:Gap

@@ -1,0 +1,71 @@
+"""Reserve the written argument demand and the action name it qualifies."""
+default {}
+
+using "cod/operators" { (==), (<), (+) }
+using "compiler/Concrete.cod" { Occurrence, Gap, Form, ContractPart, Columns, Extent }
+using "./Spacing.cod" between
+
+# Keep the keyword and name together even after an intervening comment
+# forced the qualification onto several lines.
+func action_width(keyword:const Occurrence in N) -> Columns ∀[const owner N] {
+    val width <- keyword.extent.first
+    case keyword.next of {
+        null -> {}
+        ref label:const Occurrence in N -> {
+            if (label.contract == (Label:ContractPart)) {
+                val both <- (width:UInt64 + 1 + label.extent.first:UInt64):Columns
+                if (!(100:Columns < both)) return both
+            }
+        }
+    }
+    return width
+}
+
+# A demand contains names, a comma and a delivery arrow. The closing
+# bracket is its last child. The action keyword is the bracket's sibling.
+func prefix_width(opening:const Occurrence in N) -> Columns ∀[const owner N] {
+    val width <- 2:Columns
+    ref prior = opening
+    ptr cursor:const Occurrence in N = opening.children
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref part:const Occurrence in N -> {
+                if (part.form == (Comment:Form)) return width
+                if (between(prior, part) == (Space:Gap)) { width <- (width:UInt64 + 1):Columns }
+                width <- (width:UInt64 + part.extent.first:UInt64):Columns
+                prior = part
+                cursor = part.next
+            }
+        }
+    }
+    case opening.next of {
+        null -> {}
+        ref next:const Occurrence in N -> {
+            if (next.contract == (Action:ContractPart)) {
+                width <- (width:UInt64 + 1 + action_width(next):UInt64):Columns
+            }
+        }
+    }
+    return width
+}
+
+export func contract_width(item:const Occurrence in N) -> Columns ∀[const owner N] {
+    if (item.contract == (Action:ContractPart)) return action_width(item)
+    val width <- 2:Columns
+    if (item.contract == (Insert:ContractPart)) { width <- prefix_width(item) }
+    else {
+        case item.next of {
+            null -> { return 1:Columns }
+            ref next:const Occurrence in N -> {
+                if (next.form == (Comment:Form)) return 1:Columns
+                width <- prefix_width(next)
+            }
+        }
+    }
+    # When even the whole line is too short, keep ∃[ together and allow
+    # ordinary breaks within the list. A single overlong name still fails.
+    if (100:Columns < width) return 2:Columns
+    return width
+}

@@ -1,0 +1,142 @@
+"""Locate argument qualifications in the committed parameter lists of one revision."""
+default {}
+
+using "bytes" ByteOffset
+using "cod/operators" (==)
+using "pcl" ByteSpan
+using "./Syntax.cod" {
+    Unit, Routine, MethodGroup, Parameter, ArgumentDemand, HereInput, Knowhow, KnowhowOperation,
+    Statement, Block, InstallationSite, LocalMethod,
+}
+
+export enum ContractPart:UInt8 { Ordinary, Written, Insert, Inside, Action, Label }
+export array ContractParts[ByteOffset]:ContractPart
+
+# Two nested callbacks can bind the same spelling. Only the actual demand
+# specifies whether a marker occupies its site or the bracket starts there.
+func parameters(parts:ContractParts in N, ptr first:const Parameter in N)
+    -> void ∀[owner N] {
+    ptr cursor:const Parameter in N = first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref input:const Parameter in N -> {
+                case input.demand of {
+                    null -> {}
+                    ref demand:const ArgumentDemand in N -> {
+                        val site <- demand.quantifier
+                        for (i in site.first .. demand.extent.past) {
+                            parts[i] <- Inside:ContractPart
+                        }
+                        parts[site.first] <- if (site.first == site.past) { Insert:ContractPart }
+                            else { Written:ContractPart }
+                        case input.mode of {
+                            null -> { assert false }
+                            ref mode:const ByteSpan in N -> {
+                                parts[mode.first] <- Action:ContractPart
+                            }
+                        }
+                        parts[input.name.first] <- Label:ContractPart
+                    }
+                }
+                case input.callback of {
+                    null -> {}
+                    ref nested:const HereInput in N -> { parameters(parts, nested.inputs) }
+                }
+                cursor = input.next
+            }
+        }
+    }
+}
+
+# Follow ordinary statement lists and their explicit group and alternative
+# blocks. Installations in expression bodies, handlers and arms need other
+# entrances. Never infer a qualification from a bracket in those bodies.
+func installations(parts:ContractParts in N, ptr first:const Statement in N)
+    -> void ∀[owner N] {
+    ptr cursor:const Statement in N = first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref item:const Statement in N -> {
+                case item.installation of {
+                    null -> {}
+                    ref site:const InstallationSite in N -> {
+                        case site.signature of {
+                            null -> {}
+                            ref method:const LocalMethod in N -> {
+                                parameters(parts, method.parameters)
+                            }
+                        }
+                    }
+                }
+                case item.group of {
+                    null -> {}
+                    ref block:const Block in N -> { installations(parts, block.body) }
+                }
+                case item.alternative of {
+                    null -> {}
+                    ref block:const Block in N -> { installations(parts, block.body) }
+                }
+                cursor = item.next
+            }
+        }
+    }
+}
+
+func routines(parts:ContractParts in N, ptr first:const Routine in N) -> void ∀[owner N] {
+    ptr cursor:const Routine in N = first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref routine:const Routine in N -> {
+                parameters(parts, routine.parameters)
+                case routine.methods of {
+                    null -> {}
+                    ref ctor:const MethodGroup in N -> {
+                        parameters(parts, ctor.parameters)
+                        installations(parts, ctor.body.body)
+                    }
+                }
+                case routine.block of {
+                    null -> {}
+                    ref body:const Block in N -> { installations(parts, body.body) }
+                }
+                cursor = routine.next
+            }
+        }
+    }
+}
+
+func operations(parts:ContractParts in N, ptr first:const KnowhowOperation in N)
+    -> void ∀[owner N] {
+    ptr cursor:const KnowhowOperation in N = first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref op:const KnowhowOperation in N -> {
+                parameters(parts, op.parameters)
+                case op.block of {
+                    null -> {}
+                    ref body:const Block in N -> { installations(parts, body.body) }
+                }
+                cursor = op.next
+            }
+        }
+    }
+}
+
+export func mark_contracts(parts:ContractParts in N, unit:const Unit in N) -> void ∀[owner N] {
+    routines(parts, unit.first)
+    installations(parts, unit.statements)
+    ptr heads:const Knowhow in N = unit.heads
+    while (true) {
+        case heads of {
+            null -> { return }
+            ref head:const Knowhow in N -> {
+                operations(parts, head.operations)
+                heads = head.next
+            }
+        }
+    }
+}
