@@ -5,9 +5,9 @@ using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" matches
 using "bytes" { ByteOffset, ByteLength }
 using "cod/operators" (==)
-using "./../Syntax.cod" { Member, FieldMode, CaseArm, Receiver, CallbackLiteral, CallbackHead, Expression, ExpressionKind, Operation, Argument, Statement }
+using "./../Syntax.cod" { Member, FieldMode, CaseArm, Receiver, CallbackLiteral, CallbackHead, Expression, ExpressionKind, Operation, Argument, Statement, CallClause }
 using "./../Formation.cod" { SumCase, SumSchema, EffectRead, ExitInstallation, ViewInstallation, ViewSchema, Facility, ProductSlot, ArraySlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, SuppliedGroup, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
-using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { WordReference, ViewResult, RunePredicate, RuneType, HereType, RequiredProduct, NullableProduct, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
+using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { ParameterLoan, WordReference, ViewResult, RunePredicate, RuneType, HereType, RequiredProduct, NullableProduct, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
@@ -1305,7 +1305,107 @@ func word_place(arg:const CallInput in N) -> ptr const ValueSlot in N ∀[const 
     }
 }
 
-func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:const FormalInput in N, arg:const CallInput in N)
+# Both the labels and their values are spans in the calling revision.
+export data WrittenClause {
+    const ref source:const SourceBytes, const ref clause:const CallClause,
+}
+
+func labelled(item:const Argument in N, source:const SourceBytes in N, label:const SourceBytes in N)
+    -> bool ∀[const owner N] {
+    case item.label of {
+        null -> { return false }
+        ref site:const ByteSpan in N -> { return matches(label, source, site.first, site.past) }
+    }
+}
+
+# Labels belong to the candidate. Both values are names in the caller.
+# Selection and specialization must agree on their order.
+export func parameter_pair(here use(ref type_item:const Argument in N, ref owner_item:const Argument in N) -> bool,
+    source:const SourceBytes in N, ptr written:const CallClause in N,
+    ty:const SourceBytes in N, dest:const SourceBytes in N) -> bool ∀[const owner N] {
+    case written of {
+        null -> { return false }
+        ref clause:const CallClause in N -> {
+            case clause.items of {
+                null -> { return false }
+                ref a:const Argument in N -> {
+                    case a.next of {
+                        null -> { return false }
+                        ref b:const Argument in N -> {
+                            case b.next of { null -> {}; _ -> { return false } }
+                            if (labelled(a, source, ty) && labelled(b, source, dest)) return use(a, b)
+                            if (labelled(b, source, ty) && labelled(a, source, dest)) return use(b, a)
+                            return false
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# Formation tied each producer to its procedure's own generic pair.
+# Compare the caller's declared parameters with the written values.
+func forwards_pair(offered:const MethodType in N, source:const SourceBytes in N, a:const Argument in N,
+    b:const Argument in N, limited:bool) -> bool ∀[const owner N] {
+    return case offered of {
+        ParameterLoan { const ref ty = type_label, const ref dest = owner_label, val readonly <-, val nullable <-, } ->
+            !nullable && readonly == limited && matches(ty, source, a.value.first, a.value.past) &&
+                matches(dest, source, b.value.first, b.value.past)
+        _ -> false
+    }
+}
+
+func producer_relay(caller:const Application in N, written:const WrittenClause in N,
+    offered:const MethodType in N, needed:const MethodType in N) -> bool ∀[const owner N] {
+    case caller.substitution of { null -> { return false }; _ -> {} }
+    case needed of {
+        ParameterLoan { const ref product = type_label, const ref role = owner_label, val readonly <-, val nullable <-, } -> {
+            if (nullable) return false
+            return parameter_pair((a, b) => {{
+                return forwards_pair(offered, written.source, a, b, readonly)
+            }}, written.source, written.clause, product, role)
+        }
+        _ -> { return false }
+    }
+}
+
+func relay_matches(header:const MethodHeader in N, inputs:const CallInputs in N, caller:const Application in N,
+    offered:const BodySignature in N, body:const BodySignature in N, ptr written:const WrittenClause in N)
+    -> bool ∀[const owner N] {
+    case offered.first of {
+        null -> {
+            case body.first of { null -> {}; _ -> { return false } }
+            return case offered.result of {
+                VoidType -> case body.result of { VoidType -> true; _ -> false }
+                BoolType -> case body.result of { BoolType -> true; _ -> false }
+                ParameterLoan -> case written of {
+                    null -> false
+                    ref arguments:const WrittenClause in N -> producer_relay(caller, arguments, offered.result, body.result)
+                }
+                _ -> false
+            }
+        }
+        ref param:const FormalInput in N -> {
+            case body.first of {
+                null -> { return false }
+                ref needed:const FormalInput in N -> {
+                    case offered.result of {
+                        BoolType -> { return same_scalar(offered.result, body.result) && same_scalar(param.target, needed.target) }
+                        VoidType -> {
+                            case body.result of { VoidType -> {}; _ -> { return false } }
+                            return same_callback(header, inputs, caller, param, needed)
+                        }
+                        _ -> { return false }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:const FormalInput in N, arg:const CallInput in N,
+    ptr written:const WrittenClause in N)
     -> bool ∀[const owner N] {
     case slot.target of {
         WordReference -> {
@@ -1376,22 +1476,7 @@ func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:
                             case callback_signature(prior) of {
                                 null -> { return false }
                                 ref offered:const BodySignature in N -> {
-                                    case offered.first of {
-                                        null -> {
-                                            case body.first of { null -> {}; _ -> { return false } }
-                                            return case offered.result of {
-                                                VoidType -> case body.result of { VoidType -> true; _ -> false }
-                                                BoolType -> case body.result of { BoolType -> true; _ -> false }
-                                                _ -> false
-                                            }
-                                        }
-                                        ref param:const FormalInput in N -> {
-                                            case body.first of {
-                                                null -> { return false }
-                                                ref needed:const FormalInput in N -> { return same_callback(header, inputs, caller, param, needed) }
-                                            }
-                                        }
-                                    }
+                                    return relay_matches(header, inputs, caller, offered, body, written)
                                 }
                             }
                         }
@@ -1437,7 +1522,8 @@ func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:
     return true
 }
 
-func applicable(header:const MethodHeader in N, inputs:const CallInputs in N) -> bool ∀[const owner N] {
+func applicable(header:const MethodHeader in N, inputs:const CallInputs in N,
+    ptr written:const WrittenClause in N) -> bool ∀[const owner N] {
     ptr slots:const FormalInput in N = header.first
     ptr args:const CallInput in N = inputs.first
     while (true) {
@@ -1447,7 +1533,7 @@ func applicable(header:const MethodHeader in N, inputs:const CallInputs in N) ->
                 case args of {
                     null -> { return false }
                     ref arg:const CallInput in N -> {
-                        if (!accepts(header, inputs, slot, arg)) return false
+                        if (!accepts(header, inputs, slot, arg, written)) return false
                         args = arg.next
                     }
                 }
@@ -1528,8 +1614,8 @@ func choose_method(here matches_input(ref header:const MethodHeader in N) -> boo
     }
 }
 
-export func free_call(call:Application in N, methods:const FreeMethods in N) -> CallCheck ∀[owner N] {
-    return choose_method((header) => {{ return applicable(header, call.inputs) }}, (chosen, header) => {{
+export func free_call(call:Application in N, methods:const FreeMethods in N, ptr written:const WrittenClause in N) -> CallCheck ∀[owner N] {
+    return choose_method((header) => {{ return applicable(header, call.inputs, written) }}, (chosen, header) => {{
         receive(call.inputs, header)
         call.method = chosen
         return true
@@ -1571,7 +1657,7 @@ export func bind_function(call:Application in N, slot:const ValueSlot in N,
     case value.method.header of {
         null -> { return false }
         ref header:const MethodHeader in N -> {
-            if (!applicable(header, call.inputs)) return false
+            if (!applicable(header, call.inputs, null in N)) return false
             receive(call.inputs, header)
             call.function_slot = slot
             call.method = value.method
@@ -1599,7 +1685,7 @@ export func select_member(call:MemberCall in N, methods:const ReceiverMethods in
                     case method.header of {
                         null -> { return UnsupportedHeader:CallCheck }
                         ref header:const MethodHeader in N -> {
-                            if (applicable(header, call.inputs)) {
+                            if (applicable(header, call.inputs, null in N)) {
                                 case winner of { null -> { winner = method }; _ -> { multiple <- true } }
                             }
                         }
@@ -1712,14 +1798,14 @@ export func returns_status(call:const Application in N) -> bool ∀[const owner 
     }
 }
 
-export func select_call(call:Application in N) -> CallCheck ∀[owner N] {
+export func select_call(call:Application in N, ptr written:const WrittenClause in N) -> CallCheck ∀[owner N] {
     case call.callee of {
         null -> { return OutsideSubset:CallCheck }
-        ref use:const FreeUse in N -> { return select_free(call, use) }
+        ref use:const FreeUse in N -> { return select_free(call, use, written) }
     }
 }
 
-func select_free(call:Application in N, use:const FreeUse in N) -> CallCheck ∀[owner N] {
+func select_free(call:Application in N, use:const FreeUse in N, ptr written:const WrittenClause in N) -> CallCheck ∀[owner N] {
     if (use.role == (ProcedureBinding:FreeRole)) {
         call.form <- PendingSymbol:CallForm
         return Accepted:CallCheck
@@ -1746,6 +1832,6 @@ func select_free(call:Application in N, use:const FreeUse in N) -> CallCheck ∀
     }
     case use.methods of {
         null -> { return OutsideSubset:CallCheck }
-        ref methods:const FreeMethods in N -> { return free_call(call, methods) }
+        ref methods:const FreeMethods in N -> { return free_call(call, methods, written) }
     }
 }

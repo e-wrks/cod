@@ -160,7 +160,7 @@ func ordinary_inputs(ctx:Context in N, check:Checking in N, env:Environment in N
             case value.clause of {
                 null -> {}
                 _ -> {
-                    case required_call(ctx, check, env, value) of {
+                    case product_call(ctx, check, env, value, false) of {
                         null -> { return false }
                         ref call:const Application in N -> {
                             case call.destination of { null -> { return false }; _ -> {} }
@@ -226,13 +226,13 @@ func positional_call(ctx:Context in N, check:Checking in N, env:Environment in N
 
 # A required result can go directly to a parameter or a return.
 # Both uses evaluate the call once without a local declaration.
-func required_call(ctx:Context in N, check:Checking in N, env:Environment in N, expr:const Expression in N)
+func product_call(ctx:Context in N, check:Checking in N, env:Environment in N, expr:const Expression in N, allow_absence:bool)
     -> ptr const Application in N ∀[owner N] {
     if (!ordinary_call(ctx, check, env, expr)) return null in N
     case check.last_call of {
         null -> { return null in N }
         ref call:const Application in N -> {
-            case product_result(ctx, call, false) of { null -> { return null in N }; _ -> { return call } }
+            case product_result(ctx, call, allow_absence) of { null -> { return null in N }; _ -> { return call } }
         }
     }
 }
@@ -360,7 +360,7 @@ func assign_call(ctx:Context in N, check:Checking in N, env:Environment in N,
     case field_owner(env, dest.owner_input) of {
         null -> { return false }
         ref grant:const CallInput in N -> {
-            case required_call(ctx, check, env, expr) of {
+            case product_call(ctx, check, env, expr, false) of {
                 null -> { return false }
                 ref call:const Application in N -> {
                     case selected_result(call) of {
@@ -997,6 +997,24 @@ func returns_under(ctx:const Context in N, call:const Application in N, role:con
     }
 }
 
+# A borrowed pair can carry absence back under the same parameter.
+# Compare the actual grant as well as the role written in this body.
+func forwards_borrow(ctx:const Context in N, call:const Application in N, key:const DefinitionKey in N, limited:bool)
+    -> bool ∀[const owner N] {
+    case ctx.result of { NullableProduct -> {}; _ -> { return false } }
+    case call.substitution of {
+        null -> { return false }
+        ref actual:const Substitution in N -> {
+            if (ctx.facts.borrowed is not actual.owner_input) return false
+            const ref word = actual.owner_argument.value
+            return case receiving_role(ctx.result, key, limited) of {
+                null -> false
+                ref site:const ByteSpan in N -> same_word(ctx.source, word.first, word.past, site.first, site.past)
+            }
+        }
+    }
+}
+
 func forwarded_return(ctx:Context in N, check:Checking in N, env:Environment in N,
     expr:const Expression in N) -> bool ∀[owner N] {
     if (expr.kind == (Field:ExpressionKind) || expr.kind == (Name:ExpressionKind)) {
@@ -1006,7 +1024,7 @@ func forwarded_return(ctx:Context in N, check:Checking in N, env:Environment in 
         }
     }
     if (expr.kind != (Call:ExpressionKind)) return false
-    case required_call(ctx, check, env, expr) of {
+    case product_call(ctx, check, env, expr, true) of {
         null -> { return false }
         ref call:const Application in N -> {
             case selected_result(call) of {
@@ -1018,6 +1036,9 @@ func forwarded_return(ctx:Context in N, check:Checking in N, env:Environment in 
                                 null -> false
                                 ref site:const ByteSpan in N -> returns_under(ctx, call, role, site)
                             }
+                        }
+                        NullableProduct { const ref key = product, val readonly <-, } -> {
+                            return forwards_borrow(ctx, call, key, readonly)
                         }
                         _ -> { return false }
                     }
