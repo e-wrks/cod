@@ -133,6 +133,16 @@ def cases(command, path):
             result = invoke(command, path)
             assert result.returncode == 1 and not result.stdout and missing in result.stderr, result
 
+    # Keep the separator before a negative head and the fallback's own
+    # terminator. The test inside the conditional belongs to the result.
+    direct = "0 -> ({{ %s }}); -1 -> 7; _ -> throw;"
+    formatted = "    0 -> ({{ " + marked + " }});\n    -1 -> 7\n    _ -> throw;"
+    for method in (local, marked):
+        check(direct % method, formatted)
+        check("0 | ok -> if ({{ " + method + " }}) { 7 } else { 8 }; _ -> throw;",
+              "    0 | ok -> if ({{ " + marked + " }}) { 7 } else { 8 }\n    _ -> throw;")
+    preview("audit(  7  ); " + direct % local, "    audit(  7  );\n" + formatted)
+
     verbatim = "audit(  case y of { true -> { effect @g([arg P,A->P]action k:[P->B]in G)->B{} } }  );"
     preview(verbatim + " ; true -> { " + local + " }",
             "    " + verbatim + "\n    ; true -> { " + marked + " }")
@@ -332,6 +342,7 @@ def contracts(command, path):
                      "val a <- make Box({{ %s }}, 7, {{ %s }} -> y)",
                      "val a <- make Box { {{ %s }}, 7, {{ %s }} }",
                      "val b <- make Box { x <- {{ %s }}; y = { %s }; }",
+                     "val a <- case {{ %s }} of { 0 -> ({{ %s }}); _ -> { %s } }",
                      "return { if ({{ %s }}) {{ %s }} else {{{ %s }}} -> x }",
                      "val a <- make B { x <- if (p) { {{ %s }} } else { { %s } } }",
                      "init target(() => {{ %s }}, 7) {{ %s }}",
@@ -389,6 +400,9 @@ def contracts(command, path):
                            ("val a <- if (ok) { {{ " + bare + " }} }", b'expected "else"'),
                            ("val a <- if ({{ " + bare + " }}) { 7 } else { }",
                             b'expected label "expression"'),
+                           ("val a <- case n of { _ -> ({{ " + bare + " }} }", b'expected ")"'),
+                           ("val a <- case n of { 0 -> ({{ " + bare + " }}); _ -> }",
+                            b'expected label "case result"'),
                            ("return { 7 }", b'expected "->"'),
                            ("return {{ " + bare + " } -> x, a -> }", b'expected label "identifier"'),
                            ("return {{ " + bare + " }", b"unexpected end of input"),

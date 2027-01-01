@@ -70,7 +70,8 @@ func child_contracts(parts:ContractParts in N, value:const Expression in N) -> v
     }
 }
 
-func value_contracts(parts:ContractParts in N, value:const Expression in N) -> void ∀[owner N] {
+export func value_contracts(parts:ContractParts in N, value:const Expression in N)
+    -> void ∀[owner N] {
     case value.kind of {
         Group -> { child_contracts(parts, value) }
         # ConcreteCases visits arm bodies from the committed sites.
