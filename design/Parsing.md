@@ -51,7 +51,8 @@ comment. Exact reconstruction keeps both kinds.
 receives just the tree. It obtains spellings and locations through tree
 operations. The parse run can retire before either operation. The CLI
 withholds output on syntax failure. An [in-memory caller](#format-safe-parts-of-a-damaged-revision)
-can format around one isolated missing initializer or assignment source.
+can format around one isolated missing initializer, assignment source
+or transfer source.
 
 Follow CoD v0.13.1 [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision),
 [adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces)
@@ -496,7 +497,7 @@ committed unit and projected calls. A missing type in `(x:)` has a colon
 and an empty site before `)`. With no colon there is no annotation.
 The caller's diagnostic builder outlives the parse session. Today the
 reader builds delimiter lists only for intact syntax, including the
-two sides of a [protected binding](#format-safe-parts-of-a-damaged-revision).
+two sides of a [protected statement](#format-safe-parts-of-a-damaged-revision).
 [Byte replay](#retain-the-written-bytes-first) also works on truncated
 or malformed input. A damaged read needs [syntax highlighting](#highlight-a-damaged-revision)
 even when there is no safe layout.
@@ -653,8 +654,8 @@ changing the statement extent. In `val count <- 7;` the integer has
 a nonempty site. In `count = ;` the assignment has a `MissingSource`.
 All three semicolons retain their own written sites.
 
-**Current protection.** [protected_binding(read)](../compiler/Concrete.cod)
-returns an optional [fragment](../compiler/ConcreteProtection.cod) for
+**Current protection.** [protected_statement(read)](../compiler/Concrete.cod)
+returns an optional [ProtectedStatement](../compiler/ConcreteProtection.cod) for
 one committed module-level statement. It keeps the statement, missing
 child, detached diagnostic, protected span, exact bytes and next lexical
 piece together. The read stays `Damaged`. The CLI still withholds output.
@@ -668,15 +669,23 @@ and structured expectation together.
 | --- | --- | --- | --- | --- |
 | `val count <- ;` | `ValueBinding` | `MissingInitializer` | `initializer` | Yes |
 | `count = ;` | `ReferenceAssignment` | `MissingSource` | `assignment source` | Yes |
-| `count <- ;` | `ValueTransfer` | `MissingSource` | `transfer source` | No |
+| `count <- ;` or `count <-:+ ;` | `ValueTransfer` | `MissingSource` | `transfer source` | Yes |
 | `ref count = ;` | `ReferenceBinding` | `MissingInitializer` | `initializer` | No |
 
 For [reference assignment](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#reference-assignment-and-swap),
 the [parser](../compiler/Parser.cod) retains the destination and the
 written `=` on `Statement.transfer`. Match that marker at its exact site.
-A transfer has a different marker even though the missing child has the
-same kind. A reference declaration has a lexical `=` and a binding name
-without a transfer. Leave the destination's admissibility to checking.
+A reference declaration has a lexical `=` and a binding name without a
+transfer. Leave the destination's admissibility to checking.
+
+For [value transfer](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#symbolic-tokens-and-operations),
+use [value_transfer](../compiler/Spelling.cod) on the entire retained
+marker, as the [production reader](../compiler/grammar/heads/Names.cod)
+does. It accepts `<-`, `<-:+`, `<-:-`, `<-:*`, `<-:/` and `<-:%`. In
+`count <-:++ ;` the longer operator leaves a missing operand. In
+`count <-:+` followed by `# 界 = <-:%`, a line break and `;`, the
+transfer still lacks its source. Neither spelling inside the comment
+changes its operation.
 
 Keep the finding with [retain_diagnostic](../bundled/pcl/DiagnosticStorage.cod)
 before the parse session and its expectation list retire.
@@ -698,8 +707,9 @@ cases and retain the [lexical sequence](#retain-the-written-bytes-first)
 and diagnostics.
 
 **In-memory layout.** [protected_layout(read)](../compiler/Concrete.cod)
-offers two root lists around the isolated statement. Stop before the
-first protected gap and resume at the first written token of the next
+offers two root lists around the isolated statement. `ProtectedLayout.fragment`
+keeps that statement and its bytes. Stop before the first protected gap
+and resume at the first written token of the next
 committed item. Keep the head of the committed case lists until this
 decision. Then follow `CaseSite.prior` and mark the same case and argument
 sites as on an ordinary read. Mark sums on each list independently.

@@ -14,7 +14,7 @@ using "./SourcePosition.cod" source_lines
 using "./Lexer.cod" { TokenKind, Lexeme, spells }
 using "./Spelling.cod" { named, copy_bytes }
 using "./ConcreteLexical.cod" { Piece, PieceRole, lexical_pieces }
-using "./ConcreteProtection.cod" { ProtectedBinding, protect_binding }
+using "./ConcreteProtection.cod" { ProtectedStatement, protect_statement }
 using "./TokenReader.cod" new_lexeme
 using "./Parser.cod" { collect_sites, new_unit, CaseSite }
 using "pcl/Diagnostics.cod" diagnostic_scratch
@@ -33,7 +33,7 @@ using "./Grouping.cod" { Chain, Arguments, visit_suffixes }
 export TokenKind
 export Piece
 export PieceRole
-export ProtectedBinding
+export ProtectedStatement
 export CasePart
 export ContractPart
 export type Columns =: UInt64
@@ -123,10 +123,10 @@ export data ConcreteTree {
     const ref snapshot:const Snapshot, trailing:ByteSpan,
 }
 
-# These two root lists end and start at the edges of the binding's
+# These two root lists end and start at the edges of the statement's
 # own gaps. The suffix inherits any indentation after the last LF.
 export data ProtectedLayout {
-    revision:RevisionId, const ref binding:const ProtectedBinding,
+    revision:RevisionId, const ref fragment:const ProtectedStatement,
     const ref prefix:const Occurrence, const ref suffix:const Occurrence, column:Columns,
 }
 
@@ -134,7 +134,7 @@ export data ProtectedLayout {
 # must retain written and rejected bytes as well as missing roles.
 # Keep separate gaps even when two missing closers share one byte offset.
 export data PartialTree {
-    ptr protected_binding:const ProtectedBinding, ptr layout:const ProtectedLayout,
+    ptr protected_statement:const ProtectedStatement, ptr layout:const ProtectedLayout,
     revision:RevisionId, const ref syntax:const Unit, ptr calls:const CallSite,
     const ref snapshot:const Snapshot,
 }
@@ -161,10 +161,10 @@ export func brackets(read:const ConcreteRead in N) -> ptr const BracketSite in N
     return snapshot.brackets
 }
 
-export func protected_binding(read:const ConcreteRead in N)
-    -> ptr const ProtectedBinding in N ∀[const owner N] {
+export func protected_statement(read:const ConcreteRead in N)
+    -> ptr const ProtectedStatement in N ∀[const owner N] {
     case read of {
-        Damaged { const ref parsed = partial } -> { return parsed.protected_binding }
+        Damaged { const ref parsed = partial } -> { return parsed.protected_statement }
         _ -> { return null in N }
     }
 }
@@ -521,7 +521,7 @@ func mark_cases(snapshot:const Snapshot in N, parts:Parts in N, boundaries:Bound
 # The committed neighbors bound two intact lists at module depth.
 # Neither sequence consumes the fragment or either of its gaps.
 func split_layout(cursor:Cursor in N, token:Lexeme in L, unit:const Unit in N,
-    kept:const ProtectedBinding in N) -> ptr const ProtectedLayout in N ∀[owner N, const owner L] {
+    kept:const ProtectedStatement in N) -> ptr const ProtectedLayout in N ∀[owner N, const owner L] {
     cursor.limit <- kept.site.first
     case sequence(cursor, token) of {
         null -> { return null in N }
@@ -538,7 +538,7 @@ func split_layout(cursor:Cursor in N, token:Lexeme in L, unit:const Unit in N,
                     mark_sums(unit, right)
                     const ref extent = measure(kept.bytes, 0:ByteOffset, kept.bytes.size)
                     return make ProtectedLayout in N {
-                        revision <- cursor.snapshot.lexical.revision; binding = kept
+                        revision <- cursor.snapshot.lexical.revision; fragment = kept
                         prefix = left; suffix = right; column <- extent.last
                     }
                 }
@@ -577,18 +577,18 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
             opening <- opening; close = close; next = snapshot.brackets
         }
     }, snapshot.chains)
-    ptr binding:const ProtectedBinding in N = null
+    ptr fragment:const ProtectedStatement in N = null
     if (reports.size != 0) {
         reports.visit() (issue) => {
             if (reports.size == 1 && completed(run.session, source)) {
-                binding = protect_binding(unit, written.first, source, issue)
+                fragment = protect_statement(unit, written.first, source, issue)
             }
             val rendered <- render_diagnostic(errors, issue, source, lines)
             assert rendered
         }
     }
     val ordinary <- intact(run.session, source, cases)
-    val isolated <- case binding of { null -> false; _ -> true }
+    val isolated <- case fragment of { null -> false; _ -> true }
     if (ordinary || isolated) {
         mark_cases(snapshot, parts, boundaries, contracts)
         mark_contracts(contracts, unit)
@@ -601,14 +601,14 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
     const ref token = new_lexeme() where [here -> L]
     if (!ordinary) {
         ptr layout:const ProtectedLayout in N = null
-        case binding of {
+        case fragment of {
             null -> {}
-            ref fragment:const ProtectedBinding in N -> {
-                layout = split_layout(cursor, token, unit, fragment)
+            ref selected:const ProtectedStatement in N -> {
+                layout = split_layout(cursor, token, unit, selected)
             }
         }
         const ref partial = make PartialTree in N {
-            protected_binding = binding; layout = layout
+            protected_statement = fragment; layout = layout
             revision <- revision; syntax = unit; calls = calls.first; snapshot = snapshot
         }
         return make Damaged in N { partial = partial }
