@@ -3330,21 +3330,25 @@ func received_record(graph:Functions in G, facts:const Computation in N, loan:co
     return fixed_read(graph, loan.declaration)
 }
 
+func local_record(facts:const Computation in N, build:const RecordBuild in N) -> bool ∀[const owner N] {
+    case build.declaration.value of {
+        null -> { return false }
+        ref expr:const Expression in N -> {
+            return case fact(facts, expr) of {
+                null -> false
+                ref value:const CheckedValue in N -> value.record is build
+            }
+        }
+    }
+}
+
 func received_input(graph:Functions in G, facts:const Computation in N, arg:const CallInput in N)
     -> ptr Term in G ∀[owner G, const owner N] {
     case arg.record of {
         null -> {}
         ref build:const RecordBuild in N -> {
             case result_binder(graph) of { null -> {}; _ -> { return null in G } }
-            case build.declaration.value of {
-                null -> { return null in G }
-                ref expr:const Expression in N -> {
-                    case fact(facts, expr) of {
-                        null -> { return null in G }
-                        ref value:const CheckedValue in N -> { if (value.record is not build) return null in G }
-                    }
-                }
-            }
+            if (!local_record(facts, build)) return null in G
             return fixed_read(graph, build.declaration)
         }
     }
@@ -3466,6 +3470,85 @@ func save_fixed(graph:Functions in G, result:Term in G, item:const Statement in 
     }
 }
 
+# A nested element can close over a list made in this producer.
+# Copy the selected supplier inputs by position, then take the list
+# from its declaration here, not from an enclosing environment.
+func nested_record(graph:Functions in G, facts:const Computation in N, outer:const CallInput in N, inner:const CallInput in N)
+    -> ptr Term in G ∀[owner G, const owner N] {
+    if (inner.supplier is not outer.supplier || captures_result(inner)) return null in G
+    case inner.captured of {
+        null -> { return null in G }
+        ref saved:const CapturedSlots in N -> {
+            case saved.invocation of {
+                null -> { return null in G }
+                ref active:const BodyInvocation in N -> {
+                    if (active.input is not outer) return null in G
+                    case active.scope of {
+                        null -> { return null in G }
+                        ref scope:const Actions in N -> { if (scope.facts is not facts) return null in G }
+                    }
+                }
+            }
+            case saved.borrowed of { null -> {}; _ -> { return null in G } }
+            case saved.loan of { null -> {}; _ -> { return null in G } }
+            case saved.records of {
+                null -> { return null in G }
+                ref record:const RecordBuild in N -> {
+                    case record.previous of { null -> {}; _ -> { return null in G } }
+                    if (!local_record(facts, record)) return null in G
+                }
+            }
+            ptr slots:const ValueSlot in N = saved.slots
+            while (true) {
+                case slots of {
+                    null -> { return supply_record(graph, facts, inner) }
+                    ref slot:const ValueSlot in N -> {
+                        if (uses_local(inner, slot)) return null in G
+                        slots = slot.next
+                    }
+                }
+            }
+        }
+    }
+    return null in G
+}
+
+# Keep the incoming index separate from the new position. In a
+# nested list the outer producer also received a result controller.
+func supplied_input(graph:Functions in G, facts:const Computation in N, arg:const CallInput in N)
+    -> ptr Term in G ∀[owner G, const owner N] {
+    case facts.supply of {
+        null -> {}
+        ref outer:const CallInput in N -> {
+            val prior <- supply_position(outer, arg, null in N, null in N, null in N)
+            if (prior == 0:ComponentIndex) return null in G
+            const ref copy = operation(graph, ReadCapture:ValueAction)
+            copy.magnitude <- (prior - 1:ComponentIndex):UInt64
+            return copy
+        }
+    }
+    case formal(facts, arg) of {
+        null -> { return null in G }
+        ref slot:const ValueSlot in N -> {
+            if (copied_product(slot)) return null in G
+            const ref read = slot_read(graph, slot.binder.first)
+            case slot.target of {
+                ViewResult -> { read.operation_kind <- RelayView:ValueAction }
+                HereType -> {
+                    if (!supplied(arg)) return null in G
+                    read.operation_kind <- RelayGroup:ValueAction
+                }
+                BoolType -> { if (slot.writable) return null in G }
+                RuneType -> { if (slot.writable) return null in G }
+                EnumType -> { if (slot.writable) return null in G }
+                StringType -> { read.counted <- true }
+                _ -> { read.managed <- true }
+            }
+            return read
+        }
+    }
+}
+
 func supply_record(graph:Functions in G, facts:const Computation in N, supply:const CallInput in N)
     -> ptr Term in G ∀[owner G, const owner N] {
     const ref result = operation(graph, BuildSupply:ValueAction)
@@ -3501,23 +3584,9 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
             ref arg:const CallInput in N -> {
                 val position <- supply_position(supply, arg, null in N, null in N, null in N)
                 if (position != 0:ComponentIndex) {
-                    case formal(facts, arg) of {
+                    case supplied_input(graph, facts, arg) of {
                         null -> { return null in G }
-                        ref slot:const ValueSlot in N -> {
-                            if (copied_product(slot)) return null in G
-                            const ref read = slot_read(graph, slot.binder.first)
-                            case slot.target of {
-                                ViewResult -> { read.operation_kind <- RelayView:ValueAction }
-                                HereType -> {
-                                    if (!supplied(arg)) return null in G
-                                    read.operation_kind <- RelayGroup:ValueAction
-                                }
-                                BoolType -> { if (slot.writable) return null in G }
-                                RuneType -> { if (slot.writable) return null in G }
-                                EnumType -> { if (slot.writable) return null in G }
-                                StringType -> { read.counted <- true }
-                                _ -> { read.managed <- true }
-                            }
+                        ref read:Term in G -> {
                             result.magnitude <- position:UInt64
                             read.component <- position - 1:ComponentIndex
                             read.next = result.first
@@ -3722,7 +3791,7 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
                 case facts.supply of {
                     null -> { return supply_record(graph, facts, arg) }
                     ref outer:const CallInput in N -> {
-                        if (!shares_supply(outer, arg)) return null in G
+                        if (!shares_supply(outer, arg)) return nested_record(graph, facts, outer, arg)
                         return operation(graph, SupplyGroup:ValueAction)
                     }
                 }
