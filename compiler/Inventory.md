@@ -13,6 +13,52 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Return the end of a nested call
+
+In `init slot() { g() { h() }; k() }` the [initializer](Parser.cod#L1341)
+and each [call suffix](Parser.cod#L763) ask [attachments](Parser.cod#L692)
+where they end. The answer can move past the input parentheses. Each
+invocation starts with its own close, then returns its own last byte
+boundary. Reusing the outer close would change even the bare `k()`.
+
+Under [CoD v0.13.1, Units and nominal scalar domains](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#units-and-nominal-scalar-domains),
+a shared word representation does not establish the result type.
+[Reentry](checking/Bodies.cod#L449) compares the defining key of the
+`ByteOffset` result via [same_scalar](checking/Calls.cod#L1092).
+[Preparation](Values.cod#L946) uses the checked ancestor and the
+current call's arguments. The path, installation and exit checks
+are unchanged.
+
+At [e33fcecb](https://github.com/e-wrks/cod/commit/e33fcecb96b601df728572ba4d48959742f5bb30)
+a private 128-source observer entered the shortened primary directly
+at `init` under the installed reader. It retained the original init
+branch and attachments, with a shortened statement reader inside the
+groups. In a separately counted copy of `20e994ec` at packaged
+`-O0`, primary entered the same target once and call_suffix called
+back into it three times per width. This held both with and without
+a UTF-8 comment after `k()`. Only the outer body end moved. In
+`d216ac8c`, returning the close instead shortened the enclosing
+expressions while preserving the group bounds. The two uninstrumented
+modules passed 3,264 comparisons at packaged `-O0` and `-O2`, including
+shared and separate storage, moving growth and each failed reserve.
+
+Entering through the statement instead also exercised a following
+field and a return. In `return init target() { g() { h() }; k() }.field ;`
+the initializer ends at 41 and the field at 47. The two short versions
+`82559294` and `310f366e` passed 10,944 comparisons at both levels.
+The wider statement selection `f3e65f5c` passed 2,736 at `-O0`.
+These are span and cleanup checks. Fresh calls suffice on these inputs.
+
+Restoring both the complete statement and primary in this observer
+stopped at 203 without output on the [exception cause](Parser.cod#L1857)
+inside the [generator](Parser.cod#L3314). Intact collection stopped
+at 184. The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `40a5d30c` and cod `3aa8a6eb` at packaged `-O2`. Both
+read 137 sources including 24 pcl files to EOF (2,333,361 and
+2,333,343 bytes respectively), returned 1 pending preparation and
+produced no successor. The [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+passed at both widths.
+
 ### Preserve the owner of nested action contracts
 
 An [action contract](grammar/signatures/actions/Action.cod#L62)
