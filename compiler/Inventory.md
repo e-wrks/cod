@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Read the required capacity list
+
+At [ceb48ce9](https://github.com/e-wrks/cod/tree/ceb48ce90ba34dac8b9fb8bcd97fae945ac9ca39),
+[make_exception](Parser.cod#L1940) runs through [the cause](#return-the-selected-cause),
+[fresh_region](Parser.cod#L1873) and [exception_fields](Parser.cod#L1930)
+in the shortened primary. In `make exception E() in region ()`,
+RequireFirst gives one missing argument at 30, one “exception capacity”
+finding and options [29,31). In
+`make exception E() in region (, a -> capacity, b -> capacity,)`,
+the gap leaves the flag clear for a. The second written value at 47
+gets the duplicate diagnostic. Three entries remain in order and
+the options end at 62. The trailing comma adds no fourth argument.
+
+[Check the trailing group](checking/Sequence.cod#L1397) with its
+selected member. Reader.commas returns a Boolean. Discard it only
+after the call runs, preserving the receiver and the supplied rule's
+effects and departures. The free procedure prefix keeps its own
+limit. Continue through [local values](checking/Sequence.cod#L1457)
+in supplied bodies, including the arrow and label after the guards.
+See CoD v0.13.1 [member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#member-selection-and-receiver-access)
+and [normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+
+The 128-source observer passed 55,008 comparisons at packaged
+`-O0` and `-O2` across matching widths. They covered shared and
+separate input, moving growth, each reservation failure, missing
+inputs, labels and initializers, and two field markers. Controls
+admitted an empty list or kept the flag clear while swapping the
+keyword and region name. In [Revision](Revision.cod#L142) checking
+also passed usable and public_bindings and reached the pointer
+declaration after the bundle. This measures checking separately
+from execution. The surrounding declaration path and primary
+remain shortened, postfix is a stop and intact collect withheld
+output. Runtime exception handling is separate.
+
+With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `bcb6c8ef` and cod `b6b7d8cb` read all 137
+sources including 24 pcl through EOF, 2,275,067 and 2,275,049 bytes.
+Both stopped at preparation with status 1.
+
 ### Return the selected cause
 
 At [ce45ec2f](https://github.com/e-wrks/cod/tree/ce45ec2fc41d2a9a676b7687e3c9f65765762cc3),
