@@ -175,6 +175,7 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
             null -> { more <- false }
             ref item:const Term in G -> {
                 if (item.operation_kind != (RelayGroup:ValueAction) && item.operation_kind != (RelayView:ValueAction) &&
+                    item.operation_kind != (PassBuilder:ValueAction) && item.operation_kind != (RelayBuilder:ValueAction) &&
                     item.operation_kind != (PassSlot:ValueAction) && item.operation_kind != (SupplyGroup:ValueAction)) { evaluate(out, item) }
                 cursor = item.next
             }
@@ -193,8 +194,8 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
     if (append) { tag(out, "  %ok", id) }
     else { tag(out, "  %answer", id) }
     case expr.operation_kind of {
-        AppendString -> { out.append(" = call i1 @append(ptr %scratch, ") }
-        AppendRange -> { out.append(" = call %Scalar @append_span(ptr %scratch, ") }
+        AppendString -> { out.append(" = call i1 @append(") }
+        AppendRange -> { out.append(" = call %Scalar @append_span(") }
         DecodeRune -> {
             numbered(out, " = call %Scalar @decode(ptr %slot", expr.binder)
             out.append(", ")
@@ -247,6 +248,8 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
             null -> { more <- false }
             ref item:const Term in G -> {
                 case item.operation_kind of {
+                    PassBuilder -> { out.append("ptr %scratch") }
+                    RelayBuilder -> { numbered(out, "ptr %builder", item.binder) }
                     PassSlot -> { numbered(out, "ptr %slot", item.binder) }
                     SupplyGroup -> { out.append("ptr %environment") }
                     RelayGroup -> { numbered(out, "ptr %supply", item.binder) }
@@ -1337,6 +1340,7 @@ func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> 
                     if (!item.parameter) return;
                     if (comma) { out.append(", ") }
                     case item.passing of {
+                        BuilderSlot -> { numbered(out, "ptr %builder", name) }
                         WordSlot -> { numbered(out, "ptr %slot", name) }
                         GroupSlot -> { numbered(out, "ptr %supply", name) }
                         ViewSlot -> { numbered(out, "ptr %view", name) }
@@ -1444,6 +1448,24 @@ func drain(out:StringBuilder in O, finished:bool, fn:const Function in G) -> voi
     out.append(if (plain) { "  ret %Plain %pending\n}\n" } else { "  ret %Scalar %pending\n}\n" })
 }
 
+# A borrower can append a span even when no prepared function
+# owns the builder. The file read supplies the messages controller.
+func uses_builder(fn:const Function in G) -> bool ∀[const owner G] {
+    if (fn.storage == (BuilderStorage:StorageUse) || fn.storage == (BuilderAndText:StorageUse)) return true
+    ptr cursor:const Slot in G = fn.slots
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref slot:const Slot in G -> {
+                if (!slot.parameter) return false
+                if (slot.passing == (BuilderSlot:Passing)) return true
+                cursor = slot.next
+            }
+        }
+    }
+    return false
+}
+
 export func functions(out:StringBuilder in O, graph:const Functions in G) -> void ∀[owner O, const owner G] {
     ptr cursor:const Function in G = graph.first
     case cursor of { null -> { return }; _ -> {} }
@@ -1462,7 +1484,7 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
             null -> { return }
             ref fn:const Function in G -> {
                 if (fn.storage == (LexicalStorage:StorageUse) && !emitted) { open_scratch(out) emitted <- true }
-                if ((fn.storage == (BuilderStorage:StorageUse) || fn.storage == (BuilderAndText:StorageUse)) && !span) { span_append(out) span <- true }
+                if (!span && uses_builder(fn)) { span_append(out) span <- true }
                 val plain <- fn.result == (ImmediateResult:ResultForm)
                 if (plain) { tag(out, "define internal %Plain @fn", fn.id) }
                 else { tag(out, "define internal %Scalar @fn", fn.id) }

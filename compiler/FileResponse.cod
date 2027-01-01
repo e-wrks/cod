@@ -315,7 +315,12 @@ func operand(caller:const Application in N, loads:const ArgumentLoad in G, arg:c
     slot:const Slot in G, input:const ArrayMatch in N, sources:const RecordBuild in N,
     reached:const RecordBuild in N, messages:const Workspace in N)
     -> ptr const Operand in G ∀[owner G, const owner N] {
-    if (!slot.parameter || slot.passing != (OrdinarySlot:Passing) || slot.pair) return null in G
+    if (!slot.parameter || slot.pair) return null in G
+    if (arg.form == (BuilderLoan:InputForm)) {
+        if (slot.passing != (BuilderSlot:Passing) || arg.workspace is not messages) return null in G
+        return make MessagesInput in G {}
+    }
+    if (slot.passing != (OrdinarySlot:Passing)) return null in G
     if (arg.form == (EnumLiteral:InputForm)) {
         if (slot.managed || slot.counted) return null in G
         return make RoleInput in G { bits <- arg.magnitude:RoleBits }
@@ -344,9 +349,6 @@ func operand(caller:const Application in N, loads:const ArgumentLoad in G, arg:c
         RecordLoan -> {
             if (arg.record is sources) return make SourcesInput in G {}
             if (arg.record is reached) return make ReachedInput in G {}
-        }
-        BuilderLoan -> {
-            if (arg.workspace is messages) return make MessagesInput in G {}
         }
         _ -> {}
     }
