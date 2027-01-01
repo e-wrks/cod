@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Report gaps in their own argument list
+
+In `throw E(,f(,x)) ;` the [constructor](Parser.cod#L2981) enters
+[call_argument](Parser.cod#L563) and the [nested call](Parser.cod#L725)
+enters it again. Each invocation answers whether its own caller needs
+to report gaps. The inner list reports the comma at byte 11 before
+the outer one reports byte 8. The semicolon remains current.
+
+The [recursive check](checking/Bodies.cod#L405) accepts a Boolean
+answer from an ordinary ancestor after checking the selected body,
+both result types, the ordered inputs and the path between invocations.
+[Preparation](Values.cod#L922) uses the same ancestor lookup as for
+a required loan. Each call still evaluates its own arguments and
+updates the flag in its own supplying scope. See CoD v0.13.1
+[Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+At [671ae36c](https://github.com/e-wrks/cod/commit/671ae36c9defdb10154a0ce1b01c52853960b926)
+a private 128-source observer entered `read_statement(FunctionBody)`
+with a shorter entry, primary and statement, keeping the positional
+exception path. This stopped at 203 before the change. The emitted
+reader (`7b4163ba`) and two variants answering true on a comma only
+at the constructor (`e27a9bac`) or only in the nested call (`ad47ecfc`)
+passed 14,496 comparisons at packaged `-O0` and `-O2`. They covered
+matching narrow and wide layouts, shared and separate source storage,
+movement and each failed reservation. A 76-source seed client checked
+five original statements independently.
+
+Restoring the throw, transfer and payload paths (`a540e044`) passed
+2,576 comparisons at `-O0`. Adding the handler paths (`b08ae210`)
+passed those and 1,600 handler comparisons. These checks cover parsing only.
+Intact collect still stopped at 184.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `f34a9e23` and cod `371cf7eb` at `-O2`. Both read 137 sources
+including 24 pcl files to EOF, 2,316,216 and 2,316,198 bytes respectively.
+Both stopped at preparation with status 1.
+
+
 ### Keep the first catch clause
 
 `defer catch (e:const E) {}` has no group. In `defer {} catch (e:const E) {}`
