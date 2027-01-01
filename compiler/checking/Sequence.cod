@@ -1225,7 +1225,10 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                 }
             }
         }
-        FixedValue -> { return builds_value(expr) && local_bits(ctx, check, env, item, expr) }
+        FixedValue -> {
+            if (builds_value(expr)) return local_bits(ctx, check, env, item, expr)
+            return scalar_statement(ctx, check, env, item, expr)
+        }
         ValueBinding -> {
             if (builds_value(expr)) {
                 return local_bits(ctx, check, env, item, expr)
