@@ -541,6 +541,39 @@ With only argument and label reports in `report_gaps` muted,
 In `table[ , 7]`, [bracket_argument](../compiler/Parser.cod) uses
 `missing_expression`, so that separate report remains active.
 
+**Postfix arguments.** At [20aacabd](https://github.com/e-wrks/cod/tree/20aacabd4f5ff372ebb380d713c23a70718e6cff)
+the [observer](ffe/Brackets.cod) checks each [list](../design/Parsing.md#keep-the-arguments-with-their-brackets)
+in `table[][ , 7,]` and the inner name and outer chain in `f(x[y[界)`.
+The two missing closes share an offset. Vary the number of written
+closes and a comment before the enclosing delimiter. Require exact replay.
+
+In private copies mute the missing argument and label reports in
+`report_gaps` and the `MissingArgument` registration in
+`missing_expression`. The latter covers the leading comma. Then mute
+`MissingInitializer` too. Put an unfinished declaration before
+`table[init t(-> )]` or `table[(init t(-> )) + 1]` and check that
+[its copy stays unpublished](ffe/CallArguments.cod).
+
+With both file and pipe input all 256 nested omissions and 192 missing
+bracket arguments withheld output in all three builds. All 128 valid
+or protected nested controls and 84 bracket controls repeated byte for
+byte. Include an empty list, a final comma, a slice and a nested index.
+Check the inserted contract marker, callback head spacing and 100-column
+boundary in the [focused cases](ffe/check.py).
+
+The [shared visitor](https://github.com/e-wrks/cod/tree/8c1a491093b379f3aedb38093be191abe37c5256)
+changed only `Grouping.cod` among compiler command inputs. The two
+137-source inventories totaled 2,448,046 and 2,448,028 bytes.
+Integrating [#1374](https://github.com/e-wrks/cod/pull/1374) changed
+`Values.cod` and `checking/Installations.cod` there. Totals became
+2,451,109 for `cfe` and 2,451,091 for `cod`. On both pins each set of
+139 generated files matched its base. Both commands reached pending
+preparation and passed the 28 recovery, 66 bracket and 12 indexed
+`argv` checks. The 99 formatter and 109 observer inputs matched
+[7e8aa87c](https://github.com/e-wrks/cod/tree/7e8aa87c6101d759579149ae98c0bd8de0e2017e).
+The focused checks passed and 184 of 194 corpus files stabilized
+with the same ten located width refusals.
+
 **Writable array in a field.** A draft `ArgumentWalk` had
 `const ref marks:ContractParts` and `ptr incomplete:const Argument`.
 Seed `bde5ba90` stopped at `marks = contracts` with
