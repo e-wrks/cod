@@ -695,7 +695,7 @@ export func assign_record(ctx:Context in N, check:Checking in N, env:Environment
 
 # A bits result takes its values from the selected fields in written
 # order. There is no owner input or managed allocation for this make.
-func plain_value(ctx:Context in N, check:Checking in N, env:Environment in N, expr:const Expression in N)
+export func plain_value(ctx:Context in N, check:Checking in N, env:Environment in N, expr:const Expression in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     case expr.placement of { null -> {}; _ -> { return null in N } }
     case selected_product(ctx.entry, env.names, expr) of {
