@@ -201,6 +201,24 @@ func guards(out:StringBuilder in O, prefix:const LaunchPrefix in G, stem:const S
     }
 }
 
+# Borrow the current backing until delivery completes, including a failed
+# write. Even an empty snapshot has to go through the selected report.
+func report_snapshot(out:StringBuilder in O, step:const ExitStep in G) -> void ∀[owner O, const owner G] {
+    out.append("rejected:\n")
+    case step.record of {
+        null -> { assert false }
+        ref record:const ErrorRecord in G -> {
+            out.append("  %last = getelementptr %Owner, ptr %messages, i32 0, i32 1\n  %size = load i64, ptr %last\n")
+            out.append("  %empty = icmp eq ptr %snapshot, null\n  %text = select i1 %empty, ptr @absent, ptr %snapshot\n")
+            out.append("  %reported = call %Result @report(ptr %text, i64 %size, i32 ")
+            decimal(out, step.status:UInt64)
+            out.append(", i32 ")
+            decimal(out, record.failed:UInt64)
+            out.append(")\n  call void @free(ptr %snapshot)\n  ret %Result %reported\n")
+        }
+    }
+}
+
 func continuation(out:StringBuilder in O, region:const RegionCall in G, step:const ExitStep in G)
     -> void ∀[owner O, const owner G] {
     out.append("define internal %Result @inner(")
@@ -211,8 +229,7 @@ func continuation(out:StringBuilder in O, region:const RegionCall in G, step:con
         null -> {}
         ref read:const ProtectedRead in G -> {
             read_input(out, read.input)
-            out.append("rejected:\n")
-            answer(out, read.rejected, "@absent", "%reported")
+            report_snapshot(out, read.rejected)
             out.append("io_error:\n")
             answer(out, read.caught, "@error", "%caught")
             out.append("continue:\n")
@@ -266,7 +283,6 @@ func emit(out:StringBuilder in O, program:const ExitProgram in G) -> void ∀[ow
                 ref prefix:const LaunchPrefix in G -> {
                     out.append("declare i64 @strlen(ptr)\n")
                     out.append("declare ptr @malloc(i64) nobuiltin\ndeclare void @free(ptr) nobuiltin\n")
-                    functions(out, prefix.functions)
                     if (records(out, prefix, "@message")) { needed <- true }
                     case prefix.region of {
                         null -> {}
@@ -281,8 +297,13 @@ func emit(out:StringBuilder in O, program:const ExitProgram in G) -> void ∀[ow
                                     if (constant(out, read.caught, "@error")) { needed <- true }
                                 }
                             }
-                            continuation(out, region, guard.matched)
                         }
+                    }
+                    # The prepared functions may allocate a local %Owner.
+                    functions(out, prefix.functions)
+                    case prefix.region of {
+                        null -> {}
+                        ref region:const RegionCall in G -> { continuation(out, region, guard.matched) }
                     }
                 }
             }

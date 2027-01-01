@@ -13,6 +13,48 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Use the analysis result in the saved command
+
+The [present file arm](Project.cod#L112-L123) notifies the source
+list before calling `analyze`. Presence alone cannot decide the
+result. The [ordinary call](FileResponse.cod#L314-L407) pairs each
+checked input with its prepared parameter in order. The matched bytes
+and document share a controller but start at different offsets.
+`SourceRole` comes from the argument, even when the derived `Demand`
+has different bits. The [rejection workspace](Preparation.cod#L256-L291)
+belongs to [compile](Command.cod#L124-L132). Passing the joined
+filename instead would change the text reported on false.
+
+[Emission](ReadEmission.cod#L129-L232) tests delivery first. Only a
+delivered answer joins the separate missing-file result. On false,
+[reporting](Build.cod#L204-L239) keeps the current message bytes live
+through the write, including a failed write. See CoD v0.13.1
+[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults)
+and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
+
+At [d49d2e0f](https://github.com/e-wrks/cod/tree/d49d2e0f8406be0968ab606de32ae068e2e37742)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `20721699` and cod `77888f2e`.
+Each read 137 sources including 24 pcl through EOF (2,488,109 and
+2,488,091 bytes), then stopped at preparation with status 1 and no
+successor. The [saved-command comparison](../design/Building.md#run-the-protected-project-read)
+kept the literal at both widths and varied the present answer at
+32 bits. The 1,040 private checks across both saved entries included a short
+module reader that registered a diagnostic for three lines. The returned
+bundle then made the same call reject `界\r\nX\n` and accept empty
+input. Other variants exchanged the first two arguments, compared
+roles, varied the path and changed the absent answer. An actual read
+error still reached the I/O handler.
+
+A separate 1,032 native checks at packaged `-O0` and `-O2` moved the
+backings and refused each allocation in turn. A payload injected at
+call entry reached stderr only on false, with no live blocks left.
+Writing through the forwarded builder in CoD remains open. Ordinary
+analysis requires one edge for the managed inputs, including 32-bit
+lexical `Sources`. Projected run roots must match too. The intact
+[revision case](Project.cod#L82-L90), the complete module reader and
+propagation of nested I/O exceptions through a scalar call remain open.
+
 ### Keep the line table through analysis
 
 [Analysis](Project.cod#L74-L91) lends the source to
@@ -53,8 +95,8 @@ and packaged `-O2` built cfe `cb2365f9` and cod `52e32f0a`.
 Each read 137 sources including 24 pcl through EOF (2,477,109 and
 2,477,091 bytes), then returned 1 at preparation without a successor.
 Both [protected saves](../design/Building.md#run-the-protected-project-read)
-passed at both widths. They still use the [literal answer](FileResponse.cod#L240-L289).
-Invoking the ordinary function from that file read remains open.
+passed at both widths. They used the [literal answer](https://github.com/e-wrks/cod/blob/6f7db63226871663da3ec583d9766c30bf1a30a2/compiler/FileResponse.cod#L240-L289).
+The [next comparison](#use-the-analysis-result-in-the-saved-command) calls the ordinary function from that file read.
 
 ### Retain findings during the parse session
 
@@ -115,7 +157,7 @@ v0.13.1 [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.
 At [a2db2785](https://github.com/e-wrks/cod/commit/a2db2785ab322792f4f75cbbbdd8d3b51cd94e6a)
 [the selected argument](Values.cod#L775-L800) can carry a
 managed numeric offset for an unforwarded, uncaptured root.
-[Its preparation](Values.cod#L4169-L4196) already matched the
+[Its preparation](https://github.com/e-wrks/cod/blob/a2db2785ab322792f4f75cbbbdd8d3b51cd94e6a/compiler/Values.cod#L4169-L4196) already matched the
 acquisition and located the field at the [acquired width](RegionStorage.cod#L143-L152).
 The binder names the local controller. Ordinary numeric operands
 cannot supply it. [Cleanup](ValueEmission.cod#L1430-L1437)
@@ -948,7 +990,7 @@ and [Root access and owner roles](https://github.com/e-wrks/cod-lang/blob/v0.13.
 
 At [0df1d03c](https://github.com/e-wrks/cod/commit/0df1d03cf60ab32a734a083f16d816d9941247e8)
 [the checked acquisition](checking/Sequence.cod#L1873-L1881)
-belongs to the computation that opens it. [File response](FileResponse.cod#L265-L284)
+belongs to the computation that opens it. [File response](https://github.com/e-wrks/cod/blob/0df1d03cf60ab32a734a083f16d816d9941247e8/compiler/FileResponse.cod#L265-L284)
 reads the same fact. A [direct argument](Values.cod#L3890-L3916)
 must identify that exact acquisition. [Forwarding](Values.cod#L4114-L4149)
 keeps using the intervening formal. The [declaration walk](RegionStorage.cod#L87-L164)
@@ -6884,8 +6926,8 @@ at packaged `-O0` and `-O2` with 4 and 8 byte input edges.
 The protected read also shares `note_source` between the two file
 outcomes. Using the function number for both sets of local names
 made LLVM reject the second definition of `%size215`. Each
-[notification](FileResponse.cod#L90) now gets its own number.
-[Emission](ReadEmission.cod#L110) names its length separately from
+[notification](https://github.com/e-wrks/cod/blob/bad791162bce602caf0ecf99b41f585efda35e90/compiler/FileResponse.cod#L90) now gets its own number.
+[Emission](https://github.com/e-wrks/cod/blob/bad791162bce602caf0ecf99b41f585efda35e90/compiler/ReadEmission.cod#L110) names its length separately from
 guard lengths indexed by source position. In the bounded
 [command comparison](../workloads/launch/commands.py) the calls at
 372 and 439 reached `@fn215` with 1 and 0 respectively. A present
