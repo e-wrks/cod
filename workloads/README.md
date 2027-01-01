@@ -112,13 +112,19 @@ The [argument contract observer](ffe/Contracts.cod) follows two distinct
 P binders in one signature. The nested `here` input initially omits the
 marker and the outer action already has it. Check the insertion site,
 both demand arrows and action signatures, exact reconstruction and the
-second revision. The [layout checks](../design/Parsing.md#format-an-argument-contract)
+second revision. Repeat with local methods in nested case arms. The parameter
+in the outer group binds P for `C -> P`. The one in the inner full scope
+binds P for `A -> P`. Check both block forms after formatting. In a
+placement preview, preserve an entire `audit(...);` containing a case while
+inserting the marker in a sibling arm. A later syntax error must withhold the output.
+
+The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [58df3071](https://github.com/e-wrks/cod/tree/58df3071eb2801b2cbef23d6e7a21ceaf7c9670b)
+At [c0c47b99](https://github.com/e-wrks/cod/tree/c0c47b99b829d04048ae6faf85d2f7cdb5711c87)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained
