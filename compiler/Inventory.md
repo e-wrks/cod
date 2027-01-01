@@ -13,6 +13,49 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Bind both member alternatives
+
+[member_list](grammar/Selections.cod#L84-L106) borrows the result of
+[choose](../bundled/pcl/Parsing.cod#L104-L114). Each supplier can
+allocate in N. The callee borrows that owner as O and can return a
+writable target. Its binding in the caller is fixed. See CoD v0.13.1
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+Assuming a readonly result throughout would lose the declared access.
+[Check each callback](formation/Methods.cod#L360-L381) against the
+result access and both declared parameters. Resolve [named arguments](Entry.cod#L227-L279)
+for parenthesized and trailing groups alike. [Match the labels](checking/Substitution.cod#L41-L67)
+at selection. A [placement](checking/Entries.cod#L626-L646) by itself
+still requires just one argument. The [owner of the loan](checking/Locals.cod#L222-L247)
+can come from the enclosing result even with no corresponding input.
+
+At [5e5171ed](https://github.com/e-wrks/cod/commit/5e5171ed058674c41a062400a42f71ed2f187139)
+a private 128-source observer (`effc9f09`) followed a shortened default
+declaration to the actual member list. Both clause orders and a
+renaming of T and O to Item and Doc returned 85. Both callbacks and
+the fixed loan selected writable SelectedMembers under the exact
+placement allocator. The caller reached its return. In the same read,
+[with_progress](Revision.cod#L135) kept the readonly DiagnosticBundle
+and the fifth input as owner. Attempting production preparation on
+the same shortened path (`49838287`) still stopped at 203 without
+output. Executing the alternatives and their local pointer remains open.
+
+Separately a private seed client under `during` and `item` returned
+85 at packaged `-O0` and `-O2`, both widths and both clause orders.
+It received a box holding 17 on first success. When that producer
+returned its box with empty failure, the second supplied 23. The
+caller wrote and read 31 through the selected reference in both
+cases. A variant borrowing the session owner directly from a void
+caller still stops in the seed at the owner argument. The real
+member list passes its result owner.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+built cfe `6535f129` and cod `458acc1b` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF (2,361,983
+and 2,361,965 bytes), returned 1 pending preparation and produced no
+successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths.
+
+
 ### Deliver an earlier hint on outward return
 
 [resume_with_hints](../bundled/pcl/Choice.cod#L58-L94) saves the

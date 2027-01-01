@@ -10,9 +10,9 @@ None.
 
 - **In progress** `ffe` — [Format argument contracts](design/Parsing.md#format-an-argument-contract) with one `∃` per qualification. Next cover local methods inside [case arms](design/Parsing.md#keep-case-boundaries). [Editor display](design/CompilerState.md#display-the-source-modules-answer) remains planned.
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check the result type and owner of [both member alternatives](compiler/grammar/Selections.cod#L84-L106) before preparing the selected loan.
+- **In progress** `prod-compiler` — Resolve the [local pointer and matching arm](bundled/pcl/Parsing.cod#L106-L114) in each call before running either member alternative.
+- **Delivered** `prod-compiler` — [Bind both member alternatives](compiler/Inventory.md#bind-both-member-alternatives). The caller checks the writable result and its actual owner in either clause order.
 - **Delivered** `prod-compiler` — [Deliver an earlier hint on outward return](compiler/Inventory.md#deliver-an-earlier-hint-on-outward-return). The continuation saves the entry mode and checks delivery when cleanup runs.
-- **Delivered** `prod-compiler` — [Drain registered work on an early void return](compiler/Inventory.md#drain-registered-work-on-an-early-void-return). The bounded reader reports a pending operand gap only after registration.
 
 ### Proof
 
@@ -26,7 +26,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [8d996903](compiler/Inventory.md#deliver-an-earlier-hint-on-outward-return) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [5e5171ed](compiler/Inventory.md#bind-both-member-alternatives) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Format For Ever](design/Parsing.md#format-one-revision) | [At 58df3071](workloads/README.md#format-a-file) written and omitted argument markers preserved distinct nested binder scopes. 181 of 191 sources formatted twice identically. | Complete canonical layout. Ten sources contain overlong spellings. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
