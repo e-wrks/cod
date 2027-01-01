@@ -13,6 +13,42 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Borrow the world root inside the progress group
+
+[read_module](Revision.cod#L132-L140) acquires a world before
+supplying the progress group. The last argument of `parse_source`
+selects a root of that world. Saving the backing address would lose
+the root on growth. Saving a single field offset would confuse two
+roots of the same type. See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
+
+[The component](GroupCalls.cod#L145-L185) belongs to the immediate
+supplier’s own acquisition when the group names its declaration.
+[Capture](Values.cod#L4204-L4217) stores its controller before the
+optional borrowed view. [Argument preparation](Values.cod#L4245-L4281)
+checks the received binding and finds the selected field in the
+same layout used for construction. The supplier still owes release.
+An inherited acquisition alone gives a nested group no component.
+
+At [2cb074b8](https://github.com/e-wrks/cod/tree/2cb074b8e42ca04c4e5f2d1e606b7e24338cdea0)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `9a577b4c` and cod `08d48556`.
+Each read 137 files including 24 pcl through EOF (2,494,241 and
+2,494,223 bytes) before stopping at preparation with status 1 and
+no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read)
+passed.
+
+A private 32-bit caller replaced the long parse with a short call
+taking the operators and finished diagnostics inside the group.
+Eleven saves per entry including controls passed 440 checks each.
+Nine instrumented modules passed 6,228 checks at packaged `-O0`
+and `-O2` with movement and each allocation refused in turn.
+The original and spare roots at offsets 12 and 8 shared one
+controller. A returned fresh target had its own offset. The final
+backing retired on success and failure. The mixed width, nested
+capture, Boolean initializer and a group-local record argument
+still withheld output, as did the full argument list.
+
 ### Capture the allocator for a local construction
 
 In [read_module](Revision.cod#L130-L141), the progress callback
@@ -23,9 +59,9 @@ the supplier saved the component but LLVM rejected its undefined use.
 Fixing the unit alone exposed the same omission at `make Resolutions`.
 See CoD v0.13.1 [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#owner-qualified-construction).
 
-[Construction](Values.cod#L3616-L3665) uses the selected call’s
-allocator or the [actual record creation](Values.cod#L3738-L3753).
-The unfinished function receives the [same component](Values.cod#L172-L209)
+[Construction](https://github.com/e-wrks/cod/blob/2f246beb0cb4a303e9525258a1af6bd5ba83aba1/compiler/Values.cod#L3616-L3665) uses the selected call’s
+allocator or the [actual record creation](https://github.com/e-wrks/cod/blob/2f246beb0cb4a303e9525258a1af6bd5ba83aba1/compiler/Values.cod#L3738-L3753).
+The unfinished function receives the [same component](https://github.com/e-wrks/cod/blob/2f246beb0cb4a303e9525258a1af6bd5ba83aba1/compiler/Values.cod#L172-L209)
 as an explicit value use of that formal. Identity comes from the
 checked supplier and argument. No second pass over the names visible
 at group exit is needed. That list can omit a branch-local declaration.
@@ -108,7 +144,7 @@ At [6f7db632](https://github.com/e-wrks/cod/commit/6f7db63226871663da3ec583d9766
 the [checked array receipt](checking/Regions.cod#L664-L674)
 can use [the ordinary call](https://github.com/e-wrks/cod/blob/6f7db63226871663da3ec583d9766c30bf1a30a2/compiler/Values.cod#L3680-L3700) when the
 destination is a formal of this activation and the widths agree.
-[Operand preparation](Values.cod#L3557-L3614) passes the allocator's
+[Operand preparation](https://github.com/e-wrks/cod/blob/6f7db63226871663da3ec583d9766c30bf1a30a2/compiler/Values.cod#L3557-L3614) passes the allocator's
 controller and retains the returned offset. A placement alone does
 not supply a formal. The intrinsic string copy still uses its own
 counted bytes. [Checking](checking/Sequence.cod#L1793-L1812) now
@@ -754,11 +790,11 @@ argument with the live issue can duplicate a report or skip a
 different damaged token. See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
 
 At [f85794a7](https://github.com/e-wrks/cod/commit/f85794a7b8b3bc2644b9ee65c86b320c90ff14e1)
-the [supply position](GroupCalls.cod#L203-L250) can carry a
+the [supply position](https://github.com/e-wrks/cod/blob/f85794a7b8b3bc2644b9ee65c86b320c90ff14e1/compiler/GroupCalls.cod#L203-L250) can carry a
 supplied unary Boolean group with a branded UInt64 parameter.
 [Checking](checking/Scalars.cod#L732-L762) compares the actual
 brand and retains the single argument. [Invocation](Values.cod#L2238-L2276)
-evaluates it at the call. The [result controller](GroupCalls.cod#L131-L150)
+evaluates it at the call. The [result controller](https://github.com/e-wrks/cod/blob/f85794a7b8b3bc2644b9ee65c86b320c90ff14e1/compiler/GroupCalls.cod#L131-L150)
 still uses the niladic test.
 
 A private 129-source observer `98ec84d6` used the
@@ -803,7 +839,7 @@ See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/
 and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Regions.md#graph-edges-and-backing-movement).
 
 At [6ae50662](https://github.com/e-wrks/cod/commit/6ae50662ead059f48da375f858a30101cc25360e)
-[preparation](GroupCalls.cod#L112-L129) uses the existing
+[preparation](https://github.com/e-wrks/cod/blob/6ae50662ead059f48da375f858a30101cc25360e/compiler/GroupCalls.cod#L112-L129) uses the existing
 [enclosing invocation check](checking/Locals.cod#L164-L184).
 The [inner supply](Values.cod#L3742-L3788) retains the borrowed
 result controller and adds the received parameter. This path
@@ -811,7 +847,7 @@ excludes additional local records, loans and other used slots.
 The [fixed target](Values.cod#L3927-L3946) travels as a controller
 and offset without a writable slot or any new allocation right.
 The [field read](Values.cod#L3569-L3593) uses the
-[position of that input](GroupCalls.cod#L291-L307).
+[position of that input](https://github.com/e-wrks/cod/blob/6ae50662ead059f48da375f858a30101cc25360e/compiler/GroupCalls.cod#L291-L307).
 
 A private 129-source observer (`9b611cf8`) kept the
 [shortened producer and restored defer](#restore-the-enclosing-cut-count).
