@@ -379,6 +379,12 @@ func assign_call(ctx:Context in N, check:Checking in N, env:Environment in N,
     }
 }
 
+func remember_producer(ctx:Context in N, site:BodyInvocation in N) -> void ∀[owner N] {
+    remember_site(ctx, site)
+    const ref answer = record(ctx, site.expression, PendingCall:ValueAction, site.result)
+    answer.invocation = site
+}
+
 # A supplied producer keeps its own invocation. Its borrowed result
 # must belong to the controller of this captured slot.
 func assign_producer(ctx:Context in N, env:Environment in N, link:const ProductReceipt in N,
@@ -400,9 +406,7 @@ func assign_producer(ctx:Context in N, env:Environment in N, link:const ProductR
                 }
                 _ -> { return false }
             }
-            remember_site(ctx, site)
-            const ref answer = record(ctx, site.expression, PendingCall:ValueAction, site.result)
-            answer.invocation = site
+            remember_producer(ctx, site)
             return true
         }
     }
@@ -862,7 +866,7 @@ func own_resource(ctx:Context in N, check:Checking in N, env:Environment in N, n
 
 # The return must preserve the caller's product and live owner. Binder
 # spans in two different procedures need not agree.
-func return_group(ctx:const Context in N, check:Checking in N, env:const Environment in N, expr:const Expression in N)
+func return_group(ctx:Context in N, check:Checking in N, env:const Environment in N, expr:const Expression in N)
     -> bool ∀[owner N] {
     if (!supplied_call(check, expr)) return false
     case check.last_call of {
@@ -878,10 +882,11 @@ func return_group(ctx:const Context in N, check:Checking in N, env:const Environ
                                 null -> { return false }
                                 ref arg:const CallInput in N -> { if (actual.owner_input is not arg) return false }
                             }
-                            return case actual.result of {
-                                RequiredProduct { const ref other = product } -> same_key(key, other)
-                                _ -> false
+                            case actual.result of {
+                                RequiredProduct { const ref other = product } -> { if (!same_key(key, other)) return false }
+                                _ -> { return false }
                             }
+                            return case product_result(ctx, call, false) of { null -> false; _ -> true }
                         }
                         _ -> { return false }
                     }
@@ -1860,7 +1865,13 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                         }
                     }
                     ref site:BodyInvocation in N -> {
-                        remember_site(ctx, site)
+                        if (item.kind == (Return:StatementKind)) {
+                            # A direct return needs the same required result
+                            # selected for the enclosing generic call.
+                            case ctx.result of { RequiredProduct -> {}; _ -> { return null in N } }
+                            if (site.selection is not caller.substitution) return null in N
+                            remember_producer(ctx, site)
+                        } else { remember_site(ctx, site) }
                     }
                 }
                 if (active) {
