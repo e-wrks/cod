@@ -2,7 +2,7 @@
 default {}
 
 using "cod/operators" (==)
-using "compiler/Concrete.cod" { Occurrence, Gap, Form, TokenKind, matches }
+using "compiler/Concrete.cod" { Occurrence, Gap, Form, TokenKind, SumPart, matches }
 
 func number(item:const Occurrence in N) -> bool ∀[const owner N] {
     return item.kind == (Digits:TokenKind) || item.kind == (Decimal:TokenKind)
@@ -19,6 +19,8 @@ func after_word(item:const Occurrence in N) -> bool ∀[const owner N] {
 export func between(left:const Occurrence in N, right:const Occurrence in N)
     -> Gap ∀[const owner N] {
     if (right.gap == (Blank:Gap) || right.gap == (Line:Gap)) return right.gap
+    if (right.sum == (Head:SumPart)) return Line:Gap
+    if (right.sum == (Marker:SumPart)) return Space:Gap
     if (left.form == (Comment:Form)) return Line:Gap
     if (right.form == (Comment:Form)) return Space:Gap
     # These boundaries can change a scope, quoted block, sign or dot token.

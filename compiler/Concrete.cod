@@ -18,6 +18,7 @@ using "./Parser.cod" { collect, new_unit }
 using "./grammar" with_progress
 using "./Syntax.cod" {
     Unit, Request, Statement, CallbackLiteral, CallbackHead, Argument, CallClause,
+    TypeDeclaration, Variant,
 }
 using "./Grouping.cod" { Chain, Arguments, visit_calls }
 
@@ -26,6 +27,8 @@ export type Columns =: UInt64
 export type RevisionId =: UInt64
 export enum Gap:UInt8 { Adjacent, Space, Line, Blank }
 export enum Form:UInt8 { Token, Comment, Open, Close }
+
+export enum SumPart:UInt8 { Ordinary, Head, Marker, Name, Payload, LastPayload }
 
 array CallbackHeads[ByteOffset]:UInt8
 data Snapshot {
@@ -67,7 +70,7 @@ func measure(source:const SourceBytes in N, first:ByteOffset, past:ByteOffset)
 # Base's price(s, s) still shows the method returning 11 when Adapter checks
 # its imported direct at 29. Never feed display data back into selection.
 export data Occurrence {
-    site:ByteSpan, gap:Gap, form:Form, kind:TokenKind, supplied_head:bool,
+    site:ByteSpan, gap:Gap, form:Form, kind:TokenKind, supplied_head:bool, sum:SumPart,
     const ref snapshot:const Snapshot, before:ByteSpan, const ref extent:const Extent,
     ptr children:const Occurrence, ptr next:Occurrence,
 }
@@ -184,7 +187,7 @@ func occurrence(cursor:Cursor in N, token:Lexeme in L)
             spells(source, token, "}")) { form <- Close:Form }
     }
     const ref item = make Occurrence in N {
-        supplied_head <- cursor.heads[first] == 1
+        supplied_head <- cursor.heads[first] == 1; sum <- Ordinary:SumPart
         site <- make ByteSpan { first <- first; past <- past }
         gap <- gap; form <- form; kind <- kind; snapshot = cursor.snapshot
         before <- make ByteSpan { first <- cursor.at; past <- first }
@@ -198,7 +201,7 @@ func occurrence(cursor:Cursor in N, token:Lexeme in L)
 }
 
 func sequence(cursor:Cursor in N, token:Lexeme in L)
-    -> ptr const Occurrence in N ∀[owner N, const owner L] {
+    -> ptr Occurrence in N ∀[owner N, const owner L] {
     ptr first:Occurrence in N = null
     ptr tail:Occurrence in N = null
     while (true) {
@@ -215,6 +218,56 @@ func sequence(cursor:Cursor in N, token:Lexeme in L)
         }
     }
     return first
+}
+
+# The declaration and variant lists are in source order. Join them to the
+# root occurrences only. A bar inside a binder or payload is a child.
+func mark_sum(decl:const TypeDeclaration in N, first:const Variant in N,
+    ptr start:Occurrence in N) -> ptr Occurrence in N ∀[owner N] {
+    ptr cursor:Occurrence in N = start
+    ref variant = first
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { return null in N }
+            ref item:Occurrence in N -> {
+                if (decl.first <= item.site.first) {
+                    if (decl.past <= item.site.first) return item
+                    if (item.site.first == decl.first) { item.sum <- Head:SumPart }
+                    if (matches(item, "=") || matches(item, "|")) { item.sum <- Marker:SumPart }
+                    if (item.site.first == variant.name.first) { item.sum <- Name:SumPart }
+                    if (variant.name.past <= item.site.first && item.form == (Open:Form)) {
+                        case variant.next of {
+                            null -> { item.sum <- LastPayload:SumPart; more <- false }
+                            ref next:const Variant in N -> {
+                                item.sum <- Payload:SumPart
+                                variant = next
+                            }
+                        }
+                    }
+                }
+                cursor = item.next
+            }
+        }
+    }
+    return cursor
+}
+
+func mark_sums(unit:const Unit in N, ptr start:Occurrence in N) -> void ∀[owner N] {
+    ptr cursor:Occurrence in N = start
+    ptr types:const TypeDeclaration in N = unit.types
+    while (true) {
+        case types of {
+            null -> { return }
+            ref decl:const TypeDeclaration in N -> {
+                case decl.variants of {
+                    null -> {}
+                    ref first:const Variant in N -> { cursor = mark_sum(decl, first, cursor) }
+                }
+                types = decl.next
+            }
+        }
+    }
 }
 
 func remember(calls:Calls in N, heads:CallbackHeads in N,
@@ -286,7 +339,8 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
     const ref cursor = make Cursor in N { at <- 0:ByteOffset; snapshot = snapshot; heads = heads }
     const ref token = new_lexeme() where [here -> L]
     scan(source, cursor.at, source.size, token)
-    ptr first:const Occurrence in N = sequence(cursor, token)
+    ptr first:Occurrence in N = sequence(cursor, token)
+    mark_sums(unit, first)
     const ref tree = make ConcreteTree in N {
         revision <- revision; syntax = unit; calls = calls.first; first = first; snapshot = snapshot
         trailing <- make ByteSpan { first <- cursor.at; past <- source.size }
