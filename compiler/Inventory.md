@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Report linked arguments before delivery
+
+At [6889dfbe](https://github.com/e-wrks/cod/tree/6889dfbef268f33c78e96315e6aa9ebb2ade16f3),
+[constructor_inputs](Parser.cod#L2975) runs both registrations in
+the [bounded reader](#report-an-unlinked-operand). In
+`make exception E(, - -> ;)` the working issue keeps the identifier
+rejection at [24,25). The inner report registers “operand” at [21,23).
+The [outer report](Parser.cod#L589) walks the linked list and adds
+“expression” at [17,18) as the newest entry. In `E(- -> ok)` the
+argument was linked. Only the outer report records the operand and
+the caller receives the original span including both parentheses.
+
+The [required link](checking/Calls.cod#L779) supplies item.value
+under the argument's document owner. The [matched arrow](checking/Scalars.cod#L1345)
+and [returned diagnostic](checking/Entries.cod#L427) select their
+own receiver methods in the visible rows. The diagnostic stays
+writable in the session despite the fixed binding. See CoD v0.13.1
+[binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+[Save the pair](ValueEmission.cod#L899) before the
+[drain](ValueEmission.cod#L1297). A successful report resumes the
+pending return or rejection. A failed reserve retains prior findings
+and delivers neither. Each activation still has one registration.
+Attached clauses and catchable failures during cleanup remain open.
+See [deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+The 128-source observer passed 128,784 comparisons across packaged
+`-O0` and `-O2`, matching 32- and 64-bit layouts, separate and shared
+input storage, moving growth and individual reservation failures.
+Controls changed the arrow accessor, started at the tail, returned a
+saved pair or forwarded it through a call. The surrounding parser still
+shortens expression and declaration paths and omits cause, fresh and
+field forms. Full make_exception and intact collect withheld output.
+
+With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `7c0bb93b` and cod `901df581` read all 137
+sources including 24 pcl through EOF, 2,272,932 and 2,272,914 bytes.
+Both stopped at preparation with status 1.
+
 ### Report an unlinked operand
 
 At [2b68d8f3](https://github.com/e-wrks/cod/tree/2b68d8f385af93bd7c4af0b3eda1b273b8653c32),
