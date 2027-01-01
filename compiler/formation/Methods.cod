@@ -48,7 +48,7 @@ export data MethodType =
         const ref role:const ByteSpan, const ref label:const SourceBytes }
   # Required result under an explicit type and const owner.
   | ParameterLoan { const ref parameter:const ByteSpan, const ref role:const ByteSpan,
-        const ref type_label:const SourceBytes, const ref owner_label:const SourceBytes, readonly:bool }
+        const ref type_label:const SourceBytes, const ref owner_label:const SourceBytes, readonly:bool, nullable:bool }
   | RequiredProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan, const ref label:const SourceBytes, readonly:bool }
   | NullableProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan, const ref label:const SourceBytes, readonly:bool }
   | CheckedType { const ref exception:const DefinitionKey }
@@ -194,10 +194,10 @@ export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀
                 role = copy_role(site) where [W -> W]; label = copy_bytes(name) where [W -> S]
             }
         }
-        ParameterLoan { const ref ty_site = parameter, const ref site = role, const ref ty_name = type_label, const ref label = owner_label, val readonly <-, } -> {
+        ParameterLoan { const ref ty_site = parameter, const ref site = role, const ref ty_name = type_label, const ref label = owner_label, val readonly <-, val nullable <-, } -> {
             return make ParameterLoan in W {
                 parameter = copy_role(ty_site) where [W -> W]; role = copy_role(site) where [W -> W]
-                readonly <- readonly
+                readonly <- readonly; nullable <- nullable
                 type_label = copy_bytes(ty_name) where [W -> S]; owner_label = copy_bytes(label) where [W -> S]
             }
         }
@@ -367,15 +367,21 @@ func parameter(here resolve(name:ByteSpan) -> ref const MethodType in W, header:
                     case formal of { null -> {}; _ -> { return false } }
                     if (!named(source, loan.mode.first, loan.mode.past, "ref")) return false
                     val callback_readonly <- case loan.readonly of { null -> false; _ -> true }
-                    # A niladic supplier can give back the procedure's own
-                    # result only under the same pair of declared binders.
+                    # A niladic producer must use the procedure's declared
+                    # product and owner with the same access.
                     case header.result of {
-                        ParameterLoan { const ref ty_site = parameter, const ref site = role, val readonly <-, } -> {
+                        ParameterLoan { const ref ty_site = parameter, const ref site = role, const ref ty_name = type_label, const ref owner_name = owner_label, val readonly <-, } -> {
                             if (callback_readonly != readonly) return false
                             if (!same_word(source, ty_site.first, ty_site.past, callback.result.first, callback.result.past)) return false
                             if (!same_word(source, site.first, site.past, loan.owner_name.first, loan.owner_name.past)) return false
                             input(header, label, make HereType in W { signature = make BodySignature in W {
-                                first = null; result = header.result
+                                first = null
+                                # Recovery may return null after a failed producer.
+                                # A normal producer return still requires a target.
+                                result = make ParameterLoan in W {
+                                    parameter = ty_site; role = site; type_label = ty_name; owner_label = owner_name
+                                    readonly <- readonly; nullable <- false
+                                }
                             } }, false, false, null in W)
                             return true
                         }
@@ -675,9 +681,8 @@ func reference_result(mode:ByteSpan, routine:const Routine in N, source:const So
                             if (generic.kind != (TypeParameter:BinderKind) || binder.kind != (ConstOwner:BinderKind)) return null in W
                             case generic.bound of { null -> {}; _ -> { return null in W } }
                             case generic.fallback of { null -> {}; _ -> { return null in W } }
-                            if (!named(source, mode.first, mode.past, "ref")) return null in W
                             return make ParameterLoan in W {
-                                readonly <- readonly
+                                readonly <- readonly; nullable <- named(source, mode.first, mode.past, "ptr")
                                 parameter = copy_role(generic.name) where [W -> W]; role = copy_role(binder.name) where [W -> W]
                                 type_label = copy_span(source, generic.name.first, generic.name.past) where [W -> S]
                                 owner_label = copy_span(source, binder.name.first, binder.name.past) where [W -> S]

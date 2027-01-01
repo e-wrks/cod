@@ -7,7 +7,7 @@ using "./../Syntax.cod" { ExpressionKind, InstallationSite, BlockForm, CallbackH
 using "./../Spelling.cod" { named, same_word }
 using "./../Formation.cod" { SuppliedGroup, ExitInstallation, LocalUse, EntryNames, ValueInstallation, ProductField, RootProduct }
 using "./../formation" { MethodType { BoolType, ParameterLoan, VoidType } }
-using "./Calls.cod" { Application, BodyInvocation, Substitution, niladic_result, ExitHandler, selected_result, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
+using "./Calls.cod" { Application, BodyInvocation, Substitution, niladic_result, ExitHandler, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
 using "./Locals.cod" { Environment, actual, niladic }
 using "./Entries.cod" Checking
 using "./Scalars.cod" { Context, checked_operand }
@@ -142,10 +142,12 @@ func invoked_result(caller:const Application in N, input:const CallInput in N, r
         null -> { return null in N }
         ref result:const MethodType in N -> {
             case result of {
-                ParameterLoan -> {
-                    if (!receives) return null in N
-                    case caller.substitution of { null -> { return null in N }; _ -> {} }
-                    return selected_result(caller)
+                ParameterLoan { val nullable <-, } -> {
+                    if (!receives || nullable) return null in N
+                    case caller.substitution of {
+                        null -> { return null in N }
+                        ref actual:const Substitution in N -> { return actual.producer }
+                    }
                 }
                 VoidType -> {
                     if (receives) return null in N
