@@ -113,13 +113,18 @@ func declaration_marker(item:const Statement in N, ptr head:const Piece in N,
         ref name:const ByteSpan in N -> {
             val pointer <- item.kind == (PointerBinding:StatementKind) ||
                 item.kind == (FixedPointer:StatementKind)
+            val owning <- item.kind == (OwnedRegion:StatementKind)
+            if (owning) {
+                case item.borrow of { null -> {}; _ -> { return false } }
+            }
             val past <- name.past
             case item.target of {
-                null -> { if (pointer) return false }
+                null -> { if (pointer || owning) return false }
                 ref target:const TypeUse in N -> {
                     # A recovered binding type can have an empty name.
-                    # Only a written type can precede a pointer initializer.
-                    if (pointer && target.type_name.first == target.type_name.past) return false
+                    if ((pointer || owning) && target.type_name.first == target.type_name.past) {
+                        return false
+                    }
                     past <- target.past
                 }
             }
@@ -129,7 +134,9 @@ func declaration_marker(item:const Statement in N, ptr head:const Piece in N,
                     val first <- marker.site.first
                     if (marker.role != (Token:PieceRole) || marker.kind != (Symbolic:TokenKind) ||
                         first < past) return false
-                    if (value_binding(item.kind)) return named(source, first, marker.site.past, "<-")
+                    if (owning || value_binding(item.kind)) {
+                        return named(source, first, marker.site.past, "<-")
+                    }
                     if (item.kind == (RegionBinding:StatementKind)) {
                         return borrow_sites(item, head, marker, source)
                     }

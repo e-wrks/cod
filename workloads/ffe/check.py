@@ -539,6 +539,7 @@ def bracket_closes(command, path):
 
 def initializer_boundary(command, path):
     for source, expected in [
+        ("own region count:T <- make region{};", b"own region count:T <- make region {};\n"),
         ("data Parent { region tree:const Module }", b"data Parent { region tree:const Module }\n"),
         ("region count:const Module in pkg = parent.tree;",
          b"region count:const Module in pkg = parent.tree;\n"),
@@ -576,6 +577,7 @@ def initializer_boundary(command, path):
             ("region count = ;", 16, "initializer"),
             ("region count:const Module in pkg = ;", 36, "initializer"),
             ("own region count:T <- ;", 23, "initializer"),
+            ("own region count:const T <- ;", 29, "initializer"),
             ("parent.tree = ;", 15, "assignment source"),
             ("parent.tree <- ;", 16, "transfer source"),
         ]:
@@ -586,24 +588,20 @@ def initializer_boundary(command, path):
             assert result.returncode == 1 and not result.stdout, result
             assert result.stderr.startswith(location) and result.stderr.count(b": error") == 1
             assert f'expected label "{role}"'.encode() in result.stderr, result
-        path.write_bytes(ending.join((before, "const val count <-:+ ;", after, "")).encode())
-        result = invoke(command, path)
-        assert result.returncode == 1 and not result.stdout, result
-        assert result.stderr.startswith(b"2:17: error") and b'expected "<-"' in result.stderr, result
-        assert b'unexpected "<-:+"' in result.stderr, result
-
-        path.write_bytes(ending.join((before, "region count:T <- ;", after, "")).encode())
-        result = invoke(command, path)
-        assert result.returncode == 1 and not result.stdout, result
-        assert result.stderr.startswith(b"2:16: error") and b'expected "="' in result.stderr
-        assert b'unexpected "<-"' in result.stderr, result
-
-        for marker in ("=", ":=+"):
-            line = f"view it:RuneIter[O] {marker} ;"
+        for head, marker, column, required in [
+            ("const val count", "<-:+", 17, "<-"),
+            ("region count:T", "<-", 16, "="),
+            ("own region count:T", "=", 20, "<-"),
+            ("own region count:T", "<-:+", 20, "<-"),
+            ("view it:RuneIter[O]", "=", 21, ":="),
+            ("view it:RuneIter[O]", ":=+", 21, ":="),
+        ]:
+            line = f"{head} {marker} ;"
             path.write_bytes(ending.join((before, line, after, "")).encode())
             result = invoke(command, path)
             assert result.returncode == 1 and not result.stdout, result
-            assert result.stderr.startswith(b"2:21: error") and b'expected ":="' in result.stderr
+            assert result.stderr.startswith(f"2:{column}: error".encode()), result
+            assert result.stderr.splitlines()[-1] == f'  expected "{required}"'.encode(), result
             assert f'unexpected "{marker}"'.encode() in result.stderr, result
 
         for head in ("ptr count:", "const ptr count:"):
