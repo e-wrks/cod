@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Pass the launch path through the progress group
+
+[parse_source](Revision.cod#L183-L190) receives the original
+path. [text_bytes](Spelling.cod#L73-L78) copies it into the
+world. Substituting the joined name used to open the file would
+change the spelling. The launch vector and the image each keep
+their own bytes in place. Readonly access alone gives no such
+guarantee. See CoD v0.13.1 [Immutable text](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/String.md#immutable-text)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+The [indexed argument](checking/Entries.cod#L295-L300)
+retains its read through each [relay](checking/Locals.cod#L689-L735).
+[Preparation](GroupCalls.cod#L84-L98) follows the same read
+back to the expression that established it. The existing
+[supplied input](Values.cod#L4049-L4086) carries the parameter’s
+bytes and count together. This does not admit local snapshots.
+
+At [c180bc94](https://github.com/e-wrks/cod/tree/c180bc941f5a5b9fb38357ef4586306ddb125b4d)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `23e08c3e` and cod `336e26cf`.
+Each read 137 files including 24 pcl through EOF (2,494,795 and
+2,494,777 bytes), then stopped at preparation with status 1 and
+no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read)
+passed.
+
+A private 32-bit comparison kept the thirteen arguments and
+shortened the parser after copying the path and declaring
+`failed`. It returned a fresh scope. Thirteen saves per entry,
+including variants registering a diagnostic on a matching byte
+count, passed 520 checks each. Six instrumented modules passed
+4,320 checks at packaged `-O0` and `-O2`. Path, project root and
+bundled root could have equal lengths and different bytes.
+The observer checked the incoming pair and the copy before and
+after growth, reordered formals, literals at either call, every
+refused allocation and final release. The earlier two literal
+controls passed 1,440 checks on the parent as well. Reading a
+byte directly in a private condition and the following `collect`
+call with both callbacks emptied still withheld output.
+
 ### Pass records created in the progress group
 
 [read_module](Revision.cod#L130-L141) makes `pending` and
@@ -53,7 +92,7 @@ the root on growth. Saving a single field offset would confuse two
 roots of the same type. See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
 and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
 
-[The component](GroupCalls.cod#L145-L185) belongs to the immediate
+[The component](GroupCalls.cod#L154-L195) belongs to the immediate
 supplier’s own acquisition when the group names its declaration.
 [Capture](Values.cod#L4204-L4217) stores its controller before the
 optional borrowed view. [Argument preparation](Values.cod#L4245-L4281)
@@ -687,7 +726,7 @@ invocation parameter. It checks the [received target and rights](checking/Calls.
 even if the original grant was stronger. The [owner witness](checking/Installations.cod#L227-L338)
 follows the same relay as the supplied group. Its role has a
 local spelling at the supplier. Only the [argument slot](checking/Installations.cod#L340-L364)
-provides the offset. [Preparation](GroupCalls.cod#L203-L220)
+provides the offset. [Preparation](GroupCalls.cod#L245-L261)
 retains a component for the supplied unary reference procedure.
 Each invocation still supplies its own argument.
 
@@ -5315,7 +5354,7 @@ supply the Boolean close test and supply the refresh. Each [invocation](Values.c
 uses its own supplier's names, including those of a member body.
 The [supply record](Values.cod#L2886) follows the visible fixed record
 chain. The counted close text can cross these calls because [its
-source](GroupCalls.cod#L80) traces back through the actual inputs
+source](GroupCalls.cod#L84-L98) traces back through the actual inputs
 to an image literal. Readonly access alone would permit a moving
 backing. See CoD v0.13.1 [immutable text](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/String.md#immutable-text)
 and [effect installations in here callbacks](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#effect-installations-in-here-callbacks).
