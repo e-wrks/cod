@@ -67,6 +67,26 @@ translator's representation alone and can proceed alongside
 The [first workload](../workloads/README.md#format-a-file) does not establish
 complete recovery trees, canonical layout or IDE integration.
 
+### Align wrapped sum alternatives
+
+In `data Maybe[(val | ref | ptr) T] = Nothing {} | Just { value:T }`,
+only the last bar introduces another alternative. The [concrete reader](../compiler/Concrete.cod)
+walks committed type declarations and their variants alongside the root
+occurrences. Binder and payload contents belong to child lists. A comment
+stays at its own site even between a marker and the name.
+
+The [sum layout](../ffe/Sums.cod) measures canonical gaps and payloads
+through the final close and any following semicolon. A decision made at
+the first bar alone would strand `=` on the head when a late payload wraps.
+Keep a single line if it fits and there are no internal line breaks.
+Otherwise start the alternatives with aligned `=` and `|` as in the
+[Shipment example](https://github.com/e-wrks/cod-lang/blob/ee18d3ea607fcd45dab97030d303745f59c813bc/docs/IdiomaticCoD.md#model-the-states-your-program-can-observe).
+The usual margin is two spaces. A name over 96 columns takes the whole
+group to the left margin. Above 98 columns put all names on their own
+lines so even a 100-column name fits. Preserve each spelling and the
+[original revision](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision)
+independently of these layout decisions.
+
 ### Preserve the method boundary
 
 Apply the CoD v0.13.1 [method arm boundaries](https://github.com/e-wrks/cod-lang/blob/v0.13.1/design/SymbolicDynamicScope.md#method-arm-boundaries)
