@@ -13,6 +13,62 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Check the choice inside a request
+
+In `using "A" { T { .. }, X { a, b } }`, the [outer choice](grammar/Selections.cod#L210-L226)
+must return one Request. Each [inner choice](grammar/Selections.cod#L84-L106)
+returns its own SelectedMembers. Both pass through [the same two
+wrappers](../bundled/pcl/Parsing.cod#L97-L114). Comparing just the
+wrapper expressions stopped checking at the inner combine. Treating
+every new activation as distinct could expand a recursive call forever.
+
+At [4dc8ec44](https://github.com/e-wrks/cod/commit/4dc8ec44fe411d343e2b22800b2f88b3d158f837)
+[the recursion check](checking/Bodies.cod#L181-L264) starts from
+the supplier of the matching expression. [Supplying](checking/Entries.cod#L237-L258)
+records the enclosing activation and [forwarding](checking/Locals.cod#L641-L685)
+retains it. Follow each wrapper's leading group until reaching a
+substituted call. Two different written call expressions justify
+checking afresh. If either origin is missing or both are the same
+site, this comparison adds no distinction. The set of written sites
+is finite. Other group positions do not extend this search.
+
+The origin decides only whether to check another body. Each invocation
+retains its actuals, specialization, owner, active handlers and live
+captures. See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+A private trace distinguished combine, ordered_choice, the inner
+non-generic choose, child and delivered. Repeating combine inside
+the same producer gave the same origin. Two plain choices and a
+plain choice on either side of a generic one demonstrated the
+three missing-origin cases. All four controls withheld output at 203.
+
+The 128-source observer `ba7d759c` kept [shortened recovery](#supply-the-unit-grant-to-the-request-producer),
+returned false for factory lookahead and stopped publication after
+both counters, before committed. Five variants covered the grouped
+branch, reversed generic clauses, an independently renamed member
+owner, an extra local in the wildcard producer and the restored
+ungrouped and omitted branches. They passed 103,680 comparisons
+including repeated inputs. The last variant passed 12,144 more on
+single selectors. Inputs included a UTF-8 alias, a trailing comma,
+an alias interrupted by `export F { x, y }`, repeated names, empty
+members and missing closes. The observer followed each selector,
+its members and their aliases, checked both list ends and preserved
+a previous request on failure. Packaged `-O0` and `-O2` exercised
+both widths, shared and separate input, moving storage and refusal
+at each allocation.
+
+Restoring [factory lookahead](Parser.cod#L2024-L2046) withheld
+output. The prefix through the scratch token scans emitted in
+isolation. Adding the acquisition of the local ParseRun required
+further preparation. The intact request remains pending.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `dd0e886f` and cod `de1d9c4f`.
+They read 137 sources each including 24 pcl files through EOF at
+2,429,242 and 2,429,224 bytes respectively. Both stopped at
+preparation with status 1 and no successor. Both shortened protected
+saves passed at both widths. The two inventories matched after
+integrating [#1348](https://github.com/e-wrks/cod/pull/1348).
+
 ### Keep the start of an operation list
 
 After `as`, the [selector](grammar/Selections.cod#L160-L169)

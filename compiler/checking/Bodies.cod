@@ -178,6 +178,39 @@ func check_predicates(entry:const ReachedText in N, ptr first:Application in N) 
     }
 }
 
+# A wrapper can supply the same body for two different choices.
+# Follow its leading group back to the written generic call. Each
+# supplier encloses this application, including on a forwarded input.
+func rule_origin(input:const CallInput in N) -> ptr const Expression in N ∀[const owner N] {
+    ptr cursor:const Application in N = input.supplier
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref caller:const Application in N -> {
+                case caller.substitution of { null -> {}; _ -> { return caller.expression } }
+                case caller.inputs.first of {
+                    null -> { return null in N }
+                    ref first:const CallInput in N -> {
+                        case first.group of { null -> { return null in N }; _ -> {} }
+                        cursor = first.supplier
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+# A missing origin does not establish a distinct selection.
+func distinct_origins(left:const CallInput in N, right:const CallInput in N) -> bool ∀[const owner N] {
+    case rule_origin(left) of {
+        null -> { return false }
+        ref a:const Expression in N -> {
+            return case rule_origin(right) of { null -> false; ref b:const Expression in N -> a is not b }
+        }
+    }
+}
+
 # A forwarding call keeps the original lexical group. Check a new
 # selection afresh, even if another list is using the same method.
 # Never use the identity of a fresh application to stop recursion.
@@ -194,7 +227,9 @@ func different_rule(ptr first:const CallInput in N, ptr second:const CallInput i
                         ref a:const SuppliedGroup in N -> {
                             case right.group of {
                                 null -> { return false }
-                                ref b:const SuppliedGroup in N -> { if (a.expression is not b.expression) return true }
+                                ref b:const SuppliedGroup in N -> {
+                                    if (a.expression is not b.expression || distinct_origins(left, right)) return true
+                                }
                             }
                         }
                     }
