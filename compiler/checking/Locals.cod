@@ -6,9 +6,9 @@ using "pcl" { SourceBytes, ByteSpan }
 using "./../Spelling.cod" { named, matches, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, TypeUse, Routine, Parameter, Statement }
 using "./../Formation.cod" { EntryNames, ProductSlot, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
-using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { BoolType, UInt64Type, EnumType, RegionType, RequiredProduct } }
+using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { WordReference, BoolType, UInt64Type, EnumType, RegionType, RequiredProduct } }
 using "./Definitions.cod" Active
-using "./Calls.cod" { Substitution, formal, result_source, input_projection, Projection, CheckedValue, CapturedSlots, Computation, ExitUse, ResultOwner, ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
+using "./Calls.cod" { Substitution, formal, result_source, input_projection, Projection, CheckedValue, CapturedSlots, Computation, same_scalar, ExitUse, ResultOwner, ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
 
 export data Environment {
     # A call may add local interpretations ahead of the shared concrete sites.
@@ -123,6 +123,27 @@ export func live_slot(slot:const ValueSlot in N) -> bool ∀[const owner N] {
     return case slot.initializer of { null -> false; _ -> slot.writable }
 }
 
+# A received writable word uses its formal position in the supply.
+# It is not a second local belonging to the receiving procedure.
+export func borrowed_word(slot:const ValueSlot in N) -> bool ∀[const owner N] {
+    if (!slot.writable) return false
+    case slot.input of {
+        null -> { return false }
+        ref input:const CallInput in N -> {
+            if (input.form != (WordPlace:InputForm)) return false
+            case input.formal of {
+                null -> { return false }
+                ref formal:const FormalInput in N -> {
+                    return case formal.target of {
+                        WordReference { const ref scalar = scalar } -> same_scalar(slot.target, scalar)
+                        _ -> false
+                    }
+                }
+            }
+        }
+    }
+}
+
 export func visible_slot(facts:const Computation in N, site:ByteSpan) -> ptr const ValueSlot in N ∀[const owner N] {
     return available_slot(facts.slots, facts.supply, site)
 }
@@ -142,7 +163,7 @@ func available_slot(ptr slots:const ValueSlot in N, ptr supplied:const CallInput
                     case bound_slot(saved.slots, site) of {
                         null -> { return null in N }
                         ref local:const ValueSlot in N -> {
-                            if (live_slot(local)) return local
+                            if (live_slot(local) || borrowed_word(local)) return local
                             return null in N
                         }
                     }
