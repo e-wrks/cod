@@ -3580,6 +3580,12 @@ func received_input(graph:Functions in G, facts:const Computation in N, arg:cons
         null -> { return null in G }
         ref loan:const RequiredLoan in N -> {
             if (local_loan(facts, loan)) return lexical_read(graph, facts, arg)
+            if (loan.lexical is not facts) {
+                case facts.supply of {
+                    null -> { return null in G }
+                    ref supply:const CallInput in N -> { return supplied_parameter(graph, supply, arg) }
+                }
+            }
             return received_record(graph, facts, loan)
         }
     }
@@ -3733,20 +3739,35 @@ func supplied_loan(inner:const CallInput in N, loan:const RequiredLoan in N) -> 
     }
 }
 
-# Copy supplier inputs by position. Take the list from its local
-# declaration, whether made directly or returned by a placed call.
+# Copy supplier inputs by position. An immediate producer can
+# add its fixed list. A recovery group instead adds its own
+# received diagnostic alongside the borrowed result controller.
 func nested_record(graph:Functions in G, facts:const Computation in N, inner:const CallInput in N)
     -> ptr Term in G ∀[owner G, const owner N] {
-    if (captures_result(inner) || !supplied_here(inner, facts)) return null in G
+    if (!supplied_here(inner, facts)) return null in G
+    val borrowed <- captures_result(inner)
     case inner.captured of {
         null -> { return null in G }
         ref saved:const CapturedSlots in N -> {
             case saved.borrowed of { null -> {}; _ -> { return null in G } }
             case saved.records of {
                 null -> {
-                    case saved.loan of { null -> { return null in G }; _ -> {} }
+                    case saved.loan of {
+                        null -> {
+                            if (!borrowed) return null in G
+                            case facts.parameter of {
+                                null -> { return null in G }
+                                ref slot:const ValueSlot in N -> {
+                                    case slot.input of { null -> { return null in G }; _ -> {} }
+                                    if (!uses_local(inner, slot)) return null in G
+                                }
+                            }
+                        }
+                        _ -> { if (borrowed) return null in G }
+                    }
                 }
                 ref record:const RecordBuild in N -> {
+                    if (borrowed) return null in G
                     case saved.loan of { null -> {}; _ -> { return null in G } }
                     case record.previous of { null -> {}; _ -> { return null in G } }
                     if (!local_record(facts, record)) return null in G
@@ -3757,7 +3778,7 @@ func nested_record(graph:Functions in G, facts:const Computation in N, inner:con
                 case slots of {
                     null -> { return supply_record(graph, facts, inner) }
                     ref slot:const ValueSlot in N -> {
-                        if (uses_local(inner, slot)) return null in G
+                        if (uses_local(inner, slot) && !(borrowed && slot is facts.parameter)) return null in G
                         slots = slot.next
                     }
                 }
@@ -3826,7 +3847,15 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
                                 if (fn.result != (PlacedResult:ResultForm) || facts.destination is not caller.destination) return null in G
                             }
                             ref selected:const Substitution in N -> {
-                                if (fn.result != (BorrowedResult:ResultForm) || facts.borrowed is not selected.owner_input) return null in G
+                                case facts.supply of {
+                                    null -> {
+                                        if (fn.result != (BorrowedResult:ResultForm) || facts.borrowed is not selected.owner_input) return null in G
+                                    }
+                                    ref outer:const CallInput in N -> {
+                                        if (fn.result != (GroupResult:ResultForm) || !captures_result(outer) ||
+                                            !supplied_here(supply, facts)) return null in G
+                                    }
+                                }
                             }
                         }
                         const ref binding = operation(graph, Number:ValueAction)
@@ -3898,12 +3927,19 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
                         if (uses_local(supply, slot)) {
                             val position <- supply_position(supply, null in N, null in N, null in N, slot)
                             if (position == 0:ComponentIndex) return null in G
-                            const ref pass = operation(graph, PassSlot:ValueAction)
-                            pass.binder <- slot.binder.first
-                            pass.component <- position - 1:ComponentIndex
-                            pass.next = result.first
-                            result.first = pass
-                            result.magnitude <- position:UInt64
+                            if (slot is facts.parameter) {
+                                # The lent target is fixed. Save the controller
+                                # and offset, without exposing a writable slot.
+                                if (slot.writable) return null in G
+                                store_fixed(result, slot_read(graph, slot.binder.first), position)
+                            } else {
+                                const ref pass = operation(graph, PassSlot:ValueAction)
+                                pass.binder <- slot.binder.first
+                                pass.component <- position - 1:ComponentIndex
+                                pass.next = result.first
+                                result.first = pass
+                                result.magnitude <- position:UInt64
+                            }
                         }
                         locals = slot.next
                     }
