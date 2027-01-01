@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Follow the [call clause](compiler/Parser.cod#L485) through nested type lists. Preserve both the clause and the earlier parentheses while reading [attachments](compiler/Parser.cod#L692).
+- **In progress** `prod-compiler` — Follow [trailing callbacks](compiler/Parser.cod#L692) through the [binding name](compiler/Parser.cod#L1089) and body. Keep a second ordinary call separate when there is no arrow.
+- **Delivered** `prod-compiler` — The bounded [call clause reader](compiler/Inventory.md#keep-the-two-argument-lists-distinct) distinguishes a missing inner type argument from a missing outer generic argument and preserves both lists.
 - **Delivered** `prod-compiler` — The bounded [bracket reader](compiler/Inventory.md#keep-the-enclosing-round-list) reports both missing brackets in `f(x[y[界)` and leaves the parenthesis for the call.
-- **Delivered** `prod-compiler` — The bounded [call reader](compiler/Inventory.md#report-gaps-on-the-owning-suffix) keeps earlier gaps on a rejected label. At `=>` it reports the offending binding once and leaves the arrow current.
 
 ### Proof
 
@@ -25,7 +25,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [1dfe5fda](compiler/Inventory.md#keep-the-enclosing-round-list) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [44c43d1b](compiler/Inventory.md#keep-the-two-argument-lists-distinct) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Production reader built by the Lean seed](compiler/Inventory.md#reserved-words-and-body-openings) | Each entry opened the same 97 sources as its seed translation, including 24 pcl files. The [earlier comparison](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) included two more signature files. | Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |

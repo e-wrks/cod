@@ -13,6 +13,44 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the two argument lists distinct
+
+At [44c43d1b](https://github.com/e-wrks/cod/tree/44c43d1b819da9ee2ff85135ed3f7f38c079c03f),
+[call_clause](Parser.cod#L485) and [type_arguments](grammar/types/Applications.cod#L115)
+both use the square list reader. In `f(x) where [T[,W],,Z] ;`, the
+inner rule reports “application argument” at [14,15), then the outer
+one reports “generic argument” at [18,19). In
+`f(x) where [T[U[V],W] -> outer,Z] ;`, only T receives the label.
+Z remains the tail. The parentheses end at 4 and the call ends at 33.
+An independent 76-source seed client of the original expression reader
+confirmed both examples.
+
+[Compare the supplied rules](checking/Bodies.cod#L184) at their written
+positions along the active path. Check the two different element calls
+to `type_argument` separately. Deeper applications can still return
+through the existing recursive `type_arguments` call. Each invocation
+keeps its own supplier. The [assignment](checking/Initialization.cod#L385)
+to `args.clause` uses the checked N grant for the [new record](Values.cod#L1246).
+[Publish the offset](ValueEmission.cod#L462) only after the writes,
+using the current backing. A repeated `where` rejects before publication.
+See CoD v0.13.1 [call clauses](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#a-call-clause-or-an-indexed-read),
+[direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+The [bounded observer](#keep-the-enclosing-round-list) now keeps
+attachments through the clause. Its 128-source build passed 35,200
+comparisons at packaged `-O0` and `-O2` with matching 32 and 64 bit
+layouts, moving storage and each failed reservation. Controls exchanged
+the links, reversed the writes, assigned through a pointer in an arm
+or changed only the outer diagnostic. The shortened declaration path,
+primary and payload remain. Restoring trailing callbacks or intact
+collect withheld output.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `6d1f0aab` and cod `b4ee977a` at packaged `-O2`. Both read
+137 sources including 24 pcl through EOF, 2,279,662 and 2,279,644 bytes
+respectively, then stopped at preparation with status 1.
+
 ### Keep the enclosing round list
 
 At [1dfe5fda](https://github.com/e-wrks/cod/tree/1dfe5fda243cb4bc3547a9cd3e3dc189dc86c032),

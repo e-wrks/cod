@@ -18,7 +18,7 @@ using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHea
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
-using "./Calls.cod" { Application, Computation, ViewLoan, ViewAccess { InstalledView }, ValueSlot, ExitUse, ExitHandler, BodyInvocation, CallInput, Actions, CallPrefix, PredicateBody, selected_result, same_array, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
+using "./Calls.cod" { Application, Computation, ViewLoan, ViewAccess { InstalledView }, ValueSlot, ExitUse, ExitHandler, BodyInvocation, CallInput, CallInputs, Actions, CallPrefix, PredicateBody, selected_result, same_array, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
 
 # A placed result alone says nothing about the bytes. Retain a copy
@@ -178,15 +178,65 @@ func check_predicates(entry:const ReachedText in N, ptr first:Application in N) 
     }
 }
 
+# A forwarding call keeps the original lexical group. Check a new
+# selection afresh, even if another list is using the same method.
+# Never use the identity of a fresh application to stop recursion.
+func different_rule(ptr first:const CallInput in N, ptr second:const CallInput in N)
+    -> bool ∀[const owner N] {
+    case first of {
+        null -> { return false }
+        ref left:const CallInput in N -> {
+            case second of {
+                null -> { return false }
+                ref right:const CallInput in N -> {
+                    case left.group of {
+                        null -> {}
+                        ref a:const SuppliedGroup in N -> {
+                            case right.group of {
+                                null -> { return false }
+                                ref b:const SuppliedGroup in N -> { if (a.expression is not b.expression) return true }
+                            }
+                        }
+                    }
+                    return different_rule(left.next, right.next)
+                }
+            }
+        }
+    }
+}
+
+func repeated(ptr path:const Active in N, body:const MethodBody in N, call:const Application in N, element:bool)
+    -> bool ∀[const owner N] {
+    ptr cursor:const Active in N = path
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref frame:const Active in N -> {
+                if (frame.body is body) {
+                    case frame.caller of {
+                        null -> { return true }
+                        ref prior:const Application in N -> {
+                            if ((!element || prior.expression is call.expression) &&
+                                !different_rule(prior.inputs.first, call.inputs.first)) return true
+                        }
+                    }
+                }
+                cursor = frame.parent
+            }
+        }
+    }
+    return false
+}
+
 # Link the calls checked in a method under its own activation. Keep
 # the receiver on the member call throughout the nested checks. A
 # free ancestor can recur through a method and its supplied body.
 func check_member_body(entry:const ReachedText in N, ptr path:const Active in N, call:MemberCall in N,
     body:const MethodBody in N, ptr trail:Trail in N) -> void ∀[owner N] {
-    if (entered(path, body)) { return }
     case call.activation of {
         null -> {}
         ref application:Application in N -> {
+            if (repeated(path, body, application, false)) { return }
             application.body = body
             const ref frame = make Active in N { caller = application; installed = null; body = body; parent = path }
             follow_actions(entry, application, frame, trail)
@@ -438,6 +488,23 @@ func complete_path(root:Trail in N) -> bool ∀[owner N] {
     return true
 }
 
+# A supplied element can also enter a void helper at a distinct
+# written call. The inner list can then close its own result cycle.
+func element_call(ptr trail:Trail in N, call:const Application in N) -> bool ∀[const owner N] {
+    case trail of {
+        null -> { return false }
+        ref frame:const Trail in N -> {
+            case frame.scope.facts.supply of { null -> { return false }; _ -> {} }
+            case ordinary_header(call) of {
+                null -> { return false }
+                ref header:const MethodHeader in N -> {
+                    return case header.result of { VoidType -> true; _ -> false }
+                }
+            }
+        }
+    }
+}
+
 func check_actions(entry:const ReachedText in N, ptr first:Application in N,
     ptr parent:const Active in N, ptr trail:Trail in N) -> void ∀[owner N] {
     ptr cursor:Application in N = first
@@ -448,7 +515,7 @@ func check_actions(entry:const ReachedText in N, ptr first:Application in N,
                 case call.body of {
                     null -> {}
                     ref body:const MethodBody in N -> {
-                        if (!entered(parent, body)) {
+                        if (!repeated(parent, body, call, element_call(trail, call))) {
                             const ref path = make Active in N { caller = call; installed = null; body = body; parent = parent }
                             follow_actions(entry, call, path, trail)
                         } else {
