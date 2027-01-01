@@ -137,13 +137,20 @@ of group and full scope. A misplaced call with its own callback must keep
 its original bytes while the sibling arm gains a marker. A missing type or
 closer withholds the replacement. These checks exercise syntax only.
 
+On both revisions the [method observer](ffe/Methods.cod) finds the inline
+heads `(y)` and `(z)` inside the call parentheses, with integer `7` between
+them and `(x:UInt64)` on the trailing callback. Compare all eight ways
+to write or omit the markers in three local signatures. Also check an
+argument label, the trailing comma, a misplaced call with an inline
+argument and a missing type in the second callback.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [bdd5746d](https://github.com/e-wrks/cod/tree/bdd5746dfaf0d9ee2f2535aadb7463ec226732fd)
+At [22469b86](https://github.com/e-wrks/cod/tree/22469b86cb66c97c8be467bcbcf018d1ede187f3)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained
