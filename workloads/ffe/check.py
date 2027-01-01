@@ -95,7 +95,7 @@ def cases(command, path):
         for revision in (source.encode(), text):
             path.write_bytes(revision)
             result = invoke(command, path)
-            assert result.returncode == 1 and result.stdout == text, (source, result)
+            assert result.returncode == 0 and result.stdout == text, (source, result)
             assert result.stderr.count(finding) == result.stderr.count(b": error") == count, result
             if body.startswith("audit"):
                 position = b"1:13:" if revision != text else b"2:5:"
@@ -582,12 +582,15 @@ def initializer_boundary(command, path):
             ("parent.tree <- ;", 16, "transfer source"),
         ]:
             middle = statement + " # still working" + extra
-            path.write_bytes(ending.join((before, middle, after, "")).encode())
-            result = invoke(command, path)
-            location = f"2:{column}: error\n".encode()
-            assert result.returncode == 1 and not result.stdout, result
-            assert result.stderr.startswith(location) and result.stderr.count(b": error") == 1
-            assert f'expected label "{role}"'.encode() in result.stderr, result
+            source = ending.join((before, middle, after, ""))
+            wanted = ending.join(("proc first() -> UInt64 { return 1 }", middle,
+                                  "proc later() -> UInt64 { return 7 }\n"))
+            findings = [(2, column, role)]
+            if role == "operand":
+                expect_findings(command, path, source, ";", findings)
+            else:
+                expect_findings(command, path, source, ";", findings, wanted)
+                expect_findings(command, path, wanted, ";", findings, wanted)
         for head, marker, column, required in [
             ("const val count", "<-:+", 17, "<-"),
             ("region count:T", "<-", 16, "="),
@@ -619,10 +622,14 @@ def initializer_boundary(command, path):
                 assert roles == [f"  expected {role}".encode() for _, role in findings], result
 
 
-def expect_findings(command, path, source, unexpected, findings):
+def expect_findings(command, path, source, unexpected, findings, replacement=None):
     path.write_bytes(source.encode())
     result = invoke(command, path)
-    assert result.returncode == 1 and not result.stdout, result
+    if replacement is None:
+        assert result.returncode == 1 and not result.stdout, result
+    else:
+        assert result.returncode == 0 and result.stdout == replacement.encode(), result
+    assert path.read_bytes() == source.encode()
     lines = source.split("\n")
     expected = []
     for row, column, role in findings:
@@ -641,12 +648,17 @@ def multiple_findings(command, path):
             if middle.startswith("proc"):
                 expected.append((4, 21, "initializer"))
             expected.append((5, 10, "initializer"))
-            expect_findings(command, path, source, ";", expected)
+            wanted = None
+            if not middle.startswith("proc"):
+                wanted = end.join(("proc a() {}", "val x   <- ; # 界", "count = ;",
+                                   "val good <- 7;", "val y <- ; # tail", "proc b() {}\n"))
+            expect_findings(command, path, source, ";", expected, wanted)
 
         source = end.join(("proc f() {", "  count = ; # }", "  items[名].value <-:+ ;",
                            "  val    good  <-  7;", "  val x <- ;", "}"))
         expected = [(2, 11, "assignment source"), (3, 25, "transfer source"), (5, 12, "initializer")]
-        expect_findings(command, path, source, ";", expected)
+        wanted = source.replace("val    good  <-  7;", "val good <- 7;") + "\n"
+        expect_findings(command, path, source, ";", expected, wanted)
         later = source + end + "proc later() { count <-:++ ; }"
         expect_findings(command, path, later, ";", expected + [(7, 28, "operand")])
 
@@ -664,7 +676,9 @@ def routine_findings(command, path):
         ("count <-:++ ;", 13, "operand"),
         ("items[名].value <-:+ ;", 23, "transfer source"),
     ]:
-        check("proc f() {\n" + line + "\n}", ";", [(2, column)], role)
+        source = "proc f() {\n" + line + "\n}"
+        wanted = None if role == "operand" else source + "\n"
+        expect_findings(command, path, source, ";", [(2, column, role)], wanted)
 
     for before, after in [("", "val z <- 2;"), ("val a <- 1;", "val z <- 2;"), ("val a <- 1;", "")]:
         left = "proc f() {" + before
@@ -681,6 +695,47 @@ def routine_findings(command, path):
         check("func f() -> UInt64 {val x <- ; {{val x <- ; 7}}" + tail + " }",
               ";", [(1, 30), (1, 43)])
     check("proc f() {val x <- }", "}", [(1, 20)])
+
+
+def delivery(command, path):
+    # Wrapping moves the diagnostic only when the output itself becomes input.
+    name = "a" * 95
+    source = "proc " + name + "() {\n  count = ;\n}"
+    wanted = "proc " + name + "\n() {\n  count = ;\n}\n"
+    expect_findings(command, path, source, ";", [(2, 11, "assignment source")], wanted)
+    expect_findings(command, path, wanted, ";", [(3, 11, "assignment source")], wanted)
+
+    path.write_text("proc f() {\nval x <- ;\n" + "x" * 101 + "()\ncount = ;\n}")
+    refused = invoke(command, path)
+    assert refused.returncode == 1 and not refused.stdout, refused
+    assert refused.stderr.count(b": error") == 2 and b"3:1: cannot fit" in refused.stderr, refused
+
+    with TemporaryDirectory() as empty:
+        for item in (Path(empty), Path(empty) / "missing.cod"):
+            failed = invoke(command, item)
+            assert failed.returncode == 74 and failed.stderr and not failed.stdout, failed
+
+    # Both records exceed the pipe capacity. A failed diagnostic leaves
+    # stdout empty, and a short source write never repeats its prefix.
+    data = ("proc f() {\n  count = ; # " + "x" * 8192 + "\n}\n").encode()
+    path.write_bytes(data)
+    full = invoke(command, path)
+    assert full.returncode == 0 and full.stdout == data and full.stderr, full
+    for diagnostic in (True, False):
+        reader, writer = os.pipe()
+        with os.fdopen(reader, "rb") as incoming:
+            with os.fdopen(writer, "wb") as outgoing:
+                capacity = fcntl.fcntl(writer, fcntl.F_SETPIPE_SZ, 4096)
+                os.set_blocking(writer, False)
+                result = subprocess.run([command, path], env={},
+                                        stdout=subprocess.PIPE if diagnostic else outgoing,
+                                        stderr=outgoing if diagnostic else subprocess.PIPE)
+            assert result.returncode == 74, result
+            assert incoming.read() == (full.stderr if diagnostic else full.stdout)[:capacity]
+            if diagnostic:
+                assert result.stdout == b"", result
+            else:
+                assert result.stderr == full.stderr + b"ffe: I/O failure\n", result
 
 
 def focused(command, probe, work):
@@ -725,6 +780,7 @@ def focused(command, probe, work):
     initializer_boundary(command, path)
     multiple_findings(command, path)
     routine_findings(command, path)
+    delivery(command, path)
     generics(command, path)
     contracts(command, path)
     # The trusted seed can accept a reserved local name in an observer.
