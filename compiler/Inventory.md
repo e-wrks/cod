@@ -13,6 +13,61 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Deliver the matched request to the callback
+
+[read_request](grammar/Selections.cod#L358-L381) links a request
+and updates the visible and published counts before invoking
+`committed(list)`. The arm already has the target. Loading the
+nullable pointer again could lose it. The granting unit and the
+request also have different offsets. See CoD v0.13.1
+[Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Regions.md#graph-edges-and-backing-movement).
+
+At [2ae3ae73](https://github.com/e-wrks/cod/commit/2ae3ae73e37bbb8c2fefcb887758598b604afb42)
+[checking](checking/Installations.cod#L174-L186) uses the selected
+binding and owner. The [owner and callback](checking/Installations.cod#L197-L241)
+follow the same checked applications back to the supplier.
+Only there does the owner have its local spelling. The
+[received input](checking/Installations.cod#L262-L312) retains
+the matched slot and the selected formal’s access and allocation
+permissions. [Preparation](Values.cod#L2122-L2160) requires
+that slot on the argument, or the identical fixed loan on the
+separate diagnostic path. [Invocation](Values.cod#L2250-L2287)
+passes the actual controller and offset.
+
+The private 129-source observer `29e52d85` restored the
+notification in the [one-declaration comparison](#forward-the-recovery-synchronizer),
+keeping the false factory answer. It replaced the
+[outer relay](Parser.cod#L5098-L5114) with a full scope. Five
+variants observed entry in 66,000 checks at packaged `-O0` and
+`-O2` across both widths, moving storage and each refusal. They
+used an empty body, read the publication flag or path, reordered
+the inputs and renamed the owner in `declarations`, or cleared
+`accepted` just before notification. On entry the controller,
+offset, both links, prior tail’s next link when present, and both
+counts agreed. Rejection and failure before publication made no
+call. Another 13,200 checks toggled the flag through the argument
+and observed the change on the linked request.
+
+The written single-brace relay still withheld output (203).
+So did separate full scopes with only `note_syntax(run.outcome)`
+or only `committed(request)`. The progress installation and
+the next invocation remain separate work.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `cf6905f7` and cod `0d95886c`.
+Both read 137 sources including 24 pcl files through EOF
+(2,450,695 and 2,450,677 bytes) and returned 1 at preparation
+without a successor. Both shortened protected saves passed at
+both widths.
+
+After #1373, [bc0ec733](https://github.com/e-wrks/cod/commit/bc0ec73336a0a867b44bb4a21a766f1e24a48ca3)
+changed the Grouping reader input by 13 bytes. The source lists
+and all 139 translated files per command matched. The rebuilt
+observer matched byte for byte, as did the reordered and cleared
+request modules. The written relay still withheld output. The
+read totals above belong to the earlier pin.
+
 ### Forward the recovery synchronizer
 
 [read_request](grammar/Selections.cod#L358-L381) supplies a
