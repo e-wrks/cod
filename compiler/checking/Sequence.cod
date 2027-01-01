@@ -313,20 +313,6 @@ func product_owner(call:const Application in N, role:const ByteSpan in N)
     }
 }
 
-# A fixed local can supply the result role through its own producer.
-# Keep that argument even when a later formal has the same role.
-func supplied_owner(facts:const Computation in N, arg:const CallInput in N)
-    -> ptr const CallInput in N ∀[const owner N] {
-    case argument_anchor(facts, arg) of {
-        null -> {}
-        ref witness:const CallInput in N -> { return witness }
-    }
-    case arg.loan of {
-        null -> { return null in N }
-        ref loan:const RequiredLoan in N -> { return loan_anchor(loan) }
-    }
-}
-
 # The result's formal can receive an absent link. Its argument
 # still establishes a controller independently of the current offset.
 func assigned_owner(ctx:const Context in N, call:const Application in N, role:const ByteSpan in N)
@@ -334,7 +320,7 @@ func assigned_owner(ctx:const Context in N, call:const Application in N, role:co
     case call.destination of { null -> {}; ref dest:const ResultOwner in N -> { return dest.allocator } }
     case result_input(call, role) of {
         null -> { return null in N }
-        ref arg:const CallInput in N -> { return supplied_owner(ctx.facts, arg) }
+        ref arg:const CallInput in N -> { return argument_anchor(ctx.facts, arg) }
     }
 }
 
@@ -879,7 +865,7 @@ func receiving_role(result:const MethodType in N, key:const DefinitionKey in N, 
 
 func forwards_owner(ctx:const Context in N, arg:const CallInput in N, site:ByteSpan)
     -> bool ∀[const owner N] {
-    return case supplied_owner(ctx.facts, arg) of {
+    return case argument_anchor(ctx.facts, arg) of {
         null -> false
         ref input:const CallInput in N -> matches_local_role(ctx.facts, ctx.source, input, site)
     }
