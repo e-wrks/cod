@@ -119,6 +119,18 @@ group and alternative blocks. For each [committed case list](#keep-case-boundari
 send every present arm body to the same statement walk. Each nested
 list supplies its own site, even when two arms bind the same spelling.
 
+For a [parameter default](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults),
+follow `Parameter.default_value` to `FormalDefault.value`. In
+`a:T { {{ ...; 7 }} }`, the outer braces enclose a definition-context
+expression. The value itself opens a full scope. A comment or newline
+between the first and second opening braces also keeps them separate.
+
+In `a:T {{ return {{ ...; 7 }}; }}`, the [adjacent openings](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces)
+select the caller context. Keep the explicit `return` and its optional
+semicolon. The reader records them on `FormalDefault.caller`. The same
+inner expression can occur in either context. Visit its written
+installations without resolving names or choosing a default at a call.
+
 For [direct initialization of a bits symbol](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#direct-initialization-of-a-bits-symbol),
 follow `InstallationSite.inputs.first` in written order. In
 `effect init @slot(7, {{ ...; 9 }} -> y)` the second argument supplies

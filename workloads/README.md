@@ -277,13 +277,21 @@ on each read. Vary the markers independently, including in the test of
 a bare conditional. Check a final bare result after `read_fee();` and a
 comment. A missing separator or missing later result withholds output.
 
+Give three parameters the same full scope as their default expression.
+On both reads check that a comment separates the outer opening from
+that scope in the first parameter and that its `caller` is absent.
+The next two have adjacent openings. Check their `caller` records for
+`return` without and with a semicolon. Also check CRLF gaps, a plain
+group, a missing definition-context expression and missing caller
+returns or values.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [24ed25b6](https://github.com/e-wrks/cod/tree/24ed25b64e947468102913d79c3a55de0dcf17f4)
+At [33f872b2](https://github.com/e-wrks/cod/tree/33f872b2286f7c4ad9f99614275ffc2c021cc9a6)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained
