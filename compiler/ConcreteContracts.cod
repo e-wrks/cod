@@ -245,7 +245,7 @@ func method_bodies(parts:ContractParts in N, ptr first:const MethodArm in N)
             null -> { return }
             ref arm:const MethodArm in N -> {
                 case arm.body of {
-                    BareMethod {} -> {}
+                    BareMethod { const ref expr = value } -> { value_contracts(parts, expr) }
                     BracedMethod { const ref body = block } -> { installations(parts, body.body) }
                 }
                 cursor = arm.next
