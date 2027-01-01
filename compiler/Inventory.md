@@ -13,6 +13,41 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the owner of an optional span
+
+In a typed symbol result `Box[T]`, both mode and qualifier are absent.
+The reader still needs the destination for the type, its arguments and
+the output record. In `exception: const Box[T]` the two spans instead
+denote `exception:` and `const`. In both cases the output ends after
+`]`. See CoD v0.13.1 [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#owner-qualified-construction).
+
+[function_type](grammar/types/Summaries.cod#L156) receives that owner
+through its result placement. It has no ordinary parameter for it.
+For each [link argument](Values.cod#L3299), use its formal when present.
+Otherwise require the [exact allocation grant](Values.cod#L370) of the
+current placed result. Pass that controller with each independently
+evaluated offset to [symbol_output](grammar/types/Applications.cod#L122).
+An empty offset cannot supply an owner by itself.
+
+At [1f64cfef](https://github.com/e-wrks/cod/commit/1f64cfef483504a14ae30e695628cf1edca4da06)
+the private 128-source [arm comparison](#keep-the-selected-spelling-through-nested-choices)
+restored the full [named_type](grammar/targets/Targets.cod#L69).
+Ordinary arm annotations use plain functions (`4848882a`). Changing
+only the site at [arm_annotation](Parser.cod#L2551) to `SymbolType`
+exercised typed results (`0a353883`). The two modules passed 7,872
+checks at packaged `-O0` and `-O2` across matching narrow and wide
+layouts, including moving growth, failure at each reservation, missing
+inputs and repeated arms. Restoring all of [primary](Parser.cod#L1230)
+alongside the ordinary type reader (`4a70ed38`) added 3,056 checks
+including lookahead on simple names. The return payload, statement
+and entry rules remain shortened. Intact collect stopped at 184.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `e2c08e1d` and cod `04e5f362` at `-O2`. Both read 137 sources
+including 24 pcl files through EOF (2,309,357 and 2,309,339 bytes
+respectively). Both stopped at preparation with status 1.
+
+
 ### Resume field writes after a nested construction
 
 In `- make T {x <- - make U {y <- z}; w <- h} ;` the two minus signs

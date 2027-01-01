@@ -3296,24 +3296,27 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
                     }
                 }
             }
+            # The current offset and its controller are independent.
+            # A placed result can supply the latter without a parameter.
+            const ref pass = operation(graph, Grouping:ValueAction)
+            pass.managed <- true
             case formal(facts, input) of {
-                null -> { return null in G }
-                ref slot:const ValueSlot in N -> {
-                    # Keep the argument's controller independent of the
-                    # local whose current offset is copied into the call.
-                    const ref pass = operation(graph, Grouping:ValueAction)
-                    pass.managed <- true
-                    pass.binder <- slot.binder.first
-                    case arg.computed of {
-                        null -> { if (arg.expression.kind != (PlacedNull:ExpressionKind)) return null in G }
-                        ref read:const CheckedValue in N -> {
-                            pass.first = term(graph, entry, source, facts, edge, read.expression)
-                            case pass.first of { null -> { return null in G }; _ -> {} }
-                        }
+                null -> {
+                    case destination_slot(graph, facts, input) of {
+                        null -> { return null in G }
+                        ref owner_site:const ByteSpan in G -> { pass.binder <- owner_site.first }
                     }
-                    return pass
+                }
+                ref slot:const ValueSlot in N -> { pass.binder <- slot.binder.first }
+            }
+            case arg.computed of {
+                null -> { if (arg.expression.kind != (PlacedNull:ExpressionKind)) return null in G }
+                ref read:const CheckedValue in N -> {
+                    pass.first = term(graph, entry, source, facts, edge, read.expression)
+                    case pass.first of { null -> { return null in G }; _ -> {} }
                 }
             }
+            return pass
         }
     }
     if (arg.form == (LexicalView:InputForm)) {
