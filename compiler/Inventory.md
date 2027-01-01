@@ -13,6 +13,49 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Discard a parameter after appending it
+
+An [installed procedure](Parser.cod#L2946-L2968) such as
+[score](../workloads/projects/writers/scoring/Use.cod#L4) needs
+its whole parameter list. Each [element](grammar/signatures/Parameters.cod#L41-L53)
+calls `parameter(r, inputs):void`. The [producer](grammar/signatures/Parameters.cod#L117)
+links a node and returns a required reference. Removing the call
+would lose the link. Treating the producer as void would lose its
+result contract and could select the wrong method.
+
+At [dc7459dc](https://github.com/e-wrks/cod/commit/dc7459dcab49564b2840b975d45e3cc277b96155)
+[checking](checking/Sequence.cod#L228-L256) selects the ordinary call
+before testing for explicit discard and [its result owner](checking/Sequence.cod#L332).
+[Preparation](Values.cod#L3572) uses the [same result path](Values.cod#L3766)
+as a used reference in an input owner. It keeps the provider,
+executes the call once and ignores the offset only on normal delivery.
+See CoD v0.13.1 [Normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+That rule also admits the implicit tail. Removing only `:void` here
+is still unsupported in [seed translation](../translator/src/CoD/Resolve.hs#L401)
+and stopped the bounded production observer at 203 without output.
+
+The private 128-source observer kept the installation and list rules.
+It limited statements to the installation and a simple return, and
+parameters to a gap or a name, colon and type. Explicit discard
+(`51ca7575`) and binding the result to a fixed local (`26e50fb0`)
+passed 5,408 comparisons at packaged `-O0` and `-O2` across both
+matching link widths, shared and separate source storage, movement
+on every growth and failure at each reservation.
+
+- With `,y:UInt64` the first name was empty at byte 19. The list
+  consumed the comma, kept y second and registered one finding.
+- Without the colon after a third name the first two links survived
+  rejection and the installation did not receive a completed header.
+
+Restoring the full parameter or the full statement separately stopped
+at 203, intact collection at 184. The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `e2e7a855` and cod `26d83da0` at packaged `-O2`. Each read
+137 sources including 24 pcl files to EOF (2,332,430 and 2,332,412
+bytes respectively) and stopped with status 1 pending preparation,
+without a successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+passed at both widths. They stop before the grammar.
+
+
 ### Choose the written or missing reference comma
 
 The [reference header](Parser.cod#L3035-L3045) in
