@@ -1759,7 +1759,8 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                         # Only the original binding of a fresh buffer is
                         # represented. An array rebind is still unsupported.
                         if (item.kind == (ReferenceBinding:StatementKind) && build.operation_kind != (NewBytes:ValueAction)) return false
-                        if (build.operation_kind == (NewBytes:ValueAction) && result != (VoidResult:ResultForm)) return false
+                        if (build.operation_kind == (NewBytes:ValueAction) &&
+                            result != (VoidResult:ResultForm) && result != (ScalarResult:ResultForm)) return false
                         if (build.operation_kind == (NewWords:ValueAction) && result != (PlacedResult:ResultForm)) return false
                         step.kind <- FixedReference:StatementKind
                         return true
@@ -1825,15 +1826,19 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                         return case step.value of { null -> false; _ -> true }
                     }
                 }
-                case actions.buffer of {
-                    null -> {}
-                    ref buffer:const ArrayAllocation in N -> {
-                        case actions.returned of {
-                            null -> { return false }
-                            ref returned:const Statement in N -> { if (item is not returned) return false }
+                # Only a placed array producer returns the buffer itself.
+                # A record may instead retain the bytes as a field.
+                if (result == (PlacedResult:ResultForm)) {
+                    case actions.buffer of {
+                        null -> {}
+                        ref buffer:const ArrayAllocation in N -> {
+                            case actions.returned of {
+                                null -> { return false }
+                                ref returned:const Statement in N -> { if (item is not returned) return false }
+                            }
+                            step.value = fixed_read(graph, buffer.site.declaration)
+                            return case step.value of { null -> false; _ -> true }
                         }
-                        step.value = fixed_read(graph, buffer.site.declaration)
-                        return case step.value of { null -> false; _ -> true }
                     }
                 }
             }
@@ -3938,7 +3943,17 @@ func checked_body(graph:Functions in G, entry:const ReachedText in N, call:const
                 }
                 ref buffer:const ArrayAllocation in N -> {
                     case call.destination of {
-                        null -> { if (result != (VoidResult:ResultForm)) return null in G }
+                        null -> {
+                            if (result != (VoidResult:ResultForm)) {
+                                if (result != (ScalarResult:ResultForm) || edge != storage_edge) return null in G
+                                case selected_result(call) of {
+                                    null -> { return null in G }
+                                    ref target:const MethodType in N -> {
+                                        case target of { RequiredProduct -> {}; _ -> { return null in G } }
+                                    }
+                                }
+                            }
+                        }
                         ref dest:const ResultOwner in N -> {
                             if (result != (PlacedResult:ResultForm) || buffer.allocator is not dest.allocator) return null in G
                             case actions.returned of { null -> { return null in G }; _ -> {} }

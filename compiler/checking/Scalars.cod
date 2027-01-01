@@ -1013,8 +1013,8 @@ export func nullable_call(value:const CheckedValue in N, target:const Definition
 }
 
 # Direct answers keep written order and a final wildcard. A nullable
-# slot tests its entire offset against zero without binding a target.
-func scalar_arms(ctx:Context in N, names:const EntryNames in N, subject:const MethodType in N,
+# slot or field tests its whole offset against zero without a binding.
+func scalar_arms(ctx:Context in N, names:const EntryNames in N, ptr domain:const DefinitionKey in N,
     arm:const CaseArm in N, target:const MethodType in N) -> ptr ScalarArm in N ∀[owner N] {
     case arm.guard of { null -> {}; _ -> { return null in N } }
     case arm_value(ctx, arm) of {
@@ -1025,20 +1025,19 @@ func scalar_arms(ctx:Context in N, names:const EntryNames in N, subject:const Me
             case arm.next of {
                 null -> { if (!named(ctx.source, arm.head.first, arm.head.past, "_")) return null in N }
                 ref following:const CaseArm in N -> {
-                    case subject of {
-                        EnumType { const ref key = domain } -> {
+                    case domain of {
+                        null -> {
+                            if (!named(ctx.source, arm.head.first, arm.head.past, "null")) return null in N
+                            case following.next of { null -> {}; _ -> { return null in N } }
+                        }
+                        ref key:const DefinitionKey in N -> {
                             case selected_pattern(names, arm.head, key) of {
                                 null -> { return null in N }
                                 ref member:const CaseCandidate in N -> { item.code <- member.code }
                             }
                         }
-                        NullableProduct -> {
-                            if (!named(ctx.source, arm.head.first, arm.head.past, "null")) return null in N
-                            case following.next of { null -> {}; _ -> { return null in N } }
-                        }
-                        _ -> { return null in N }
                     }
-                    item.next = scalar_arms(ctx, names, subject, following, target)
+                    item.next = scalar_arms(ctx, names, domain, following, target)
                     case item.next of { null -> { return null in N }; _ -> {} }
                 }
             }
@@ -1048,10 +1047,10 @@ func scalar_arms(ctx:Context in N, names:const EntryNames in N, subject:const Me
 }
 
 func direct_choice(ctx:Context in N, names:const EntryNames in N, expr:const Expression in N,
-    subject:const MethodType in N, arm:const CaseArm in N, target:const MethodType in N)
+    ptr domain:const DefinitionKey in N, arm:const CaseArm in N, target:const MethodType in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     case arm.next of { null -> { return null in N }; _ -> {} }
-    case scalar_arms(ctx, names, subject, arm, target) of {
+    case scalar_arms(ctx, names, domain, arm, target) of {
         null -> { return null in N }
         ref choices:const ScalarArm in N -> {
             const ref result = record(ctx, expr, Choice:ValueAction, target)
@@ -1067,16 +1066,26 @@ func select_answer(ctx:Context in N, names:const EntryNames in N, expr:const Exp
         null -> { return null in N }
         ref arm:const CaseArm in N -> {
             case value.target of {
-                EnumType -> { return direct_choice(ctx, names, expr, value.target, arm, value.target) }
+                EnumType { const ref key = domain } -> { return direct_choice(ctx, names, expr, key, arm, value.target) }
                 NullableProduct -> {
                     if (value.operation_kind == (ReadSlot:ValueAction)) {
-                        return direct_choice(ctx, names, expr, value.target, arm, make BoolType in N {})
+                        return direct_choice(ctx, names, expr, null in N, arm, make BoolType in N {})
                     }
                 }
                 _ -> {}
             }
             case binding_for(names, arm) of {
-                null -> { return null in N }
+                null -> {
+                    if (value.operation_kind != (ReadField:ValueAction)) return null in N
+                    case value.projection of {
+                        null -> { return null in N }
+                        ref link:const Projection in N -> {
+                            if (link.field.declaration.mode != (Nullable:FieldMode)) return null in N
+                            case link.field.target of { ProductType -> {}; _ -> { return null in N } }
+                            return direct_choice(ctx, names, expr, null in N, arm, make BoolType in N {})
+                        }
+                    }
+                }
                 ref binding:const PresenceBinding in N -> {
                     case nullable_owner(ctx, value, binding) of {
                         null -> { return null in N }

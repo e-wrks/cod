@@ -1305,7 +1305,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                         }
                     }
                     ref write:const Operation in N -> {
-                        if (outer && named(ctx.source, write.first, write.past, "=") &&
+                        if (named(ctx.source, write.first, write.past, "=") &&
                             write.right.kind != (NullLiteral:ExpressionKind)) {
                             return assign_field(ctx, check, env, write.left, write.right)
                         }

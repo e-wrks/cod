@@ -10,9 +10,9 @@ None.
 
 - **In progress** `ffe` — [Preserve method boundaries](design/Parsing.md#preserve-the-method-boundary) across formatting. Next check canonical case separators and sum layout on the shared CST. [Editor display](design/CompilerState.md#display-the-source-modules-answer) remains planned.
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check [continuation hints](bundled/pcl/Choice.cod#L152-L176) on empty success before restoring the [ordered choice](compiler/grammar/Selections.cod#L74-L104).
+- **In progress** `prod-compiler` — Carry the saved and live Booleans through [deferred reporting](bundled/pcl/Choice.cod#L58-L81) before restoring the [two alternatives](compiler/grammar/Selections.cod#L74-L104).
+- **Delivered** `prod-compiler` — [Refresh a continuation hint](compiler/Inventory.md#refresh-a-continuation-hint). On empty success the bounded reader keeps a distinct earlier hint and avoids repeating the same label.
 - **Delivered** `prod-compiler` — [Give each parser fresh return flags](compiler/Inventory.md#give-each-parser-fresh-return-flags). The bounded label releases its two bytes on success and failure.
-- **Delivered** `prod-compiler` — [Check the outcome of a labelled parser](compiler/Inventory.md#check-the-outcome-of-a-labelled-parser). On an empty failure the bounded reader distinguishes a quiet wildcard from a named expectation.
 
 ### Proof
 
@@ -26,7 +26,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [6a14199d](compiler/Inventory.md#give-each-parser-fresh-return-flags) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [8109342d](compiler/Inventory.md#refresh-a-continuation-hint) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Format For Ever](design/Parsing.md#format-one-revision) | [At c0c3e813](workloads/README.md#format-a-file) the two methods and the single method with a typed callback stayed distinct at column 100. 176 of 186 sources formatted twice identically. | Complete canonical layout. Ten sources contain overlong spellings. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
