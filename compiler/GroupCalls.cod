@@ -5,7 +5,7 @@ using "cod/operators" { (==), (+) }
 using "bytes" ByteLength
 using "pcl" ByteSpan
 using "./ResultSlots.cod" ComponentIndex
-using "./formation" { FormalInput, MethodType { ProductType, NullableProduct, ArrayType, BoolType, RuneType, EnumType, StringType, ViewResult, HereType } }
+using "./formation" { FormalInput, MethodType { ProductType, NullableProduct, ArrayType, BoolType, RuneType, EnumType, StringType, ViewResult, ParameterLoan, HereType } }
 using "./Syntax.cod" { Routine, Parameter, Statement, StatementKind, Expression, ExpressionKind }
 using "./Formation.cod" { ProductSlot, MethodBody, EntryNames, SuppliedGroup, LocalUse, ExitInstallation }
 using "./checking/Locals.cod" { live_slot, bound_by }
@@ -120,6 +120,22 @@ export func uses_local(supply:const CallInput in N, slot:const ValueSlot in N) -
     }
 }
 
+# Reserve a controller component for groups supplied by a generic
+# borrower and direct producers returning in a placed supplier.
+export func captures_result(supply:const CallInput in N) -> bool ∀[const owner N] {
+    case supply.supplier of {
+        null -> { return false }
+        ref caller:const Application in N -> {
+            case caller.substitution of { null -> {}; _ -> { return true } }
+            case caller.destination of { null -> { return false }; _ -> {} }
+            case niladic_result(supply) of {
+                null -> { return false }
+                ref result:const MethodType in N -> { return case result of { ParameterLoan -> true; _ -> false } }
+            }
+        }
+    }
+}
+
 # The full body keeps the supplier's input positions, then fixed loans
 # and the live locals it uses. Zero is a miss before component selection.
 export func supply_position(supply:const CallInput in N, ptr input:const CallInput in N,
@@ -184,7 +200,7 @@ func position_of(supply:const CallInput in N, ptr input:const CallInput in N,
         null -> { return 0:ComponentIndex }
         ref caller:const Application in N -> { cursor = caller.inputs.first }
     }
-    val position <- 0:ComponentIndex
+    val position <- if (captures_result(supply)) { 1:ComponentIndex } else { 0:ComponentIndex }
     val more <- true
     while (more) {
         case cursor of {
@@ -297,6 +313,7 @@ func shared_locals(outer:const CallInput in N, inner:const CallInput in N, ptr s
 # positions and the same visible chain of fixed reference slots.
 export func shares_supply(outer:const CallInput in N, inner:const CallInput in N)
     -> bool ∀[const owner N] {
+    if (captures_result(outer) != captures_result(inner)) return false
     case outer.supplier of {
         null -> { return false }
         ref left:const Application in N -> {

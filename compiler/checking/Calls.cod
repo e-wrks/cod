@@ -108,7 +108,10 @@ export data Computation {
     # An explicit argument gets a fresh slot in the invoked body.
     ptr parameter:const ValueSlot,
     ptr decisions:const SumMatch, ptr slots:const ValueSlot, ptr values:const CheckedValue,
-    ptr destination:const ResultOwner
+    ptr destination:const ResultOwner,
+    # The selected generic result may borrow a caller's owner without
+    # any corresponding formal or permission to allocate.
+    ptr borrowed:const CallInput
 }
 
 export func formal(facts:const Computation in N, input:const CallInput in N) -> ptr const ValueSlot in N ∀[const owner N] {

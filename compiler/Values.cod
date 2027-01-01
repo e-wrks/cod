@@ -6,7 +6,7 @@ using "bytes" { ByteOffset, ByteLength }
 using "pcl" { ByteSpan, SourceBytes }
 using "string/Builder.cod" StringBuilder
 using "./Message.cod" literal
-using "./GroupCalls.cod" { product_role, record_role, supplier_roles, uses_receipt, call_width, captured_layout, initial_handler, invoked_site, supply_position, view_position, uses_local, saved_link, shares_supply }
+using "./GroupCalls.cod" { product_role, record_role, captures_result, supplier_roles, uses_receipt, call_width, captured_layout, initial_handler, invoked_site, supply_position, view_position, uses_local, saved_link, shares_supply }
 using "./ResultSlots.cod" { ComponentIndex, component_index, AlternativeIndex, Part, position, variant_index }
 using "./Spelling.cod" { text_bytes, copy_bytes, same }
 using "./Syntax.cod" { CallbackLiteral, BlockForm, Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
@@ -19,7 +19,7 @@ using "./checking/Definitions.cod" { selected_file, declared_product, definition
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
 using "./checking/Locals.cod" { loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_slot, reference_origin }
-using "./checking/Calls.cod" { result_source, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { result_source, Substitution, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -31,7 +31,7 @@ export data Slot {
     binder:ByteOffset, passing:Passing, pair:bool, parameter:bool, managed:bool, counted:bool, ptr next:const Slot,
 }
 export enum StorageUse:UInt8 { NoStorage, LexicalStorage, BuilderStorage, BuilderAndText }
-export enum ResultForm:UInt8 { ScalarResult, VoidResult, PlacedResult, ImmediateResult, LexicalResult, GroupResult, BottomResult }
+export enum ResultForm:UInt8 { ScalarResult, VoidResult, PlacedResult, ImmediateResult, LexicalResult, GroupResult, BottomResult, BorrowedResult }
 
 # The selected single-brace group's return belongs to one activation.
 # Zero is reserved for ordinary completion of a full body.
@@ -143,6 +143,9 @@ func supplied_slots(graph:Functions in G, fn:Function in G, actions:const Action
             case supply.group of {
                 null -> { return false }
                 ref group:const SuppliedGroup in N -> {
+                    if (captures_result(supply)) {
+                        if (!unpack_position(graph, fn, fn.site.first, 1:ComponentIndex, SuppliedSlot:LoanSource)) return false
+                    }
                     return unpack_inputs(graph, fn, actions, supply, group.names.locals)
                 }
             }
@@ -263,7 +266,17 @@ func unpack_grant(graph:Functions in G, fn:Function in G, facts:const Computatio
         null -> { return false }
         ref grant:const CallInput in N -> {
             case formal(facts, grant) of {
-                null -> { return false }
+                null -> {
+                    case supply.supplier of {
+                        null -> { return false }
+                        ref caller:const Application in N -> {
+                            return case caller.substitution of {
+                                null -> false
+                                ref selected:const Substitution in N -> selected.owner_input is grant
+                            }
+                        }
+                    }
+                }
                 ref origin:const ValueSlot in N -> { return unpack_slot(graph, fn, facts, supply, origin) }
             }
         }
@@ -429,7 +442,7 @@ func destination_slot(graph:const Functions in G, facts:const Computation in N, 
     case graph.current of {
         null -> { return null in G }
         ref fn:const Function in G -> {
-            if (fn.result != (PlacedResult:ResultForm)) return null in G
+            if (fn.result != (PlacedResult:ResultForm) && fn.result != (GroupResult:ResultForm)) return null in G
             return fn.site
         }
     }
@@ -905,7 +918,13 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                 case value.invocation of {
                     null -> {}
                     ref site:const BodyInvocation in N -> {
-                        case site.result of { BoolType -> {}; _ -> { return null in G } }
+                        case site.result of {
+                            BoolType -> {}
+                            RequiredProduct -> {
+                                case site.selection of { null -> { return null in G }; _ -> {} }
+                            }
+                            _ -> { return null in G }
+                        }
                         return invoke_body(graph, entry, source, facts, site, null in G, edge, facts.installation)
                     }
                 }
@@ -1490,6 +1509,27 @@ func receive_view(graph:Functions in G, entry:const ReachedText in N, source:con
 
 # A local pointer stores just an offset. A loan passed from its
 # present arm needs the controller that owns that offset as well.
+# A generic owner need not have an ordinary formal. Take only the
+# checked borrow from this activation, never a new allocation grant.
+func matched_controller(graph:const Functions in G, facts:const Computation in N, owner_input:const CallInput in N)
+    -> ptr const ByteSpan in G ∀[const owner G, const owner N] {
+    case facts.borrowed of {
+        null -> {}
+        ref input:const CallInput in N -> {
+            if (input is owner_input) {
+                case graph.current of {
+                    null -> { return null in G }
+                    ref fn:const Function in G -> {
+                        if (fn.result != (BorrowedResult:ResultForm)) return null in G
+                        return fn.site
+                    }
+                }
+            }
+        }
+    }
+    return destination_slot(graph, facts, owner_input)
+}
+
 func match_binding(step:Step in G, graph:Functions in G, facts:const Computation in N, value:const CheckedValue in N)
     -> bool ∀[owner G, const owner N] {
     case value.presence of {
@@ -1517,7 +1557,7 @@ func match_binding(step:Step in G, graph:Functions in G, facts:const Computation
                             if (value.operation_kind == (ReadField:ValueAction) || value.operation_kind == (PendingCall:ValueAction)) return true
                             if (value.operation_kind != (ReadSlot:ValueAction)) return false
                             case formal(facts, match.owner_input) of {
-                                null -> { step.match_owner = destination_slot(graph, facts, match.owner_input) }
+                                null -> { step.match_owner = matched_controller(graph, facts, match.owner_input) }
                                 ref owner_slot:const ValueSlot in N -> {
                                     val site <- owner_slot.binder
                                     step.match_owner = make ByteSpan in G { first <- site.first; past <- site.past }
@@ -1829,7 +1869,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                     null -> {}
                     ref build:const ResultBuild in N -> {
                         case build.anchor of {
-                            null -> { if (result != (PlacedResult:ResultForm)) return false }
+                            null -> { if (result != (PlacedResult:ResultForm) && result != (GroupResult:ResultForm)) return false }
                             ref input:const CallInput in N -> {
                                 if (result != (ScalarResult:ResultForm)) return false
                                 step.value = placed_record(graph, entry, source, facts, edge, fn.storage_edge, input, build.fields)
@@ -1957,6 +1997,20 @@ func full_group(graph:Functions in G, entry:const ReachedText in N, site:const B
     -> ptr Function in G ∀[owner G, const owner N] {
     case site.result of {
         VoidType -> {}
+        RequiredProduct -> {
+            case site.selection of {
+                null -> { return null in G }
+                ref selected:const Substitution in N -> {
+                    case scope.facts.destination of {
+                        null -> { return null in G }
+                        ref grant:const ResultOwner in N -> {
+                            if (grant.allocator is not selected.owner_input) return null in G
+                        }
+                    }
+                }
+            }
+            if (!captures_result(site.input) || !placed_receipt(scope)) return null in G
+        }
         BoolType -> {
             case scope.outward of { null -> {}; _ -> { return null in G } }
             case scope.returned of {
@@ -3068,9 +3122,20 @@ func placed_receipt(actions:const Actions in N) -> bool ∀[const owner N] {
                     }
                 }
             }
-            return case read.loan of {
-                null -> false
-                ref loan:const RequiredLoan in N -> result_placement(actions.facts, loan.source)
+            case read.loan of {
+                null -> { return false }
+                ref loan:const RequiredLoan in N -> {
+                    case loan.source.substitution of {
+                        null -> { return result_placement(actions.facts, loan.source) }
+                        ref selected:const Substitution in N -> {
+                            if (loan.lexical is not actions.facts || loan.owner_input is not selected.owner_input) return false
+                            return case actions.facts.destination of {
+                                null -> false
+                                ref dest:const ResultOwner in N -> dest.allocator is selected.owner_input
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -3085,7 +3150,21 @@ func anchored_call(graph:Functions in G, entry:const ReachedText in N, source:co
     ptr witness:const CallInput in N = null
     val result <- ScalarResult:ResultForm
     case call.destination of {
-        null -> { witness = anchor }
+        null -> {
+            case call.substitution of {
+                null -> { witness = anchor }
+                ref selected:const Substitution in N -> {
+                    case call.reentry of { null -> {}; _ -> { return null in G } }
+                    if (selected.owner_input is not anchor) return null in G
+                    case result_binder(graph) of { null -> {}; _ -> { return null in G } }
+                    case destination_slot(graph, facts, anchor) of {
+                        null -> { return null in G }
+                        ref slot:const ByteSpan in G -> { invoke.binder <- slot.first }
+                    }
+                    result <- BorrowedResult:ResultForm
+                }
+            }
+        }
         _ -> { result <- PlacedResult:ResultForm }
     }
     case call.reentry of {
@@ -3393,7 +3472,27 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
     ptr inputs:const CallInput in N = null
     case supply.supplier of {
         null -> { return null in G }
-        ref caller:const Application in N -> { inputs = caller.inputs.first }
+        ref caller:const Application in N -> {
+            inputs = caller.inputs.first
+            if (captures_result(supply)) {
+                case graph.current of {
+                    null -> { return null in G }
+                    ref fn:const Function in G -> {
+                        case caller.substitution of {
+                            null -> {
+                                if (fn.result != (PlacedResult:ResultForm) || facts.destination is not caller.destination) return null in G
+                            }
+                            ref selected:const Substitution in N -> {
+                                if (fn.result != (BorrowedResult:ResultForm) || facts.borrowed is not selected.owner_input) return null in G
+                            }
+                        }
+                        const ref binding = operation(graph, Number:ValueAction)
+                        binding.binder <- fn.site.first
+                        store_fixed(result, binding, 1:ComponentIndex)
+                    }
+                }
+            }
+        }
     }
     val more <- true
     while (more) {
@@ -4011,7 +4110,7 @@ func checked_body(graph:Functions in G, entry:const ReachedText in N, call:const
                     ref last:const Statement in N -> {
                         if (last.kind != (Return:StatementKind) &&
                             !(result == (BottomResult:ResultForm) && last.kind == (Behavior:StatementKind)) &&
-                            !(result == (ScalarResult:ResultForm) && last.kind == (Match:StatementKind))) return null in G
+                            !((result == (ScalarResult:ResultForm) || result == (BorrowedResult:ResultForm)) && last.kind == (Match:StatementKind))) return null in G
                     }
                 }
             }
