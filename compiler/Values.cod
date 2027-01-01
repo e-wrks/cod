@@ -1235,30 +1235,31 @@ func transfer(step:Step in G, graph:Functions in G, entry:const ReachedText in N
                         }
                     }
                     if (dest.operation_kind != (ReadSlot:ValueAction)) return false
-                    case fact(facts, right) of {
-                        null -> {}
-                        ref rhs:const CheckedValue in N -> {
-                            if (rhs.operation_kind == (NewRecord:ValueAction)) {
-                                case rhs.record of {
-                                    null -> {}
-                                    ref build:const RecordBuild in N -> {
-                                        if (storage_edge != edge) return false
-                                        step.value = placed_record(graph, entry, source, facts, edge, storage_edge, build.anchor, build.fields)
-                                        case step.value of {
-                                            null -> { return false }
-                                            ref value:Term in G -> { value.managed <- true return true }
-                                        }
-                                    }
-                                }
-                                case rhs.bits of {
-                                    null -> { return false }
-                                    ref fields:const Initializers in N -> {
-                                        step.value = product_value(graph, entry, source, facts, edge, 4:ByteLength, step.binder, fields)
-                                        return case step.value of { null -> false; _ -> true }
-                                    }
-                                }
-                            }
+                }
+            }
+        }
+    }
+    case fact(facts, right) of {
+        null -> { return false }
+        ref rhs:const CheckedValue in N -> {
+            if (rhs.operation_kind == (NewRecord:ValueAction)) {
+                case rhs.result_build of {
+                    null -> {}
+                    ref build:const ResultBuild in N -> {
+                        if (storage_edge != edge) return false
+                        step.value = placed_record(graph, entry, source, facts, edge, storage_edge, build.anchor, build.fields)
+                        case step.value of {
+                            null -> { return false }
+                            ref value:Term in G -> { value.managed <- true return true }
                         }
+                    }
+                }
+                case rhs.bits of {
+                    null -> { return false }
+                    ref fields:const Initializers in N -> {
+                        case step.destination of { null -> {}; _ -> { return false } }
+                        step.value = product_value(graph, entry, source, facts, edge, 4:ByteLength, step.binder, fields)
+                        return case step.value of { null -> false; _ -> true }
                     }
                 }
             }
@@ -3121,10 +3122,10 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
                     if (!save_fixed(graph, result, token.declaration, position)) return null in G
                 }
             }
-            ptr scalars:const ValueSlot in N = saved.slots
+            ptr flags:const ValueSlot in N = saved.slots
             more <- true
             while (more) {
-                case scalars of {
+                case flags of {
                     null -> { more <- false }
                     ref slot:const ValueSlot in N -> {
                         if (uses_local(supply, slot)) {
@@ -3137,7 +3138,7 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
                             result.first = pass
                             result.magnitude <- position:UInt64
                         }
-                        scalars = slot.next
+                        flags = slot.next
                     }
                 }
             }

@@ -7,7 +7,7 @@ using "./../Spelling.cod" named
 using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, Member, FieldMode }
 using "./../Formation.cod" { DefinitionKey, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, LocalUse, links_to, same_key }
 using "./../formation" { FormalInput, ArrayShape, octets, MethodType { ArrayReference, ArrayType, NullableProduct, RequiredProduct, ProductType } }
-using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild }
+using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild, ResultBuild }
 using "./Locals.cod" { Environment, loan_anchor, field_owner, bound_value, fixed_at, fixed_input, record_at }
 using "./Entries.cod" { Checking, allocator }
 using "./Scalars.cod" { Context, checked_operand, record, save_value, word_product, word_pair, cell_literal }
@@ -380,6 +380,33 @@ export func read_loan(ctx:Context in N, env:Environment in N, loan:const Require
     return true
 }
 
+# A make used directly as the RHS has no new local binding.
+# Keep the creating expression and grant until its link is stored.
+func assigned_make(ctx:Context in N, check:Checking in N, env:Environment in N,
+    expr:const Expression in N, key:const DefinitionKey in N, ptr dest:const CallInput in N)
+    -> bool ∀[owner N] {
+    case placement(ctx, env, expr) of {
+        null -> { return false }
+        ref grant:const CallInput in N -> {
+            if (!shares_owner(ctx, dest, grant)) return false
+            case selected_product(ctx.entry, env.names, expr) of {
+                null -> { return false }
+                ref product:const RootProduct in N -> {
+                    if (!same_key(product.key, key)) return false
+                    case initialized(ctx, check, env, env.names, grant, product, expr) of {
+                        null -> { return false }
+                        ref fields:const Initializers in N -> {
+                            const ref creation = record(ctx, expr, NewRecord:ValueAction, make ProductType in N { product = key })
+                            creation.result_build = make ResultBuild in N { fields = fields; anchor = grant }
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 # Both operands remain attached to their own expressions. The selected
 # construction determines the source, independently of the old field.
 # A local pointer can receive a new allocation, an earlier make or call,
@@ -422,16 +449,7 @@ export func assign_local(ctx:Context in N, check:Checking in N, env:Environment 
     }
     if (expr.kind == (Construction:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind)) {
         if (dest.lexical is not ctx.facts) {
-            case selected_product(ctx.entry, env.names, expr) of {
-                null -> { return false }
-                ref product:const RootProduct in N -> {
-                    if (!same_key(product.key, dest.slot.target)) return false
-                    case local_record(ctx, check, env, env.names, dest.slot.declaration, product, expr) of {
-                        null -> { return false }
-                        ref build:const RecordBuild in N -> { return build.anchor is dest.owner_input }
-                    }
-                }
-            }
+            return assigned_make(ctx, check, env, expr, dest.slot.target, dest.owner_input)
         }
         case expr.placement of {
             null -> { return false }
@@ -534,6 +552,12 @@ export func assign_record(ctx:Context in N, check:Checking in N, env:Environment
             case target of {
                 null -> { return false }
                 ref grant:const CallInput in N -> {
+                    if (expr.kind == (Construction:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind)) {
+                        return case dest.field.target of {
+                            ProductType { const ref key = product } -> assigned_make(ctx, check, env, expr, key, grant)
+                            _ -> false
+                        }
+                    }
                     return case product_link(ctx, check, env, dest.field, grant, expr) of {
                         null -> false
                         _ -> true
