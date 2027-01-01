@@ -3360,8 +3360,8 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
             current.past <- operand.past
             return current
         }
-        # Only rethrow from(...) starts with a cause. In throw from(...)
-        # the same word names the exception being constructed.
+        # Only rethrow can start with a 'from' clause here. A direct
+        # throw expects an operand name, and 'from' is reserved.
         if (kind == (Throw:StatementKind) || !spells(source, token, "from")) {
             const ref operand = exception_operand(current, draft, source, run, issue, token)
             current.value = operand
