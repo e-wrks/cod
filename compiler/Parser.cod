@@ -46,12 +46,18 @@ export data CaseSite {
     opening:ByteOffset, closing:ByteOffset, const ref items:const CaseItems, ptr prior:const CaseSite,
 }
 
+# Keep the statement itself. Its value is the selected empty child,
+# and its containing list can still extend past through the semicolon.
+export data PayloadSite {
+    const ref statement:const Statement, ptr prior:const PayloadSite,
+}
+
 data Pending {
     ptr misplaced:const Misplacement,
     ptr last_statement:Statement, ptr last_use:Qualification,
     ptr last_head:Knowhow, ptr last_cap:Cap, ptr last_symbol:VariableSymbol,
     ptr latest:Chain, ptr last_type:TypeDeclaration, ptr last_measure:UnitDeclaration, ptr last_policy:TransferPolicy, ptr last_default:DefaultGroup, ptr last_export:ExportName,
-    ptr cases:const CaseSite,
+    ptr cases:const CaseSite, ptr gaps:const PayloadSite,
 }
 
 data Draft {
@@ -61,7 +67,7 @@ data Draft {
     ptr result_raw:const ByteSpan, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
     ptr fields:ResultField, ptr last_field:ResultField,
     ptr binders:Binder,
-    ptr cases:const CaseSite,
+    ptr cases:const CaseSite, ptr gaps:const PayloadSite,
 }
 
 # Keep a readonly target and its written owner together. Both a
@@ -2038,7 +2044,7 @@ proc factory_continues(source:const SourceBytes in I, token:const Lexeme in L)
 proc probe_factory(source:const SourceBytes in I, next:Lexeme in L, first:ByteOffset,
     session:ParseSession in P, issue:Diagnostic in P) -> bool ∀[const owner I, const owner L, owner P] {
     session.move_cursor(next.first)
-    const ref draft = new_draft(null in P, null in P, null in P)
+    const ref draft = new_draft(null in P, null in P, null in P, null in P)
     during_input(session, issue) {{
         item() {{
             view r := current_reader(source, session, issue, next)
@@ -3420,6 +3426,12 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
     const ref expr = payload(kind, context, payload_edge(context, rhs), current, draft, source, run, issue, token)
     current.value = expr
     current.past <- expr.past
+    # Field inputs also call payload, but have no statement here.
+    # Only a committed draft can publish this link.
+    if (expr.kind == (MissingInitializer:ExpressionKind) ||
+        expr.kind == (MissingSource:ExpressionKind)) {
+        draft.gaps = make PayloadSite in N { statement = current; prior = draft.gaps }
+    }
     return current
 }
 
@@ -4078,9 +4090,11 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
 }
 
 func new_draft(ptr previous:Chain in N, ptr prior:const Misplacement in N,
-    ptr cases:const CaseSite in N) -> ref Draft in N ∀[owner N] {
+    ptr cases:const CaseSite in N, ptr gaps:const PayloadSite in N)
+    -> ref Draft in N ∀[owner N] {
     const ref draft = make Draft in N {
-        cases = cases; misplaced = prior; uses = null; last_use = null; latest = previous
+        gaps = gaps; cases = cases; misplaced = prior
+        uses = null; last_use = null; latest = previous
         result_raw = null; result_mode = null; result_type = null
         fields = null; last_field = null; binders = null
     }
@@ -4211,7 +4225,8 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
     }
     # Each operation owns its qualifications. The head publishes
     # their expression chains together only at the closing brace.
-    const ref draft = new_draft(pending.latest, pending.misplaced, pending.cases)
+    const ref draft = new_draft(pending.latest, pending.misplaced, pending.cases,
+        pending.gaps)
     while (token.kind != (End:TokenKind) && !spells(source, token, "}")) {
         operation(head, draft, source, run, issue, token)
         if (spells(source, token, ";")) { advance(source, run, token) }
@@ -4229,6 +4244,7 @@ proc knowhow_head(unit:Unit in N, pending:Pending in N, source:const SourceBytes
             }
         }
     }
+    pending.gaps = draft.gaps
     pending.cases = draft.cases
     pending.misplaced = draft.misplaced
     pending.latest = draft.latest
@@ -4559,7 +4575,8 @@ proc declaration(here committed(ref request:Request in N) -> void,
         r.run.state.published <- r.run.state.published + 1
         return
     }
-    const ref draft = new_draft(pending.latest, pending.misplaced, pending.cases)
+    const ref draft = new_draft(pending.latest, pending.misplaced, pending.cases,
+        pending.gaps)
     if (start == (VariableStart:SymbolStart)) {
         val form <- ByType:SymbolForm
         if (!r.at("symbol")) {
@@ -4850,6 +4867,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
         ref prior:Routine in N -> { prior.next = routine }
     }
     unit.last = routine
+    pending.gaps = draft.gaps
     pending.cases = draft.cases
     pending.misplaced = draft.misplaced
     pending.latest = draft.latest
@@ -4934,7 +4952,8 @@ proc after_path(request:Request in N, current:const Statement in N, draft:const 
 proc module_statement(unit:Unit in N, pending:Pending in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
-    const ref draft = new_draft(pending.latest, pending.misplaced, pending.cases)
+    const ref draft = new_draft(pending.latest, pending.misplaced, pending.cases,
+        pending.gaps)
     const ref current = read_statement(ModulePrefix:StatementSite, draft, source, run, issue, token)
     case unit.last_selection of {
         null -> {}
@@ -4972,6 +4991,7 @@ proc module_statement(unit:Unit in N, pending:Pending in N, source:const SourceB
             pending.last_use = draft.last_use
         }
     }
+    pending.gaps = draft.gaps
     pending.cases = draft.cases
     pending.misplaced = draft.misplaced
     pending.latest = draft.latest
@@ -5013,7 +5033,7 @@ export proc collect(here committed(ref request:Request in N) -> void,
     # Keep the record and lexical loan in the supplying activation.
     # Values.supplier uses both when preparing the compiler reader.
     const ref pending = make Pending in N {
-        cases = null; misplaced = null
+        gaps = null; cases = null; misplaced = null
         last_statement = null; last_use = null
         last_head = null; last_cap = null; last_symbol = null; latest = null
         last_type = null; last_measure = null; last_policy = null
@@ -5030,11 +5050,12 @@ export proc collect_sites(
     here listed(ref site:const CaseSite in N) -> void,
     here committed(ref request:Request in N) -> void,
     here misplaced(ref entry:const Statement in N) -> void,
+    here unfinished(ref site:const PayloadSite in N) -> void,
     unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
     run:ParseSession in P, issue:Diagnostic in P)
     -> ptr Chain in N ∀[owner N, const owner I, owner P] {
     const ref pending = make Pending in N {
-        cases = null; misplaced = null
+        gaps = null; cases = null; misplaced = null
         last_statement = null; last_use = null
         last_head = null; last_cap = null; last_symbol = null; latest = null
         last_type = null; last_measure = null; last_policy = null
@@ -5050,6 +5071,17 @@ export proc collect_sites(
             ref site:const CaseSite in N -> {
                 listed(site)
                 sites = site.prior
+            }
+        }
+    }
+    ptr gaps:const PayloadSite in N = pending.gaps
+    more <- true
+    while (more) {
+        case gaps of {
+            null -> { more <- false }
+            ref gap:const PayloadSite in N -> {
+                unfinished(gap)
+                gaps = gap.prior
             }
         }
     }

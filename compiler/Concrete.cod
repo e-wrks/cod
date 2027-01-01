@@ -16,7 +16,7 @@ using "./Spelling.cod" { named, copy_bytes }
 using "./ConcreteLexical.cod" { Piece, PieceRole, lexical_pieces }
 using "./ConcreteProtection.cod" { ProtectedStatement, protect_statement }
 using "./TokenReader.cod" new_lexeme
-using "./Parser.cod" { collect_sites, new_unit, CaseSite }
+using "./Parser.cod" { collect_sites, new_unit, CaseSite, PayloadSite }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 using "./ConcreteContracts.cod" { ContractPart, ContractParts, mark_contracts, callback_contracts }
 using "./ConcreteCases.cod" {
@@ -53,7 +53,7 @@ export data Lexical { revision:RevisionId, ptr first:const Piece }
 export data Finding { const ref issue:const Diagnostic, ptr next:Finding }
 
 data Snapshot {
-    ptr findings:const Finding,
+    ptr findings:const Finding, ptr gaps:const PayloadSite,
     const ref lexical:const Lexical,
     const ref bytes:const SourceBytes, const ref lines:const SourceLines,
     ptr chains:const Chain, ptr brackets:const BracketSite, ptr listed:const CaseSite,
@@ -534,6 +534,8 @@ proc read_syntax(unit:Unit in N, snapshot:Snapshot in N, cases:CaseIndex in N,
             kept[entry.first] <- entry.past
             placement.custom_failure(entry.first, "A direct case item must be an arm.")
             run.register_diagnostic(placement)
+        }, (gap) => {
+            case snapshot.gaps of { null -> { snapshot.gaps = gap }; _ -> {} }
         }, unit, snapshot.bytes, snapshot.lines, run, issue)
         snapshot.chains = pending
         return run.finish_diagnostics(issue)
@@ -901,7 +903,7 @@ export proc read_revision(input:const SourceBytes in N, revision:RevisionId)
         revision <- revision; first = lexical_pieces(source)
     }
     const ref snapshot = make Snapshot in N {
-        lexical = written; listed = null; findings = null
+        lexical = written; listed = null; findings = null; gaps = null
         bytes = source; lines = lines; chains = null; brackets = null
     }
     const ref parts = make Parts(source.size, Ordinary:CasePart) in N
