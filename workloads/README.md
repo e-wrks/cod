@@ -36,7 +36,7 @@ At [the retirement revision](https://github.com/e-wrks/cod/tree/7b2513a97043edca
 two clean builds reproduced the [verified translator](../translator/README.md)
 (`567c1add`). At `-O2` the resulting `cfe` and `cod` matched the binaries
 from [the preceding build](https://github.com/e-wrks/cod/pull/1220).
-Each read 137 compiler and 24 bundled sources through EOF, respectively
+Each read 137 sources including 24 pcl files through EOF, respectively
 2,307,956 and 2,307,938 bytes. The comparisons above passed.
 
 For grammar work, [prepare project inputs](projects/README.md) or
