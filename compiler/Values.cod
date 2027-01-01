@@ -3166,9 +3166,20 @@ func result_placement(facts:const Computation in N, call:const Application in N)
     case call.destination of {
         null -> { return false }
         ref grant:const ResultOwner in N -> {
-            case grant.caller.actions of {
-                null -> { return false }
-                ref scope:const Actions in N -> { if (scope.facts is not facts) return false }
+            case facts.supply of {
+                null -> {
+                    case grant.caller.actions of {
+                        null -> { return false }
+                        ref scope:const Actions in N -> { if (scope.facts is not facts) return false }
+                    }
+                }
+                ref supply:const CallInput in N -> {
+                    # A supplied producer uses its lexical caller's placement.
+                    # A generic borrow also has a controller but cannot allocate.
+                    if (supply.supplier is not grant.caller || !captures_result(supply)) return false
+                    case grant.caller.substitution of { null -> {}; _ -> { return false } }
+                    if (facts.destination is not grant.caller.destination) return false
+                }
             }
             return case grant.caller.destination of {
                 null -> false
@@ -3229,10 +3240,11 @@ func placed_receipt(actions:const Actions in N) -> bool ∀[const owner N] {
             case read.loan of {
                 null -> { return false }
                 ref loan:const RequiredLoan in N -> {
+                    if (loan.lexical is not actions.facts) return false
                     case loan.source.substitution of {
                         null -> { return result_placement(actions.facts, loan.source) }
                         ref selected:const Substitution in N -> {
-                            if (loan.lexical is not actions.facts || loan.owner_input is not selected.owner_input) return false
+                            if (loan.owner_input is not selected.owner_input) return false
                             return case actions.facts.destination of {
                                 null -> false
                                 ref dest:const ResultOwner in N -> dest.allocator is selected.owner_input
@@ -3318,12 +3330,20 @@ func anchored_call(graph:Functions in G, entry:const ReachedText in N, source:co
             case result_binder(graph) of { null -> {}; _ -> { return null in G } }
             case formal(facts, input) of {
                 null -> {
+                    if (!result_placement(facts, call)) return null in G
                     case graph.current of {
                         null -> { return null in G }
-                        ref caller:const Function in G -> { if (caller.result != (PlacedResult:ResultForm)) return null in G }
+                        ref caller:const Function in G -> {
+                            if (caller.result == (PlacedResult:ResultForm)) {
+                                invoke.forward_destination <- true
+                            } else {
+                                case destination_slot(graph, facts, input) of {
+                                    null -> { return null in G }
+                                    ref slot:const ByteSpan in G -> { invoke.binder <- slot.first }
+                                }
+                            }
+                        }
                     }
-                    if (!result_placement(facts, call)) return null in G
-                    invoke.forward_destination <- true
                 }
                 ref slot:const ValueSlot in N -> { invoke.binder <- slot.binder.first }
             }

@@ -13,6 +13,54 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Allocate a request in either choice branch
+
+The [wildcard and list](grammar/Selections.cod#L204-L221) both
+allocate a request in the result owner of `selection`. The enclosing
+procedure receives that controller. Its supplied branches run in
+their own activations and read the controller from their lexical
+environment. See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+For a [placed call](Values.cod#L3165-L3191) in a producer, check
+that the exact supplier provided the group's destination and that
+the allocation uses its allocator. A borrowed controller alone
+gives no allocation authority. A [fixed result](Values.cod#L3241-L3255)
+must belong to this invocation. A direct return has no fixed slot.
+[Call preparation](Values.cod#L3328-L3351) uses the controller already
+[unpacked at group entry](Values.cod#L138-L156). An ordinary placed
+routine still forwards its incoming destination.
+
+At [a479f467](https://github.com/e-wrks/cod/commit/a479f46738b2a16bf4685addfd369ff288996e42)
+the 128-source observer `bcd16080` emitted seven bounded readers
+with [shortened recovery](#supply-the-unit-grant-to-the-request-producer)
+and publication through both counters, omitting `committed`. Three
+kept the original wildcard arm and shortened the list arm to take
+one token and return its fixed request. One renamed the owner and
+reversed the bindings. Another allocated a spare before returning.
+Four more used the selected token's bounds for the path, crossing
+direct calls and fixed loans on the two sides.
+
+For using and import, `..` linked one wildcard with both spellings
+on the dots. A name retried after the cut. A previous request kept
+its identity and linked the new tail. A failed close or reservation
+kept the old ends and counters, including failure between creating
+the request and appending the wildcard. The seven passed 29,664
+comparisons at packaged `-O0` and `-O2` across both widths, shared
+and separate inputs, movement and each failed reservation.
+The [member and export](#capture-the-inner-list) controls passed
+34,416. Selecting P instead of N in the second producer withheld
+output at 203. The intact request also stopped at 203. The comma
+body still needs the list created inside the second branch.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `58a1018a` and cod `77d7ff4e`. Each
+read 137 sources including 24 pcl files to EOF at 2,425,801 and
+2,425,783 bytes respectively. Both stopped at preparation with
+status 1 and no successor. Both shortened protected saves passed
+at both widths.
+
+
 ### Increment the active cut counter
 
 An [opening selector](grammar/Selections.cod#L197-L204) commits a
