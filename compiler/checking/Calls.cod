@@ -1372,7 +1372,7 @@ func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:
             if (!loan_owner(header, inputs, slot, arg)) return false
         }
         NullableProduct { const ref target = product } -> {
-            if (arg.form == (RecordLoan:InputForm)) {
+            if (arg.form == (RecordLoan:InputForm) || arg.form == (RequiredLoanInput:InputForm)) {
                 if (!product_input(arg, target, slot)) return false
             } else { if (!link_input(arg, target, slot)) return false }
             if (!loan_owner(header, inputs, slot, arg)) return false

@@ -311,6 +311,20 @@ func product_owner(call:const Application in N, role:const ByteSpan in N)
     }
 }
 
+# A fixed local can supply the result role through its own producer.
+# Keep that argument even when a later formal has the same role.
+func supplied_owner(facts:const Computation in N, arg:const CallInput in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    case argument_anchor(facts, arg) of {
+        null -> {}
+        ref witness:const CallInput in N -> { return witness }
+    }
+    case arg.loan of {
+        null -> { return null in N }
+        ref loan:const RequiredLoan in N -> { return loan_anchor(loan) }
+    }
+}
+
 # The result's formal can receive an absent link. Its argument
 # still establishes a controller independently of the current offset.
 func assigned_owner(ctx:const Context in N, call:const Application in N, role:const ByteSpan in N)
@@ -318,7 +332,7 @@ func assigned_owner(ctx:const Context in N, call:const Application in N, role:co
     case call.destination of { null -> {}; ref dest:const ResultOwner in N -> { return dest.allocator } }
     case result_input(call, role) of {
         null -> { return null in N }
-        ref arg:const CallInput in N -> { return argument_anchor(ctx.facts, arg) }
+        ref arg:const CallInput in N -> { return supplied_owner(ctx.facts, arg) }
     }
 }
 
@@ -741,7 +755,10 @@ func match_product(ctx:Context in N, check:Checking in N, env:Environment in N,
             if (!bind_target(ctx, subject, binding, expr)) return false
             env.present = make ProductMatch in N { subject = subject; binding = binding; product = product }
             ctx.receiver = env.present
+            ptr previous:const ValueSlot in N = env.slots
+            env.slots = ctx.facts.slots
             val accepted <- arm(ctx, check, env, names, binding.arm.body, terminal)
+            env.slots = previous
             ctx.receiver = null
             return accepted
         }
@@ -817,20 +834,9 @@ func receiving_role(result:const MethodType in N, key:const DefinitionKey in N, 
 
 func forwards_owner(ctx:const Context in N, arg:const CallInput in N, site:ByteSpan)
     -> bool ∀[const owner N] {
-    case argument_anchor(ctx.facts, arg) of {
-        null -> {}
-        ref witness:const CallInput in N -> { return matches_local_role(ctx.facts, ctx.source, witness, site) }
-    }
-    # A received result can supply this role without a
-    # same-position formal at the forwarding site.
-    case arg.loan of {
-        null -> { return false }
-        ref loan:const RequiredLoan in N -> {
-            return case loan_anchor(loan) of {
-                null -> false
-                ref input:const CallInput in N -> matches_local_role(ctx.facts, ctx.source, input, site)
-            }
-        }
+    return case supplied_owner(ctx.facts, arg) of {
+        null -> false
+        ref input:const CallInput in N -> matches_local_role(ctx.facts, ctx.source, input, site)
     }
 }
 
@@ -1123,6 +1129,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                     # Build the RHS with just the earlier slots in scope.
                     if (expr.kind == (Call:ExpressionKind) && !ordinary_call(ctx, check, env, expr)) return false
                     env.link = receive_product(ctx, env, check, slot, expr)
+                    env.slots = ctx.facts.slots
                     return case env.link of { null -> false; _ -> true }
                 }
             }
@@ -1496,12 +1503,13 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                 if (group && !method && item.kind == (ExpressionStatement:StatementKind)) {
                                     if (!positional_call(ctx, check, env, expr)) return null in N
                                     case void_call(check) of { null -> { return null in N }; _ -> {} }
-                                    # The list can finish by writing the closing
-                                    # position before returning the same record.
+                                    # The caller can finish an existing list or
+                                    # use its head in a newly constructed result.
                                     more <- case item.next of {
                                         null -> false
                                         ref next:const Statement in N ->
-                                            next.kind == (Return:StatementKind) || next.kind == (ValueTransfer:StatementKind)
+                                            next.kind == (Return:StatementKind) || next.kind == (ValueTransfer:StatementKind) ||
+                                            next.kind == (FixedReference:StatementKind)
                                     }
                                 } else {
                                     case item.kind of {
