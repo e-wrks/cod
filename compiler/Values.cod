@@ -65,6 +65,7 @@ export data LoanSlot {
     id:ValueId, index:ComponentIndex, binder:ByteOffset, ptr next:LoanSlot,
 }
 export data Step {
+    ptr match_owner:const ByteSpan,
     ptr loans:LoanSlot,
     ptr arms:ChoiceArm,
     ptr answer:const PlainResult,
@@ -425,7 +426,7 @@ func pass_layout(graph:const Functions in G, invocation:const Term in G, arg:con
     }
 }
 
-func field_read(result:Term in G, graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
+func field_place(result:Term in G, graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, edge:ByteLength, expr:const Expression in N, field:const Projection in N)
     -> bool ∀[owner G, const owner N] {
     case field.owner_input of {
@@ -517,6 +518,13 @@ func field_read(result:Term in G, graph:Functions in G, entry:const ReachedText 
         }
         _ -> {}
     }
+    return true
+}
+
+func field_read(result:Term in G, graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
+    facts:const Computation in N, edge:ByteLength, expr:const Expression in N, field:const Projection in N)
+    -> bool ∀[owner G, const owner N] {
+    if (!field_place(result, graph, entry, source, facts, edge, expr, field)) return false
     # An inline product contributes its offset. Only a stored
     # link needs an intervening load from the current base.
     if (field.field.declaration.mode == (Plain:FieldMode)) {
@@ -1240,11 +1248,12 @@ func transfer(step:Step in G, graph:Functions in G, entry:const ReachedText in N
                         step.destination = element(graph, entry, source, facts, edge, dest)
                         case step.destination of { null -> { return false }; _ -> {} }
                     } else {
-                        step.destination = term(graph, entry, source, facts, edge, left)
-                        case step.destination of {
+                        case dest.projection of {
                             null -> { return false }
-                            ref target:const Term in G -> {
-                                case target.field of { null -> { return false }; _ -> {} }
+                            ref field:const Projection in N -> {
+                                const ref target = operation(graph, ReadField:ValueAction)
+                                if (!field_place(target, graph, entry, source, facts, edge, left, field)) return false
+                                step.destination = target
                                 case fact(facts, right) of {
                                     null -> { return false }
                                     ref rhs:const CheckedValue in N -> {
@@ -1408,25 +1417,50 @@ func receive_view(graph:Functions in G, entry:const ReachedText in N, source:con
     return null in G
 }
 
-# A pointer local carries the arm on its read. For a direct field
-# match the arm's slot retains the exact projection used as subject.
-func matched_binding(facts:const Computation in N, value:const CheckedValue in N)
-    -> ptr const PresenceBinding in N ∀[const owner N] {
-    case value.presence of { null -> {}; _ -> { return value.presence } }
+# A local pointer stores just an offset. A loan passed from its
+# present arm needs the controller that owns that offset as well.
+func match_binding(step:Step in G, graph:Functions in G, facts:const Computation in N, value:const CheckedValue in N)
+    -> bool ∀[owner G, const owner N] {
+    case value.presence of {
+        null -> {}
+        ref binding:const PresenceBinding in N -> { step.binder <- binding.name.first; return true }
+    }
     ptr cursor:const ValueSlot in N = facts.slots
     while (true) {
         case cursor of {
-            null -> { return null in N }
+            null -> {
+                # A wildcard tests the offset without introducing a slot.
+                case value.projection of {
+                    null -> { case value.target of { NullableProduct -> {}; _ -> { return false } } }
+                    ref path:const Projection in N -> { if (path.field.declaration.mode != (Nullable:FieldMode)) return false }
+                }
+                step.kind <- Branch:StatementKind
+                return true
+            }
             ref slot:const ValueSlot in N -> {
                 case slot.matched_field of {
                     null -> {}
-                    ref match:const FieldMatch in N -> { if (match.subject is value) return match.binding }
+                    ref match:const FieldMatch in N -> {
+                        if (match.subject is value) {
+                            step.binder <- match.binding.name.first
+                            if (value.operation_kind == (ReadField:ValueAction)) return true
+                            if (value.operation_kind != (ReadSlot:ValueAction)) return false
+                            case formal(facts, match.owner_input) of {
+                                null -> { step.match_owner = destination_slot(graph, facts, match.owner_input) }
+                                ref owner_slot:const ValueSlot in N -> {
+                                    val site <- owner_slot.binder
+                                    step.match_owner = make ByteSpan in G { first <- site.first; past <- site.past }
+                                }
+                            }
+                            return case step.match_owner of { null -> false; _ -> true }
+                        }
+                    }
                 }
                 cursor = slot.next
             }
         }
     }
-    return null in N
+    return false
 }
 
 # Checking matched this call to an ordinary ancestor in the same
@@ -1776,17 +1810,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                                 return match_call(step, graph, entry, source, facts, edge, routine, fn, item, value, schema)
                             }
                         }
-                        case matched_binding(facts, value) of {
-                            null -> {
-                                # A wildcard tests the offset without introducing a slot.
-                                case value.projection of {
-                                    null -> { case value.target of { NullableProduct -> {}; _ -> { return false } } }
-                                    ref path:const Projection in N -> { if (path.field.declaration.mode != (Nullable:FieldMode)) return false }
-                                }
-                                step.kind <- Branch:StatementKind
-                            }
-                            ref binding:const PresenceBinding in N -> { step.binder <- binding.name.first }
-                        }
+                        if (!match_binding(step, graph, facts, value)) return false
                         case first_arm(item) of {
                             null -> { return false }
                             ref absent:const CaseArm in N -> {
@@ -1970,7 +1994,7 @@ func steps(graph:Functions in G, entry:const ReachedText in N, source:const Sour
             null -> { return first }
             ref item:const Statement in N -> {
                 const ref step = make Step in G {
-                    loans = null; arms = null; answer = null; kind <- item.kind; id <- fresh(graph); binder <- 0:ByteOffset; value = null; limit = null
+                    match_owner = null; loans = null; arms = null; answer = null; kind <- item.kind; id <- fresh(graph); binder <- 0:ByteOffset; value = null; limit = null
                     destination = null; group = null; alternative = null; next = null
                 }
                 case invoked_site(routine, item) of {
@@ -2581,7 +2605,7 @@ export func decision(graph:Functions in G, entry:const ReachedText in N, call:co
                                 result <- ScalarResult:ResultForm; site <- make ByteSpan { first <- expr.first; past <- expr.past }
                                 storage_edge <- 0:ByteLength; result_binder = null; reuse = null; storage <- NoStorage:StorageUse; transfer <- false; installed <- false; cleanup = null; handler = null; captures = null; slots = make Slot in G { passing <- OrdinarySlot:Passing; pair <- false; binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
                                 body = make Step in G {
-                                    loans = null; arms = null; answer = null; kind <- Return:StatementKind; id <- fresh(graph); binder <- 0:ByteOffset; value = value
+                                    match_owner = null; loans = null; arms = null; answer = null; kind <- Return:StatementKind; id <- fresh(graph); binder <- 0:ByteOffset; value = value
                                     limit = null; destination = null; group = null; alternative = null; next = null
                                 }
                                 next = graph.first
@@ -2784,6 +2808,15 @@ func placed_receipt(actions:const Actions in N) -> bool ∀[const owner N] {
         null -> { return false }
         ref read:const CheckedValue in N -> {
             case read.result_build of { null -> {}; _ -> { return true } }
+            case read.record of {
+                null -> {}
+                ref build:const RecordBuild in N -> {
+                    return case actions.facts.destination of {
+                        null -> false
+                        ref dest:const ResultOwner in N -> build.anchor is dest.allocator
+                    }
+                }
+            }
             return case read.loan of {
                 null -> false
                 ref loan:const RequiredLoan in N -> result_placement(actions.facts, loan.source)

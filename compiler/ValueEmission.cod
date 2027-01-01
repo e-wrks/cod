@@ -803,7 +803,10 @@ func branch(out:StringBuilder in O, step:const Step in G, condition:ValueId, hol
                 if (subject.operation_kind == (ReadField:ValueAction)) {
                     bind_target(out, step.binder, subject.binder, condition)
                 } else {
-                    store(out, condition, step.binder)
+                    case step.match_owner of {
+                        null -> { store(out, condition, step.binder) }
+                        ref site:const ByteSpan in G -> { bind_target(out, step.binder, site.first, condition) }
+                    }
                 }
             }
         }
