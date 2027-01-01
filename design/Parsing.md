@@ -88,12 +88,44 @@ counts and writes one `∀` with a space before it on the same line.
 Reserve two columns for `∀[` together. An intervening comment stays between
 the two tokens. Never infer a declaration from a bracket group.
 
-The optional `∃` on an [argument contract](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#view-and-argument-contract-binders)
-needs the parameter's `ArgumentDemand` site. Insertion remains open,
-including on local methods. The separate [operation owner set](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#owner-set-parameters)
+### Format an argument contract
+
+In `∃[arg P, A -> P] action k:[P -> B] in G`, P belongs to this
+parameter alone. A nested `here` input can bind its own P. Preserve
+the demand from A to P, the action's result B and a call such as
+`f(k) where [UInt64 -> A]` under CoD v0.13.1
+[view and argument contract binders](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#view-and-argument-contract-binders)
+and the [formatter guidance](https://github.com/e-wrks/cod-lang/blob/ee18d3ea607fcd45dab97030d303745f59c813bc/docs/IdiomaticsGuideline.md#formatting-an-argument-contract).
+
+The [parameter rule](../compiler/grammar/signatures/Parameters.cod) records
+an omitted marker as an empty `ArgumentDemand.quantifier` at the opening
+bracket. The [concrete reader](../compiler/ConcreteContracts.cod) joins
+these sites by revision offset after syntax succeeds. Only that empty
+site calls for insertion. Preserve a written marker and any intervening
+comment. Exact reconstruction retains even the absence of the marker.
+An indexed read, a plain action signature and a result bound supply no
+such site.
+
+[Layout](../ffe/Contracts.cod) measures the canonical prefix through the
+parameter name before choosing a break. Count one marker for either
+spelling. When the group fits on a fresh line, wrap before it. Comments
+retain their line boundaries. If the group exceeds a whole line, keep
+`∃[` together and allow breaks within the list.
+
+The projection visits routine inputs, grouped constructor inputs and
+knowhow operations. It descends through `here` inputs and follows local
+methods on module and ordinary body statement lists, including explicit
+group and alternative blocks. This leaves installations reached only
+through case arms, grouped result-bearing method arms, handlers and
+expression bodies outside the traversal. For example, the two spellings
+of a qualification on `effect @g` inside a case arm can still format
+differently. Committed case sites provide a next entry point.
+
+Two current reader limits precede formatting. [Cap input checks](../compiler/formation/contracts/Inputs.cod)
+require plain named inputs, rejecting action parameters and nested
+`here` parameters. The [operation owner set](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#owner-set-parameters)
 precedes the callable. Both `[owner set S] proc parse() -> void {}` and
-its `∃` spelling still fail the production read. Neither provides a
-parameter site for the formatter.
+its `∃` spelling still fail the production read.
 
 ### Keep case boundaries
 
