@@ -128,6 +128,9 @@ def cases(command, path):
     inline = "audit( () => {{ " + local + " }} );"
     preview(inline + " ; true -> { audit(() => {{ " + local + " }}) }",
             "    " + inline + "\n    ; true -> { audit(() => {{ " + marked + " }}) }")
+    init = "init target(  ) {{ " + local + " }};"
+    preview(init + " ; true -> { init target() {{ " + local + " }} }",
+            "    " + init + "\n    ; true -> { init target() {{ " + marked + " }} }")
     committed = "case x of { true -> { " + local + " } }"
     for suffix, reason in [("\nval bad <- ;", b"2:12: error"), ("\nmore(", b"unexpected end of input")]:
         path.write_text(committed + suffix)
@@ -236,6 +239,11 @@ def contracts(command, path):
                      "visit(7, (x:UInt64) => {{ LOCAL }}, 8)",
                      "visit((x) => {{ LOCAL }} -> op, 7)",
                      "visit(() => {{ LOCAL }},)",
+                     "init target((y) => {{ LOCAL }}, 7)",
+                     "init target() (x) => {{ LOCAL }}",
+                     "init target() where [T -> R] (x) => {{ LOCAL }}",
+                     "val value <- init target() {{ LOCAL }}",
+                     "init target()(() => {{ LOCAL }})",
                      "visit() { {{ LOCAL }}; work() }", "visit() {{{ LOCAL }; work() }}"):
             check(call.replace("LOCAL", local), call.replace("LOCAL", marked))
 
@@ -255,17 +263,28 @@ def contracts(command, path):
         check("proc f(" + marker + "[arg P, # inside\n A -> P] # after\n action k" + tail + ") -> void {}",
               "proc f(∃[arg P, # inside\n        A -> P] # after\n    action k" + tail + ") -> void {}")
 
-    # Two direct arguments and one trailing supplier have independent sites.
+    # Each inline and trailing body has its own marker site.
     bare = marked.replace("∃", "")
-    expected = None
-    for first, second, last in product((bare, marked), repeat=3):
-        source = "visit(() => {{ " + first + " }}, () => {{ " + second + " }}) {{ " + last + " }}"
-        path.write_text(source)
-        result = invoke(command, path)
-        round_trip(command, path, source, expected, result)
-        if expected is None:
-            expected = result.stdout
-            assert expected.decode().count(canonical) == 3, result
+    for template in ("visit(() => {{ %s }}, () => {{ %s }}) {{ %s }}",
+                     "init target(() => {{ %s }}, 7) {{ %s }}"):
+        count = template.count("%s")
+        expected = None
+        for methods in product((bare, marked), repeat=count):
+            source = template % methods
+            path.write_text(source)
+            result = invoke(command, path)
+            round_trip(command, path, source, expected, result)
+            if expected is None:
+                expected = result.stdout
+                assert expected.decode().count(canonical) == count, result
+
+    # Parentheses after a call or initialization can start another call.
+    check("init target() (x)", "init target()(x)")
+    check("init target()(x)=>{{7}}", "init target() (x) => {{ 7 }}")
+    check("init target() # 界\r\n (x) => {{ 7 }}", "init target() # 界\n(x) => {{ 7 }}")
+    check("unit(k,) ()", "unit(k,)()")
+    check("unit(k,)()(x)=>{{7}}", "unit(k,)() (x) => {{ 7 }}")
+    check("init target()(x)(y)=>{{7}}", "init target()(x) (y) => {{ 7 }}")
 
     check("proc f(∃ # before\n " + demand + tail + ") -> void {}",
           "proc f(∃ # before\n    " + demand + tail + ") -> void {}")
@@ -280,6 +299,8 @@ def contracts(command, path):
                            ("defer catch (e) { " + marked + " } finally {", b"unexpected end of input"),
                            ("visit(() => {{ " + bare + " }}, (x:) => {{ " + bare + " }})",
                             b'expected label "parameter type"'),
+                           ("init target((x:) => {{ " + bare + " }})", b'expected label "parameter type"'),
+                           ("init target() (x:) => {{ " + bare + " }}", b'expected label "parameter type"'),
                            ("visit() (x:) => { " + marked + " }", b'expected label "parameter type"'),
                            ("visit() {{ " + marked + " }", b"unexpected end of input"),
                            ("proc f(∃∃" + demand + tail + ") -> void {}", b'expected "["'),

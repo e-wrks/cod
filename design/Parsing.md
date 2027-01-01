@@ -21,9 +21,9 @@ grammar as `collect` through `collect_sites`. The [call visitor](../compiler/Gro
 projects the parentheses, arguments, clause, trailing callback and end
 of each call suffix on the returned chains. The opening byte of a supplied
 parameter list identifies its occurrence regardless of chain order.
-An initialization expression and the body of a loop retain their own
-syntax. This projection covers neither initialization attachments nor
-chains outside the returned list. It selects no operator vocabulary.
+An [initialization expression](#format-an-argument-contract) retains its
+own attachments. A loop retains its own body. The call visitor selects
+no operator vocabulary and covers only the returned chains.
 
 A separate pass with the [production lexer](../compiler/Lexer.cod) over
 that snapshot visits only committed text. It can recover each comment
@@ -154,10 +154,21 @@ rejects a direct installation in a single-brace `here` body. Formatting
 a syntactically intact signature there leaves that check to the compiler.
 Never insert a scope to make the installation legal.
 
-This walk cannot reach every expression. In `init target() { ... }` the
-[reader](../compiler/Parser.cod) stores the attachment on the
-`Initialization` expression itself. A callback inside an extra pair of
-parentheses, calls outside the returned chains and a final block value can
+In `init target(() => {{ ... }}, 7) (x) => {{ ... }}` the
+[reader](../compiler/Parser.cod) stores both callbacks on the
+[initialization expression](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#recognizing-an-in-place-construction)
+itself. When `Statement.value` is an `Initialization`, pass its arguments
+and trailing literal to the [same walk](../compiler/ConcreteContracts.cod)
+as a call suffix. This keeps the initialization out of the call list.
+Only the trailing head marks its opening parenthesis as `SuppliedHead`
+in the shared index. It needs a space after `)` or a `where` clause on
+the same line. A following call in `init target()(x)` stays adjacent.
+
+With a postfix call the initialization itself can be inside an ungrouped
+chain. The suffix still has its own call site. This walk leaves the
+initialization's attachments within that chain alone. An initialization
+inside an argument, a callback inside an extra pair of parentheses,
+calls outside the returned chains and a final block value can
 leave a local method's marker omitted. For example, the inner block in
 `visit() { {{ ... }} }` can supply an expression where the one before
 `; work()` above supplies a statement.
