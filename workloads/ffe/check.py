@@ -697,6 +697,15 @@ def routine_findings(command, path):
               ";", [(1, 30), (1, 43)])
     check("proc f() {val x <- }", "}", [(1, 20)])
 
+    for end in ("\n", "\r\n"):
+        source = end.join(("proc  a( ){", "val x <- ; # }", "val    good  <-  7;", "}",
+                           "proc  b( ){val    good  <-  7;}", "proc  c( ){",
+                           "val    good  <-  7;", "count = ; # {", "}"))
+        findings = [(2, 10, "initializer"), (8, 9, "assignment source")]
+        expect_findings(command, path, source, ";", findings)
+        later = end.join(("", "proc d() {", "count <-:++ ;", "}"))
+        expect_findings(command, path, source + later, ";", findings + [(11, 13, "operand")])
+
 
 def delivery(command, path):
     # Wrapping moves the diagnostic only when the output itself becomes input.

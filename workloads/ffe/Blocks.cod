@@ -896,7 +896,80 @@ proc adjacent(spaces:UInt64, sibling:bool) -> void {
     }
 }
 
+# The same clean statement occurs in three blocks. Its own position
+# distinguishes it from the two copies in the other procedures.
+func procedure(ptr cursor:const Routine in N, written:const Lexical in N,
+    bytes:const SourceBytes in N, name:const String in T, open:ByteOffset, close:ByteOffset,
+    good:ByteOffset) -> ptr const Routine in N ∀[const owner N, const owner T] {
+    case cursor of {
+        null -> { assert false; return null in N }
+        ref routine:const Routine in N -> {
+            assert routine.procedure && named(bytes, routine.name.first, routine.name.past, name)
+            assert routine.first == open - 10:ByteLength && routine.past == close + 1:ByteLength
+            case routine.block of {
+                null -> { assert false }
+                ref block:const Block in N -> {
+                    braces(block, written, bytes, open, close, close)
+                    ptr item:const Statement in N = block.body
+                    if (open == 10:ByteOffset) {
+                        gap(written, 11:ByteOffset, 12:ByteOffset, false)
+                        item = member(item, written, bytes, 12:ByteOffset, 21:ByteOffset,
+                            ValueBinding:StatementKind, MissingInitializer:ExpressionKind)
+                        gap(written, 22:ByteOffset, good, true)
+                    } else { gap(written, open + 1:ByteLength, good, false) }
+                    item = member(item, written, bytes, good, good + 18:ByteLength,
+                        ValueBinding:StatementKind, Integer:ExpressionKind)
+                    if (close == 127:ByteOffset) {
+                        gap(written, good + 19:ByteLength, 113:ByteOffset, false)
+                        item = member(item, written, bytes, 113:ByteOffset, 121:ByteOffset,
+                            ReferenceAssignment:StatementKind, MissingSource:ExpressionKind)
+                        gap(written, 122:ByteOffset, close, true)
+                        last_item(block, 113:ByteOffset)
+                    } else {
+                        gap(written, good + 19:ByteLength, close, false)
+                        last_item(block, good)
+                    }
+                    case item of { null -> {}; _ -> { assert false } }
+                }
+            }
+            return routine.next
+        }
+    }
+}
+
+proc separate_procedures() -> void {
+    const ref source = make StringBuilder()
+    source.append("proc  a( ){\nval x <- ; # }\nval    good  <-  7;\n}\n")
+    source.append("proc  b( ){val    good  <-  7;}\n")
+    source.append("proc  c( ){\nval    good  <-  7;\ncount = ; # {\n}")
+    const ref text = make String(source)
+    const ref bytes = text_bytes(text) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(bytes, 99:RevisionId, errors)
+    const ref copy = replay_bytes(read) where [here -> R]
+    assert same(bytes, copy)
+    const ref written = lexical(read)
+    assert written.revision == 99:RevisionId
+    case read of {
+        Damaged { const ref parsed = partial } -> {
+            assert parsed.revision == written.revision
+            case parsed.syntax.statements of { null -> {}; _ -> { assert false } }
+            ptr next:const Routine in here = procedure(parsed.syntax.first, written, copy,
+                "a", 10:ByteOffset, 47:ByteOffset, 27:ByteOffset)
+            gap(written, 48:ByteOffset, 49:ByteOffset, false)
+            next = procedure(next, written, copy, "b", 59:ByteOffset, 79:ByteOffset, 60:ByteOffset)
+            gap(written, 80:ByteOffset, 81:ByteOffset, false)
+            next = procedure(next, written, copy, "c", 91:ByteOffset, 127:ByteOffset, 93:ByteOffset)
+            case next of { null -> {}; _ -> { assert false } }
+        }
+        _ -> { assert false }
+    }
+    case protected_sections(read) of { null -> {}; _ -> { assert false } }
+    case protected_layout(read) of { null -> {}; _ -> { assert false } }
+}
+
 export proc check_blocks() -> void {
+    separate_procedures()
     adjacent(97, true)
     adjacent(98, true)
     adjacent(99, false)
