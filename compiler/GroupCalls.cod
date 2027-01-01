@@ -5,7 +5,7 @@ using "cod/operators" { (==), (+) }
 using "bytes" ByteLength
 using "pcl" ByteSpan
 using "./ResultSlots.cod" ComponentIndex
-using "./formation" { FormalInput, MethodType { WordReference, ProductType, NullableProduct, ArrayType, BoolType, UInt64Brand, RuneType, EnumType, StringType, ViewResult, ParameterLoan, HereType } }
+using "./formation" { BodySignature, FormalInput, MethodType { WordReference, ProductType, NullableProduct, ArrayType, BoolType, UInt64Brand, RuneType, EnumType, StringType, ViewResult, ParameterLoan, HereType } }
 using "./Syntax.cod" { Routine, Parameter, Statement, StatementKind, Expression, ExpressionKind }
 using "./Formation.cod" { ProductSlot, MethodBody, EntryNames, SuppliedGroup, LocalUse, ExitInstallation }
 using "./checking/Locals.cod" { live_slot, bound_by, bound_slot, received_parameter }
@@ -200,6 +200,20 @@ func retained(supply:const CallInput in N, loan:const RequiredLoan in N) -> bool
     }
 }
 
+# Forward the group itself. Its scalar argument is checked and
+# evaluated at each invocation, never stored in this component.
+func rule_input(item:const CallInput in N, body:const BodySignature in N) -> bool ∀[const owner N] {
+    if (item.form != (SuppliedBody:InputForm)) return false
+    case body.first of {
+        null -> { return true }
+        ref param:const FormalInput in N -> {
+            case param.next of { null -> {}; _ -> { return false } }
+            case param.target of { UInt64Brand -> {}; _ -> { return false } }
+            return case body.result of { BoolType -> true; _ -> false }
+        }
+    }
+}
+
 func position_of(supply:const CallInput in N, ptr input:const CallInput in N,
     ptr fixed:const RequiredLoan in N, ptr record:const RecordBuild in N, ptr local:const ValueSlot in N,
     ptr borrowed:const ViewReceipt in N) -> ComponentIndex ∀[const owner N] {
@@ -232,7 +246,7 @@ func position_of(supply:const CallInput in N, ptr input:const CallInput in N,
                                         EnumType -> position
                                         WordReference -> if (item.form == (WordPlace:InputForm)) { position } else { 0:ComponentIndex }
                                         StringType -> if (image_text(item)) { position } else { 0:ComponentIndex }
-                                        HereType -> case niladic_result(item) of { null -> 0:ComponentIndex; _ -> position }
+                                        HereType { const ref body = signature } -> if (rule_input(item, body)) { position } else { 0:ComponentIndex }
                                         ViewResult -> position
                                         _ -> 0:ComponentIndex
                                     }
