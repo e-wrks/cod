@@ -344,8 +344,9 @@ func statement_gap(item:const Statement in N, gap:const Expression in N,
     }
 }
 
-# Select the first committed container once. A later diagnosis must
-# match a subsequent statement on that same list, even across clean code.
+# Stay on the direct statement list until a finding passes the group's
+# close. Only a later committed procedure can then supply a new list.
+# Module statements stay on their own list throughout.
 export func protect_statement(unit:const Unit in N, ptr start:const Piece in N,
     ptr prior:const ProtectedStatement in N, source:const SourceBytes in N,
     issue:const Diagnostic in P) -> ptr const ProtectedStatement in N ∀[owner N, const owner P] {
@@ -363,6 +364,21 @@ export func protect_statement(unit:const Unit in N, ptr start:const Piece in N,
         ref left:const ProtectedStatement in N -> {
             block = left.block
             cursor = left.statement.next
+            case left.block of {
+                null -> {}
+                ref previous:const Block in N -> {
+                    if (previous.past < issue.offset) {
+                        block = routine_body(unit, issue.offset)
+                        case block of {
+                            null -> { return null in N }
+                            ref later:const Block in N -> {
+                                if (later.first < previous.past) return null in N
+                                cursor = later.body
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
     while (true) {
