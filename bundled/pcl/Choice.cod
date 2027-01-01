@@ -65,20 +65,13 @@ proc resume_with_hints(here parser() -> void, ref session:ParseSession in P,
     ptr hints:const ExpectedItem in P = session.continuation;
     session.continuation = null;
     succeed(session);
-    # A successful outward return skips the statements after parser().
+    # Save the outward mode now. Check delivery when the group runs.
     # Rejection returns here normally and still needs its failure hints.
-    if (pending.outward) {
-        defer {
-            if (pending.delivered) {
-                if (live_hint && session.state.offset == entry && session.outcome == (EmptySuccess:ParseOutcome)) {
-                    session.retry = hints
-                    accept_hints(session, diagnostic)
-                }
-                if (consumed) { retain_consumption(session) }
-            }
-        }
-        parser()
-    } else { parser() }
+    val outward <- pending.outward
+    defer {
+        if (outward) { finish_continuation(pending, session, diagnostic, hints, entry, live_hint, consumed) }
+    }
+    parser()
     # An exhausted choice rewinds the cursor, not the diagnostic.
     if (session.outcome == (EmptyFailure:ParseOutcome) && diagnostic.offset != entry) return;
     if (relabel) { refresh_label(session, diagnostic, spelling) };
@@ -98,6 +91,17 @@ proc resume_with_hints(here parser() -> void, ref session:ParseSession in P,
             }
         }
     }
+}
+
+func finish_continuation(pending:const RuleReturn in R, session:ParseSession in P,
+    diagnostic:const Diagnostic in P, ptr hints:const ExpectedItem in P,
+    entry:ByteOffset, live_hint:bool, consumed:bool) -> void ∀[owner P, const owner R] {
+    if (!pending.delivered) return;
+    if (live_hint && session.state.offset == entry && session.outcome == (EmptySuccess:ParseOutcome)) {
+        session.retry = hints
+        accept_hints(session, diagnostic)
+    }
+    if (consumed) { retain_consumption(session) }
 }
 
 export proc resume_result(here next() -> void, ref session:ParseSession in P, ref diagnostic:Diagnostic in P,
