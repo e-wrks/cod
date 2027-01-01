@@ -2001,6 +2001,12 @@ func full_group(graph:Functions in G, entry:const ReachedText in N, site:const B
     scope:const Actions in N, group:const SuppliedGroup in N, package:Package, filename:const SourceBytes in N, edge:ByteLength,
     ptr provider:const Actions in N)
     -> ptr Function in G ∀[owner G, const owner N] {
+    # A reference argument needs both its controller and its offset.
+    # The current group entry passes only a scalar argument.
+    case scope.facts.parameter of {
+        null -> {}
+        ref param:const ValueSlot in N -> { case param.input of { null -> {}; _ -> { return null in G } } }
+    }
     case site.result of {
         VoidType -> {}
         RequiredProduct -> {
