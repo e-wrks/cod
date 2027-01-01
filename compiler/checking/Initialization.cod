@@ -415,7 +415,7 @@ export func bind_reference(ctx:Context in N, env:Environment in N, item:const St
                         ref read:const CheckedValue in N -> {
                             case item.binding of {
                                 null -> { return false }
-                                ref name:const ByteSpan in N -> { save_value(ctx, name, read) }
+                                ref name:const ByteSpan in N -> { save_value(ctx, name, read, true) }
                             }
                             env.slots = ctx.facts.slots
                             return true
@@ -768,7 +768,9 @@ export func local_bits(ctx:Context in N, check:Checking in N, env:Environment in
             case built_value(ctx, check, env, expr) of {
                 null -> { return false }
                 ref initial:const CheckedValue in N -> {
-                    save_value(ctx, site, initial)
+                    val writable <- item.kind == (ValueBinding:StatementKind)
+                    if (!writable && !word_pair(ctx.entry, initial.target)) return false
+                    save_value(ctx, site, initial, writable)
                     env.slots = ctx.facts.slots
                     return true
                 }

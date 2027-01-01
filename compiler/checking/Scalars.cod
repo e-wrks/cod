@@ -50,8 +50,8 @@ func bind_slot(facts:Computation in N, binder:ByteSpan, target:const MethodType 
     }
 }
 
-export func save_value(ctx:Context in N, site:ByteSpan, value:const CheckedValue in N) -> void ∀[owner N] {
-    bind_slot(ctx.facts, site, value.target, null in N, true, value, null in N, null in N)
+export func save_value(ctx:Context in N, site:ByteSpan, value:const CheckedValue in N, writable:bool) -> void ∀[owner N] {
+    bind_slot(ctx.facts, site, value.target, null in N, writable, value, null in N, null in N)
 }
 
 func parameters(facts:Computation in N, routine:const Routine in N, inputs:const CallInputs in N)
@@ -2078,7 +2078,7 @@ func statement(ctx:Context in N, item:const Statement in N, expr:const Expressio
                                 BoolType -> {}
                                 _ -> { if (!word(value.target)) return false }
                             }
-                            save_value(ctx, site, value)
+                            save_value(ctx, site, value, true)
                             return true
                         }
                     }
