@@ -205,13 +205,9 @@ func interior(block:const Block in N, item:const Statement in N, first:ByteOffse
     -> bool ∀[const owner N] {
     case item.next of {
         null -> {
-            # The close can resume layout only after a final binding
-            # with a preceding statement. The semicolon belongs to
-            # the binding. The closing brace belongs to its block.
-            case block.body of {
-                null -> { return false }
-                ref head:const Statement in N -> { if (head.first == item.first) return false }
-            }
+            # A sole binding meets both boundaries. Check the final
+            # member here and its leading gap from block.body below.
+            # Both braces stay editable.
             case block.last of {
                 null -> { return false }
                 ref last:const Statement in N -> {
@@ -233,7 +229,7 @@ func interior(block:const Block in N, item:const Statement in N, first:ByteOffse
         case cursor of {
             null -> { return false }
             ref member:const Statement in N -> {
-                if (member.first == item.first) return edge == first
+                if (member.first == item.first) return member.past == item.past && edge == first
                 edge <- member.past
                 cursor = member.next
             }
