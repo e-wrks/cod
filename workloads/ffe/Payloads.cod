@@ -1,4 +1,4 @@
-"""Inspect selected statements after recovery and after the parse run retires."""
+"""Inspect selected payloads after recovery and after the parse run retires."""
 default {}
 
 using "bytes" { ByteOffset, ByteLength, (+) }
@@ -6,28 +6,30 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "compiler/Spelling.cod" { text_bytes, named, same }
 using "compiler/Concrete.cod" {
-    RevisionId, ConcreteRead { Damaged }, read_revision, replay_bytes, PayloadSite, payload_gaps,
+    RevisionId, ConcreteRead { Damaged }, PartialTree, read_revision, replay_bytes,
+    PayloadSite, payload_gaps,
     ProtectedStatement, ProtectedSection, protected_sections, protected_layout,
 }
-using "compiler/Syntax.cod" { Statement, Expression, ExpressionKind }
+using "compiler/Syntax.cod" { Unit, Statement, Expression, ExpressionKind, Argument }
 
 func check_site(site:const PayloadSite in N, source:const SourceBytes in N,
     at:ByteOffset, kind:ExpressionKind) -> void ∀[const owner N] {
-    const ref item = site.statement
-    assert named(source, at, item.past, ";")
-    assert item.past == at + 1:ByteLength
-    case item.value of {
+    case site.statement of {
         null -> { assert false }
-        ref gap:const Expression in N -> {
-            assert gap.first == at && gap.past == at && gap.kind == kind
+        ref item:const Statement in N -> {
+            assert named(source, at, item.past, ";")
+            assert item.past == at + 1:ByteLength
+            assert item.value is site.missing
         }
     }
+    const ref gap = site.missing
+    assert gap.first == at && gap.past == at && gap.kind == kind
 }
 
 func same_site(section:const ProtectedSection in N, site:const PayloadSite in N)
     -> void ∀[const owner N] {
     assert site.statement is section.fragment.statement
-    assert site.statement.value is section.fragment.missing
+    assert site.missing is section.fragment.missing
 }
 
 proc adjacent() -> void {
@@ -87,6 +89,133 @@ proc withheld(text:const String in T, at:ByteOffset, kind:ExpressionKind)
     }
 }
 
+func arguments(read:const ConcreteRead in N, kind:ExpressionKind)
+    -> ptr const Argument in N ∀[const owner N] {
+    case read of {
+        Damaged { const ref parsed = partial } -> {
+            case parsed.syntax.statements of {
+                null -> { assert false }
+                ref item:const Statement in N -> {
+                    case item.value of {
+                        null -> { assert false }
+                        ref value:const Expression in N -> {
+                            assert value.kind == kind
+                            return value.arguments
+                        }
+                    }
+                }
+            }
+        }
+        _ -> { assert false }
+    }
+    return null in N
+}
+
+func spelling(input:const SourceBytes in N, ptr span:const ByteSpan in N, word:const String in T)
+    -> void ∀[const owner N, const owner T] {
+    case span of {
+        null -> { assert false }
+        ref site:const ByteSpan in N -> { assert named(input, site.first, site.past, word) }
+    }
+}
+
+func field_site(ptr head:const PayloadSite in N, arg:const Argument in N,
+    input:const SourceBytes in N, name:const String in S, marker:const String in T, at:ByteOffset)
+    -> ptr const PayloadSite in N ∀[const owner N, const owner S, const owner T] {
+    spelling(input, arg.label, name)
+    spelling(input, arg.marker, marker)
+    case head of {
+        null -> { assert false }
+        ref site:const PayloadSite in N -> {
+            case site.statement of { null -> {}; _ -> { assert false } }
+            assert site.missing is arg.value
+            assert arg.value.kind == (MissingInitializer:ExpressionKind)
+            assert arg.value.first == at && arg.value.past == at
+            return site.prior
+        }
+    }
+    return null in N
+}
+
+proc fields(text:const String in T, kind:ExpressionKind, at:ByteOffset, pair:bool)
+    -> void ∀[const owner T] {
+    const ref input = text_bytes(text) where [here -> W]
+    const ref read = read_revision(input, 112:RevisionId)
+    case protected_layout(read) of { null -> {}; _ -> { assert false } }
+    case protected_sections(read) of { null -> {}; _ -> { assert false } }
+    ptr sites:const PayloadSite in here = payload_gaps(read)
+    case arguments(read, kind) of {
+        null -> { assert false }
+        ref first:const Argument in here -> {
+            if (pair) {
+                case first.next of {
+                    null -> { assert false }
+                    ref last:const Argument in here -> {
+                        sites = field_site(sites, last, input, "y", "=", 31:ByteOffset)
+                    }
+                }
+            }
+            sites = field_site(sites, first, input, "x", "<-", at)
+        }
+    }
+    case sites of { null -> {}; _ -> { assert false } }
+    const ref copy = replay_bytes(read) where [here -> R]
+    assert same(input, copy)
+}
+
+# A comma makes the apparent write a positional operand. The missing
+# right operand remains in its chain, outside the named field sites.
+proc positional() -> void {
+    const ref input = text_bytes("val b <- make Box { x <- , 7 }") where [here -> W]
+    const ref read = read_revision(input, 113:RevisionId)
+    case payload_gaps(read) of { null -> {}; _ -> { assert false } }
+    case arguments(read, PositionalInit:ExpressionKind) of {
+        null -> { assert false }
+        ref first:const Argument in here -> {
+            case first.label of { null -> {}; _ -> { assert false } }
+            case first.marker of { null -> {}; _ -> { assert false } }
+            assert first.value.kind == (Ungrouped:ExpressionKind)
+            case first.next of {
+                null -> { assert false }
+                ref last:const Argument in here -> {
+                    assert last.value.kind == (Integer:ExpressionKind)
+                }
+            }
+        }
+    }
+}
+
+# The probe and the real factory both see y. Only the committed
+# constructor's second argument can supply a site.
+proc factory() -> void {
+    const ref input = text_bytes(
+        "using \"foo\"\nthrow make exception E(make Box { x <- 7; y = ; });"
+    ) where [here -> W]
+    const ref read = read_revision(input, 114:RevisionId)
+    case arguments(read, PositionalException:ExpressionKind) of {
+        null -> { assert false }
+        ref outer:const Argument in here -> {
+            assert outer.value.kind == (FieldWrites:ExpressionKind)
+            case outer.value.arguments of {
+                null -> { assert false }
+                ref first:const Argument in here -> {
+                    assert first.value.kind == (Integer:ExpressionKind)
+                    case first.next of {
+                        null -> { assert false }
+                        ref last:const Argument in here -> {
+                            case field_site(payload_gaps(read), last, input, "y", "=",
+                                58:ByteOffset) of {
+                                null -> {}
+                                _ -> { assert false }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 export proc check_payloads() -> void {
     adjacent()
     withheld("proc f(){visit() {\ncount  <-:+   ;\n}}", 33:ByteOffset, MissingSource:ExpressionKind)
@@ -97,9 +226,12 @@ export proc check_payloads() -> void {
     withheld("using \"foo\"\nthrow make exception Error({{\nval count   <-   ;\n7 }});",
         59:ByteOffset, MissingInitializer:ExpressionKind)
 
-    # A field write also calls payload. It has no owning statement.
-    const ref bytes = text_bytes("proc f(){return make Box { x <- ; }}") where [here -> W]
-    const ref read = read_revision(bytes, 112:RevisionId)
-    case read of { Damaged {} -> {}; _ -> { assert false } }
-    case payload_gaps(read) of { null -> {}; _ -> { assert false } }
+    fields("val b <- make Box { x <- }", Construction:ExpressionKind, 25:ByteOffset, false)
+    fields("val b <- make Box { x <- ; y = ; }", FieldWrites:ExpressionKind, 25:ByteOffset, true)
+    fields("val b <- make exception E { x <- ; }", ExceptionConstruction:ExpressionKind,
+        33:ByteOffset, false)
+    positional()
+    factory()
+    withheld("proc f() {\nval x <- ;\n}\nproc bad() { return make Box { x <- ; }",
+        20:ByteOffset, MissingInitializer:ExpressionKind)
 }
