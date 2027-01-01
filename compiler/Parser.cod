@@ -717,6 +717,55 @@ proc attachments(edge:Edge, host:Edge, args:Arguments in N, close:ByteOffset, dr
     return past
 }
 
+proc call_suffix(chain:Chain in N, host:Edge, draft:Draft in N, view r:Reader[I,P,L],
+    args:Arguments in N, first:ByteOffset, input:Edge)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    # Keep the gaps until the suffix decides which list owns them.
+    # An ordinary call reports even on an early departure before ")".
+    val gaps <- false
+    defer { if (gaps) { report_gaps(args, r.source, r.run, r.issue) } }
+    val trailing <- false
+    val close <- value_list(r, ")", () => {{
+        return list_boundary(input, host, r.source, r.token)
+    }}) {{
+        if (call_argument(input, host, args, draft, r)) { gaps <- true }
+        trailing <- r.at(",")
+    }}
+    val past <- close.past
+    # A bare header would have joined the preceding call. Report the
+    # first non-name from the closed list before publishing this draft.
+    if (r.at("=>")) {
+        gaps <- false
+        ptr cursor:const Argument in N = args.first
+        while (true) {
+            case cursor of {
+                null -> { reject(r.source, r.run, r.issue, r.token, Label:Expectation, "call before callback header") };
+                ref item:const Argument in N -> {
+                    if (item.value.kind == (MissingArgument:ExpressionKind)) {
+                        reject_span(r.source, r.run, r.issue, item.value.first, item.value.first + 1:ByteLength, "callback binding name")
+                    }
+                    # A default request has no preceding operand. Its arrow
+                    # is the first invalid part of a bare binding.
+                    if (item.value.kind != (Name:ExpressionKind) && item.value.kind != (DefaultRequest:ExpressionKind)) {
+                        reject_span(r.source, r.run, r.issue, item.value.first, item.value.past, "callback binding name")
+                    }
+                    case item.marker of {
+                        null -> {};
+                        ref arrow:const ByteSpan in N -> {
+                            reject_span(r.source, r.run, r.issue, arrow.first, arrow.past, "callback binding name")
+                        }
+                    }
+                    cursor = item.next
+                }
+            }
+        }
+    }
+    past <- attachments(chain.edge, host, args, past, draft, r.source, r.run, r.issue, r.token)
+    const ref parentheses = make ByteSpan in N { first <- first; past <- close.past }
+    args.label = parentheses
+    append_postfix(chain, Call:ExpressionKind, first, past, args)
+}
+
 proc postfix(chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceBytes in I,
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
@@ -727,55 +776,12 @@ proc postfix(chain:Chain in N, host:Edge, draft:Draft in N, source:const SourceB
     }
     val first <- token.first
     const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null; access = null }
-    # Keep the gaps until the suffix decides which list owns them.
-    # An ordinary call reports even on an early departure before ")".
-    val gaps <- false
-    defer { if (gaps) { report_gaps(args, source, run, issue) } }
     if (spells(source, token, "(")) {
-        val trailing <- false
         view r := current_reader(source, run, issue, token)
         val input <- if (bracket_item(chain.edge) || chain.edge == (BracketArgument:Edge)) {
             BracketArgument:Edge
         } else { SuppliedItem:Edge }
-        val close <- value_list(r, ")", () => {{
-            return list_boundary(input, host, source, token)
-        }}) {{
-            if (call_argument(input, host, args, draft, r)) { gaps <- true }
-            trailing <- r.at(",")
-        }}
-        val past <- close.past
-        # A bare header would have joined the preceding call. Report the
-        # first non-name from the closed list before publishing this draft.
-        if (spells(source, token, "=>")) {
-            gaps <- false
-            ptr cursor:const Argument in N = args.first
-            while (true) {
-                case cursor of {
-                    null -> { reject(source, run, issue, token, Label:Expectation, "call before callback header") };
-                    ref item:const Argument in N -> {
-                        if (item.value.kind == (MissingArgument:ExpressionKind)) {
-                            reject_span(source, run, issue, item.value.first, item.value.first + 1:ByteLength, "callback binding name")
-                        }
-                        # A default request has no preceding operand. Its arrow
-                        # is the first invalid part of a bare binding.
-                        if (item.value.kind != (Name:ExpressionKind) && item.value.kind != (DefaultRequest:ExpressionKind)) {
-                            reject_span(source, run, issue, item.value.first, item.value.past, "callback binding name")
-                        }
-                        case item.marker of {
-                            null -> {};
-                            ref arrow:const ByteSpan in N -> {
-                                reject_span(source, run, issue, arrow.first, arrow.past, "callback binding name")
-                            }
-                        }
-                        cursor = item.next
-                    }
-                }
-            }
-        }
-        past <- attachments(chain.edge, host, args, past, draft, source, run, issue, token)
-        const ref parentheses = make ByteSpan in N { first <- first; past <- close.past }
-        args.label = parentheses
-        append_postfix(chain, Call:ExpressionKind, first, past, args)
+        call_suffix(chain, host, draft, r, args, first, input)
         return
     }
     val kind <- if (spells(source, token, ".")) { Field:ExpressionKind } else { Annotation:ExpressionKind }
