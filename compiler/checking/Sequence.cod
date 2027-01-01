@@ -383,7 +383,7 @@ func assign_call(ctx:Context in N, check:Checking in N, env:Environment in N,
 # must belong to the controller of this captured slot.
 func assign_producer(ctx:Context in N, env:Environment in N, link:const ProductReceipt in N,
     item:const Statement in N) -> bool ∀[owner N] {
-    case bound_invocation(env, item, true) of {
+    case bound_invocation(ctx, env, item, true) of {
         null -> { return false }
         ref site:BodyInvocation in N -> {
             case env.caller.substitution of {
@@ -1338,7 +1338,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             }
         }
         ExpressionStatement -> {
-            case invocation_site(env, item) of {
+            case invocation_site(ctx, env, item) of {
                 null -> {}
                 ref site:BodyInvocation in N -> {
                     remember_site(ctx, site)
@@ -1797,7 +1797,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                 active <- false
             }
             ref item:const Statement in N -> {
-                case invocation_site(env, item) of {
+                case invocation_site(ctx, env, item) of {
                     null -> {
                         active <- false
                         if (item.kind == (Return:StatementKind)) {
@@ -1882,6 +1882,8 @@ export func group_actions(entry:const ReachedText in N, source:const SourceBytes
                     case site.argument of {
                         null -> {}
                         ref actual:const CheckedValue in N -> {
+                            # A matched reference also needs its owner at entry.
+                            case actual.target of { UInt64Brand -> {}; _ -> { return null in N } }
                             case literal.head of {
                                 null -> { return null in N }
                                 ref head:const CallbackHead in N -> {
