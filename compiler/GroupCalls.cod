@@ -289,7 +289,10 @@ func position_of(supply:const CallInput in N, ptr input:const CallInput in N,
                                 null -> { return 0:ComponentIndex }
                                 ref slot:const FormalInput in N -> {
                                     return case slot.target of {
-                                        ProductType -> if (item.form == (BitsInput:InputForm)) { 0:ComponentIndex } else { position }
+                                        # Preserve the position of later formals. A
+                                        # workspace has no stored product offset.
+                                        ProductType -> if (item.form == (BitsInput:InputForm) ||
+                                            item.form == (BuilderLoan:InputForm)) { 0:ComponentIndex } else { position }
                                         NullableProduct -> position
                                         ArrayType -> position
                                         BoolType -> position

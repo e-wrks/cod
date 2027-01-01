@@ -170,7 +170,7 @@ func invoke(out:StringBuilder in O, fn:const Function in G, first:const Argument
                     RoleInput { val bits <-, } -> { out.append("i64 ") decimal(out, bits:UInt64) }
                     SourcesInput -> { out.append("ptr %sources, i64 ") decimal(out, read.sources.root:UInt64) }
                     ReachedInput -> { out.append("ptr %doc, i64 ") decimal(out, read.reached.root:UInt64) }
-                    MessagesInput -> { out.append("ptr %messages, i64 0") }
+                    MessagesInput -> { out.append("ptr %messages") }
                 }
                 cursor = arg.next
             }
