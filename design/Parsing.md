@@ -27,13 +27,14 @@ in scope, regardless of cursor position.
 
 The [production parser adapter](../compiler/Concrete.cod) copies the input
 into the tree owner, indexes that snapshot and runs the same pcl
-grammar as `collect` through `collect_sites`. The [call visitor](../compiler/Grouping.cod)
+grammar as `collect` through `collect_sites`. The [suffix visitor](../compiler/Grouping.cod)
 projects the parentheses, arguments, clause, trailing callback and end
 of each call suffix on the returned chains. The opening byte of a supplied
 parameter list identifies its occurrence regardless of chain order.
 An [initialization expression](#format-an-argument-contract) retains its
-own attachments. A loop retains its own body. The call visitor selects
-no operator vocabulary and covers only the returned chains.
+own attachments. A loop retains its own body. The same visitor
+retains [postfix bracket closes](#retain-each-postfix-bracket-close)
+on the returned chains before any operator grouping.
 
 Before grammar selection the [lexical pass](../compiler/ConcreteLexical.cod)
 covers that snapshot once in source order. The [written sites](#retain-the-written-bytes-first)
@@ -271,8 +272,8 @@ the call has one argument, the outer array has two elements, and the
 inner array has one. The first block opens a full scope. The plain
 group in the inner array [shares its surrounding scope](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#forwarded-lexical-placement).
 
-In `table[...]` the brackets have a head. Leave the postfix step to
-the existing chain, including a trailing `[0]` on an array literal.
+In `table[...]` the brackets have a head. Keep the [closing site](#retain-each-postfix-bracket-close)
+on its postfix step, including a trailing `[0]` on an array literal.
 A local marker can still be missing behind that step. Calls outside
 the returned chains also remain outside this traversal.
 
@@ -556,16 +557,48 @@ without decoding or normalizing them. The [observer](../workloads/ffe/Lexical.co
 overwrites the input after the parse session ends and checks replay
 independently of canonical layout.
 
-**Next grammar step.** Represent missing and rejected syntax as CST nodes
-under the selected production. A missing child needs an expected role and a
-zero-width site. A rejected node needs its occurrences and diagnostic
-context. Keep the [pcl positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision)
-of findings independently of missing sites. In `f(x[y[界)`, the sequence
-already contains the one written `)` at `[9,10)`. It closes the call.
-Both bracket lists lack a close at byte offset 9. Keep **two** missing
-children, one per list. An offset-keyed set would lose one role.
-The lexical sequence alone supplies neither missing node.
+### Retain each postfix bracket close
 
+An editor inspecting `f(x[y[界)` needs two missing `]` roles. The one
+written `)` at `[9,10)` closes the call. Both diagnostics point there.
+Keep the [CoD v0.13.1 byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision)
+of these findings separate from the empty spans of the missing children.
+
+| Written input | Inner close for `[` at 5 | Outer close for `[` at 3 |
+| --- | --- | --- |
+| `f(x[y[界)` | `[9,9)` | `[9,9)` |
+| `f(x[y[界])` | `[9,10)` | `[10,10)` |
+| `f(x[y[界]])` | `[9,10)` | `[10,11)` |
+
+In the middle row both suffixes end at 10. Looking back one byte
+would give both the same written close. In the first row an index by
+closing offset alone would lose a role.
+
+[through_close](../compiler/grammar/reader/Reader.cod) already leaves
+the surrounding delimiter untouched and supplies a zero-width site
+when `outside()` succeeds at a missing close. [bracket_suffix](../compiler/Parser.cod)
+passes the close returned by `value_brackets` to [append_brackets](../compiler/Grouping.cod).
+Only these postfix steps retain the link. Preserve the step extent
+and `Arguments.label`, which grouping can copy to an expression.
+
+[brackets(read)](../compiler/Concrete.cod) exposes the opening offset
+and a required reference to its own close on each committed suffix.
+Match the opener by occurrence in this revision. The list has no source
+order guarantee. It includes a recovered close on a committed chain in
+a damaged read. It excludes array literal delimiters and type argument
+lists read by other rules. Checking still decides how to use the suffix.
+
+`begin_chain` prepends to `Draft.latest`. Only completion publishes the
+new head to `Pending.latest`. The concrete reader visits the chains that
+`collect_sites` returns. A rejected routine can leave written brackets
+in the lexical sequence without a committed suffix. The separate
+`factory_continues` probe owns its own draft and returns only a Boolean.
+Its sites cannot double the [selected factory's](../workloads/ffe/Brackets.cod)
+brackets. Follow [pcl commitment](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#committing-to-a-production)
+when extending this projection.
+
+**Remaining work.** Extend the selected tree to other missing roles
+and rejected syntax. Keep rejected occurrences and diagnostic context.
 Use the existing lexer and pcl grammar. A separate pass over the same
 snapshot can keep lexical coverage independent of choice and rollback.
 Commit only the selected grammar links. A failed alternative contributes

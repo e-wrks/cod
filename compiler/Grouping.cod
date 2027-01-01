@@ -47,7 +47,7 @@ data Step {
     kind:ExpressionKind, first:ByteOffset, past:ByteOffset, ptr next:Step,
     ptr operand:const Expression, ptr suffix:const Arguments, ptr negation:const ByteSpan,
     row:UInt64, ptr left:const Expression, ptr below:Step,
-    ptr stride:Step,
+    ptr stride:Step, ptr bracket_close:const ByteSpan,
 }
 
 export enum Edge:UInt8 {
@@ -64,10 +64,11 @@ export data Chain {
     ptr first:Step, ptr last:Step, ptr top:Step, ptr previous:Chain,
 }
 
-# Visit the written call suffixes before any operator grouping. The
+# Visit committed suffixes before any operator grouping. The
 # parentheses belong to args.label. The extent also includes attachments.
 # Nested drafts and previous chains need not be in source order.
-export func visit_calls(here observe(ref args:const Arguments in N, past:ByteOffset) -> void,
+export func visit_suffixes(here observe(ref args:const Arguments in N, past:ByteOffset) -> void,
+    here bracket(opening:ByteOffset, ref close:const ByteSpan in N) -> void,
     ptr latest:const Chain in N) -> void ∀[const owner N] {
     ptr cursor:const Chain in N = latest
     while (true) {
@@ -86,6 +87,12 @@ export func visit_calls(here observe(ref args:const Arguments in N, past:ByteOff
                                     ref args:const Arguments in N -> { observe(args, step.past) }
                                 }
                             }
+                            if (step.kind == (Brackets:ExpressionKind)) {
+                                case step.bracket_close of {
+                                    null -> { assert false }
+                                    ref close:const ByteSpan in N -> { bracket(step.first, close) }
+                                }
+                            }
                             part = step.next
                         }
                     }
@@ -101,6 +108,7 @@ func new_step(kind:ExpressionKind, first:ByteOffset, past:ByteOffset)
     return make Step in N {
         kind <- kind; first <- first; past <- past; next = null
         operand = null; suffix = null; negation = null; row <- 0; left = null; below = null; stride = null
+        bracket_close = null
     }
 }
 
@@ -159,6 +167,15 @@ export func append_postfix(chain:Chain in N, kind:ExpressionKind, first:ByteOffs
     -> void ∀[owner N] {
     const ref step = append(chain, kind, first, past)
     step.suffix = suffix
+}
+
+# A written inner ] and a missing outer ] can have the same past.
+# Keep each close on its own suffix, including an empty site.
+export func append_brackets(chain:Chain in N, first:ByteOffset, close:ByteSpan,
+    suffix:const Arguments in N) -> void ∀[owner N] {
+    const ref step = append(chain, Brackets:ExpressionKind, first, close.past)
+    step.suffix = suffix
+    step.bracket_close = make ByteSpan in N { first <- close.first; past <- close.past }
 }
 
 export func grouped(first:ByteOffset, past:ByteOffset, inner:const Expression in N) -> ref const Expression in N ∀[owner N] {

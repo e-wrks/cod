@@ -1,0 +1,120 @@
+"""Distinguish each postfix list's closing role from the call's written close."""
+default {}
+
+using "bytes" { ByteOffset, ByteLength, (+) }
+using "cod/operators" { (==) }
+using "string/Builder.cod" StringBuilder
+using "pcl" ByteSpan
+using "compiler/Concrete.cod" {
+    RevisionId, ConcreteTree, PartialTree, ConcreteRead { Complete, MisplacedItems, Damaged },
+    CallSite, BracketSite, read_concrete, brackets, replay_bytes,
+}
+using "compiler/Spelling.cod" { text_bytes, same }
+
+enum Written:UInt8 { Neither, Inner, Both }
+
+func check_close(close:const ByteSpan in N, at:ByteOffset, written:bool)
+    -> void ∀[const owner N] {
+    assert close.first == at
+    if (written) { assert close.past == at + 1:ByteLength }
+    else { assert close.past == at }
+}
+
+func call(ptr first:const CallSite in N, past:ByteOffset) -> void ∀[const owner N] {
+    case first of {
+        null -> { assert false }
+        ref site:const CallSite in N -> {
+            assert site.parentheses.first == 1:ByteOffset
+            assert site.parentheses.past == past && site.past == past
+            case site.next of { null -> {}; _ -> { assert false } }
+        }
+    }
+}
+
+proc nested(text:const String in T, written:Written, inner:ByteOffset, outer:ByteOffset)
+    -> void ∀[const owner T] {
+    const ref input = text_bytes(text) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(input, 55:RevisionId, errors)
+    case read of {
+        Complete { const ref parsed = tree } -> {
+            assert written == (Both:Written)
+            call(parsed.calls, input.size)
+        }
+        Damaged { const ref parsed = partial } -> {
+            assert written != (Both:Written)
+            call(parsed.calls, input.size)
+        }
+        MisplacedItems {} -> { assert false }
+    }
+    const ref copy = replay_bytes(read) where [here -> R]
+    assert same(input, copy)
+    check_lists(read, written, inner, outer)
+}
+
+func check_lists(read:const ConcreteRead in N, written:Written,
+    inner:ByteOffset, outer:ByteOffset) -> void ∀[const owner N] {
+    ptr cursor:const BracketSite in N = brackets(read)
+    val seen_inner <- false
+    val seen_outer <- false
+    while (true) {
+        case cursor of {
+            null -> { assert seen_inner && seen_outer; return }
+            ref site:const BracketSite in N -> {
+                if (site.opening == 5:ByteOffset) {
+                    assert !seen_inner
+                    check_close(site.close, inner, written != (Neither:Written))
+                    seen_inner <- true
+                } else {
+                    assert !seen_outer && site.opening == 3:ByteOffset
+                    check_close(site.close, outer, written == (Both:Written))
+                    seen_outer <- true
+                }
+                cursor = site.next
+            }
+        }
+    }
+}
+
+enum Result:UInt8 { Factory, Rejected, Preview }
+
+proc single_site(text:const String in T, opening:ByteOffset, expected:Result)
+    -> void ∀[const owner T] {
+    const ref input = text_bytes(text) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(input, 56:RevisionId, errors)
+    case read of {
+        Complete {} -> { assert expected == (Factory:Result) }
+        MisplacedItems {} -> { assert expected == (Preview:Result) }
+        Damaged {} -> { assert expected == (Rejected:Result) }
+    }
+    single(read, opening)
+}
+
+func single(read:const ConcreteRead in N, opening:ByteOffset) -> void ∀[const owner N] {
+    case brackets(read) of {
+        null -> { assert false }
+        ref site:const BracketSite in N -> {
+            assert site.opening == opening
+            check_close(site.close, opening + 2:ByteLength, true)
+            case site.next of { null -> {}; _ -> { assert false } }
+        }
+    }
+}
+
+export proc check_brackets() -> void {
+    nested("f(x[y[界)", Neither:Written, 9:ByteOffset, 9:ByteOffset)
+    nested("f(x[y[界])", Inner:Written, 9:ByteOffset, 10:ByteOffset)
+    nested("f(x[y[界]])", Both:Written, 9:ByteOffset, 10:ByteOffset)
+    nested("f(x[y[界 # gap\r\n)", Neither:Written, 17:ByteOffset, 17:ByteOffset)
+    nested("f(x[y[界] # gap\r\n)", Inner:Written, 9:ByteOffset, 18:ByteOffset)
+    nested("f(x[y[界] # gap\r\n])", Both:Written, 9:ByteOffset, 18:ByteOffset)
+
+    # An omitted selector probes the factory. Only the final read contributes.
+    # The array literal around x[7] has no postfix close of its own.
+    single_site("using \"foo\"\nthrow make exception Error([x[7]]);",
+        41:ByteOffset, Factory:Result)
+    # The last list closes but its enclosing routine never commits.
+    single_site("x[7]; func bad() -> bool { return y[9]", 1:ByteOffset, Rejected:Result)
+    single_site("case x of { audit(y[7]); ; true -> 1 }", 19:ByteOffset, Preview:Result)
+}
