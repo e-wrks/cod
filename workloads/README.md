@@ -108,10 +108,20 @@ The CLI checks [the marker and bracket](../design/Parsing.md#format-a-written-ge
 at columns 100 and 101, comments, knowhow heads, an applied result type,
 symbol names, quoted text and rejected introducers.
 
-At [4348d38b](https://github.com/e-wrks/cod/tree/4348d38bcb772304c5281ab8ae14d011af903b87)
+The [argument contract observer](ffe/Contracts.cod) follows two distinct
+P binders in one signature. The nested `here` input initially omits the
+marker and the outer action already has it. Check the insertion site,
+both demand arrows and action signatures, exact reconstruction and the
+second revision. The [layout checks](../design/Parsing.md#format-an-argument-contract)
+place the parameter name at columns 100 and 101 and include comments
+before, inside and after the list. Read each observer with the production
+parser too. The trusted seed accepted a local named `action` in the case
+observer that the production parser correctly rejected.
+
+At [58df3071](https://github.com/e-wrks/cod/tree/58df3071eb2801b2cbef23d6e7a21ceaf7c9670b)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
-(`bde5ba90`). Of 115 compiler, 69 bundled and five formatter sources,
-179 reparsed and formatted identically on the second pass. Ten contained
+(`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
+181 reparsed and formatted identically on the second pass. Ten contained
 an indivisible spelling over 100 columns. The run reports their sites.
 Only the focused examples independently check the resulting syntax.
 At [2e2506e4](https://github.com/e-wrks/cod/tree/2e2506e4bd5669697c7e9a6f8ed0de7cacdd334a)
@@ -124,8 +134,7 @@ on their respective entries. In the focused [billing checks](launch/commands.py)
 adding a result-bearing group before or after the ordinary sibling
 made the aliased use report the unsupported header at the group.
 The inline typed callback stopped at its colon and the trailing one at
-the call. Selection of grouped methods, checking annotations and inserting
-the optional argument contract marker remain open.
+the call. Selection of grouped methods and checking annotations remain open.
 
 ## Retained CoD examples
 
