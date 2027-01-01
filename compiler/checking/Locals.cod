@@ -8,7 +8,7 @@ using "./../Syntax.cod" { Expression, ExpressionKind, TypeUse, Routine, Paramete
 using "./../Formation.cod" { EntryNames, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { BoolType, EnumType, RegionType } }
 using "./Definitions.cod" Active
-using "./Calls.cod" { CapturedSlots, Computation, ExitUse, ResultOwner, ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
+using "./Calls.cod" { formal, CapturedSlots, Computation, ExitUse, ResultOwner, ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
 
 export data Environment {
     ptr outgoing:const ExitUse,
@@ -176,9 +176,26 @@ export func record_at(ptr cursor:const RecordBuild in N, site:ByteSpan)
     return null in N
 }
 
-# An explicit result placement already names an input here. For
-# an input-derived result, follow the selected argument to this
-# activation's link owner or forwarded parameter.
+# A result takes the grant from its selected actual. A record made
+# in this scope has the grant of its placement, even though its offset
+# is different from the granting input's.
+export func argument_anchor(facts:const Computation in N, input:const CallInput in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    case input.link_owner of { null -> {}; _ -> { return input.link_owner } }
+    case input.forwarded of { null -> {}; _ -> { return input.forwarded } }
+    case input.record of {
+        null -> { return null in N }
+        ref build:const RecordBuild in N -> {
+            case build.anchor of {
+                null -> { return null in N }
+                ref grant:const CallInput in N -> {
+                    case formal(facts, grant) of { null -> { return null in N }; _ -> { return grant } }
+                }
+            }
+        }
+    }
+}
+
 export func loan_anchor(loan:const RequiredLoan in N) -> ptr const CallInput in N ∀[const owner N] {
     case loan.source.destination of {
         null -> {}
@@ -186,10 +203,7 @@ export func loan_anchor(loan:const RequiredLoan in N) -> ptr const CallInput in 
     }
     case loan.owner_input of {
         null -> { return null in N }
-        ref input:const CallInput in N -> {
-            case input.link_owner of { null -> {}; _ -> { return input.link_owner } }
-            return input.forwarded
-        }
+        ref input:const CallInput in N -> { return argument_anchor(loan.lexical, input) }
     }
 }
 

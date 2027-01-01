@@ -289,7 +289,7 @@ func slots(graph:Functions in G, fn:Function in G, facts:const Computation in N,
                         case item.input of {
                             null -> {}
                             ref arg:const CallInput in N -> {
-                                if (edge == 0:ByteLength || arg.form != (LinkInput:InputForm)) return false
+                                if (edge == 0:ByteLength || (arg.form != (LinkInput:InputForm) && arg.form != (RecordLoan:InputForm))) return false
                             }
                         }
                     }
