@@ -10,10 +10,10 @@ None.
 
 - **In progress** `ffe` — [Format whole documents](design/Parsing.md#format-one-revision). [Replay every revision](design/Parsing.md#retain-the-written-bytes-first), including lexable text skipped by recovery. Only an unscanned tail falls back to `Unclassified`. Next [protect the unfinished statement and its comment](design/Parsing.md#format-safe-parts-of-a-damaged-revision) while formatting both neighboring routines.
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check how the [supplied parser](bundled/pcl/Parsing.cod#L172-L184) clears a failed result and restores the earlier findings. Keep the [publication callback](compiler/Parser.cod#L5063-L5066) separate.
+- **In progress** `prod-compiler` — Follow the [request producer](compiler/grammar/Selections.cod#L352-L360) through both recovery calls to check its return under the unit owner. Check [synchronization](bundled/pcl/Parsing.cod#L184-L189) separately.
 - **In progress** `prod-compiler` — [Share one lossless CST](design/Parsing.md#keep-one-lossless-tree-through-damage) with [highlighting](design/Parsing.md#highlight-a-damaged-revision) and ffe. In `f(x[y[界)` the [two missing closes](design/Parsing.md#retain-each-postfix-bracket-close) keep separate openers. The [unfinished binding](workloads/ffe/Initializer.cod) includes its semicolon. Keep rejected text without [publishing failed selections](design/CompilerState.md#retain-damage-without-publishing-it).
+- **Delivered** `prod-compiler` — [Restore the parser checkpoint](compiler/Inventory.md#restore-the-parser-checkpoint). The checker follows the failed request clear and both saved diagnostic slots in the supplied parser.
 - **Delivered** `prod-compiler` — [Pass the saved diagnostic](compiler/Inventory.md#pass-the-saved-diagnostic). The checker follows the fixed snapshot to the recovery call and preserves its owner.
-- **Delivered** `prod-compiler` — [Relay the recovery callbacks](compiler/Inventory.md#relay-the-recovery-callbacks). Both calls keep the request under its unit owner while the session and diagnostic share a separate owner.
 
 ### Proof
 
@@ -27,7 +27,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [432e0c2d](compiler/Inventory.md#pass-the-saved-diagnostic) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [b7425886](compiler/Inventory.md#restore-the-parser-checkpoint) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Format For Ever](design/Parsing.md#format-one-revision) | [At 9cd33cae](workloads/README.md#format-a-file) 182 of 192 sources formatted twice identically. Ten overlong spellings prevented layout. The [initializer observer](workloads/README.md#format-a-file) locates both neighbors on damage. The CLI still withholds output. | [Preserve damage verbatim](design/Parsing.md#format-safe-parts-of-a-damaged-revision) while formatting safe parts. Complete canonical layout. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
