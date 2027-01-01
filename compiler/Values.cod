@@ -944,6 +944,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                             ref target:const Actions in N -> {
                                 case value.target of {
                                     BoolType -> { invoke.called = ancestor_target(graph, call, target, edge, ScalarResult:ResultForm) }
+                                    UInt64Brand -> { invoke.called = ancestor_target(graph, call, target, edge, ScalarResult:ResultForm) }
                                     RequiredProduct -> { invoke.called = ancestor_target(graph, call, target, edge, ScalarResult:ResultForm) }
                                     ProductType -> { invoke.called = ancestor_target(graph, call, target, edge, ImmediateResult:ResultForm) }
                                     _ -> { invoke.called = self_target(graph, target, facts, ScalarResult:ResultForm) }

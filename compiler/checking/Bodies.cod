@@ -447,9 +447,8 @@ func reentry(parent:const Application in N, call:const Application in N)
                     if (left.procedure != right.procedure) return null in N
                     case right.departure of { null -> {}; _ -> { return null in N } }
                     case left.result of {
-                        BoolType -> {
-                            case right.result of { BoolType -> {}; _ -> { return null in N } }
-                        }
+                        BoolType -> { if (!same_scalar(left.result, right.result)) return null in N }
+                        UInt64Brand -> { if (!same_scalar(left.result, right.result)) return null in N }
                         ProductType { const ref a = product } -> {
                             case right.result of {
                                 ProductType { const ref b = product } -> { if (!same_key(a, b)) return null in N }
