@@ -4,6 +4,7 @@ using "os" { argv, exit }
 using "./Methods.cod" check_methods
 using "./Lexical.cod" check_lexical
 using "./Brackets.cod" check_brackets
+using "./Payloads.cod" check_payloads
 using "./Initializer.cod" { check_initializer, check_boundaries, check_sides }
 using "./Multiple.cod" check_multiple
 using "./Blocks.cod" check_blocks
@@ -119,6 +120,7 @@ proc probe(path:const String in T) -> Int32 ∀[const owner T] {
 check_methods()
 check_lexical()
 check_brackets()
+check_payloads()
 check_initializer()
 check_multiple()
 check_blocks()
