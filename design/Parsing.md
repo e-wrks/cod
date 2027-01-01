@@ -51,7 +51,7 @@ comment. Exact reconstruction keeps both kinds.
 receives just the tree. It obtains spellings and locations through tree
 operations. The parse run can retire before either operation. The CLI
 withholds output on syntax failure. An [in-memory caller](#format-safe-parts-of-a-damaged-revision)
-can format around one isolated missing initializer.
+can format around one isolated missing initializer or assignment source.
 
 Follow CoD v0.13.1 [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision),
 [adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces)
@@ -655,18 +655,31 @@ All three semicolons retain their own written sites.
 
 **Current protection.** [protected_binding(read)](../compiler/Concrete.cod)
 returns an optional [fragment](../compiler/ConcreteProtection.cod) for
-a committed module-level value binding. It keeps the statement, missing
+one committed module-level statement. It keeps the statement, missing
 child, detached diagnostic, protected span, exact bytes and next lexical
 piece together. The read stays `Damaged`. The CLI still withholds output.
 
 Require successful grammar completion at EOF with one registered
-finding. Check the structured expectation for the initializer, its
-offset at the missing child and the unexpected span covering the written
-semicolon through the end of the statement. A single missing assignment
-source would give the same diagnostic count. Check the actual statement
-and expression kinds before accepting the fragment. Keep the finding
-with [retain_diagnostic](../bundled/pcl/DiagnosticStorage.cod) before
-the parse session and its expectation list retire.
+finding. Match its offset to the empty child and its unexpected span
+to the written semicolon ending the statement. Check the statement kind
+and structured expectation together.
+
+| Written statement | Committed kind | Missing child | Expected label | Protected |
+| --- | --- | --- | --- | --- |
+| `val count <- ;` | `ValueBinding` | `MissingInitializer` | `initializer` | Yes |
+| `count = ;` | `ReferenceAssignment` | `MissingSource` | `assignment source` | Yes |
+| `count <- ;` | `ValueTransfer` | `MissingSource` | `transfer source` | No |
+| `ref count = ;` | `ReferenceBinding` | `MissingInitializer` | `initializer` | No |
+
+For [reference assignment](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#reference-assignment-and-swap),
+the [parser](../compiler/Parser.cod) retains the destination and the
+written `=` on `Statement.transfer`. Match that marker at its exact site.
+A transfer has a different marker even though the missing child has the
+same kind. A reference declaration has a lexical `=` and a binding name
+without a transfer. Leave the destination's admissibility to checking.
+
+Keep the finding with [retain_diagnostic](../bundled/pcl/DiagnosticStorage.cod)
+before the parse session and its expectation list retire.
 
 Both gaps belong to the fragment. In the LF example, stop the left
 routine at 36, copy `[36,72)` once and resume at the right routine at
@@ -685,7 +698,7 @@ cases and retain the [lexical sequence](#retain-the-written-bytes-first)
 and diagnostics.
 
 **In-memory layout.** [protected_layout(read)](../compiler/Concrete.cod)
-offers two root lists only for this isolated binding. Stop before the
+offers two root lists around the isolated statement. Stop before the
 first protected gap and resume at the first written token of the next
 committed item. Keep the head of the committed case lists until this
 decision. Then follow `CaseSite.prior` and mark the same case and argument

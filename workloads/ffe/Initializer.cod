@@ -67,22 +67,30 @@ func neighbors(unit:const Unit in N, later:ByteOffset, bytes:const SourceBytes i
 }
 
 func middle(unit:const Unit in N, bytes:const SourceBytes in N, first:ByteOffset,
-    semi:ByteOffset, expected:ExpressionKind) -> void ∀[const owner N] {
+    semi:ByteOffset, kind:StatementKind, expected:ExpressionKind) -> void ∀[const owner N] {
     case unit.statements of {
         null -> { assert false }
         ref item:const Statement in N -> {
             assert item.first == first && item.past == semi + 1:ByteLength
             case item.next of { null -> {}; _ -> { assert false } }
-            if (expected == (MissingSource:ExpressionKind)) {
-                assert item.kind == (ReferenceAssignment:StatementKind)
+            assert item.kind == kind
+            if (kind == (ReferenceAssignment:StatementKind) || kind == (ValueTransfer:StatementKind)) {
                 case item.transfer of {
                     null -> { assert false }
                     ref write:const Transfer in N -> {
-                        assert named(bytes, write.marker.first, write.marker.past, "=")
+                        const ref dest = write.destination
+                        assert dest.first == first && named(bytes, dest.first, dest.past, "count")
+                        assert write.marker.first == first + 6:ByteLength
+                        if (kind == (ReferenceAssignment:StatementKind)) {
+                            assert named(bytes, write.marker.first, write.marker.past, "=")
+                        } else {
+                            assert kind == (ValueTransfer:StatementKind)
+                            assert named(bytes, write.marker.first, write.marker.past, "<-")
+                        }
                     }
                 }
             } else {
-                assert item.kind == (ValueBinding:StatementKind)
+                case item.transfer of { null -> {}; _ -> { assert false } }
                 case item.binding of {
                     null -> { assert false }
                     ref name:const ByteSpan in N -> {
@@ -108,18 +116,25 @@ func withheld(read:const ConcreteRead in N) -> void ∀[const owner N] {
     case protected_layout(read) of { null -> {}; _ -> { assert false } }
 }
 
+func expectation(report:const Diagnostic in N, kind:StatementKind) -> bool ∀[const owner N] {
+    if (kind == (ReferenceAssignment:StatementKind)) {
+        return report.expects_only(Label:Expectation, "assignment source")
+    }
+    assert kind == (ValueBinding:StatementKind)
+    return report.expects_only(Label:Expectation, "initializer")
+}
+
 func fragment(read:const ConcreteRead in N, input:const SourceBytes in N,
-    first:ByteOffset, semi:ByteOffset, later:ByteOffset) -> void ∀[const owner N] {
+    first:ByteOffset, semi:ByteOffset, later:ByteOffset, expected:ExpressionKind)
+    -> void ∀[const owner N] {
     case protected_binding(read) of {
         null -> { assert false }
         ref kept:const ProtectedBinding in N -> {
             assert kept.site.first == 36:ByteOffset && kept.site.past == later
             assert kept.statement.first == first && kept.statement.past == semi + 1:ByteLength
-            assert kept.missing.kind == (MissingInitializer:ExpressionKind)
+            assert kept.missing.kind == expected
             assert kept.missing.first == semi && kept.missing.past == semi
-            const ref report = kept.finding
-            val correct <- report.expects_only(Label:Expectation, "initializer")
-            assert correct
+            assert expectation(kept.finding, kept.statement.kind)
             assert kept.finding.unexpected == (UnexpectedBytes:UnexpectedKind)
             assert kept.finding.offset == semi && kept.finding.unexpected_past == kept.statement.past
             assert kept.following.site.first == later
@@ -141,8 +156,7 @@ func render(read:const ConcreteRead in N, id:RevisionId, semi:ByteOffset)
                     const ref report = finding } -> {
                     assert revision == id && report.offset == semi
                     assert report.unexpected_past == semi + 1:ByteLength
-                    val correct <- report.expects_only(Label:Expectation, "initializer")
-                    assert correct
+                    assert expectation(report, parts.binding.statement.kind)
                     return bytes
                 }
             }
@@ -153,7 +167,8 @@ func render(read:const ConcreteRead in N, id:RevisionId, semi:ByteOffset)
 }
 
 proc reparse(read:const ConcreteRead in N, input:const SourceBytes in N,
-    first:ByteOffset, semi:ByteOffset, later:ByteOffset) -> void ∀[owner N] {
+    first:ByteOffset, semi:ByteOffset, later:ByteOffset, kind:StatementKind,
+    expected:ExpressionKind) -> void ∀[owner N] {
     const ref once = render(read, 61:RevisionId, semi)
     val start <- first - 1:ByteLength
     val gap <- semi - 1:ByteLength
@@ -166,14 +181,14 @@ proc reparse(read:const ConcreteRead in N, input:const SourceBytes in N,
         Damaged { const ref parsed = partial } -> {
             assert parsed.revision == 63:RevisionId
             neighbors(parsed.syntax, right, once, 35:ByteOffset, 35:ByteLength)
-            middle(parsed.syntax, once, start, gap, MissingInitializer:ExpressionKind)
+            middle(parsed.syntax, once, start, gap, kind, expected)
         }
         _ -> { assert false }
     }
     const ref twice = render(next, 63:RevisionId, gap)
     assert same(once, twice)
     # Check both original edges and the detached finding after the new read.
-    fragment(read, input, first, semi, later)
+    fragment(read, input, first, semi, later, expected)
     case protected_binding(read) of {
         null -> { assert false }
         ref kept:const ProtectedBinding in N -> {
@@ -182,8 +197,8 @@ proc reparse(read:const ConcreteRead in N, input:const SourceBytes in N,
     }
 }
 
-proc compare(line:const String in L, expected:ExpressionKind, ending:const String in E,
-    long:bool) -> void ∀[const owner L, const owner E] {
+proc compare(line:const String in L, kind:StatementKind, expected:ExpressionKind,
+    ending:const String in E, long:bool) -> void ∀[const owner L, const owner E] {
     const ref source = make StringBuilder()
     source.append("proc  first( ) -> UInt64 {return  1}")
     source.append(ending)
@@ -210,22 +225,28 @@ proc compare(line:const String in L, expected:ExpressionKind, ending:const Strin
         Damaged { const ref parsed = partial } -> {
             assert expected != (Integer:ExpressionKind)
             neighbors(parsed.syntax, later, input, 36:ByteOffset, 39:ByteLength)
-            middle(parsed.syntax, input, first, semi, expected)
+            middle(parsed.syntax, input, first, semi, kind, expected)
         }
         Complete { const ref parsed = tree } -> {
             assert expected == (Integer:ExpressionKind)
             neighbors(parsed.syntax, later, input, 36:ByteOffset, 39:ByteLength)
-            middle(parsed.syntax, input, first, semi, expected)
+            middle(parsed.syntax, input, first, semi, kind, expected)
         }
         MisplacedItems {} -> { assert false }
     }
-    if (expected == (MissingInitializer:ExpressionKind)) {
-        reparse(read, input, first, semi, later)
+    val eligible <- kind == (ValueBinding:StatementKind) || kind == (ReferenceAssignment:StatementKind)
+    if (eligible && expected != (Integer:ExpressionKind)) {
+        reparse(read, input, first, semi, later, kind, expected)
     } else { withheld(read) }
     const ref view_sites = lexical(read)
     assert view_sites.revision == 61:RevisionId
     expect(view_sites, Whitespace:PieceRole, End:TokenKind, 36:ByteOffset, first)
-    if (expected == (MissingInitializer:ExpressionKind)) {
+    if (kind == (ReferenceBinding:StatementKind)) {
+        val marker <- first + 10:ByteLength
+        expect(view_sites, Token:PieceRole, Symbolic:TokenKind, marker, marker + 1:ByteLength)
+        assert named(input, marker, marker + 1:ByteLength, "=")
+    }
+    if (kind == (ValueBinding:StatementKind) && expected == (MissingInitializer:ExpressionKind)) {
         expect(view_sites, Whitespace:PieceRole, End:TokenKind, semi - 3:ByteLength, semi)
     }
     expect(view_sites, Token:PieceRole, Delimiter:TokenKind, semi, past)
@@ -237,11 +258,20 @@ proc compare(line:const String in L, expected:ExpressionKind, ending:const Strin
 }
 
 export proc check_initializer() -> void {
-    compare("val count   <-   ;", MissingInitializer:ExpressionKind, "\n", false)
-    compare("val count   <-   ;", MissingInitializer:ExpressionKind, "\r\n", false)
-    compare("val count   <-   ;", MissingInitializer:ExpressionKind, "\r\n", true)
-    compare("val count <- 7;", Integer:ExpressionKind, "\r\n", false)
-    compare("count = ;", MissingSource:ExpressionKind, "\r\n", false)
+    val binding <- ValueBinding:StatementKind
+    val assignment <- ReferenceAssignment:StatementKind
+    val missing <- MissingSource:ExpressionKind
+    compare("val count   <-   ;", binding, MissingInitializer:ExpressionKind, "\n", false)
+    compare("val count   <-   ;", binding, MissingInitializer:ExpressionKind, "\r\n", false)
+    compare("val count   <-   ;", binding, MissingInitializer:ExpressionKind, "\r\n", true)
+    compare("val count <- 7;", binding, Integer:ExpressionKind, "\r\n", false)
+    compare("count = ;", assignment, missing, "\n", false)
+    compare("count = ;", assignment, missing, "\r\n", false)
+    compare("count = # 界 <-\r\n    ;", assignment, missing, "\r\n", true)
+    compare("count = 7;", assignment, Integer:ExpressionKind, "\n", false)
+    compare("count <- ;", ValueTransfer:StatementKind, missing, "\r\n", false)
+    compare("ref count = ;", ReferenceBinding:StatementKind, MissingInitializer:ExpressionKind,
+        "\r\n", false)
 }
 
 # Extra declarations may separate a binding from a routine. Only a
@@ -271,6 +301,8 @@ func check_isolated(read:const ConcreteRead in N, input:const SourceBytes in N,
 }
 
 export proc check_boundaries() -> void {
+    boundary("proc a() {}\ncount = ; # keep\nproc b() { val y <- ; }", false)
+    boundary("proc a() {}\ncount = ; # keep\n# separate\nproc b() {}", false)
     boundary("proc a() {}\nval y <- 1;\nval x <- ; # keep\nproc b() {}", true)
     boundary("proc a() {}\nval x <- ; # keep\nval z <- 2;\nproc b() {}", true)
     boundary("proc a() {}\nval x <- ; # keep\nval z <- ;\nproc b() {}", false)

@@ -14,7 +14,7 @@ using "./SourcePosition.cod" source_lines
 using "./Lexer.cod" { TokenKind, Lexeme, spells }
 using "./Spelling.cod" { named, copy_bytes }
 using "./ConcreteLexical.cod" { Piece, PieceRole, lexical_pieces }
-using "./ConcreteProtection.cod" { ProtectedBinding, protect_initializer }
+using "./ConcreteProtection.cod" { ProtectedBinding, protect_binding }
 using "./TokenReader.cod" new_lexeme
 using "./Parser.cod" { collect_sites, new_unit, CaseSite }
 using "pcl/Diagnostics.cod" diagnostic_scratch
@@ -581,7 +581,7 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
     if (reports.size != 0) {
         reports.visit() (issue) => {
             if (reports.size == 1 && completed(run.session, source)) {
-                binding = protect_initializer(unit, written.first, source, issue)
+                binding = protect_binding(unit, written.first, source, issue)
             }
             val rendered <- render_diagnostic(errors, issue, source, lines)
             assert rendered
