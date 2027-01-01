@@ -200,6 +200,11 @@ export proc check_methods() -> void {
     round_trip(installed, Two:Example)
     round_trip("(_) => { read_fee() (x:UInt64) => { x + 1:UInt64 } }", One:Example)
     round_trip("(_) => { read_fee() (x:UInt64) => {{ return x }} }", Scope:Example)
+    const ref callback = make StringBuilder()
+    callback.append("(_) => { read_fee() (x:UInt64) => {{ effect @g(")
+    callback.append("[arg P, A -> P] action k:[P -> B] in G) -> B {}; return x }} }")
+    const ref supplied_body = make String(callback)
+    round_trip(supplied_body, Scope:Example)
     round_trip("(_) => finish(apply(n) (x:UInt64) => { x + 1:UInt64 })", Nested:Example)
     # The semicolon or callback-bearing call ends exactly at column 100.
     round_trip(

@@ -132,10 +132,26 @@ as written. In `defer catch (e) { ... }` there is no protected group.
 Adding `{}` would register a delayed block with its own handlers and change which
 failures the catch sees. A deferred call supplies no handler list.
 
-Installations reachable only through expressions remain outside this
-walk. For example, `effect @g` directly in a catch gets its marker. The
-same signature in a trailing callback on `visit()` inside that catch can
-still retain an omitted marker.
+For a [projected call](#format-one-revision), visit the statement list in
+`CallSite.trailing.body` after the syntax check. Damaged reads keep call
+sites too, so collecting a call alone cannot authorize layout. Each nested
+call supplies its own site. A call inside a misplaced statement still
+lies within the bytes copied verbatim for the preview.
+
+Preserve the difference between `visit() { {{ ... }}; work() }` and
+`visit() {{{ ... }; work() }}`. Only the second callback itself opens a
+full scope. CoD v0.13.1 [effect installations in here callbacks](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#effect-installations-in-here-callbacks)
+rejects a direct installation in a single-brace `here` body. Formatting
+a syntactically intact signature there leaves that check to the compiler.
+Never insert a scope to make the installation legal.
+
+This walk cannot reach every expression. In `init target() { ... }` the
+[reader](../compiler/Parser.cod) stores the attachment on the
+`Initialization` expression itself. Inline callback arguments, calls outside
+the returned chains and a nested block used as a final value can also
+leave a local method's marker omitted. For example, the inner block in
+`visit() { {{ ... }} }` can supply an expression where the one before
+`; work()` above supplies a statement.
 
 A list can close before a later syntax error. The [concrete reader](../compiler/Concrete.cod)
 checks for success at exact EOF with at most placement findings before

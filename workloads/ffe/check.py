@@ -121,6 +121,9 @@ def cases(command, path):
     verbatim = "audit(  case y of { true -> { effect @g([arg P,A->P]action k:[P->B]in G)->B{} } }  );"
     preview(verbatim + " ; true -> { " + local + " }",
             "    " + verbatim + "\n    ; true -> { " + marked + " }")
+    kept_call = "audit(  ) { effect @g([arg P,A->P]action k:[P->B]in G)->B{} };"
+    preview(kept_call + " ; true -> { audit() { " + local + " } }",
+            "    " + kept_call + "\n    ; true -> { audit() { " + marked + " } }")
     committed = "case x of { true -> { " + local + " } }"
     for suffix, reason in [("\nval bad <- ;", b"2:12: error"), ("\nmore(", b"unexpected end of input")]:
         path.write_text(committed + suffix)
@@ -220,6 +223,15 @@ def contracts(command, path):
         for start in ("try {}", "defer {}"):
             check(start + " finally { " + local + " }", start + " finally { " + marked + " }")
 
+        # Follow the nested group with work() so it is a statement in
+        # either scope. A final block can instead supply a value expression.
+        for call in ("try {} catch (e) { visit() { LOCAL } }",
+                     "defer catch (e) { visit() (x) => {{ LOCAL }} }",
+                     "visit() where [UInt64 -> A] (x) => { LOCAL }",
+                     "outer() { inner() { LOCAL } }",
+                     "visit() { {{ LOCAL }}; work() }", "visit() {{{ LOCAL }; work() }}"):
+            check(call.replace("LOCAL", local), call.replace("LOCAL", marked))
+
         before = "func rate(n:UInt64) -> UInt64 of { (0:UInt64) => read_fee(); (x:UInt64) => { effect @g("
         after = ") -> B {}; 1 } }"
         check(before + written + after, before + "\n            " + canonical + after)
@@ -247,6 +259,8 @@ def contracts(command, path):
         check(source, source)
     for source, reason in [("try { " + marked + " }", b"catch or finally after try"),
                            ("defer catch (e) { " + marked + " } finally {", b"unexpected end of input"),
+                           ("visit() (x:) => { " + marked + " }", b'expected label "parameter type"'),
+                           ("visit() {{ " + marked + " }", b"unexpected end of input"),
                            ("proc f(∃∃" + demand + tail + ") -> void {}", b'expected "["'),
                            ("proc f([arg P, A -> P] x:T) -> void {}", b'action input')]:
         path.write_text(source)

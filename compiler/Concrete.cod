@@ -16,14 +16,14 @@ using "./Spelling.cod" { named, copy_bytes }
 using "./TokenReader.cod" new_lexeme
 using "./Parser.cod" { collect_sites, new_unit, CaseSite }
 using "pcl/Diagnostics.cod" diagnostic_scratch
-using "./ConcreteContracts.cod" { ContractPart, ContractParts, mark_contracts }
+using "./ConcreteContracts.cod" { ContractPart, ContractParts, mark_contracts, installations }
 using "./ConcreteCases.cod" {
     CasePart, Parts, Boundaries, KeptEnds, CaseIndex, mark,
 }
 using "./grammar" with_progress
 using "./grammar/heads" quantifier
 using "./Syntax.cod" {
-    Unit, Request, Statement, CallbackLiteral, CallbackHead, Argument, CallClause,
+    Unit, Request, Statement, Block, CallbackLiteral, CallbackHead, Argument, CallClause,
     TypeDeclaration, Variant,
 }
 using "./Grouping.cod" { Chain, Arguments, visit_calls }
@@ -365,6 +365,27 @@ func remember(calls:Calls in N, heads:CallbackHeads in N,
     }
 }
 
+# Damaged reads also keep call sites. Enter their statement lists for
+# layout only after the complete revision has passed the syntax check.
+func trailing_contracts(parts:ContractParts in N, ptr first:const CallSite in N)
+    -> void ∀[owner N] {
+    ptr cursor:const CallSite in N = first
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref call:const CallSite in N -> {
+                case call.trailing of {
+                    null -> {}
+                    ref literal:const CallbackLiteral in N -> {
+                        installations(parts, literal.body.body)
+                    }
+                }
+                cursor = call.next
+            }
+        }
+    }
+}
+
 # collect_sites delivers closed lists after grammar and placement reports.
 # A committed arm can still contain recovered syntax. Only a complete
 # read or a placement-only preview can index parameter sites for layout.
@@ -436,6 +457,7 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
         return make Damaged in N { partial = partial }
     }
     mark_contracts(contracts, unit)
+    trailing_contracts(contracts, calls.first)
     const ref cursor = make Cursor in N {
         contracts = contracts
         at <- 0:ByteOffset; snapshot = snapshot; heads = heads; cases = cases
