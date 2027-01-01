@@ -167,8 +167,24 @@ absence of a protected layout. Compare adjacent and separated openings,
 a closing brace in place of a semicolon, and repeated missing roles in
 the outer and inner blocks. The CoD observer checks the rendered role
 after the read. The [CLI comparisons](ffe/check.py) check each location,
-unexpected token, full message and order. No structured finding for
-these routine-local errors is published on the returned tree.
+unexpected token, full message and order. These revision 90
+examples have no retained fragment.
+
+On revision 91 the same observer follows `protected_statement(read)`
+after the session ends. Check the detached `initializer` expectation,
+the semicolon, both neighbors in the retained block and the exact copy.
+
+```cod
+proc f() {val a <- 1;
+  val x   <-   ; # }; 界
+    val z <- 2;}
+```
+
+With LF the missing child is at byte 37 and the copy spans `[21,52)`.
+With CRLF they move to 38 and `[21,54)`. Appending 120 ASCII letters
+to the comment extends the latter copy to `[21,174)`. Check
+replay and the absence of a layout throughout. The [boundary controls](ffe/Initializer.cod)
+include an unclosed block, mixed damage and standalone comments.
 
 For `count = ;`, check the destination, the written `=` and the empty
 `MissingSource` with its `assignment source` label on both reads. With
@@ -468,7 +484,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [bbc29678](https://github.com/e-wrks/cod/tree/bbc29678e41531ccc43345b3b4b347a329e94b78)
+At [2a8ddbe3](https://github.com/e-wrks/cod/tree/2a8ddbe342a16db174aa458db7b5937c8fbc6405)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained

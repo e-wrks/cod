@@ -14,7 +14,7 @@ using "./SourcePosition.cod" source_lines
 using "./Lexer.cod" { TokenKind, Lexeme, spells }
 using "./Spelling.cod" { named, copy_bytes }
 using "./ConcreteLexical.cod" { Piece, PieceRole, lexical_pieces }
-using "./ConcreteProtection.cod" { ProtectedStatement, protect_statement }
+using "./ConcreteProtection.cod" { ProtectedStatement, protect_statement, protect_interior }
 using "./TokenReader.cod" new_lexeme
 using "./Parser.cod" { collect_sites, new_unit, CaseSite }
 using "pcl/Diagnostics.cod" diagnostic_scratch
@@ -641,10 +641,18 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
         }
     }, snapshot.chains)
     const ref draft = make Protection in N { first = null; last = null }
+    ptr fragment:const ProtectedStatement in N = null
     val isolated <- reports.size != 0 && completed(run.session, source)
     if (reports.size != 0) {
         reports.visit() (issue) => {
-            if (isolated) { isolated <- add_section(draft, unit, snapshot, issue) }
+            if (isolated) {
+                isolated <- add_section(draft, unit, snapshot, issue)
+                # A routine-local copy has no module-level split. Keep
+                # its own block and finding without entering layout.
+                if (!isolated && reports.size == 1) {
+                    fragment = protect_interior(unit, written.first, source, issue)
+                }
+            }
             val rendered <- render_diagnostic(errors, issue, source, lines)
             assert rendered
         }
@@ -662,7 +670,6 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
     }
     const ref token = new_lexeme() where [here -> L]
     if (!ordinary) {
-        ptr fragment:const ProtectedStatement in N = null
         ptr layout:const ProtectedLayout in N = null
         case draft.first of {
             null -> {}
