@@ -209,9 +209,18 @@ all withhold layout.
 | 98 | `val` | Append LF and four spaces outside the copy. The second read keeps those five bytes once. |
 | 5 | 100-letter name | Append LF alone. The name fills a fresh line. |
 
-The next ordinary statement starts after four spaces. The closing brace
-and following procedure return to the root margin. The CLI continues to
-withhold output on these syntax errors.
+After a resumed statement the next ordinary statement starts after
+four spaces. The closing brace and following procedure return to the
+root margin.
+
+Repeat with the unfinished binding last after a clean statement.
+Check `Block.last`, the semicolon at 45 then 39, the closing occurrence
+at the exact end of each copy and the following procedure at the root
+margin. At 99 preserved spaces the brace fills column 100. At 100 spaces
+keep all of them and append one LF before the brace. The second read
+includes that LF once. A sole binding, an absent semicolon or closer
+and a separate comment before the closer withhold layout. The CLI
+continues to withhold output on these syntax errors.
 
 **Seed coverage.** The formatter passes two local builders through
 the recursive walk. With `data Writer { ref text:StringBuilder }`
@@ -521,7 +530,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [b3572bcb](https://github.com/e-wrks/cod/tree/b3572bcb2010e4f0bb5c429aa1b49f935981cf83)
+At [b0ecd616](https://github.com/e-wrks/cod/tree/b0ecd6168c54310d2823ab2ed5ca029fb91c27c9)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained

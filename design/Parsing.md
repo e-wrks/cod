@@ -881,11 +881,14 @@ block's own statement list. Each preceding statement moves the boundary
 to its exclusive end. Require the leading whitespace to start exactly
 there. An intervening comment breaks the match.
 
-The next statement must start at the first token after the trailing
-whitespace. Require LF in each gap. Copy both gaps and any same-line
-comment after the semicolon. A standalone comment at either join,
-another finding, a binding in a nested block or a missing successor
-withholds the view.
+Require LF in each gap. Copy both gaps and any same-line comment
+after the semicolon. The next statement must start at the first token
+after the trailing whitespace. If there is no next statement, require
+a clean predecessor and match the binding to `Block.last` through its
+written semicolon. The following token must then be the group's own
+closing brace ending at `Block.past`. A sole binding, a standalone
+comment at either join, another finding or a binding in a nested
+block withholds the view.
 
 **Procedure layout.** Splitting at the module root would separate an
 opener from its children and lose the indentation for the next statement.
@@ -894,7 +897,9 @@ occurrence tree. Join the opening to `Block.first` and check the closer
 against `Block.past`. Locate the binding, its semicolon and the following
 piece in the opener's direct children. The binding's leading gap starts
 at the protected left edge even when a preceding call owns its close.
-The one section's `editable` link resumes at the following sibling.
+The one section's `editable` link resumes at the following sibling
+or at the verified close itself. Match the whole following span after
+the semicolon before leaving the child list.
 
 [write_items](../ffe/Format.cod) reaches that leading gap at the active
 group depth. Flush the first builder, keep the raw copy and switch to
@@ -904,8 +909,10 @@ The next spelling can start immediately. If it would overflow, add LF
 outside the span and use the current indentation if it fits, otherwise
 start at column zero. The next read includes any added bytes in the
 protected gap. A subsequent ordinary break uses the group indentation
-and its closer uses the parent margin. Returning to the root keeps the
-second builder active for later routines.
+and a break before the closer uses the parent margin. When resuming
+directly at the closer, any indentation already in the protected gap
+stays intact. Returning to the root keeps the second builder active for
+later routines.
 
 The [observer](../workloads/README.md#format-a-file) checks both
 revisions and identical second output. The CLI still withholds output
