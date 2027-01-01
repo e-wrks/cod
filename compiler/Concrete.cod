@@ -19,7 +19,8 @@ using "./TokenReader.cod" new_lexeme
 using "./Parser.cod" { collect_sites, new_unit, CaseSite, PayloadSite }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 using "./ConcreteContracts.cod" {
-    ContractPart, ContractParts, mark_contracts, callback_contracts, value_contracts,
+    ContractPart, ContractParts, mark_contracts, callback_contracts,
+    value_contracts, argument_contracts,
 }
 using "./ConcreteCases.cod" {
     CasePart, Parts, Boundaries, KeptEnds, CaseIndex, mark,
@@ -129,6 +130,7 @@ export data OperandSite { const ref missing:const Expression, ptr next:const Ope
 # the list even when two missing closes share a single byte offset.
 export data BracketSite {
     opening:ByteOffset, const ref close:const ByteSpan, ptr next:const BracketSite,
+    ptr arguments:const Argument,
 }
 
 # RevisionId identifies text. A dependency edit can invalidate highlighting
@@ -539,6 +541,23 @@ func call_contracts(here incomplete(ref item:const Argument in N) -> void,
     }
 }
 
+# Each postfix list owns its arguments even before we know whether
+# the brackets index a value or construct a typed array.
+func bracket_contracts(here incomplete(ref item:const Argument in N) -> void,
+    parts:ContractParts in N, ptr first:const BracketSite in N)
+    -> void ∀[owner N] {
+    ptr lists:const BracketSite in N = first
+    while (true) {
+        case lists of {
+            null -> { return }
+            ref site:const BracketSite in N -> {
+                argument_contracts(incomplete, parts, site.arguments)
+                lists = site.next
+            }
+        }
+    }
+}
+
 func completed(run:const ParseSession in P, source:const SourceBytes in N)
     -> bool ∀[const owner P, const owner N] {
     val success <- run.outcome == (ConsumedSuccess:ParseOutcome) ||
@@ -597,6 +616,7 @@ func project_arguments(here incomplete(ref item:const Argument in N) -> void,
     mark_cases(incomplete, snapshot, parts, boundaries, contracts)
     mark_contracts(incomplete, contracts, unit)
     call_contracts(incomplete, contracts, calls)
+    bracket_contracts(incomplete, contracts, snapshot.brackets)
     ptr cursor:const OperandRoot in N = roots
     while (true) {
         case cursor of {
@@ -998,9 +1018,9 @@ export proc read_revision(input:const SourceBytes in N, revision:RevisionId)
     # probe cannot add a bracket even if it found a closing delimiter.
     const ref calls = make Calls in N { first = null }
     ptr roots:const OperandRoot in N = null
-    visit_chains((args, past) => { remember(calls, args, past) }, (opening, close) => {
+    visit_chains((args, past) => { remember(calls, args, past) }, (opening, close, args) => {
         snapshot.brackets = make BracketSite in N {
-            opening <- opening; close = close; next = snapshot.brackets
+            opening <- opening; close = close; next = snapshot.brackets; arguments = args.first
         }
     }, (value) => {
         if (value.kind == (MissingOperand:ExpressionKind)) {
