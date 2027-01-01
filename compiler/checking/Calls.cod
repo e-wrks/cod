@@ -149,6 +149,20 @@ export func fact(facts:const Computation in N, expr:const Expression in N)
     return null in N
 }
 
+# The same activation can also supply a group with outer records.
+# Only a creation in these facts belongs to the current scope.
+export func local_record(facts:const Computation in N, build:const RecordBuild in N) -> bool ∀[const owner N] {
+    case build.declaration.value of {
+        null -> { return false }
+        ref expr:const Expression in N -> {
+            return case fact(facts, expr) of {
+                null -> false
+                ref value:const CheckedValue in N -> value.record is build
+            }
+        }
+    }
+}
+
 
 # Termination belongs only to the outer application, after normal
 # receipt of the status. A symbolic call still needs its installation.
@@ -817,6 +831,22 @@ func grants(input:const CallInput in N, slot:const FormalInput in N) -> bool ∀
     }
 }
 
+# A field supplied to a callback and an ordinary loan use the
+# same target, presence, access and allocation checks.
+export func accepts_field(source:const Projection in N, target:const DefinitionKey in N,
+    slot:const FormalInput in N, ptr owner_input:const CallInput in N) -> bool ∀[const owner N] {
+    case slot.target of {
+        ProductType -> { if (source.field.declaration.mode != (Required:FieldMode)) return false }
+        _ -> { if (source.field.declaration.mode != (Nullable:FieldMode)) return false }
+    }
+    if (source.readonly && !slot.readonly) return false
+    if (!links_to(source.field, target)) return false
+    return case owner_input of {
+        null -> false
+        ref origin:const CallInput in N -> grants(origin, slot)
+    }
+}
+
 # A stored link contributes its current offset. Its owner comes
 # from the receiver even if a nullable link is absent.
 func link_input(arg:const CallInput in N, target:const DefinitionKey in N, slot:const FormalInput in N)
@@ -838,16 +868,7 @@ func link_input(arg:const CallInput in N, target:const DefinitionKey in N, slot:
                     }
                 }
                 ref source:const Projection in N -> {
-                    case slot.target of {
-                        ProductType -> { if (source.field.declaration.mode != (Required:FieldMode)) return false }
-                        _ -> { if (source.field.declaration.mode != (Nullable:FieldMode)) return false }
-                    }
-                    if (source.readonly && !slot.readonly) return false
-                    if (!links_to(source.field, target)) return false
-                    return case witness(arg) of {
-                        null -> false
-                        ref origin:const CallInput in N -> grants(origin, slot)
-                    }
+                    return accepts_field(source, target, slot, witness(arg))
                 }
             }
         }

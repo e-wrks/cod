@@ -1261,21 +1261,33 @@ func projected(ctx:Context in N, expr:const Expression in N, label:ByteSpan, ty:
     }
 }
 
+# Resolve the field before recording a read. An invocation may still
+# decline this argument without consuming either of its name uses.
+func projection(product:const RootProduct in N, field:const ProductField in N,
+    ptr origin:const CallInput in N, readonly:bool, ptr base:const Projection in N,
+    ptr receiver:const ProductMatch in N, ptr matched:const FieldMatch in N, ptr live:const ValueSlot in N)
+    -> ref const Projection in N ∀[owner N] {
+    return make Projection in N {
+        product = product; owner_input = origin; base = base; receiver = receiver; matched = matched; live = live; field = field
+        readonly <- readonly || case field.declaration.readonly of { null -> false; _ -> true }
+        rebindable <- !readonly && !field.declaration.fixed && field.declaration.mode == (Nullable:FieldMode)
+    }
+}
+
+func read_projection(ctx:Context in N, expr:const Expression in N, source:const Projection in N)
+    -> ref const CheckedValue in N ∀[owner N] {
+    const ref read = record(ctx, expr, ReadField:ValueAction, source.field.target)
+    read.projection = source
+    return read
+}
+
 func member_value(ctx:Context in N, expr:const Expression in N, label:ByteSpan, product:const RootProduct in N,
     ptr origin:const CallInput in N, readonly:bool, ptr base:const Projection in N,
     ptr receiver:const ProductMatch in N, ptr matched:const FieldMatch in N, ptr live:const ValueSlot in N) -> ptr const CheckedValue in N ∀[owner N] {
     case product_member(ctx.source, product, label) of {
         null -> { return null in N }
         ref field:const ProductField in N -> {
-            # A plain subobject keeps the projection path. No reference
-            # cell is read between the containing product and this field.
-            val limited <- readonly || case field.declaration.readonly of { null -> false; _ -> true }
-            const ref read = record(ctx, expr, ReadField:ValueAction, field.target)
-            read.projection = make Projection in N {
-                product = product; owner_input = origin; base = base; receiver = receiver; matched = matched; live = live; field = field; readonly <- limited;
-                rebindable <- !readonly && !field.declaration.fixed && field.declaration.mode == (Nullable:FieldMode)
-            }
-            return read
+            return read_projection(ctx, expr, projection(product, field, origin, readonly, base, receiver, matched, live))
         }
     }
 }
@@ -1617,6 +1629,34 @@ func fixed_member(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
     }
 }
 
+# A match selects its own local binding. An ordinary field read
+# and a loan to a supplied body use that same selection.
+export func matched_projection(ctx:const Context in N, use:const LocalUse in N, label:ByteSpan)
+    -> ptr const Projection in N ∀[owner N] {
+    case ctx.receiver of {
+        null -> { return null in N }
+        ref receiver:const ProductMatch in N -> {
+            if (use.binder.first != receiver.binding.name.first || use.binder.past != receiver.binding.name.past) return null in N
+            case product_member(ctx.source, receiver.product, label) of {
+                null -> { return null in N }
+                ref field:const ProductField in N -> {
+                    return projection(receiver.product, field, receiver.subject.owner_input,
+                        receiver.binding.readonly, null in N, receiver, null in N, null in N)
+                }
+            }
+        }
+    }
+}
+
+export func read_matched(ctx:Context in N, expr:const Expression in N, use:const LocalUse in N,
+    label:ByteSpan, source:const Projection in N) -> ptr const CheckedValue in N ∀[owner N] {
+    case visible_slot(ctx.facts, use.binder) of {
+        null -> { return null in N }
+        ref slot:const ValueSlot in N -> { if (!uncontested(ctx, slot, label)) return null in N }
+    }
+    return read_projection(ctx, expr, source)
+}
+
 func project(ctx:Context in N, expr:const Expression in N, base:const Expression in N, label:ByteSpan)
     -> ptr const CheckedValue in N ∀[owner N] {
     if (base.kind == (SymbolRead:ExpressionKind)) return installed_component(ctx, expr, base, label)
@@ -1668,22 +1708,12 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
         null -> { return null in N }
         ref use:const LocalUse in N -> {
             if (base.first != use.site.first || base.past != use.site.past) return null in N
-            case ctx.receiver of {
+            case matched_projection(ctx, use, label) of {
                 null -> {}
-                ref receiver:const ProductMatch in N -> {
-                    if (use.binder.first == receiver.binding.name.first && use.binder.past == receiver.binding.name.past) {
-                        case product_member(ctx.source, receiver.product, label) of {
-                            null -> {}
-                            _ -> {
-                                case visible_slot(ctx.facts, use.binder) of {
-                                    null -> { return null in N }
-                                    ref slot:const ValueSlot in N -> { if (!uncontested(ctx, slot, label)) return null in N }
-                                }
-                                ctx.local = use.next
-                                return member_value(ctx, expr, label, receiver.product, receiver.subject.owner_input,
-                                    receiver.binding.readonly, null in N, receiver, null in N, null in N)
-                            }
-                        }
+                ref source:const Projection in N -> {
+                    case read_matched(ctx, expr, use, label, source) of {
+                        null -> { return null in N }
+                        ref read:const CheckedValue in N -> { ctx.local = use.next; return read }
                     }
                 }
             }

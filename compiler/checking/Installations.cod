@@ -7,10 +7,10 @@ using "./../Syntax.cod" { ExpressionKind, InstallationSite, BlockForm, CallbackH
 using "./../Spelling.cod" { named, same_word }
 using "./../Formation.cod" { SuppliedGroup, ExitInstallation, LocalUse, EntryNames, ValueInstallation, ProductField, RootProduct }
 using "./../formation" { BodySignature, FormalInput, MethodType { BoolType, ProductType, ParameterLoan, VoidType } }
-using "./Calls.cod" { InstalledValue, accepts_received, CapturedSlots, Application, BodyInvocation, Substitution, formal, prepared_input, callback_signature, accepts_match, accepts_loan, RequiredLoan, Computation, ValueSlot, FieldMatch, ValueAction, ExitHandler, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
-using "./Locals.cod" { Environment, actual, local_call, visible_slot, fixed_at, loan_anchor, owner_role, matches_local_role }
+using "./Calls.cod" { InstalledValue, Projection, Actions, RecordBuild, local_record, accepts_field, accepts_received, CapturedSlots, Application, BodyInvocation, Substitution, formal, prepared_input, callback_signature, accepts_match, accepts_loan, RequiredLoan, Computation, ValueSlot, FieldMatch, ValueAction, ExitHandler, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
+using "./Locals.cod" { Environment, direct_field, actual, local_call, visible_slot, fixed_at, loan_anchor, owner_role, matches_local_role }
 using "./Entries.cod" Checking
-using "./Scalars.cod" { Context, checked_operand, sole_argument, record }
+using "./Scalars.cod" { Context, checked_operand, sole_argument, record, matched_projection, read_matched }
 using "./Construction.cod" { product_member, initialized, append_field, complete }
 using "./Definitions.cod" declared_product
 
@@ -214,19 +214,43 @@ func accepts_fixed(ctx:const Context in N, loan:const RequiredLoan in N, formal:
 
 # Trace the owner and the supplied body through the same relays.
 # Only a formal in the supplying activation has a local role here.
-func forwarded_input(relay:const Application in N, input:const CallInput in N)
+func relay_input(relay:const Application in N, ptr wanted:const CallInput in N)
     -> ptr const CallInput in N ∀[const owner N] {
     ptr cursor:const CallInput in N = relay.inputs.first
     while (true) {
         case cursor of {
             null -> { return null in N }
             ref prior:const CallInput in N -> {
-                if (prior is input.forwarded) return prior
+                if (prior is wanted) return prior
                 cursor = prior.next
             }
         }
     }
     return null in N
+}
+
+# The relay may have constructed the record itself. Its checked
+# allocator witnesses the owner, never the offset of the field.
+func relay_owner(relay:const Application in N, input:const CallInput in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    case input.forwarded of {
+        null -> {}
+        _ -> { return relay_input(relay, input.forwarded) }
+    }
+    if (input.form != (RecordLoan:InputForm)) return null in N
+    case input.record of {
+        null -> { return null in N }
+        ref build:const RecordBuild in N -> {
+            if (build.activation is not relay) return null in N
+            case relay.actions of {
+                null -> { return null in N }
+                ref actions:const Actions in N -> {
+                    if (!local_record(actions.facts, build)) return null in N
+                    return relay_input(relay, build.anchor)
+                }
+            }
+        }
+    }
 }
 
 # A fixed receiver can lend a field to the callback. Check the
@@ -268,12 +292,12 @@ func supplied_owner(facts:const Computation in N, body:const CallInput in N, anc
             }
         }
         ref relay:const Application in N -> {
-            case forwarded_input(relay, body) of {
+            case relay_input(relay, body.forwarded) of {
                 null -> { return null in N }
                 ref prior:const CallInput in N -> {
                     if (prior.supplier is not body.supplier || prior.group is not body.group ||
                         prior.captured is not body.captured) return null in N
-                    case forwarded_input(relay, anchor) of {
+                    case relay_owner(relay, anchor) of {
                         null -> { return null in N }
                         ref source:const CallInput in N -> { return supplied_owner(facts, prior, source) }
                     }
@@ -329,6 +353,12 @@ func argument_owner(site:const BodyInvocation in N, value:const CheckedValue in 
                 }
             }
         }
+        ReadField -> {
+            case value.projection of {
+                null -> { return null in N }
+                ref source:const Projection in N -> { return source.owner_input }
+            }
+        }
         ReadRecord -> {
             case site.input.relay of { null -> {}; _ -> { return null in N } }
             case value.loan of {
@@ -352,16 +382,43 @@ export func received_loan(facts:const Computation in N, caller:const Application
             case supplied_owner(facts, site.input, anchor) of {
                 null -> { return null in N }
                 ref source:const CallInput in N -> {
-                    val matched <- value.operation_kind == (ReadSlot:ValueAction)
-                    val form <- if (matched) { PresentLoan:InputForm } else { RequiredLoanInput:InputForm }
+                    val form <- case value.operation_kind of {
+                        ReadSlot -> PresentLoan:InputForm
+                        ReadField -> LinkInput:InputForm
+                        _ -> RequiredLoanInput:InputForm
+                    }
                     const ref received = prepared_input(value.expression, form)
-                    if (matched) {
-                        received.slot = value.slot
-                        received.link_owner = source
-                    } else { received.loan = value.loan }
+                    case form of {
+                        PresentLoan -> { received.slot = value.slot; received.link_owner = source }
+                        LinkInput -> { received.computed = value; received.link_owner = source }
+                        _ -> { received.loan = value.loan }
+                    }
                     received.formal = received_formal(site.input, source)
                     case received.formal of { null -> { return null in N }; _ -> {} }
                     return received
+                }
+            }
+        }
+    }
+}
+
+func field_argument(ctx:Context in N, use:const LocalUse in N, arg:const Expression in N,
+    formal:const FormalInput in N) -> ptr const CheckedValue in N ∀[owner N] {
+    if (!direct_field(arg, use)) return null in N
+    case arg.label of {
+        null -> { return null in N }
+        ref label:const ByteSpan in N -> {
+            case matched_projection(ctx, use, label) of {
+                null -> { return null in N }
+                ref source:const Projection in N -> {
+                    if (!argument_role(ctx, formal, source.owner_input)) return null in N
+                    case formal.target of {
+                        ProductType { const ref key = product } -> {
+                            if (!accepts_field(source, key, formal, source.owner_input)) return null in N
+                            return read_matched(ctx, arg, use, label, source)
+                        }
+                        _ -> { return null in N }
+                    }
                 }
             }
         }
@@ -374,6 +431,7 @@ func reference_argument(ctx:Context in N, env:const Environment in N, local:cons
     case sole_argument(expr) of {
         null -> { return null in N }
         ref arg:const Expression in N -> {
+            if (arg.kind == (Field:ExpressionKind)) return field_argument(ctx, local, arg, formal)
             if (arg.kind != (Name:ExpressionKind)) return null in N
             if (arg.first != local.site.first || arg.past != local.site.past) return null in N
             case fixed_at(env.loan, local.binder) of {

@@ -361,7 +361,13 @@ func evaluated(graph:Functions in G, entry:const ReachedText in N, ptr sent:cons
         null -> { return null in G }
         ref result:const MethodType in N -> { case result of { BoolType -> {}; _ -> { return null in G } } }
     }
-    case active_result(graph, entry, call, edge, null in N) of {
+    # This ordinary analysis has already matched the document and
+    # lexical widths. Its supplied bodies share the document layout.
+    val previous <- graph.captured_edge
+    graph.captured_edge <- edge
+    ptr prepared:const Function in G = active_result(graph, entry, call, edge, null in N)
+    graph.captured_edge <- previous
+    case prepared of {
         null -> { return null in G }
         ref fn:const Function in G -> {
             if (fn.installed || fn.transfer || fn.value_supply != (NoBinding:ValueSupply)) return null in G
