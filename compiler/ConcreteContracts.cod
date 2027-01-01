@@ -76,6 +76,8 @@ func value_contracts(parts:ContractParts in N, value:const Expression in N) -> v
         Immediate -> { literal_contracts(parts, value) }
         NamedReturn -> { argument_contracts(parts, value.arguments) }
         ArrayLiteral -> { argument_contracts(parts, value.arguments) }
+        Positional -> { argument_contracts(parts, value.arguments) }
+        PositionalInit -> { argument_contracts(parts, value.arguments) }
         Initialization -> { callback_contracts(parts, value.arguments, value.literal) }
         _ -> {}
     }
