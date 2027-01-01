@@ -893,22 +893,29 @@ export func accepts_loan(loan:const RequiredLoan in N, target:const DefinitionKe
     return required_input(loan.source, target, slot)
 }
 
+# Re-lending a received product preserves the rights on this input,
+# even when the original target came from a stronger grant.
+export func accepts_received(input:const CallInput in N, target:const DefinitionKey in N, slot:const FormalInput in N)
+    -> bool ∀[const owner N] {
+    if (!grants(input, slot)) return false
+    return case input.formal of {
+        null -> false
+        ref received:const FormalInput in N -> case received.target of {
+            ProductType { const ref key = product } -> same_key(key, target)
+            _ -> false
+        }
+    }
+}
+
 func product_input(arg:const CallInput in N, target:const DefinitionKey in N, slot:const FormalInput in N) -> bool ∀[const owner N] {
     case arg.forwarded of {
         null -> {}
         ref prior:const CallInput in N -> {
-            if (!grants(prior, slot)) return false
-            # Forward the delivered loan without repeating its producing
-            # call or reloading a field of the original receiver.
+            # A delivered target needs no second call or field read.
             if (arg.form == (NestedCall:InputForm) || arg.form == (LinkInput:InputForm)) {
-                return case prior.formal of {
-                    null -> false
-                    ref received:const FormalInput in N -> case received.target of {
-                        ProductType { const ref key = product } -> same_key(key, target)
-                        _ -> false
-                    }
-                }
+                return accepts_received(prior, target, slot)
             }
+            if (!grants(prior, slot)) return false
         }
     }
     case arg.component of {
