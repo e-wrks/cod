@@ -180,6 +180,8 @@ func flush(chunks:Chunks in N, text:const StringBuilder in R)
 # One walk handles every list, including the root. Keep the current
 # sum style in this frame. Only the last occurrence and column cross
 # a child boundary. Finish the text run before emitting raw bytes.
+# Decide protection before emit can write even the leading gap. A copy
+# already includes the exact joins supplied by the selected parent.
 func write_items(ptr head:const Occurrence in N, layout:Layout in N, indent:Columns,
     prefixed:bool) -> ptr const Occurrence in N ∀[owner N] {
     val style <- Inline:SumLayout
