@@ -17,7 +17,9 @@ using "compiler/Syntax.cod" {
 }
 using "ffe/Format.cod" { FormatResult { Replacement, Preview, TooWide }, format }
 
-enum Example:UInt8 { Two, One, Scope, Nested, Constructor, Mixed, InPlace, InitArgument }
+enum Example:UInt8 {
+    Two, One, Scope, Nested, Constructor, Mixed, InPlace, InitArgument, GroupedInit,
+}
 
 func annotation(ptr declared:const TypeAnnotation in N, bytes:const SourceBytes in N,
     missing:bool) -> void ∀[const owner N] {
@@ -138,6 +140,18 @@ func in_place(expr:const Expression in N, bytes:const SourceBytes in N) -> void 
     }
 }
 
+func inside(expr:const Expression in N) -> ref const Expression in N ∀[const owner N] {
+    assert expr.kind == (Group:ExpressionKind)
+    case expr.child of {
+        null -> { assert false }
+        ref child:const Expression in N -> {
+            assert expr.first < child.first && child.past < expr.past
+            return child
+        }
+    }
+    return expr
+}
+
 func compare(list:const MethodArms in N, call:const CallSite in N, bytes:const SourceBytes in N,
     example:Example) -> void ∀[const owner N] {
     assert named(bytes, list.keyword.first, list.keyword.past, "of")
@@ -160,14 +174,16 @@ func compare(list:const MethodArms in N, call:const CallSite in N, bytes:const S
         return
     }
     case call.next of { null -> {}; _ -> { assert false } }
-    if (example == (InitArgument:Example)) {
+    if (example == (InitArgument:Example) || example == (GroupedInit:Example)) {
         case first.next of { null -> {}; _ -> { assert false } }
         val bounds <- call.parentheses
         case call.arguments of {
             null -> { assert false }
             ref arg:const Argument in N -> {
                 assert bounds.first < arg.value.first && arg.value.past < bounds.past
-                in_place(arg.value, bytes)
+                if (example == (GroupedInit:Example)) {
+                    in_place(inside(inside(arg.value)), bytes)
+                } else { in_place(arg.value, bytes) }
                 case arg.next of { null -> {}; _ -> { assert false } }
             }
         }
@@ -329,6 +345,12 @@ export proc check_methods() -> void {
     outer.append(") (z:UInt64) => {{ return z }} }")
     const ref wrapped = make String(outer)
     round_trip(wrapped, InitArgument:Example)
+    const ref groups = make StringBuilder()
+    groups.append("(_) => { outer(((")
+    groups.append(initialization)
+    groups.append("))) (z:UInt64) => {{ return z }} }")
+    const ref grouped = make String(groups)
+    round_trip(grouped, GroupedInit:Example)
     round_trip("(_) => finish(apply(n) (x:UInt64) => { x + 1:UInt64 })", Nested:Example)
     # The semicolon or callback-bearing call ends exactly at column 100.
     round_trip(

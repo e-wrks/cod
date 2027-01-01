@@ -51,9 +51,29 @@ func parameters(parts:ContractParts in N, ptr first:const Parameter in N)
     }
 }
 
-# A direct callback starts at the argument. An initialization owns a
-# separate argument list and may have its own trailing callback. Leave
-# ungrouped chains for the defining vocabulary.
+# Follow only written parentheses. Other expressions can also have a
+# child. In particular, leave operator chains for the defining vocabulary.
+func argument_value(parts:ContractParts in N, value:const Expression in N) -> void ∀[owner N] {
+    case value.kind of {
+        Group -> {
+            case value.child of {
+                null -> { assert false }
+                ref inner:const Expression in N -> { argument_value(parts, inner) }
+            }
+        }
+        Callback -> {
+            case value.literal of {
+                null -> { assert false }
+                ref literal:const CallbackLiteral in N -> {
+                    installations(parts, literal.body.body)
+                }
+            }
+        }
+        Initialization -> { callback_contracts(parts, value.arguments, value.literal) }
+        _ -> {}
+    }
+}
+
 func argument_contracts(parts:ContractParts in N, ptr first:const Argument in N)
     -> void ∀[owner N] {
     ptr cursor:const Argument in N = first
@@ -61,19 +81,7 @@ func argument_contracts(parts:ContractParts in N, ptr first:const Argument in N)
         case cursor of {
             null -> { return }
             ref arg:const Argument in N -> {
-                const ref value = arg.value
-                case value.kind of {
-                    Callback -> {
-                        case value.literal of {
-                            null -> { assert false }
-                            ref literal:const CallbackLiteral in N -> {
-                                installations(parts, literal.body.body)
-                            }
-                        }
-                    }
-                    Initialization -> { callback_contracts(parts, value.arguments, value.literal) }
-                    _ -> {}
-                }
+                argument_value(parts, arg.value)
                 cursor = arg.next
             }
         }
