@@ -410,25 +410,6 @@ export func rebind(ctx:Context in N, check:Checking in N, env:Environment in N, 
     case read_slot(ctx, link, left) of {
         null -> { return false }
         ref place:const CheckedValue in N -> {
-            if (expr.kind == (Call:ExpressionKind)) {
-                case local_owner(link) of {
-                    null -> { return false }
-                    ref input:const CallInput in N -> {
-                        case placed_link(ctx, check, env, input, expr) of {
-                            null -> { return false }
-                            ref placed:const CheckedValue in N -> {
-                                return case placed.target of {
-                                    RequiredProduct { const ref key = product, val readonly <-, } ->
-                                        same_key(key, link.slot.target) && (!readonly || link.slot.readonly)
-                                    NullableProduct { const ref key = product, val readonly <-, } ->
-                                        same_key(key, link.slot.target) && (!readonly || link.slot.readonly)
-                                    _ -> false
-                                }
-                            }
-                        }
-                    }
-                }
-            }
             if (expr.kind == (PlacedNull:ExpressionKind)) {
                 case expr.placement of {
                     null -> { return false }

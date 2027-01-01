@@ -23,7 +23,7 @@ using "./Locals.cod" { Environment, borrow_owner, matches_local_role, actual, bo
 using "./Scalars.cod" { remember_site, record, Context, slot, product_result, receiver_input, bind_component, value_context, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
-using "./Links.cod" { return_absence, returned_link, return_link, receive_product, rebind, local_owner, bind_field, bind_target, selected_link, read_slot }
+using "./Links.cod" { return_absence, returned_link, return_link, receive_product, rebind, shares_owner, local_owner, bind_field, bind_target, selected_link, read_slot }
 
 # Choose the scalar operand path before consuming the local. A local
 # array or acquisition still supplies its loan through argument.
@@ -308,6 +308,51 @@ func product_owner(call:const Application in N, role:const ByteSpan in N)
     case call.destination of {
         null -> { return result_input(call, role) }
         ref dest:const ResultOwner in N -> { return dest.allocator }
+    }
+}
+
+# The result's formal can receive an absent link. Its argument
+# still establishes a controller independently of the current offset.
+func assigned_owner(ctx:const Context in N, call:const Application in N, role:const ByteSpan in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    case call.destination of { null -> {}; ref dest:const ResultOwner in N -> { return dest.allocator } }
+    case result_input(call, role) of {
+        null -> { return null in N }
+        ref arg:const CallInput in N -> { return argument_anchor(ctx.facts, arg) }
+    }
+}
+
+func assign_result(ctx:Context in N, check:Checking in N, env:Environment in N, link:const ProductReceipt in N,
+    left:const Expression in N, expr:const Expression in N) -> bool ∀[owner N] {
+    if (!bound_value(env, link.slot.declaration, left)) return false
+    case read_slot(ctx, link, left) of { null -> { return false }; _ -> {} }
+    if (!ordinary_call(ctx, check, env, expr)) return false
+    case check.last_call of {
+        null -> { return false }
+        ref call:const Application in N -> {
+            case product_result(ctx, call, true) of {
+                null -> { return false }
+                ref value:const CheckedValue in N -> {
+                    case value.target of {
+                        RequiredProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
+                            if (!same_key(key, link.slot.target) || (readonly && !link.slot.readonly)) return false
+                            return case local_owner(link) of {
+                                null -> false
+                                ref dest:const CallInput in N -> shares_owner(ctx, assigned_owner(ctx, call, role), dest)
+                            }
+                        }
+                        NullableProduct { const ref key = product, val readonly <-, } -> {
+                            if (!same_key(key, link.slot.target) || (readonly && !link.slot.readonly)) return false
+                            return case call.destination of {
+                                null -> false
+                                ref dest:const ResultOwner in N -> shares_owner(ctx, local_owner(link), dest.allocator)
+                            }
+                        }
+                        _ -> { return false }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -643,7 +688,15 @@ func test_link(ctx:Context in N, check:Checking in N, env:Environment in N, name
         }
     } else {
         case selected_link(ctx.facts, env) of {
-            null -> { return false }
+            null -> {
+                case checked_operand(ctx, check, env, expr) of {
+                    null -> { return false }
+                    ref value:const CheckedValue in N -> {
+                        if (value.operation_kind != (ReadSlot:ValueAction)) return false
+                        case value.target of { NullableProduct -> {}; _ -> { return false } }
+                    }
+                }
+            }
             ref link:const ProductReceipt in N -> {
                 if (link.lexical is not ctx.facts) {
                     case local_owner(link) of { null -> { return false }; _ -> {} }
@@ -1027,6 +1080,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                             ref dest:const ProductReceipt in N -> {
                                 if (dest.lexical is ctx.facts || expr.kind == (Name:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind) ||
                                     expr.kind == (Construction:ExpressionKind)) return assign_local(ctx, check, env, dest, write.destination, expr)
+                                if (expr.kind == (Call:ExpressionKind)) return assign_result(ctx, check, env, dest, write.destination, expr)
                                 return rebind(ctx, check, env, dest, write.destination, expr)
                             }
                         }
