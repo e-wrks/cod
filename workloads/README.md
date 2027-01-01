@@ -111,7 +111,9 @@ also checks `count <- ;` at `2:10` and the five augmented transfers at
 `2:12` for a transfer source. At `2:13`, `count <-:++ ;` expects an
 operand and `ref count = ;` expects an initializer. For `ref count:T = ;`
 the initializer diagnostic moves to `2:15`. For `const ref count = ;` it
-appears at `2:19`. All these CLI cases withhold output.
+appears at `2:19`. In `const val count <- ;` the missing initializer is
+at `2:20`. In `const val count <-:+ ;` the reader expects `<-` at `2:17`
+and reports the entire `<-:+` token. All these CLI cases withhold output.
 
 After the parse session ends, compare the [protected fragment](../compiler/ConcreteProtection.cod)
 with the original bytes from the first routine's end to the next
@@ -140,9 +142,8 @@ For all six [transfer markers](../design/Parsing.md#format-safe-parts-of-a-damag
 check the complete operator on both reads. Put `# 界 = <-:%` between
 the operator and the semicolon, then extend the trailing comment by
 120 letters. Check the `transfer source` expectation, both routines and
-byte-identical second output. A longer operator, a written integer, a
-fixed reference declaration or a second missing source leaves the
-protected view absent.
+byte-identical second output. A longer operator, a written integer or
+a second missing source leaves the protected view absent.
 
 Compare `ref count = ;` with `ref count:T = ;` and with a CRLF comment
 containing `==` and `<-` after the marker. Check the name, optional type,
@@ -151,6 +152,12 @@ Keep the original finding and exact bytes. On `ref count:T;` and on
 `ref count:T` followed by `# =`, a line break and `;`, check that the
 read succeeds with an absent value. The ordinary formatter handles the
 typed slot without adding an initializer.
+
+Check `const val` with the exact `<-` marker and `const ref` with `=`.
+Compare all four combinations of a fixed or rebindable slot and a
+writable or read-only target. Inspect the statement kind, the independent
+target qualifier and the complete marker on both reads. A wrong or
+absent marker gives no protected output.
 
 Compare each side independently with ordinary formatting. Include sums
 on both sides, a prefixed case, a trailing callback and extra clean
@@ -392,7 +399,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [dc9b7947](https://github.com/e-wrks/cod/tree/dc9b79475a5e26e7e74154317b9f322cd444d8bc)
+At [f1ca53b7](https://github.com/e-wrks/cod/tree/f1ca53b75c46fc2009a2e03a2a043509accc54e4)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained

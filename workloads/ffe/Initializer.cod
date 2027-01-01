@@ -66,25 +66,40 @@ func neighbors(unit:const Unit in N, later:ByteOffset, bytes:const SourceBytes i
     }
 }
 
-# The two reference examples have either no annotation or exactly :T.
-# Check the actual type and the separate symbolic token in both revisions.
-func reference_site(read:const ConcreteRead in N, item:const Statement in N,
-    name:const ByteSpan in N, bytes:const SourceBytes in N) -> ByteOffset ∀[const owner N] {
+# The slot qualifier is already checked by the statement kind.
+# Check the target qualifier and the actual marker independently.
+func declaration_site(read:const ConcreteRead in N, item:const Statement in N,
+    name:const ByteSpan in N, bytes:const SourceBytes in N, width:ByteLength) -> ByteOffset
+    ∀[const owner N] {
     val start <- name.past + 1:ByteLength
     if (named(bytes, name.past, start, ":")) {
         case item.target of {
             null -> { assert false }
             ref target:const TypeUse in N -> {
-                assert named(bytes, target.type_name.first, target.type_name.past, "T")
-                assert target.past == name.past + 2:ByteLength
+                if (named(bytes, start, start + 1:ByteLength, "T")) {
+                    case target.readonly of { null -> {}; _ -> { assert false } }
+                } else {
+                    case target.readonly of {
+                        null -> { assert false }
+                        ref qualifier:const ByteSpan in N -> {
+                            assert qualifier.first == start
+                            assert named(bytes, qualifier.first, qualifier.past, "const")
+                            start <- qualifier.past + 1:ByteLength
+                        }
+                    }
+                }
+                assert target.type_name.first == start
+                assert named(bytes, start, target.type_name.past, "T")
+                assert target.past == target.type_name.past
                 start <- target.past + 1:ByteLength
             }
         }
     } else {
         case item.target of { null -> {}; _ -> { assert false } }
+        if (named(bytes, start, start + 2:ByteLength, "  ")) { start <- start + 2:ByteLength }
     }
     const ref written = lexical(read)
-    expect(written, Token:PieceRole, Symbolic:TokenKind, start, start + 1:ByteLength)
+    expect(written, Token:PieceRole, Symbolic:TokenKind, start, start + width)
     return start
 }
 
@@ -113,15 +128,9 @@ func middle(unit:const Unit in N, read:const ConcreteRead in N, bytes:const Sour
                     null -> { assert false }
                     ref name:const ByteSpan in N -> {
                         assert named(bytes, name.first, name.past, "count")
-                        val start <- name.past + 1:ByteLength
-                        if (kind == (ReferenceBinding:StatementKind)) {
-                            start <- reference_site(read, item, name, bytes)
-                        }
-                        if (kind == (ValueBinding:StatementKind) &&
-                            expected == (MissingInitializer:ExpressionKind)) {
-                            start <- name.past + 3:ByteLength
-                        }
-                        assert named(bytes, start, start + utf8_size(marker):ByteLength, marker)
+                        val width <- utf8_size(marker):ByteLength
+                        val start <- declaration_site(read, item, name, bytes, width)
+                        assert named(bytes, start, start + width, marker)
                     }
                 }
             }
@@ -150,7 +159,8 @@ func expectation(report:const Diagnostic in N, kind:StatementKind) -> bool ∀[c
     if (kind == (ValueTransfer:StatementKind)) {
         return report.expects_only(Label:Expectation, "transfer source")
     }
-    assert kind == (ValueBinding:StatementKind) || kind == (ReferenceBinding:StatementKind)
+    assert kind == (ValueBinding:StatementKind) || kind == (ReferenceBinding:StatementKind) ||
+        kind == (FixedValue:StatementKind) || kind == (FixedReference:StatementKind)
     return report.expects_only(Label:Expectation, "initializer")
 }
 
@@ -265,7 +275,7 @@ proc compare(line:const String in L, kind:StatementKind, expected:ExpressionKind
         }
         MisplacedItems {} -> { assert false }
     }
-    if (kind != (FixedReference:StatementKind) && expected != (Integer:ExpressionKind)) {
+    if (expected != (Integer:ExpressionKind)) {
         reparse(read, input, first, semi, later, kind, expected, marker)
     } else { withheld(read) }
     const ref view_sites = lexical(read)
@@ -339,7 +349,15 @@ export proc check_initializer() -> void {
     compare("ref count = ;", slot, initializer, "=", "\r\n", false)
     compare("ref count:T = ;", slot, initializer, "=", "\n", false)
     compare("ref count:T = # 界 == <-\r\n  ;", slot, initializer, "=", "\r\n", true)
-    compare("const ref count = ;", FixedReference:StatementKind, initializer, "=", "\n", false)
+    val fixed <- FixedReference:StatementKind
+    val bits <- FixedValue:StatementKind
+    compare("ref count:const T = ;", slot, initializer, "=", "\n", false)
+    compare("const ref count = ;", fixed, initializer, "=", "\n", false)
+    compare("const ref count:T = ;", fixed, initializer, "=", "\r\n", false)
+    compare("const ref count:const T = # 界 <-\r\n  ;", fixed, initializer, "=", "\r\n", true)
+    compare("const val count <- ;", bits, initializer, "<-", "\n", false)
+    compare("const val count:T <- # 界 = <-:+\r\n  ;", bits, initializer, "<-", "\r\n", true)
+    compare("const val count <- 7;", bits, Integer:ExpressionKind, "<-", "\n", false)
     check_slot()
     compare("count <- ;", ValueTransfer:StatementKind, missing, "<-", "\n", false)
     compare("count <-:+ 7;", ValueTransfer:StatementKind, Integer:ExpressionKind, "<-:+",
@@ -379,6 +397,9 @@ func check_isolated(read:const ConcreteRead in N, input:const SourceBytes in N,
 }
 
 export proc check_boundaries() -> void {
+    boundary("proc a() {}\nconst val count <-:+ ;\nproc b() {}", false)
+    boundary("proc a() {}\nconst ref count <- ;\nproc b() {}", false)
+    boundary("proc a() {}\nconst ref count:T;\nproc b() {}", false)
     boundary("proc a() {}\nref count:T = ; # keep\nother = ;\nproc b() {}", false)
     boundary("proc a() {}\ncount <-:++ ; # keep\nproc b() {}", false)
     boundary("proc a() {}\ncount <-:+ ; # keep\nother = ;\nproc b() {}", false)
