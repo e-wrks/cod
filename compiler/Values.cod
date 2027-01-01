@@ -858,6 +858,25 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                             }
                         }
                         const ref invoke = operation(graph, Invoke:ValueAction)
+                        # A case on a nullable answer needs this call's
+                        # controller even when the callee is already active.
+                        case value.target of {
+                            NullableProduct { const ref role = role } -> {
+                                case result_input(call, role) of {
+                                    null -> { return null in G }
+                                    ref arg:const CallInput in N -> {
+                                        case owner_parameter(facts, arg) of {
+                                            null -> { return null in G }
+                                            ref owner_slot:const ValueSlot in N -> { invoke.binder <- owner_slot.binder.first }
+                                        }
+                                    }
+                                }
+                                invoke.called = nullable_result(graph, entry, call, edge, facts.installation)
+                                case invoke.called of { null -> { return null in G }; _ -> {} }
+                                return operands(invoke, graph, entry, source, facts, edge, call.inputs, false)
+                            }
+                            _ -> {}
+                        }
                         case call.reentry of {
                             null -> {}
                             ref target:const Actions in N -> {
@@ -871,18 +890,6 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                         }
                         case value.target of {
                             VoidType -> { invoke.called = prepare_update(graph, entry, call, edge, facts.installation) }
-                            NullableProduct { const ref role = role } -> {
-                                case result_input(call, role) of {
-                                    null -> { return null in G }
-                                    ref arg:const CallInput in N -> {
-                                        case owner_parameter(facts, arg) of {
-                                            null -> { return null in G }
-                                            ref owner_slot:const ValueSlot in N -> { invoke.binder <- owner_slot.binder.first }
-                                        }
-                                    }
-                                }
-                                invoke.called = nullable_result(graph, entry, call, edge, facts.installation)
-                            }
                             ProductType -> { invoke.called = routine_body(graph, entry, call, edge, ImmediateResult:ResultForm, facts.installation) }
                             _ -> { invoke.called = active_result(graph, entry, call, edge, facts.installation) }
                         }
