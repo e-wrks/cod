@@ -725,14 +725,86 @@ failure position or recovery cursor.
   group.
 
 **Migration.** Have the lexer emit the trivia and full spelling bounds
-as it recognizes them. Replace rescans by access to that sequence at
-the existing reader boundaries, including direct lookahead. Keep
+as it recognizes them. Replace rescans with [pcl token input](#read-tokens-with-one-session-cursor),
+including direct lookahead. Keep
 typed links to the same leaves as containment and retire the remaining
 delimiter projection as grammatical parents take over. Compare [reader
 positions and leaf identity](../workloads/README.md#format-a-file)
 before retiring each adapter. This work introduces no prerequisite
 for independent self-hosting and leaves the seed translator's own
 syntax representation alone.
+
+### Read tokens with one session cursor
+
+**Target.** Give pcl [native token stream support](https://github.com/e-wrks/cod-lang/blob/main/design/ParserCombinatorLibSupport.md#one-input-cursor-per-session).
+Keep the stream facility general. The [production grammar](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#parse-the-piece-sequence-through-pcl)
+supplies the revision's immutable [Piece sequence](#use-piece-as-the-written-leaf).
+Each session owns one authoritative logical input position. Consuming
+input, looking ahead, restoring a choice and starting recovery must all
+observe the stream there. The grammar should never have to repair a
+second mutable cursor. Two sessions can borrow the same leaves while
+advancing independently. Any cursor cache belongs inside the stream
+implementation. An empty stream and a stream of trailing trivia must
+still reach the revision's exact EOF.
+
+**Current path.** [Reader](../compiler/grammar/reader/Reader.cod) keeps a
+scratch lexeme alongside pcl's byte cursor. After a comma, `separated`
+moves past that Rune and invokes an action. `Reader.commas` uses it to
+refresh scratch and advance through trivia before testing the closer.
+[Selection](../compiler/grammar/Selections.cod) also checks scratch
+against the session offset on entry and during recovery. Keep these
+steps until the stream supplies the right leaf after every move.
+Removing the refresh alone leaves the comma visible at the next test.
+
+**First caller.** Keep the [list rule](GrammarRules.md#reading-a-separated-list)
+and the grammar's decision about which token closes it. Move token
+observation and consumption to pcl together. The grammar can still
+choose where to consume trivia. In the [selector example](#use-piece-as-the-written-leaf),
+consuming the first comma reaches 14. Consuming intervening trivia
+reaches 23, where the next selector starts. The final comma reaches 25
+and the real close starts at 31. A closer test leaves that leaf available
+to its caller. The explicit selector alternative must see `x` at 12
+after the wildcard miss. A retry must also work if a failed branch has
+already looked farther ahead.
+
+Keep the [CoD v0.13.1 byte contracts](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision)
+for existing clients. In particular, `token("..")` in the current
+[byte reader](../bundled/pcl/Parsing.cod) can consume two bytes of
+`..=`, leaving `=` at offset 2. A wildcard in `using "M" { ..= }`
+must fail without consuming any part of the [single dot token](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#dot-tokens).
+The current `require_wildcard` gets this right by comparing the full
+lexeme. Preserve both results. A token index cannot stand in for a
+`ByteOffset` in a span, checkpoint or diagnostic.
+
+**Failure and recovery.** Preserve [choice](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#backtracking-at-choice),
+cuts, visible grammar state, publication, hints and diagnostic history.
+The one active cursor does not collapse the saved positions in
+[committed recovery](../workloads/context/README.md#recover-a-committed-item).
+On `abcdef`, the failed producer leaves the retry position at 2.
+The synchronizer receives the original finding at 3 while reading at 4.
+It reports at 5 and advances to 6.
+
+| Decision | Cursor and result | Retained findings in order |
+| --- | --- | --- |
+| Accept recovery | Continue at 6, deliver no draft | 1, 3, 5 |
+| Refuse recovery | Restore 2, retain recovery position 4 and the prior result | 1, 3 |
+
+The tentative report at 2 disappears on both paths. The enclosing
+cut survives. A diagnostic can also point *inside* a quoted or
+comment piece. Keep the full spelling and the exact byte position
+without turning its suffix into a new token. The private factory probe
+must leave the caller's cursor, current leaf and history untouched.
+
+**Rollout.** Compare the existing byte path with the first stream
+caller at the separator, retry and recovery boundaries. Check the
+actual leaf after each transition, including failed and nested reads,
+and retain byte replay independently of parse success. Remove manual
+synchronization and direct scans as their callers switch. The API,
+position representation and indexing are open. Keep `Piece` in the
+compiler and keep existing byte clients usable throughout. Coordinate
+changes to pcl and the production readers with the independent
+self-hosting work. No token stream migration is required to build
+the successor.
 
 ### Retain the written bytes first
 
