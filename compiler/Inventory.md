@@ -13,6 +13,42 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Drain registered work on an early void return
+
+The [continuation](../bundled/pcl/Choice.cod#L58-L81) can finish before
+it uses the earlier hints. A direct return from a procedure without
+scratch storage used to bypass registered work. [Hold the answer](ValueEmission.cod#L1395-L1410)
+whenever the function has cleanup, including for an explicit void
+return. The [drain](ValueEmission.cod#L1316-L1356) tests registration
+on every exit. It disarms the group before any fallible work, so
+a failed report cannot repeat or deliver the saved success.
+See CoD v0.13.1 [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+At [49a6555f](https://github.com/e-wrks/cod/commit/49a6555fa22431038798e58c3880f7e8ca8e4de3)
+a private 128-source observer (`99bc5228`) used the
+[unlinked operand comparison](#report-an-unlinked-operand) without
+the enclosing list report. In 4,800 checks the original
+[incomplete_argument](Parser.cod#L553-L564) suppressed the operand
+report on successful linkage (`a8715346`). In another 5,280
+(`20e3acf7`) a private variant called `supplied` and returned before
+registration at `)`. Otherwise it returned just after `supplied`
+while `linked` was still false. On `make exception E(- -> a) after`
+the earlier emitter skipped all five diagnostic reservations. The
+corrected emitter ran the report once. The same variant made none on
+`E(-)`. Both comparisons included rejection, moving storage and each
+refused reservation, shared and separate input, both link widths and
+packaged `-O0` and `-O2`. This covers early returns in branches.
+A terminal bare return in the same delayed procedure still withheld
+output at 203.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+built cfe `13520c2a` and cod `e648bf69` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF (2,358,125
+and 2,358,107 bytes), returned 1 pending preparation and produced
+no successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths. Preparing the deferred call with a nullable
+hint argument remains separate.
+
 ### Refresh a continuation hint
 
 On empty success a [named parser](../bundled/pcl/Choice.cod#L153-L178)

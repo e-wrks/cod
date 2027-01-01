@@ -1315,7 +1315,7 @@ func literals(out:StringBuilder in O, graph:const Functions in G) -> void ∀[ow
 
 # Join the pending departures before draining the current activation.
 # The installing function still owns the private record at this point.
-func drain(out:StringBuilder in O, finished:bool, hold:bool, fn:const Function in G) -> void ∀[owner O, const owner G] {
+func drain(out:StringBuilder in O, finished:bool, fn:const Function in G) -> void ∀[owner O, const owner G] {
     if (!finished) { out.append("  br label %normal\n") }
     out.append("normal:\n")
     val plain <- fn.result == (ImmediateResult:ResultForm)
@@ -1323,7 +1323,7 @@ func drain(out:StringBuilder in O, finished:bool, hold:bool, fn:const Function i
         out.append("  %held = load %Plain, ptr %answer\n  br label %drain\nfailure:\n  br label %drain\n")
         out.append("drain:\n  %pending = phi %Plain [ zeroinitializer, %failure ], [ %held, %normal ]\n")
     } else {
-        if (hold) { out.append("  %held = load %Scalar, ptr %answer\n") }
+        out.append("  %held = load %Scalar, ptr %answer\n")
         # Ordinary helpers leave their result undelivered on both paths.
         # Only a reached behavior marks the group's single checked target.
         out.append("  br label %drain\nfailure:\n")
@@ -1331,10 +1331,7 @@ func drain(out:StringBuilder in O, finished:bool, hold:bool, fn:const Function i
             out.append("  %taken = load i1, ptr %transfer\n  br i1 %taken, label %outward, label %drain\n")
         } else { out.append("  br label %drain\n") }
         out.append("outward:\n  br label %drain\n")
-        out.append("drain:\n  %pending = phi %Scalar [ zeroinitializer, %failure ], [ ")
-        if (hold) { out.append("%held") }
-        else { out.append("{ i1 true, i64 0 }") }
-        out.append(", %normal ], [ { i1 true, i64 ")
+        out.append("drain:\n  %pending = phi %Scalar [ zeroinitializer, %failure ], [ %held, %normal ], [ { i1 true, i64 ")
         case fn.handler of { null -> { out.append("0") }; ref handler:const Handler in G -> { decimal(out, handler.id:UInt64) } }
         out.append(" }, %outward ]\n")
     }
@@ -1400,7 +1397,7 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
                     out.append("  %transfer = alloca i1\n  store i1 false, ptr %transfer\n")
                 }
                 if (cleanup) { out.append("  %registered = alloca i1\n  store i1 false, ptr %registered\n") }
-                val hold <- fn.storage != (NoStorage:StorageUse) || fn.result == (GroupResult:ResultForm) || (plain && cleanup)
+                val hold <- fn.storage != (NoStorage:StorageUse) || fn.result == (GroupResult:ResultForm) || cleanup
                 if (hold) { out.append(if (plain) { "  %answer = alloca %Plain\n" } else { "  %answer = alloca %Scalar\n" }) }
                 if (hold && (fn.result == (GroupResult:ResultForm) || fn.result == (VoidResult:ResultForm))) {
                     out.append("  store %Scalar { i1 true, i64 0 }, ptr %answer\n")
@@ -1410,7 +1407,7 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
                     out.append("  %snapshot = alloca %Owner\n  store %Owner zeroinitializer, ptr %snapshot\n")
                 }
                 val finished <- steps(out, fn.body, hold)
-                if (hold || cleanup) { drain(out, finished, hold, fn) }
+                if (hold) { drain(out, finished, fn) }
                 else {
                     if (!finished) {
                         assert fn.result == (VoidResult:ResultForm)
