@@ -13,6 +13,52 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Save the quoted path before advancing
+
+[Selection](grammar/Selections.cod#L184-L195) saves the two bounds
+inside the quotes. Reading either bound from the live token after
+`advance` could give a selector or even the next item. The
+[ungrouped request](grammar/Selections.cod#L222-L225) needs the
+saved pair by value. See CoD v0.13.1 [Payload transfer and place selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#payload-transfer-and-place-selection).
+
+[Entry](Entry.cod#L812-L841) resolves the initializer before
+[adding the name](Entry.cod#L898-L908). The [sequence check](checking/Sequence.cod#L1228-L1238)
+uses the same product initialization as a writable local. For this
+fixed binding [require two inline words](checking/Initialization.cod#L762-L778)
+and [retain readonly access](checking/Scalars.cod#L43-L55).
+[Preparation](Values.cod#L1936-L1952) uses the same local store for
+both. A return would incorrectly end the procedure at the binding.
+
+At [09a85202](https://github.com/e-wrks/cod/commit/09a852024b83c1713192b5c73e3f076ff9ae90a1)
+three private 128-source observers followed the real request branch
+in a shortened declaration reader. `2aefffd5` reached checked actions
+on selection (78), including the [earlier cut](#lend-the-selection-level)
+through the fixed path. `7f09922e` found one nonwritable ByteSpan
+initialized by BuildBits, with no formal input. It reached both
+choice branches (78). Following the actual assignments inside
+delivery, `914cffea` found no checked scope for the first request
+producer (86). The full request branch still withheld emission (203).
+
+Separately `1906d32b` produced bounded [member list](grammar/Selections.cod#L84-L106)
+modules. Five variants passed 32,880 comparisons after movement,
+including reversed field order, two different spans across the opener,
+direct field reads, a helper taking the pair and the writable control.
+Two more moved `r.take()` into the first-bound initializer. Writing
+the past bound first saved the opener’s end. Writing it second saved
+the following token’s end. Both orders passed 13,152 comparisons.
+The [list and export controls](#capture-the-inner-list) passed 34,416.
+These runs used both widths, shared and separate input, each refused
+reservation and packaged `-O0` and `-O2`. Reading the fixed pair in
+either supplied alternative still withheld output (203).
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `8e95490f` and cod `60f88085`.
+Both read 137 sources including 24 pcl files to EOF at 2,408,746 and
+2,408,728 bytes. Both stopped at preparation (1) without a successor.
+Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths.
+
+
 ### Use the received level in a list element
 
 [Selection](grammar/Selections.cod#L201-L217) receives a writable

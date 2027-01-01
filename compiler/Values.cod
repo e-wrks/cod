@@ -1936,7 +1936,9 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
         ref expr:const Expression in N -> {
             # Build the same immediate value for a local initializer or a return.
             val immediate <- item.kind == (Return:StatementKind) && result == (ImmediateResult:ResultForm)
-            if (item.kind == (ValueBinding:StatementKind)) {
+            if (item.kind == (ValueBinding:StatementKind) || item.kind == (FixedValue:StatementKind)) {
+                # The checked slot controls later writes. Initialization stores either pair once.
+                step.kind <- ValueBinding:StatementKind
                 case fact(facts, expr) of {
                     null -> {}
                     ref value:const CheckedValue in N -> { immediate <- value.operation_kind == (BuildBits:ValueAction) }
