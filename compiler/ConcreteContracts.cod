@@ -1,4 +1,4 @@
-"""Locate argument qualifications and trailing callback heads in one revision."""
+"""Visit argument lists and mark written contracts in one revision."""
 default {}
 
 using "bytes" ByteOffset
@@ -19,7 +19,8 @@ export array ContractParts[ByteOffset]:ContractPart
 
 # Two nested callbacks can bind the same spelling. Only the actual demand
 # specifies whether a marker occupies its site or the bracket starts there.
-func parameters(parts:ContractParts in N, ptr first:const Parameter in N)
+func parameters(here incomplete(ref item:const Argument in N) -> void,
+    parts:ContractParts in N, ptr first:const Parameter in N)
     -> void ∀[owner N] {
     ptr cursor:const Parameter in N = first
     while (true) {
@@ -47,12 +48,14 @@ func parameters(parts:ContractParts in N, ptr first:const Parameter in N)
                 case input.default_value of {
                     null -> {}
                     ref written:const FormalDefault in N -> {
-                        value_contracts(parts, written.value)
+                        value_contracts(incomplete, parts, written.value)
                     }
                 }
                 case input.callback of {
                     null -> {}
-                    ref nested:const HereInput in N -> { parameters(parts, nested.inputs) }
+                    ref nested:const HereInput in N -> {
+                        parameters(incomplete, parts, nested.inputs)
+                    }
                 }
                 cursor = input.next
             }
@@ -62,90 +65,112 @@ func parameters(parts:ContractParts in N, ptr first:const Parameter in N)
 
 # A block value and an immediate scope both have a headless literal.
 # Visit their own statements without changing the written brace form.
-func literal_contracts(parts:ContractParts in N, value:const Expression in N)
+func literal_contracts(here incomplete(ref item:const Argument in N) -> void,
+    parts:ContractParts in N, value:const Expression in N)
     -> void ∀[owner N] {
     case value.literal of {
         null -> { assert false }
-        ref literal:const CallbackLiteral in N -> { installations(parts, literal.body.body) }
+        ref literal:const CallbackLiteral in N -> {
+            installations(incomplete, parts, literal.body.body)
+        }
     }
 }
 
 # Follow a group's operand, a conditional's test or a case subject.
 # Other child links can be steps that still need vocabulary grouping.
-func child_contracts(parts:ContractParts in N, value:const Expression in N) -> void ∀[owner N] {
+func child_contracts(here incomplete(ref item:const Argument in N) -> void,
+    parts:ContractParts in N, value:const Expression in N) -> void ∀[owner N] {
     case value.child of {
         null -> { assert false }
-        ref inner:const Expression in N -> { value_contracts(parts, inner) }
+        ref inner:const Expression in N -> { value_contracts(incomplete, parts, inner) }
     }
 }
 
 # A factory owns its placement even in throw make exception. A direct
 # throw or rethrow keeps the clauses on the statement. In rethrow from
 # there is a cause even though the statement has no operand.
-func placement_contracts(parts:ContractParts in N, ptr cause:const CauseClause in N,
+func placement_contracts(here incomplete(ref item:const Argument in N) -> void,
+    parts:ContractParts in N, ptr cause:const CauseClause in N,
     ptr fresh:const FreshRegion in N) -> void ∀[owner N] {
     case cause of {
         null -> {}
-        ref clause:const CauseClause in N -> { value_contracts(parts, clause.value) }
+        ref clause:const CauseClause in N -> { value_contracts(incomplete, parts, clause.value) }
     }
     case fresh of {
         null -> {}
-        ref region:const FreshRegion in N -> { argument_contracts(parts, region.options.entries) }
+        ref region:const FreshRegion in N -> {
+            argument_contracts(incomplete, parts, region.options.entries)
+        }
     }
 }
 
-export func value_contracts(parts:ContractParts in N, value:const Expression in N)
+export func value_contracts(here incomplete(ref item:const Argument in N) -> void,
+    parts:ContractParts in N, value:const Expression in N)
     -> void ∀[owner N] {
     # The reader separates region options from the following root inputs.
     # A constructor with the same spelling can have ordinary arguments.
     case value.options of {
         null -> {}
-        ref options:const RegionOptions in N -> { argument_contracts(parts, options.entries) }
+        ref options:const RegionOptions in N -> {
+            argument_contracts(incomplete, parts, options.entries)
+        }
     }
     case value.made of {
         null -> {}
         ref site:const ExceptionMake in N -> {
-            placement_contracts(parts, site.cause, site.fresh)
+            placement_contracts(incomplete, parts, site.cause, site.fresh)
         }
     }
     case value.kind of {
-        Group -> { child_contracts(parts, value) }
+        Group -> { child_contracts(incomplete, parts, value) }
         # ConcreteCases visits arm bodies from the committed sites.
-        CaseValue -> { child_contracts(parts, value) }
+        CaseValue -> { child_contracts(incomplete, parts, value) }
         Conditional -> {
-            child_contracts(parts, value)
+            child_contracts(incomplete, parts, value)
             case value.alternatives of {
                 null -> { assert false }
                 ref arms:const Alternatives in N -> {
-                    value_contracts(parts, arms.yes)
-                    value_contracts(parts, arms.no)
+                    value_contracts(incomplete, parts, arms.yes)
+                    value_contracts(incomplete, parts, arms.no)
                 }
             }
         }
-        Callback -> { literal_contracts(parts, value) }
-        BlockValue -> { literal_contracts(parts, value) }
-        Immediate -> { literal_contracts(parts, value) }
-        NamedReturn -> { argument_contracts(parts, value.arguments) }
-        ArrayLiteral -> { argument_contracts(parts, value.arguments) }
-        Positional -> { argument_contracts(parts, value.arguments) }
-        PositionalException -> { argument_contracts(parts, value.arguments) }
-        ExceptionConstruction -> { argument_contracts(parts, value.arguments) }
-        PositionalInit -> { argument_contracts(parts, value.arguments) }
-        Construction -> { argument_contracts(parts, value.arguments) }
-        FieldWrites -> { argument_contracts(parts, value.arguments) }
-        Initialization -> { callback_contracts(parts, value.arguments, value.literal) }
+        Callback -> { literal_contracts(incomplete, parts, value) }
+        BlockValue -> { literal_contracts(incomplete, parts, value) }
+        Immediate -> { literal_contracts(incomplete, parts, value) }
+        NamedReturn -> { argument_contracts(incomplete, parts, value.arguments) }
+        ArrayLiteral -> { argument_contracts(incomplete, parts, value.arguments) }
+        Positional -> { argument_contracts(incomplete, parts, value.arguments) }
+        PositionalException -> { argument_contracts(incomplete, parts, value.arguments) }
+        ExceptionConstruction -> { argument_contracts(incomplete, parts, value.arguments) }
+        PositionalInit -> { argument_contracts(incomplete, parts, value.arguments) }
+        Construction -> { argument_contracts(incomplete, parts, value.arguments) }
+        FieldWrites -> { argument_contracts(incomplete, parts, value.arguments) }
+        Initialization -> { callback_contracts(incomplete, parts, value.arguments, value.literal) }
         _ -> {}
     }
 }
 
-func argument_contracts(parts:ContractParts in N, ptr first:const Argument in N)
+# Omitted labels have no site. A written arrow with a missing label
+# has a present, empty site, including on a default request.
+func incomplete_argument(item:const Argument in N) -> bool ∀[const owner N] {
+    if (item.value.kind == (MissingArgument:ExpressionKind)) return true
+    return case item.label of {
+        null -> false
+        ref label:const ByteSpan in N -> label.first == label.past
+    }
+}
+
+func argument_contracts(here incomplete(ref item:const Argument in N) -> void,
+    parts:ContractParts in N, ptr first:const Argument in N)
     -> void ∀[owner N] {
     ptr cursor:const Argument in N = first
     while (true) {
         case cursor of {
             null -> { return }
             ref arg:const Argument in N -> {
-                value_contracts(parts, arg.value)
+                if (incomplete_argument(arg)) { incomplete(arg) }
+                value_contracts(incomplete, parts, arg.value)
                 cursor = arg.next
             }
         }
@@ -154,9 +179,10 @@ func argument_contracts(parts:ContractParts in N, ptr first:const Argument in N)
 
 # A call suffix or initialization owns both lists. Only a trailing head
 # needs space after the preceding ')' or ']'. Inline heads start arguments.
-export func callback_contracts(parts:ContractParts in N, ptr first:const Argument in N,
+export func callback_contracts(here incomplete(ref item:const Argument in N) -> void,
+    parts:ContractParts in N, ptr first:const Argument in N,
     ptr trailing:const CallbackLiteral in N) -> void ∀[owner N] {
-    argument_contracts(parts, first)
+    argument_contracts(incomplete, parts, first)
     case trailing of {
         null -> {}
         ref literal:const CallbackLiteral in N -> {
@@ -166,26 +192,29 @@ export func callback_contracts(parts:ContractParts in N, ptr first:const Argumen
                     parts[head.parameters.first] <- SuppliedHead:ContractPart
                 }
             }
-            installations(parts, literal.body.body)
+            installations(incomplete, parts, literal.body.body)
         }
     }
 }
 
 # A try can go straight to finally. A deferred handler can start with
 # catch and have no protected group at all.
-func handler_bodies(parts:ContractParts in N, list:const HandlerList in N) -> void ∀[owner N] {
+func handler_bodies(here incomplete(ref item:const Argument in N) -> void,
+    parts:ContractParts in N, list:const HandlerList in N) -> void ∀[owner N] {
     ptr cursor:const CatchClause in N = list.first
     while (true) {
         case cursor of {
             null -> {
                 case list.finalizer of {
                     null -> {}
-                    ref last:const FinallyClause in N -> { installations(parts, last.body.body) }
+                    ref last:const FinallyClause in N -> {
+                        installations(incomplete, parts, last.body.body)
+                    }
                 }
                 return
             }
             ref clause:const CatchClause in N -> {
-                installations(parts, clause.body.body)
+                installations(incomplete, parts, clause.body.body)
                 cursor = clause.next
             }
         }
@@ -195,7 +224,8 @@ func handler_bodies(parts:ContractParts in N, list:const HandlerList in N) -> vo
 # Follow ordinary statement lists and their explicit group and alternative
 # blocks. The committed case sites supply each arm body independently.
 # Do not descend into another case list or its misplaced statements here.
-export func installations(parts:ContractParts in N, ptr first:const Statement in N)
+export func installations(here incomplete(ref item:const Argument in N) -> void,
+    parts:ContractParts in N, ptr first:const Statement in N)
     -> void ∀[owner N] {
     ptr cursor:const Statement in N = first
     while (true) {
@@ -208,39 +238,39 @@ export func installations(parts:ContractParts in N, ptr first:const Statement in
                         case site.inputs of {
                             null -> {}
                             ref inputs:const InstallationInputs in N -> {
-                                argument_contracts(parts, inputs.first)
+                                argument_contracts(incomplete, parts, inputs.first)
                             }
                         }
                         case site.signature of {
                             null -> {}
                             ref method:const LocalMethod in N -> {
-                                parameters(parts, method.parameters)
+                                parameters(incomplete, parts, method.parameters)
                             }
                         }
                     }
                 }
-                placement_contracts(parts, item.cause, item.fresh)
+                placement_contracts(incomplete, parts, item.cause, item.fresh)
                 case item.transfer of {
                     null -> {}
                     ref write:const Transfer in N -> {
-                        value_contracts(parts, write.destination)
+                        value_contracts(incomplete, parts, write.destination)
                     }
                 }
                 case item.value of {
                     null -> {}
-                    ref value:const Expression in N -> { value_contracts(parts, value) }
+                    ref value:const Expression in N -> { value_contracts(incomplete, parts, value) }
                 }
                 case item.group of {
                     null -> {}
-                    ref block:const Block in N -> { installations(parts, block.body) }
+                    ref block:const Block in N -> { installations(incomplete, parts, block.body) }
                 }
                 case item.handlers of {
                     null -> {}
-                    ref list:const HandlerList in N -> { handler_bodies(parts, list) }
+                    ref list:const HandlerList in N -> { handler_bodies(incomplete, parts, list) }
                 }
                 case item.alternative of {
                     null -> {}
-                    ref block:const Block in N -> { installations(parts, block.body) }
+                    ref block:const Block in N -> { installations(incomplete, parts, block.body) }
                 }
                 cursor = item.next
             }
@@ -250,7 +280,8 @@ export func installations(parts:ContractParts in N, ptr first:const Statement in
 
 # A result-bearing arm has patterns. Only a braced body supplies a
 # statement list here. A bare expression may end in a call before ';'.
-func method_bodies(parts:ContractParts in N, ptr first:const MethodArm in N)
+func method_bodies(here incomplete(ref item:const Argument in N) -> void,
+    parts:ContractParts in N, ptr first:const MethodArm in N)
     -> void ∀[owner N] {
     ptr cursor:const MethodArm in N = first
     while (true) {
@@ -258,8 +289,12 @@ func method_bodies(parts:ContractParts in N, ptr first:const MethodArm in N)
             null -> { return }
             ref arm:const MethodArm in N -> {
                 case arm.body of {
-                    BareMethod { const ref expr = value } -> { value_contracts(parts, expr) }
-                    BracedMethod { const ref body = block } -> { installations(parts, body.body) }
+                    BareMethod { const ref expr = value } -> {
+                        value_contracts(incomplete, parts, expr)
+                    }
+                    BracedMethod { const ref body = block } -> {
+                        installations(incomplete, parts, body.body)
+                    }
                 }
                 cursor = arm.next
             }
@@ -267,27 +302,30 @@ func method_bodies(parts:ContractParts in N, ptr first:const MethodArm in N)
     }
 }
 
-func routines(parts:ContractParts in N, ptr first:const Routine in N) -> void ∀[owner N] {
+func routines(here incomplete(ref item:const Argument in N) -> void,
+    parts:ContractParts in N, ptr first:const Routine in N) -> void ∀[owner N] {
     ptr cursor:const Routine in N = first
     while (true) {
         case cursor of {
             null -> { return }
             ref routine:const Routine in N -> {
-                parameters(parts, routine.parameters)
+                parameters(incomplete, parts, routine.parameters)
                 case routine.methods of {
                     null -> {}
                     ref ctor:const MethodGroup in N -> {
-                        parameters(parts, ctor.parameters)
-                        installations(parts, ctor.body.body)
+                        parameters(incomplete, parts, ctor.parameters)
+                        installations(incomplete, parts, ctor.body.body)
                     }
                 }
                 case routine.arms of {
                     null -> {}
-                    ref list:const MethodArms in N -> { method_bodies(parts, list.first) }
+                    ref list:const MethodArms in N -> {
+                        method_bodies(incomplete, parts, list.first)
+                    }
                 }
                 case routine.block of {
                     null -> {}
-                    ref body:const Block in N -> { installations(parts, body.body) }
+                    ref body:const Block in N -> { installations(incomplete, parts, body.body) }
                 }
                 cursor = routine.next
             }
@@ -295,17 +333,18 @@ func routines(parts:ContractParts in N, ptr first:const Routine in N) -> void �
     }
 }
 
-func operations(parts:ContractParts in N, ptr first:const KnowhowOperation in N)
+func operations(here incomplete(ref item:const Argument in N) -> void,
+    parts:ContractParts in N, ptr first:const KnowhowOperation in N)
     -> void ∀[owner N] {
     ptr cursor:const KnowhowOperation in N = first
     while (true) {
         case cursor of {
             null -> { return }
             ref op:const KnowhowOperation in N -> {
-                parameters(parts, op.parameters)
+                parameters(incomplete, parts, op.parameters)
                 case op.block of {
                     null -> {}
-                    ref body:const Block in N -> { installations(parts, body.body) }
+                    ref body:const Block in N -> { installations(incomplete, parts, body.body) }
                 }
                 cursor = op.next
             }
@@ -313,15 +352,16 @@ func operations(parts:ContractParts in N, ptr first:const KnowhowOperation in N)
     }
 }
 
-export func mark_contracts(parts:ContractParts in N, unit:const Unit in N) -> void ∀[owner N] {
-    routines(parts, unit.first)
-    installations(parts, unit.statements)
+export func mark_contracts(here incomplete(ref item:const Argument in N) -> void,
+    parts:ContractParts in N, unit:const Unit in N) -> void ∀[owner N] {
+    routines(incomplete, parts, unit.first)
+    installations(incomplete, parts, unit.statements)
     ptr heads:const Knowhow in N = unit.heads
     while (true) {
         case heads of {
             null -> { return }
             ref head:const Knowhow in N -> {
-                operations(parts, head.operations)
+                operations(incomplete, parts, head.operations)
                 heads = head.next
             }
         }

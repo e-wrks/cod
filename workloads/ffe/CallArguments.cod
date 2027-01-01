@@ -6,8 +6,9 @@ using "cod/operators" (==)
 using "pcl" { ByteSpan, SourceBytes }
 using "compiler/Concrete.cod" {
     RevisionId, ConcreteRead { Complete, Damaged }, PartialTree, CallSite,
-    read_revision, replay_bytes, protected_layout,
+    read_revision, replay_bytes, protected_layout, protected_sections, payload_gaps,
 }
+using "compiler/ConcreteContracts.cod" { ContractParts, ContractPart, mark_contracts }
 using "compiler/Spelling.cod" { text_bytes, same, named }
 using "compiler/Syntax.cod" {
     Unit, Statement, StatementKind, InstallationSite, InstallationInputs,
@@ -145,7 +146,52 @@ proc direct(text:const String in T, opening:ByteOffset, kind:StatementKind)
     }
 }
 
+# Observe both incomplete arguments independently of the reporting policy.
+# The first visit must not stop descent into the next argument's value.
+proc grouped(input:const SourceBytes in N) -> void ∀[owner N] {
+    const ref read = read_revision(input, 122:RevisionId)
+    const ref parts = make ContractParts(input.size, Ordinary:ContractPart) in N
+    val request <- false
+    val missing <- false
+    case read of {
+        Damaged { const ref parsed = partial } -> {
+            mark_contracts((item) => {
+                if (item.value.kind == (DefaultRequest:ExpressionKind)) {
+                    assert !request
+                    empty_label(input, item, 25:ByteOffset, 28:ByteOffset)
+                    request <- true
+                } else {
+                    assert !missing && item.value.kind == (MissingArgument:ExpressionKind)
+                    assert item.value.first == 41:ByteOffset && item.value.past == item.value.first
+                    missing <- true
+                }
+            }, parts, parsed.syntax)
+        }
+        _ -> { assert false }
+    }
+    assert request && missing
+}
+
+# The statement is still committed. Publishing its copy would expose an
+# uncertified edit inside the later call argument.
+proc later_gap(text:const String in T) -> void ∀[const owner T] {
+    const ref input = text_bytes(text) where [here -> W]
+    const ref read = read_revision(input, 123:RevisionId)
+    case read of { Damaged {} -> {}; _ -> { assert false } }
+    case payload_gaps(read) of { null -> { assert false }; _ -> {} }
+    case protected_sections(read) of { null -> {}; _ -> { assert false } }
+    case protected_layout(read) of { null -> {}; _ -> { assert false } }
+    const ref copy = replay_bytes(read) where [here -> R]
+    assert same(input, copy)
+}
+
 export proc check_call_arguments() -> void {
+    const ref input = text_bytes(
+        "val good <- (init target(-> , init inner(, 7)));"
+    ) where [here -> W]
+    grouped(input)
+    later_gap("proc f(){\nval broken   <-   ; # 界\nouter((init target(-> )))\n}")
+    later_gap("proc f(){\nval broken   <-   ;\nvisit() { effect init @slot(, 7); }\n}")
     direct("init target(7 ->  ,   , -> # -> , 界\r\n  )", 11:ByteOffset,
         ExpressionStatement:StatementKind)
     direct("effect init @slot(7 ->  ,   , -> # -> , 界\r\n  );", 17:ByteOffset,

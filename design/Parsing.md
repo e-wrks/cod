@@ -1115,10 +1115,10 @@ Neither gap needs an operator chain of its own.
 
 The [reader](../compiler/Parser.cod) can still reject a provisional
 list as a callback head. Follow only the returned chains' call sites.
-Once [read_revision](../compiler/Concrete.cod) has collected every
-suffix, walk each `CallSite.arguments` list before selecting layout.
-This separate pass can stop at the first unsafe join without losing
-the remaining arguments, nested calls or other suffixes on the CST.
+After [read_revision](../compiler/Concrete.cod) has collected every
+suffix, the [shared argument walk](#follow-arguments-through-their-values)
+visits each `CallSite.arguments` list. Keep the remaining arguments,
+nested calls and other suffixes on the CST even on refusal.
 
 | Written input | Selected argument |
 | --- | --- |
@@ -1150,21 +1150,50 @@ argument reports still let ffe change `init target(-> )` to
 | `throw E(, 7)` or `rethrow E(, 7) from (e)` | The `PositionalException` expression owns the arguments. The statement retains any cause. |
 | `val x <- make exception E(, 7)` | The `PositionalException` expression owns the arguments. Its factory site retains any cause. |
 
-On the existing [statement walk](../compiler/Concrete.cod) pass the
-actual value or installation list to the same `argument_gap` check as
-a call. Keep the braced fields, block and optional cause separate.
-See CoD v0.13.1 [initializing a bits symbol](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#initializing-a-bits-symbol)
+Keep the braced fields, block and optional cause separate. See CoD
+v0.13.1 [initializing a bits symbol](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#initializing-a-bits-symbol)
 and [exception construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#exception-construction-and-propagation).
 
-A direct statement inside an `if` group is reached through the
-block's statements. In `outer(init target(-> ))` the outer argument
-holds a nested initialization. At this step the direct check does
-not descend into that value. Under suppression the inner label can
-still lose its gap. A parenthesized expression, an ungrouped chain
-or an installation in a callback body can also hide the list.
-Keep these [controls](../workloads/README.md#format-a-file) separate
-from the direct cases. All supported copies still use the
-[same recursive writer](#format-by-visiting-the-cst).
+At [#1369](https://github.com/e-wrks/cod/pull/1369) the direct
+statement check reached an initialization inside an `if` block.
+In `outer(init target(-> ))` it stopped at the outer call argument.
+Suppressing the identifier report could still change the inner
+list to `(->)`.
+
+### Follow arguments through their values
+
+Use the [contract traversal](../compiler/ConcreteContracts.cod) to
+reach the lists. It already follows a group's child, each argument
+value, callback bodies, handler blocks and the separate owners of
+region options, installation inputs and exception payloads.
+[Committed cases](../compiler/ConcreteCases.cod) supply arm guards,
+values and bodies. The former direct statement and call checks would
+have to repeat these ownership decisions.
+
+When an argument has a `MissingArgument` value or a present empty
+label, pass that exact argument to the caller and keep walking.
+In `init target(-> , init inner(, 7))` the default request lacks a
+label and the inner initializer lacks an argument. Both survive.
+A null label on a positional or forwarded argument is ordinary.
+A valid request has a written label. A trailing comma supplies no node.
+
+[read_revision](../compiler/Concrete.cod) saves the first incomplete
+argument it encounters. Case lists, routines and calls can arrive
+out of source order. The saved reference belongs to this revision
+and only establishes that some input is unsafe. The byte-indexed
+contract marks cannot supply that fact. Check it before choosing
+ordinary or protected output. On refusal clear the candidate sections
+and skip both occurrence construction and sum marking. A committed
+earlier declaration remains available through its payload site.
+
+This step leaves the entry checks below in place. Once entered,
+the traversal visits the same children even if argument reports are
+suppressed. In `init target(-> )()` the first list sits on an operand
+of an `Ungrouped` chain. The walk does not yet enter those operands
+or postfix bracket arguments such as `table[ , 7]`. Keep those
+[limits](../workloads/README.md#format-a-file) separate from grouped
+values and the arguments of a selected call. The [recursive writer](#format-by-visiting-the-cst)
+is unchanged.
 
 **Remaining gates.** A malformed piece, unclassified tail, missing
 postfix bracket close or retained missing routine input close already
