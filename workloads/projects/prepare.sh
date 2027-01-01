@@ -678,7 +678,7 @@ done
 # All three compiler revisions select the unmodified installed pcl entry.
 for project in original-reader damaged-reader repaired-reader; do
     mkdir -p "$work/$project/compiler"
-    cp compiler/Files.cod compiler/Project.cod compiler/Parser.cod compiler/Entry.cod "$work/$project/compiler/"
+    cp compiler/Files.cod compiler/Project.cod compiler/Parser.cod compiler/Entry.cod compiler/ByteCopy.cod "$work/$project/compiler/"
     cp compiler/Revision.cod compiler/SourcePosition.cod compiler/Lexer.cod compiler/Families.cod compiler/Spelling.cod compiler/Syntax.cod compiler/Formation.cod compiler/Discovery.cod compiler/Vocabulary.cod compiler/Grouping.cod "$work/$project/compiler/"
     cp -R compiler/formation compiler/grammar "$work/$project/compiler/"
 done
@@ -712,7 +712,9 @@ cap Grammar extends Cap {}
 sed 's/@reject/@active/g' "$work/repaired-reader/compiler/TokenReader.cod" > "$work/damaged-reader/compiler/TokenReader.cod"
 sed '/^proc analyze(/,/^}/ {
     s/run:ParseRun <- fresh_run(64)/run:ParseRun <- ;/
-    s/val rendered <- false/val rendered <- ;/
+}
+/^proc report_findings(/,/^}/ {
+    s/val rendered <- render_finding(messages, finding)/val rendered <- ;/
 }' compiler/Project.cod > "$work/original-reader/compiler/DamagedProject.cod"
 cp workloads/projects/reader/TakeNode.cod "$work/original-reader/"
 

@@ -79,20 +79,27 @@ proc analyze(source:const SourceBytes in N, dest:Document in N,
     const ref lines = source_lines(source) where [N -> B]
     const ref reports = read_module((query) => { request(query, root, bundled, sources, reached, messages) },
         dest, source, lines, run.session, run.issue, sources, path, role)
-    val rendered <- false
     case dest.revision of {
         null -> { assert false };
         ref revision:const Revision in N -> {
             const ref client = keep_text(reached, path, role, revision)
-            reports.visit() (error) => {
-                const ref finding = keep_finding(reached, client, run.session, error)
-                rendered <- render_finding(messages, finding)
-                assert rendered
-            }
+            report_findings(run.session, reports, reached, client, messages)
             return parsed_cleanly(revision)
         }
     }
     return false
+}
+
+# The session and bundle are live together. Keep each finding in the
+# project before advancing to the next diagnostic.
+proc report_findings(session:const ParseSession in P, reports:const DiagnosticBundle in P,
+    reached:Reached in S, client:const ReachedText in S, messages:StringBuilder in M)
+    -> void ∀[const owner P, owner S, owner M] {
+    reports.visit() (error) => {{
+        const ref finding = keep_finding(reached, client, session, error)
+        val rendered <- render_finding(messages, finding)
+        assert rendered
+    }}
 }
 
 proc load(root:const String in R, bundled:const String in B, path:const String in T,

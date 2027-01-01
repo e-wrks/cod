@@ -1575,7 +1575,7 @@ func reached_reader(doc:const Document in N, expected:UInt64, inherited:bool, sy
 export proc input_sources() -> void {
     const ref damage = make StringBuilder()
     damage.append("compiler/DamagedProject.cod:78:32: error\n      own region run:ParseRun <- ;\n  unexpected \";\"\n")
-    damage.append("  expected label \"initializer\"\ncompiler/DamagedProject.cod:82:21: error\n      val rendered <- ;\n  unexpected \";\"\n")
+    damage.append("  expected label \"initializer\"\ncompiler/DamagedProject.cod:100:25: error\n          val rendered <- ;\n  unexpected \";\"\n")
     damage.append("  expected label \"initializer\"\n")
     const ref findings = make String(damage)
     const ref graph = make StringBuilder()
@@ -1644,19 +1644,20 @@ func project_body(doc:const Document in N, damaged:bool) -> void ∀[const owner
     else { driver.append("fresh_run(64)") }
     driver.append("\nconst ref lines source_lines(source) where [N->B]\n")
     driver.append("const ref reports read_module((query)=> group { request(query, root, bundled, sources, reached, messages) },dest,source,lines,run.session,run.issue,sources,path,role)\n")
-    driver.append("val rendered ")
-    if (damaged) { driver.append("?") }
-    else { driver.append("false") }
-    driver.append("\ncase dest.revision\nnull ->\n{\nassert false\n}\nref revision:const Revision in N ->\n{\n")
-    driver.append("const ref client keep_text(reached,path,role,revision)\ncall reports.visit() (error)=> group {\n")
-    driver.append("                const ref finding = keep_finding(reached, client, run.session, error)\n")
-    driver.append("                rendered <- render_finding(messages, finding)\n                assert rendered\n            }\n")
+    driver.append("case dest.revision\nnull ->\n{\nassert false\n}\nref revision:const Revision in N ->\n{\n")
+    driver.append("const ref client keep_text(reached,path,role,revision)\ncall report_findings(run.session,reports,reached,client,messages)\n")
     driver.append("return parsed_cleanly(revision)\n}\nreturn false\n}\n")
+    driver.append("report_findings session:const ParseSession in P reports:const DiagnosticBundle in P reached:Reached in S client:const ReachedText in S messages:StringBuilder in M -> void const owner P owner S owner M\n")
+    driver.append("{\ncall reports.visit() (error)=> full {{\n")
+    driver.append("        const ref finding = keep_finding(reached, client, session, error)\n        val rendered <- ")
+    if (damaged) { driver.append(";") }
+    else { driver.append("render_finding(messages, finding)") }
+    driver.append("\n        assert rendered\n    }}\n}\n")
     driver.append("load root:const String in R bundled:const String in B path:const String in T role:SourceRole dest:Document in N sources:Sources in D reached:Reached in N messages:StringBuilder in M -> bool throws IOException const owner R const owner B const owner T owner N owner D owner M\n")
     driver.append("read_project root:const String in R entry:const String in T bundled:const String in B dest:Document in N messages:StringBuilder in M -> bool throws IOException const owner R const owner T const owner B owner N owner M\n")
     driver.append("keep_text\ndeclared_in\nreached_file\nlink_texts\nlink_requests\nreported\nwrite_location\nlink_declaration\nkeep_finding\nwrite_declaration\nrender_finding\nadd_request\nrecord_conflict\nrender_conflict\nreport_conflicts\nrender_findings\n")
     const ref read = make String(driver)
-    compiler_routines(doc, 24, 5, 6, read)
+    compiler_routines(doc, 25, 5, 7, read)
 }
 
 export proc expression_sources() -> void {
