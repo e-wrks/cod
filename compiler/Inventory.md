@@ -13,6 +13,53 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the start of an operation list
+
+After `as`, the [selector](grammar/Selections.cod#L160-L169)
+can encounter the next declaration. In `export F { x, y }` the
+[receipt probe](grammar/heads/bindings/Bindings.cod#L249-L256)
+advances the scratch token before it fails. [Operation lookahead](grammar/heads/publication/Publication.cod#L404-L456)
+must scan again from just after `{`. Saving the byte offset lets
+it recognize both names. Reading the advanced token's end instead
+misses the list.
+
+At [bce159cb](https://github.com/e-wrks/cod/commit/bce159cb6578f7bfdc7301670cf31babcb17b742)
+the [statement check](checking/Sequence.cod#L1228-L1236)
+keeps explicit product construction on its existing path.
+[Scalar initialization](checking/Scalars.cod#L2076-L2096) checks
+the initializer before adding its slot, keeps the ByteOffset type
+and sets write access from the binding. A fixed scalar cannot supply
+a [writable word](checking/Calls.cod#L1295-L1323). See CoD v0.13.1
+[Values and member types](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#values-and-member-types)
+and [Units and nominal scalar domains](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#units-and-nominal-scalar-domains).
+
+The 128-source observer `12e9ed18` called interrupted_alias and
+isolated operation_mark at the same site. Five modules passed
+12,384 native comparisons including a renamed binding, a mutable
+copy and the changed scan start. Inputs included UTF-8 trivia,
+symbolic operations, a receipt, a missing comma and a default
+group. A writable UInt64 passed by reference and read back after
+assignment passed 4,960 more. Passing a fixed copy to that writer,
+writing `inside` or giving `scan` a ByteLength withheld output at 203.
+A separate increment through that writable word also stayed pending.
+The [member and export controls](#capture-the-inner-list) passed
+34,416. These runs used packaged `-O0` and `-O2`, both widths,
+shared and separate input, movement and each refused allocation.
+
+The grouped request emitted with factory lookahead returning false,
+the nested member branch omitted and [recovery shortened](#supply-the-unit-grant-to-the-request-producer).
+Restoring the member branch stopped at the inner choice. Both
+producers use the same [wrapper expressions](../bundled/pcl/Parsing.cod#L106-L114)
+for distinct calls. The full request still withheld output.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `e8d1e862` and cod `cc2ec249`.
+Each read all 137 sources including 24 pcl files through EOF
+at 2,427,784 and 2,427,766 bytes respectively. Both returned 1
+at preparation without a successor. Both shortened protected saves
+passed at both widths. The two source inventories remained identical
+after integrating [#1346](https://github.com/e-wrks/cod/pull/1346).
+
 ### Append to the request from the comma body
 
 The second [request producer](grammar/Selections.cod#L217-L226)
