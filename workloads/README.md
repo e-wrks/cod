@@ -178,10 +178,17 @@ assignment and in both forms of view reception.
 For `region count = ;` and `region count:const Module in pkg = ;`,
 compare both retained borrow sites with their lexical tokens on both
 reads. Check the qualifier, type name and written owner when present.
-With `=` only in a comment, a wrong marker or an owning declaration,
-expect no protected layout. Round-trip a region field and a completed
-borrow. Check that `parent.tree = ;` still expects an assignment source
+With `=` only in a comment or a wrong marker, expect no protected
+layout. Round-trip a region field and a completed borrow. Check that
+`parent.tree = ;` still expects an assignment source
 and `parent.tree <- ;` a transfer source.
+
+For `own region count:T <- ;` and its `:const T` variant, check the
+type, absence of borrow sites, complete `<-` and empty initializer on
+both reads. Withhold the layout if the type or marker appears only in a
+comment. Both `=` and `<-:+` after `count:T` leave `<-` expected at
+column 20. Keep the `own handle` and `own exception` controls outside
+protection even when the reader reports the same missing initializer.
 
 Compare each side independently with ordinary formatting. Include sums
 on both sides, a prefixed case, a trailing callback and extra clean
@@ -423,7 +430,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [22407e58](https://github.com/e-wrks/cod/tree/22407e584f7bc22d29af7d8230d37ef523689f36)
+At [45542d7d](https://github.com/e-wrks/cod/tree/45542d7d11bb44cc7a1fbe1228ed477d3fbe42f3)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained

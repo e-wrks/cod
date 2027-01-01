@@ -165,6 +165,10 @@ func middle(unit:const Unit in N, read:const ConcreteRead in N, bytes:const Sour
             assert item.first == first && item.past == semi + 1:ByteLength
             case item.next of { null -> {}; _ -> { assert false } }
             assert item.kind == kind
+            if (kind == (OwnedRegion:StatementKind)) {
+                case item.target of { null -> { assert false }; _ -> {} }
+                case item.borrow of { null -> {}; _ -> { assert false } }
+            }
             if (kind == (PointerBinding:StatementKind) || kind == (FixedPointer:StatementKind)) {
                 case item.target of { null -> { assert false }; _ -> {} }
                 if (named(bytes, first, first + 3:ByteLength, "raw")) {
@@ -233,7 +237,8 @@ func expectation(report:const Diagnostic in N, kind:StatementKind) -> bool ∀[c
     assert kind == (ValueBinding:StatementKind) || kind == (ReferenceBinding:StatementKind) ||
         kind == (FixedValue:StatementKind) || kind == (FixedReference:StatementKind) ||
         kind == (PointerBinding:StatementKind) || kind == (FixedPointer:StatementKind) ||
-        kind == (ViewBinding:StatementKind) || kind == (RegionBinding:StatementKind)
+        kind == (ViewBinding:StatementKind) || kind == (RegionBinding:StatementKind) ||
+        kind == (OwnedRegion:StatementKind)
     return report.expects_only(Label:Expectation, "initializer")
 }
 
@@ -434,6 +439,10 @@ export proc check_initializer() -> void {
     compare("const val count:T <- # 界 = <-:+\r\n  ;", bits, initializer, "<-", "\r\n", true)
     compare("const val count <- 7;", bits, Integer:ExpressionKind, "<-", "\n", false)
     check_slot()
+    val owning <- OwnedRegion:StatementKind
+    compare("own region count:T <- ;", owning, initializer, "<-", "\n", false)
+    compare("own region count:const T <- ;", owning, initializer, "<-", "\r\n", false)
+    compare("own region count:T <- # 界 region = <-:+\r\n  ;", owning, initializer, "<-", "\r\n", true)
     val borrowed <- RegionBinding:StatementKind
     compare("region count = ;", borrowed, initializer, "=", "\n", false)
     compare("region count:const Module in pkg = ;", borrowed, initializer, "=", "\r\n", false)
@@ -530,7 +539,13 @@ proc missing_type(text:const String in T, at:ByteOffset) -> void ∀[const owner
 export proc check_boundaries() -> void {
     boundary("proc a() {}\nregion count:const Module in pkg # =\r\n ;\nproc b() {}", false)
     boundary("proc a() {}\nregion count:T <- ;\nproc b() {}", false)
-    boundary("proc a() {}\nown region count:T <- ;\nproc b() {}", false)
+    boundary("proc a() {}\nown region count <- ;\nproc b() {}", false)
+    boundary("proc a() {}\nown region count: # T\r\n <- ;\nproc b() {}", false)
+    boundary("proc a() {}\nown region count:T # <-\r\n ;\nproc b() {}", false)
+    boundary("proc a() {}\nown region count:T = ;\nproc b() {}", false)
+    boundary("proc a() {}\nown region count:T <-:+ ;\nproc b() {}", false)
+    boundary("proc a() {}\nown handle count:T <- ;\nproc b() {}", false)
+    boundary("proc a() {}\nown exception count:T <- ;\nproc b() {}", false)
     boundary("proc a() {}\nview it:RuneIter[O] = ;\nproc b() {}", false)
     boundary("proc a() {}\nview it:RuneIter[O] :=+ ;\nproc b() {}", false)
     boundary("proc a() {}\nview it:RuneIter[O] # :=\r\n ;\nproc b() {}", false)

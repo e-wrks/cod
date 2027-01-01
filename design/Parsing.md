@@ -678,7 +678,7 @@ and structured expectation together.
 | `const ptr count:T = ;` | `FixedPointer` | `MissingInitializer` | `initializer` | Yes |
 | `view it := ;` or `view it:RuneIter[O] := ;` | `ViewBinding` | `MissingInitializer` | `initializer` | Yes |
 | `region count = ;` or `region count:const Module in pkg = ;` | `RegionBinding` | `MissingInitializer` | `initializer` | Yes |
-| `own region count:T <- ;` | `OwnedRegion` | `MissingInitializer` | `initializer` | No |
+| `own region count:T <- ;` | `OwnedRegion` | `MissingInitializer` | `initializer` | Yes |
 
 For [reference assignment](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#reference-assignment-and-swap),
 the [parser](../compiler/Parser.cod) retains the destination and the
@@ -740,8 +740,15 @@ to the recorded `region`. Match the last token before the missing child to
 the recorded `=`. In `region count:const Module in pkg = ;` the type
 extends through `pkg`. Checking the child's actual containment belongs to
 the compiler. A field declaration and a later write to that field have
-their own syntax. An unfinished `own region` declaration can have the same
-initializer finding but has no borrow sites. It remains outside this path.
+their own syntax.
+
+An [owning region declaration](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Regions.md#migrating-a-dbmr-between-stable-branches)
+can have the same initializer finding. Require the committed `OwnedRegion`
+kind, a written type and no borrow sites. In `own region count:const T <- ;`
+the marker is the complete `<-` token after the type. Neither `=` nor
+`<-:+` can supply it. The formatter preserves the qualifier and leaves
+ownership checks to the compiler. An `own handle` or `own exception`
+declaration remains outside this protection.
 
 For [value transfer](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#symbolic-tokens-and-operations),
 use [value_transfer](../compiler/Spelling.cod) on the entire retained
