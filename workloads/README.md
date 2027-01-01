@@ -313,20 +313,37 @@ alternatives, a sum, a callback and a final adjacent procedure. An
 overlong spelling inside a later callback still gives status 1,
 both input diagnostics, the width location and empty stdout.
 
-**Diagnostic independence is incomplete.** Compare the [two-routine
-input](../design/Parsing.md#format-safe-parts-of-a-damaged-revision)
-through a file and stdin, with LF and CRLF. In one disposable build
-of 0d14924b change the initializer label in `Parser.payload` to
-`binding value`. All four runs still gave status 0 with identical
-stdout and the changed label at `2:18`.
+**Separate diagnosis from layout.** On revisions 99 and 101 the
+[observer](ffe/Blocks.cod) calls `read_revision` and checks both
+replacements before rendering the first read's messages. Follow
+`findings(read)` for the original semicolons at 21 and 121 and the
+new ones at 20 and 109. Check the sections independently.
 
-In another build, leave the `MissingInitializer` construction in
-`missing_expression` and suppress just its diagnostic registration.
-The LF input still has the binding at `[37,55)` and the empty child at
-54. All four runs gave 0 with empty stderr but changed
-`val count   <-   ;` to `val count <-;`. These private builds expose
-the [remaining report dependency](../design/Parsing.md#derive-protection-from-committed-syntax).
-The next comparison must keep eligibility and exact bytes stable too.
+Compare the [two-routine input](../design/Parsing.md#format-safe-parts-of-a-damaged-revision)
+by file and stdin with LF and CRLF. In disposable builds keep
+`Parser.missing_expression`'s child construction unchanged. Change
+the initializer label to `binding value` in one build and omit the
+`MissingInitializer` registration in another. At 0d14924b the latter
+changed `val count   <-   ;` to `val count <-;` despite the same
+`ValueBinding` at `[37,55)` and empty child at 54 with LF.
+
+At [08bd9077](https://github.com/e-wrks/cod/tree/08bd9077da04cb1c45882b97fb8cb87e151a3c9b)
+all four comparisons gave 0 and the normal complete stdout in both
+builds. The first showed the new label at `2:18`. The second had empty
+stderr. The LF result is 107 bytes. The [three-procedure example](ffe/Blocks.cod)
+keeps its 117-byte output with only the assignment diagnostic when
+initializer registration is suppressed.
+
+Repeat with five missing values across a procedure, a module statement
+and nested branches. Vary the order of the adjacent pair, the seven
+assignment and transfer markers, LF or CRLF, zero or 100 spaces at
+the join and file or pipe. Compare with four separate builds. Relabel
+the initializer, suppress its registration, suppress both missing
+value roles, or register each missing expression twice. All 448 pairs
+kept the ordinary build's output on both passes. Another 160 runs
+across all five builds refused additional damage or uncertain joins
+with no stdout. A [callback outside the projection](../design/Parsing.md#derive-protection-from-committed-syntax)
+still needs a report to withhold layout.
 
 On revision 91 the same observer follows `protected_statement(read)`
 after the session ends. Check the detached `initializer` expectation,
@@ -763,6 +780,9 @@ Only the focused examples independently check the resulting syntax.
 The [recursive traversal](../design/Parsing.md#format-by-visiting-the-cst)
 at [0d14924b](https://github.com/e-wrks/cod/tree/0d14924ba2d146983b237fa7c61ab884e865cbaf)
 repeated the focused checks and 184 of 194 with the same ten refusals.
+The statement walk at [08bd9077](https://github.com/e-wrks/cod/tree/08bd9077da04cb1c45882b97fb8cb87e151a3c9b)
+matched those results using the same verified seed. The CLI selected
+99 sources and the observer selected 106.
 
 At [9cd33cae](https://github.com/e-wrks/cod/tree/9cd33cae07557b0d10eca90c841d924dc9f21c21)
 both seed-built commands reached the pending preparation

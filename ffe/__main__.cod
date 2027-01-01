@@ -8,7 +8,7 @@ using "os/file/StandardOutput.cod" write_stdout
 using "compiler/Files.cod" read_bytes
 using "compiler/Spelling.cod" text_bytes
 using "compiler/Concrete.cod" {
-    ConcreteTree, RevisionId, read_concrete, write_position, Occurrence,
+    ConcreteTree, RevisionId, read_revision, render_findings, write_position, Occurrence,
     ProtectedLayout, protected_layout,
     ConcreteRead { Complete, MisplacedItems, Damaged },
 }
@@ -76,7 +76,8 @@ proc present(tree:const ConcreteTree in N, errors:StringBuilder in R) -> Int32
 proc document(source:const SourceBytes in N, input:Input in N)
     -> Int32 throws IOException ∀[owner N] {
     const ref errors = make StringBuilder()
-    const ref read = read_concrete(source, input.revision, errors) where [N -> N]
+    const ref read = read_revision(source, input.revision) where [N -> N]
+    render_findings(read, errors)
     case read of {
         Complete { const ref parsed = tree } -> { return present(parsed, errors) }
         MisplacedItems { const ref parsed = tree } -> { return present(parsed, errors) }

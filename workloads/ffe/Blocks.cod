@@ -4,9 +4,11 @@ default {}
 using "bytes" { ByteOffset, ByteLength, byte_distance, (+), (-) }
 using "cod/operators" (==)
 using "string/Builder.cod" StringBuilder
-using "pcl" { SourceBytes, Expectation, UnexpectedKind, Diagnostic }
+using "std:text-storage" utf8_size
+using "pcl" SourceBytes
 using "compiler/Concrete.cod" {
-    RevisionId, ConcreteRead { Damaged }, PartialTree, read_concrete, replay_bytes, lexical,
+    RevisionId, ConcreteRead { Damaged }, PartialTree, read_concrete, read_revision,
+    render_findings, replay_bytes, lexical,
     Lexical, Piece, PieceRole, TokenKind, ProtectedStatement, protected_statement,
     ProtectedSection, protected_sections, ProtectedLayout, protected_layout, Occurrence, Form,
 }
@@ -15,7 +17,7 @@ using "compiler/Syntax.cod" {
     CallbackLiteral, Transfer,
 }
 using "compiler/Spelling.cod" { text_bytes, named, same, matches }
-using "./Lexical.cod" expect
+using "./Lexical.cod" { expect, check_finding }
 using "ffe/Format.cod" { ProtectedResult { ProtectedOutput, ProtectedWidth }, format_protected }
 
 enum Example:UInt8 {
@@ -284,8 +286,8 @@ func member(ptr cursor:const Statement in N, written:const Lexical in N,
 # Only the final section of a contiguous run can supply a resume.
 func section(ptr head:const ProtectedSection in N, bytes:const SourceBytes in N,
     first:ByteOffset, past:ByteOffset, leading:ByteOffset, semi:ByteOffset,
-    kind:StatementKind, label:const String in T, open:ByteOffset, end:ByteOffset, resumes:bool)
-    -> ptr const ProtectedSection in N ∀[const owner N, const owner T] {
+    kind:StatementKind, open:ByteOffset, end:ByteOffset, resumes:bool)
+    -> ptr const ProtectedSection in N ∀[const owner N] {
     case head of {
         null -> { assert false; return null in N }
         ref current:const ProtectedSection in N -> {
@@ -314,10 +316,6 @@ func section(ptr head:const ProtectedSection in N, bytes:const SourceBytes in N,
             if (kind == (ValueBinding:StatementKind)) {
                 assert kept.missing.kind == (MissingInitializer:ExpressionKind)
             } else { assert kept.missing.kind == (MissingSource:ExpressionKind) }
-            const ref report = kept.finding
-            assert report.offset == semi && report.unexpected_past == kept.statement.past
-            assert report.unexpected == (UnexpectedBytes:UnexpectedKind)
-            assert report.expects_only(Label:Expectation, label)
             return current.next
         }
     }
@@ -354,15 +352,18 @@ func several(read:const ConcreteRead in N, block:const Block in N, written:const
             gap(written, item.past, close, false)
         }
     }
+    check_finding(read, assignment, "assignment source")
+    check_finding(read, semi, "transfer source")
+    check_finding(read, last + 9:ByteLength, "initializer")
     # The first fragment owns the comment and the entire shared gap.
     # The clean statement stays outside both surrounding fragments.
     ptr next:const ProtectedSection in N = section(protected_sections(read), bytes,
         10:ByteOffset, transfer, first, assignment, ReferenceAssignment:StatementKind,
-        "assignment source", block.first, block.past, false)
+        block.first, block.past, false)
     next = section(next, bytes, transfer, good, transfer, semi,
-        ValueTransfer:StatementKind, "transfer source", block.first, block.past, true)
+        ValueTransfer:StatementKind, block.first, block.past, true)
     next = section(next, bytes, good + 19:ByteLength, close, last, last + 9:ByteLength,
-        ValueBinding:StatementKind, "initializer", block.first, block.past, true)
+        ValueBinding:StatementKind, block.first, block.past, true)
     case next of { null -> {}; _ -> { assert false } }
 }
 
@@ -374,7 +375,7 @@ proc sample(text:const String in T, example:Example, comments:bool, offset:ByteO
     if (example == (Several:Example)) {
         case protected_statement(read) of {
             null -> { assert false }
-            ref kept:const ProtectedStatement in here -> { assert kept.finding.offset == offset }
+            ref kept:const ProtectedStatement in here -> { assert kept.missing.first == offset }
         }
     } else {
         case protected_sections(read) of { null -> {}; _ -> { assert false } }
@@ -423,6 +424,7 @@ func interior_sites(read:const ConcreteRead in N, bytes:const SourceBytes in N,
     -> void ∀[const owner N] {
     const ref written = lexical(read)
     assert written.revision == 91:RevisionId
+    check_finding(read, semi, "initializer")
     assert kept.statement.kind == (ValueBinding:StatementKind)
     assert kept.statement.first == semi - 13:ByteLength
     assert kept.statement.past == semi + 1:ByteLength
@@ -430,10 +432,6 @@ func interior_sites(read:const ConcreteRead in N, bytes:const SourceBytes in N,
     assert kept.missing.first == semi && kept.missing.past == semi
     delimiter(written, semi)
     assert named(bytes, semi, kept.statement.past, ";")
-    const ref report = kept.finding
-    assert report.offset == semi && report.unexpected_past == kept.statement.past
-    assert report.unexpected == (UnexpectedBytes:UnexpectedKind)
-    assert report.expects_only(Label:Expectation, "initializer")
     assert kept.following.site.first == following
     assert named(bytes, following, kept.following.site.past, "val")
     case kept.block of {
@@ -523,9 +521,6 @@ func check_copy(section:const ProtectedSection in N, span:const SourceBytes in W
     assert kept.statement.kind == (ValueBinding:StatementKind)
     assert kept.missing.kind == (MissingInitializer:ExpressionKind)
     assert kept.missing.first == semi && kept.missing.past == semi
-    const ref report = kept.finding
-    assert report.offset == semi && report.unexpected_past == semi + 1:ByteLength
-    assert report.expects_only(Label:Expectation, "initializer")
     case section.next of { null -> {}; _ -> { assert false } }
     case section.editable of {
         null -> { assert false }
@@ -713,17 +708,17 @@ func separated_output(read:const ConcreteRead in N, bytes:const SourceBytes in N
                     val middle <- second + 23:ByteLength + gap
                     ptr next:const ProtectedSection in N = section(head, bytes, 10:ByteOffset,
                         second, first, first + 8:ByteLength, ReferenceAssignment:StatementKind,
-                        "assignment source", 9:ByteOffset, end, false)
+                        9:ByteOffset, end, false)
                     next = section(next, bytes, second, middle, second, second + 22:ByteLength,
-                        ValueTransfer:StatementKind, "transfer source", 9:ByteOffset, end, true)
+                        ValueTransfer:StatementKind, 9:ByteOffset, end, true)
                     val start <- edge + gap
                     val past <- end - 1:ByteLength
                     if (pair) { past <- start + 10:ByteLength + gap }
                     next = section(next, bytes, edge, past, start, start + 9:ByteLength,
-                        ValueBinding:StatementKind, "initializer", 9:ByteOffset, end, !pair)
+                        ValueBinding:StatementKind, 9:ByteOffset, end, !pair)
                     if (pair) {
                         next = section(next, bytes, past, end - 1:ByteLength, past,
-                            past + 9:ByteLength, ValueTransfer:StatementKind, "transfer source",
+                            past + 9:ByteLength, ValueTransfer:StatementKind,
                             9:ByteOffset, end, true)
                     }
                     case next of { null -> {}; _ -> { assert false } }
@@ -815,11 +810,11 @@ func run_sites(first:const ProtectedSection in N, bytes:const SourceBytes in N,
     val third <- edge + 55:ByteLength
     ptr next:const ProtectedSection in N = section(first, bytes, edge, second,
         edge + 4:ByteLength, edge + 12:ByteLength, ReferenceAssignment:StatementKind,
-        "assignment source", open, end, false)
+        open, end, false)
     next = section(next, bytes, second, third, second, edge + 49:ByteLength,
-        ValueTransfer:StatementKind, "transfer source", open, end, false)
+        ValueTransfer:StatementKind, open, end, false)
     next = section(next, bytes, third, resume, third, edge + 64:ByteLength,
-        ValueBinding:StatementKind, "initializer", open, end, true)
+        ValueBinding:StatementKind, open, end, true)
     case next of { null -> {}; _ -> { assert false } }
 }
 
@@ -964,7 +959,7 @@ proc separate_procedures() -> void {
     const ref text = make String(source)
     const ref bytes = text_bytes(text) where [here -> W]
     const ref errors = make StringBuilder()
-    const ref read = read_concrete(bytes, 99:RevisionId, errors)
+    const ref read = read_revision(bytes, 99:RevisionId)
     const ref copy = replay_bytes(read) where [here -> R]
     assert same(bytes, copy)
     const ref written = lexical(read)
@@ -985,24 +980,30 @@ proc separate_procedures() -> void {
     }
     ptr next:const ProtectedSection in here = section(protected_sections(read), copy,
         11:ByteOffset, 27:ByteOffset, 12:ByteOffset, 21:ByteOffset, ValueBinding:StatementKind,
-        "initializer", 10:ByteOffset, 48:ByteOffset, true)
+        10:ByteOffset, 48:ByteOffset, true)
     next = section(next, copy, 112:ByteOffset, 127:ByteOffset, 113:ByteOffset, 121:ByteOffset,
-        ReferenceAssignment:StatementKind, "assignment source",
-        91:ByteOffset, 128:ByteOffset, true)
+        ReferenceAssignment:StatementKind, 91:ByteOffset, 128:ByteOffset, true)
     case next of { null -> {}; _ -> { assert false } }
     const ref once = protected_bytes(read, 99:RevisionId)
-    const ref revised = read_concrete(once, 101:RevisionId, errors)
+    const ref revised = read_revision(once, 101:RevisionId)
     next = section(protected_sections(revised), once, 10:ByteOffset, 26:ByteOffset,
-        11:ByteOffset, 20:ByteOffset, ValueBinding:StatementKind, "initializer",
-        9:ByteOffset, 42:ByteOffset, true)
+        11:ByteOffset, 20:ByteOffset, ValueBinding:StatementKind, 9:ByteOffset, 42:ByteOffset, true)
     next = section(next, once, 100:ByteOffset, 115:ByteOffset, 101:ByteOffset, 109:ByteOffset,
-        ReferenceAssignment:StatementKind, "assignment source",
-        80:ByteOffset, 116:ByteOffset, true)
+        ReferenceAssignment:StatementKind, 80:ByteOffset, 116:ByteOffset, true)
     case next of { null -> {}; _ -> { assert false } }
     const ref twice = protected_bytes(revised, 101:RevisionId)
     assert same(once, twice)
     const ref again = protected_bytes(read, 99:RevisionId)
     assert same(again, once)
+    # Consume the original messages only after both layouts and the
+    # independent second read. Locations must still refer to the input.
+    check_finding(read, 21:ByteOffset, "initializer")
+    check_finding(read, 121:ByteOffset, "assignment source")
+    check_finding(revised, 20:ByteOffset, "initializer")
+    check_finding(revised, 109:ByteOffset, "assignment source")
+    render_findings(read, errors)
+    const ref messages = make String(errors)
+    assert utf8_size(messages) != 0
 }
 
 # The first two statements share a gap. At the next procedure the
@@ -1017,11 +1018,11 @@ proc adjacent_procedures() -> void {
     assert same(bytes, copy)
     ptr next:const ProtectedSection in here = section(protected_sections(read), copy,
         10:ByteOffset, 24:ByteOffset, 12:ByteOffset, 21:ByteOffset, ValueBinding:StatementKind,
-        "initializer", 9:ByteOffset, 36:ByteOffset, false)
+        9:ByteOffset, 36:ByteOffset, false)
     next = section(next, copy, 24:ByteOffset, 35:ByteOffset, 24:ByteOffset, 32:ByteOffset,
-        ReferenceAssignment:StatementKind, "assignment source", 9:ByteOffset, 36:ByteOffset, true)
+        ReferenceAssignment:StatementKind, 9:ByteOffset, 36:ByteOffset, true)
     next = section(next, copy, 48:ByteOffset, 62:ByteOffset, 50:ByteOffset, 59:ByteOffset,
-        ValueBinding:StatementKind, "initializer", 47:ByteOffset, 63:ByteOffset, true)
+        ValueBinding:StatementKind, 47:ByteOffset, 63:ByteOffset, true)
     case next of { null -> {}; _ -> { assert false } }
     const ref once = protected_bytes(read, 100:RevisionId)
     const ref revised = read_concrete(once, 102:RevisionId, errors)
