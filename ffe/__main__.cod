@@ -1,6 +1,8 @@
 using "cod/operators" (==)
 using "os" { argv, exit }
 using "std:exceptions" IOException
+using "std:text-storage" { utf8_size, utf8_byte }
+using "os/file/StandardInput.cod" read_stdin
 using "os/file/StandardError.cod" { with_stderr, send }
 using "os/file/StandardOutput.cod" write_stdout
 using "compiler/Files.cod" read_bytes
@@ -101,6 +103,10 @@ proc document(source:const SourceBytes in N, input:Input in N)
 
 proc run(path:const String in T, input:Input in N) -> Int32 ∀[const owner T, owner N] {
     try {
+        if (utf8_size(path) == 1 && utf8_byte(path, 0) == 45) {
+            const ref source = read_stdin() where [N -> B]
+            return document(source, input)
+        }
         ptr loaded:const SourceBytes in N = read_bytes(path) where [N -> N]
         case loaded of {
             null -> { return io_failure("ffe: file not found\n") }
@@ -117,4 +123,4 @@ proc command(path:const String in T) -> Int32 ∀[const owner T] {
 }
 
 if (argv.size == 2) { exit(command(argv[1])) }
-exit(report("usage: ffe FILE\n"))
+exit(report("usage: ffe FILE | ffe -\n"))

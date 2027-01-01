@@ -15,6 +15,7 @@ def build(seed, work, entry="ffe/__main__.cod"):
     program = work / "ffe"
     subprocess.run([seed, "cpp", ROOT, entry, tree], env={}, check=True)
     link_posix(tree, program, "-O0", ("bundled/os/file/InputPosix.c",
+                                      "bundled/os/file/StandardInputPosix.c",
                                       "bundled/os/file/StandardErrorPosix.c",
                                       "bundled/os/file/StandardOutputPosix.c"))
     return program

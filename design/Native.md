@@ -30,6 +30,23 @@ inputs with Haskell host I/O. Production uses the bundled file API.
 
 In the [production I/O plan](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionFileIO.md), the same CSV arrives through a file or a pipe. Selecting B writes `{"id":"B","value":21}` to stdout. Keep progress output separate. Borrow host streams, preserve raw bytes and keep decoding independent of result ownership.
 
+For [`ffe -`](Parsing.md#deliver-a-formatted-document), the host lends
+standard input exclusively through EOF. The [POSIX provider](../bundled/os/file/StandardInputPosix.c)
+fills each writable loan, retries interrupted reads and checks the total
+byte count before extending it. A short positive read leaves the loan
+open for another read. EOF can follow an exactly full chunk. Only the
+counts survive the call. Cleanup releases the wrapper and leaves the
+descriptor and its flags alone, including on failure.
+
+The [CoD reader](../bundled/os/file/StandardInput.cod) holds 16 KiB
+chunks in a private 64-bit region. This avoids the default lexical
+owner’s 2³²-byte limit on the chunks, links and final EOF buffer. See
+CoD v0.13.1 [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Regions.md#graph-edges-and-backing-movement).
+Only after EOF does it allocate the exact result in the caller’s owner.
+A second pass copies each chunk to its recorded byte offset, so the
+result never needs to grow. The temporary region retires on return
+or failure. A read error cannot publish a partial revision.
+
 A mapped reader requires the opened file object to remain stable. Take no file locks. A sequential writer exposes late failures. A file builder can fill a header after writing the rows. End writable loans before installation and preserve the destination on abandonment. Reopen the export to check its row count and B's value.
 
 Use checked [`IOException`](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/BuiltinModules.md#standard-exceptions-and-output) for host I/O failures in concrete file operations. A CSV exporter can handle a failed write, flush or explicit completion in one place. A buffered write may succeed before completion fails. Keep the existing [`Utf8StreamOut.writeUtf8` contract](https://github.com/e-wrks/cod-lang/blob/v0.8.4/spec/libraries/String.md#building-and-rendering) when rendering through a stream. It has no checked departure and uses `Utf8WriteError` for terminal write failure.

@@ -50,7 +50,7 @@ comment. Exact reconstruction keeps both kinds.
 `reconstruct` emits those spans in tree order. The [layout operation](../ffe/Format.cod)
 receives just the tree. It obtains spellings and locations through tree
 operations. The parse run can retire before either operation. The
-[file command and in-memory formatter](#format-safe-parts-of-a-damaged-revision)
+[command and in-memory formatter](#format-safe-parts-of-a-damaged-revision)
 can format around multiple missing initializers, assignment sources
 and transfer sources in bounded module statements. It can also format
 around [adjacent or separated statements in one procedure group](#observe-a-missing-initializer-inside-a-routine).
@@ -122,7 +122,13 @@ and [bundled I/O](../bundled/os/file/StandardWrite.h). CoD v0.13.1
 [standard exceptions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/BuiltinModules.md#standard-exceptions-and-output)
 define the checked `IOException` used at that boundary.
 
-**Delivery today.** The [file command](../ffe/__main__.cod) uses
+**Delivery today.** The [command](../ffe/__main__.cod) passes bytes from a regular file
+or the complete result of [`read_stdin`](../bundled/os/file/StandardInput.cod)
+to the same `document` operation. A lone `-` selects stdin. Use `./-` to
+open a file of that name. The [stream reader](Native.md#file-pipe-or-table-export)
+needs neither a size nor a seek.
+
+The command uses
 `protected_layout(read)` on damage. Only a complete `ProtectedOutput`
 can reach stdout on this path. A width refusal reports the original
 occurrence alongside the input findings. No layout means no replacement.
@@ -132,8 +138,7 @@ command can deliver it as a replacement too. A mixed failure withholds it.
 
 Finish the diagnostic write before sending either result. A missing
 requested file, an input exception or a failed write takes status 74.
-See the [command checks](../workloads/README.md#format-a-file). The file
-command still treats `-` as a path. Standard input follows separately.
+See the [command checks](../workloads/README.md#format-a-file).
 Defer `--check` and any corresponding status convention until a CI caller
 needs it. Neither compiler entry depends on this work.
 

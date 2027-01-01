@@ -1,0 +1,71 @@
+"""Read a borrowed standard input stream through EOF without decoding it."""
+default {}
+
+using "std:exceptions" IOException
+using "cod/operators" (==)
+using "bytes" { ByteOffset, ByteLength, byte_distance, (+) }
+using "./Storage.cod" FileBytes
+
+handle type StandardInput
+func "C" StandardInput() throws IOException;
+proc "C" stdin_fill(handle stream:StandardInput in S, bytes:FileBytes in D)
+    -> void throws IOException ∀[const owner S, const owner D];
+proc "C" stdin_count(handle stream:StandardInput in S)
+    -> UInt64 throws IOException ∀[const owner S];
+
+data Part { first:ByteOffset, const ref bytes:const FileBytes, ptr prior:const Part }
+
+data Parts { total:ByteOffset, ptr tail:const Part }
+
+region Chunks { ref parts:Parts }
+
+func new_chunks(width:UInt64) -> own region :Chunks {
+    return make region(width -> ptr_bits) {
+        parts = make Parts { total <- 0:ByteOffset; tail = null }
+    }
+}
+
+# The host keeps the descriptor stable and exclusive. The provider
+# fills a chunk or reaches EOF, checking the cumulative size before
+# returning its count. An exact multiple requires one more read.
+proc collect(parts:Parts in P) -> void throws IOException ∀[owner P] {
+    own handle stream:StandardInput <- make own handle StandardInput()
+    val more <- true
+    while (more) {
+        const ref bytes = make FileBytes(16384:ByteOffset, 0) in P
+        stdin_fill(stream, bytes)
+        val count <- stdin_count(stream):ByteLength
+        if (count != 0:ByteLength) {
+            parts.tail = make Part in P { first <- parts.total; bytes = bytes; prior = parts.tail }
+            parts.total <- parts.total + count
+        }
+        more <- count == bytes.byte_length
+    }
+}
+
+proc copy_parts(parts:const Parts in P, result:FileBytes in B) -> void ∀[const owner P, owner B] {
+    val past <- parts.total
+    ptr tail:const Part in P = parts.tail
+    while (true) {
+        case tail of {
+            null -> { return }
+            ref part:const Part in P -> {
+                for (i in 0:ByteLength .. byte_distance(part.first, past)) {
+                    result[part.first + i] <- part.bytes[0:ByteOffset + i]
+                }
+                past <- part.first
+                tail = part.prior
+            }
+        }
+    }
+}
+
+export proc read_stdin() -> ref const FileBytes in B throws IOException ∀[owner B] {
+    own region chunks:Chunks <- new_chunks(64)
+    const ref parts = chunks.parts
+    collect(parts)
+    # Publish one exact array only after EOF. All chunks stay local.
+    const ref result = make FileBytes(parts.total, 0) in B
+    copy_parts(parts, result)
+    return result
+}
