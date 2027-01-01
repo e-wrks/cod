@@ -13,6 +13,41 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the enclosing round list
+
+At [1dfe5fda](https://github.com/e-wrks/cod/tree/1dfe5fda243cb4bc3547a9cd3e3dc189dc86c032),
+the two rules in [value_brackets](Parser.cod#L319) read the same local
+`item`. The element passes the selected Edge to its expression. The
+closing test uses it to decide whether a parenthesis belongs to an
+outer call. In `f(x[y[界) ;`, both bracket lists register a missing
+`]` at [9,10). The call consumes the parenthesis and ends at byte 10.
+In `f(x[y[界]]) ;` it ends at 12 with no findings.
+
+[Select the live slot](checking/Locals.cod#L112) by the supplying
+activation and declaration. Preserve the enum domain at the
+[ordinary argument](checking/Locals.cod#L265) and use the same
+[slot position](GroupCalls.cod#L91) on receipt. The explicit discard
+of [bracket_suffix](Parser.cod#L682) still runs the [selected call](checking/Sequence.cod#L228)
+through [pair delivery](Values.cod#L3387), including append on success
+and propagation of a failed reservation or rejection. See CoD v0.13.1
+[direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context).
+
+The [earlier observer](#report-gaps-on-the-owning-suffix) now keeps
+the full postfix dispatch. The 128-source build passed 27,976 comparisons
+at packaged `-O0` and `-O2` across both matching layouts. They included
+nested brackets and calls, moving growth and each failed reservation.
+Controls changed the live edge after the element, selected another
+local for the element alone or failed before append or after discard.
+The shortened primary, payload and declaration path remain. Restoring
+the clause or all attachments withheld output. Intact collect still
+withheld output.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `f641a579` and cod `8422842b` at packaged `-O2`. Both read
+137 sources including 24 pcl through EOF, 2,276,019 and 2,276,001 bytes
+respectively, then stopped at preparation with status 1.
+
 ### Report gaps on the owning suffix
 
 At [a1837a9f](https://github.com/e-wrks/cod/tree/a1837a9fbc26a4eb0bf663a57d8c8c3fc6f01804),

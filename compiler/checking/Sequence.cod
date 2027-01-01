@@ -247,6 +247,7 @@ func effect(ctx:Context in N, check:Checking in N, names:const EntryNames in N, 
                     return case result of {
                         VoidType -> true
                         BoolType -> expr is not item.value
+                        ProductType -> expr is not item.value
                         BottomType -> case item.next of { null -> true; _ -> false }
                         _ -> false
                     }
