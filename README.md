@@ -10,10 +10,10 @@ None.
 
 - **In progress** `ffe` — [Format argument contracts](design/Parsing.md#format-an-argument-contract) on callbacks in direct `init` expressions and [projected calls](design/Parsing.md#format-one-revision). Next check initializations inside call arguments.
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Keep the [saved failure](bundled/pcl/Choice.cod#L294-L310) available when the right alternative leaves its caller. Check the [supplier assignments](bundled/pcl/Parsing.cod#L106-L114) separately.
+- **In progress** `prod-compiler` — Keep the [selected failure and recovery cursor](bundled/pcl/Choice.cod#L321-L356) together when both alternatives fail. The supplied assignments remain open.
 - **Planned** `prod-compiler` — [Highlight damaged revisions](design/Parsing.md#highlight-a-damaged-revision). First retain written occurrences through damage, then refine them with [source-module facts](design/CompilerState.md#display-the-source-modules-answer).
+- **Delivered** `prod-compiler` — [Keep the choice snapshot through cleanup](compiler/Inventory.md#keep-the-choice-snapshot-through-cleanup). A delayed report can read the earlier diagnostic after the right parser grows its storage.
 - **Delivered** `prod-compiler` — [Restore the choice checkpoint](compiler/Inventory.md#restore-the-choice-checkpoint). A retry sees the saved history and continuation after a diagnostic allocation moves storage.
-- **Delivered** `prod-compiler` — [Specialize the local choice pointer](compiler/Inventory.md#specialize-the-local-choice-pointer). Two calls share one declaration and keep distinct result types.
 
 ### Proof
 
@@ -27,7 +27,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [2499dc13](compiler/Inventory.md#restore-the-choice-checkpoint) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [e8e8bbd8](compiler/Inventory.md#keep-the-choice-snapshot-through-cleanup) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Format For Ever](design/Parsing.md#format-one-revision) | [At a50b6a59](workloads/README.md#format-a-file) direct initializations kept their own callbacks and a following call stayed adjacent. 181 of 191 sources formatted twice identically. | Complete canonical layout. Ten sources contain overlong spellings. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |

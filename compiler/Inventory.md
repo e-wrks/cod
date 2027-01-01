@@ -13,6 +13,53 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the choice snapshot through cleanup
+
+After saving the left diagnostic, [choose](../bundled/pcl/Choice.cod#L290-L314)
+can leave through the right parser or continue through failure
+selection. Save the outward mode at entry to the right arm. Check
+[delivery](../bundled/pcl/Choice.cod#L359-L366) and the live outcome
+at choice exit. Running that group as soon as the right parser
+finishes could precede the normal suffix. See CoD v0.13.1
+[Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+
+A failure before snapshot acquisition can reach the same drain.
+The result of the acquisition is unavailable on that path. For a
+[direct argument](Values.cod#L2165-L2223) from an earlier fixed call
+result, reuse the supplier's controller and offset representation.
+The single registration belongs to an ordinary function with no
+incoming group environment. [Reserve the slots](ValueEmission.cod#L1406-L1418)
+on entry, [fill them](ValueEmission.cod#L1108-L1116) before arming,
+and [test and disarm](ValueEmission.cod#L1345-L1356) before invoking
+the group. Mutable slots stay live. No general deferred exception
+handling or repeated registration follows from this case.
+
+At [e8e8bbd8](https://github.com/e-wrks/cod/commit/e8e8bbd83fcdfd31eaf440a184a88064277d297c)
+a private 128-source observer (`f5d39dc9`) retained the ordinary
+false flags in two controls (`da383218`, `ceaedaa1`). Short parsers
+called ordered_choice. One cut ended after right, the other after
+remember_entry before final selection. Eight private outward
+variants exercised delivery, a changed mode, a cleared earlier
+pointer, an early return and two saved diagnostics in both orders.
+The ten modules passed 61,200 comparisons at packaged `-O0` and
+`-O2`, both widths, including relocation and every failed reserve.
+A private rebind of earlier from session.retry after right still
+withheld output.
+
+Separately, seed clients of the original and revised ordered_result
+and Parsing.choose returned 85 at both levels and widths. They
+covered normal and outward completion, absent delivery, consumption,
+first success and retry. Production execution of the generic
+assignments and final failure selection remains open.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+built cfe `d0ada06a` and cod `8e25a0d1` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF (2,373,118
+and 2,373,100 bytes), returned 1 pending preparation and produced no
+successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths.
+
+
 ### Restore the choice checkpoint
 
 [Choice](../bundled/pcl/Choice.cod#L272-L301) saves the history and
