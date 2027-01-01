@@ -34,7 +34,7 @@ using "./Syntax.cod" {
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, SliceField, SlicePattern, PatternStep, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, UnitDeclaration, TypeDeclaration, TypeForm, Variant, PositionalField, Member, RawMode, FieldMode }
 using "./Spelling.cod" { step_marker, swap_operator, same_word, named, starts_with, indexed_family }
-using "./Grouping.cod" { Chain, Edge, Arguments, leaf, prepend_write, append_operator, set_operand, last_operand, append_postfix, statement_suffix, grouped, operator_name, projection, array_value }
+using "./Grouping.cod" { Chain, Edge, Arguments, leaf, prepend_write, append_operator, set_operand, last_operand, append_postfix, append_brackets, statement_suffix, grouped, operator_name, projection, array_value }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 
 # Only drafts containing a misplaced item need a link for the local check.
@@ -695,7 +695,7 @@ proc bracket_suffix(chain:Chain in N, host:Edge, draft:Draft in N, view r:Reader
     val first <- r.token.first
     const ref args = make Arguments in N { label = null; first = null; last = null; clause = null; trailing = null; access = null }
     val close <- value_brackets(chain.edge, host, args, draft, r)
-    append_postfix(chain, Brackets:ExpressionKind, first, close.past, args)
+    append_brackets(chain, first, close, args)
     return close
 }
 

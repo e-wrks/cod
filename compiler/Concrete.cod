@@ -27,7 +27,7 @@ using "./Syntax.cod" {
     Unit, Request, Statement, CallbackLiteral, Argument, CallClause,
     TypeDeclaration, Variant,
 }
-using "./Grouping.cod" { Chain, Arguments, visit_calls }
+using "./Grouping.cod" { Chain, Arguments, visit_suffixes }
 
 export TokenKind
 export Piece
@@ -48,7 +48,7 @@ export data Lexical { revision:RevisionId, ptr first:const Piece }
 data Snapshot {
     const ref lexical:const Lexical,
     const ref bytes:const SourceBytes, const ref lines:const SourceLines,
-    ptr chains:const Chain,
+    ptr chains:const Chain, ptr brackets:const BracketSite,
 }
 
 # Count Unicode scalars on each physical line, including lines inside a literal.
@@ -105,6 +105,12 @@ export data CallSite {
 
 data Calls { ptr first:const CallSite }
 
+# Only postfix brackets on committed chains. The opening identifies
+# the list even when two missing closes share a single byte offset.
+export data BracketSite {
+    opening:ByteOffset, const ref close:const ByteSpan, ptr next:const BracketSite,
+}
+
 # RevisionId identifies text. A dependency edit can invalidate highlighting
 # without changing it. Check both versions before publishing display data.
 # Keep display records in the CST owner, with no links into a world's local IR.
@@ -138,6 +144,11 @@ func snapshot_of(read:const ConcreteRead in N) -> ref const Snapshot in N ∀[co
 export func lexical(read:const ConcreteRead in N) -> ref const Lexical in N ∀[const owner N] {
     const ref snapshot = snapshot_of(read)
     return snapshot.lexical
+}
+
+export func brackets(read:const ConcreteRead in N) -> ptr const BracketSite in N ∀[const owner N] {
+    const ref snapshot = snapshot_of(read)
+    return snapshot.brackets
 }
 
 # Walk the partition even when recovery stopped before EOF. A UTF-8
@@ -474,7 +485,7 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
     }
     const ref snapshot = make Snapshot in N {
         lexical = written
-        bytes = source; lines = lines; chains = null
+        bytes = source; lines = lines; chains = null; brackets = null
     }
     const ref parts = make Parts(source.size, Ordinary:CasePart) in N
     const ref boundaries = make Boundaries(source.size, 0) in N
@@ -485,9 +496,14 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
     const ref contracts = make ContractParts(source.size, Ordinary:ContractPart) in N
     const ref reports = read_syntax(unit, snapshot, cases, parts, boundaries, kept,
         contracts, run.session, run.issue)
-    # Retain committed calls on damaged reads too. Layout joins them by position later.
+    # Only returned chains can publish a site. A failed draft or factory
+    # probe cannot add a bracket even if it found a closing delimiter.
     const ref calls = make Calls in N { first = null }
-    visit_calls((args, past) => { remember(calls, args, past) }, snapshot.chains)
+    visit_suffixes((args, past) => { remember(calls, args, past) }, (opening, close) => {
+        snapshot.brackets = make BracketSite in N {
+            opening <- opening; close = close; next = snapshot.brackets
+        }
+    }, snapshot.chains)
     if (reports.size != 0) {
         reports.visit() (issue) => {
             val rendered <- render_diagnostic(errors, issue, source, lines)
