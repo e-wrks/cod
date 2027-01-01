@@ -13,6 +13,61 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Reuse checks within one installation
+
+Checking both [case items](Parser.cod#L2765-L2766) expands two paths
+through the same grammar. In a private build with the proposed
+[generator assignment](Parser.cod#L3314) enabled, the combined primary
+and statement comparison stopped during checking. At that point
+771,357 visits had reached 320 distinct bodies, at most 63 deep.
+The intact commands also grew during checking. We stopped concurrent
+runs. The private address-space allowance was 7,400,000 KiB.
+
+At [ea11e49b](https://github.com/e-wrks/cod/commit/ea11e49b2efba76b5161996ffa0e305ab1f75789)
+the [completed checks](checking/Bodies.cod#L1066) include ordinary
+procedures and [member calls](checking/Bodies.cod#L234). Keep the
+selected body, header, member and input forms together. A parent
+needs [positive evidence](checking/Bodies.cod#L1091) that its member
+calls completed. The receiver still comes first on each call. A new
+[installation](checking/Bodies.cod#L393) separates its children's
+checks so that a previously selected rejection destination remains
+valid. The caller still joins that effect at every use.
+
+For two [void calls in the same parent](checking/Bodies.cod#L1156),
+the path to each active ancestor is identical. The first visit has
+already joined that path. Header copies must agree under the recursive
+call checks, including the domains, owner sites, grants and access.
+Both mechanisms exclude supplied inputs, lexical views and returned
+loans. See CoD v0.13.1 [callable selection and storage](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#callable-selection-and-storage)
+and [bottom-returning here symbols](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#bottom-returning-here-symbols).
+
+In private 128-source comparisons the earlier and new LLVM text
+matched. Packaged `-O0` and `-O2` covered matching 32- and 64-bit
+layouts, moving backing and each failed reservation.
+
+- 5,760 checks moved two cursors and recorded different UTF-8 messages
+  on distinct or shared diagnostics, then exchanged the receivers.
+- 4,096 checks included `A -> a; x; B -> b`. The misplaced statement
+  prevents B from inheriting the earlier terminator as its prefix.
+- 4,992 checks took one or two [child](../bundled/pcl/Parsing.cod#L85)
+  calls, with and without restarting the outcome between calls.
+  A failed diagnostic reservation bypassed delivery. A separate
+  nested `item` inside the statement stayed pending at 203 on both
+  builds.
+
+With the experimental assignment restored, the combined check
+finished in 555,934 visits to 334 bodies and reached preparation
+before stopping at 203. Intact collection stopped at 184 after
+556,442 visits. Guarded cfe reached the ordinary pending diagnostic,
+using 3,790,808 KiB peak resident memory. These are observations of
+the combined sources. The assignment is separate work.
+
+On the checking change alone the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `ebfb2711` and cod `ed378ccf` at packaged `-O2`. Each
+read 137 sources including 24 pcl files through EOF, 2,321,130 and
+2,321,112 bytes respectively. Both stopped at preparation with
+status 1. There is no successor yet.
+
 ### Search only reusable functions
 
 The [throw reader](#report-gaps-in-their-own-argument-list) with
