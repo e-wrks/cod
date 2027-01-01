@@ -158,7 +158,8 @@ func declaration_site(read:const ConcreteRead in N, item:const Statement in N,
 
 func check_item(ptr statements:const Statement in N, read:const ConcreteRead in N,
     bytes:const SourceBytes in N, first:ByteOffset, semi:ByteOffset, kind:StatementKind,
-    expected:ExpressionKind, marker:const String in T) -> void ∀[const owner N, const owner T] {
+    expected:ExpressionKind, marker:const String in T, destination:const String in D)
+    -> void ∀[const owner N, const owner T, const owner D] {
     case statements of {
         null -> { assert false }
         ref item:const Statement in N -> {
@@ -186,9 +187,12 @@ func check_item(ptr statements:const Statement in N, read:const ConcreteRead in 
                     null -> { assert false }
                     ref write:const Transfer in N -> {
                         const ref dest = write.destination
-                        assert dest.first == first && named(bytes, dest.first, dest.past, "count")
-                        assert write.marker.first == first + 6:ByteLength
+                        assert dest.first == first
+                        assert named(bytes, dest.first, dest.past, destination)
+                        assert write.marker.first == dest.past + 1:ByteLength
                         assert named(bytes, write.marker.first, write.marker.past, marker)
+                        expect(lexical(read), Token:PieceRole, Symbolic:TokenKind,
+                            write.marker.first, write.marker.past)
                     }
                 }
             } else {
@@ -301,7 +305,8 @@ proc reparse(read:const ConcreteRead in N, input:const SourceBytes in N,
         Damaged { const ref parsed = partial } -> {
             assert parsed.revision == 63:RevisionId
             neighbors(parsed.syntax, right, once, 35:ByteOffset, 35:ByteLength)
-            check_item(parsed.syntax.statements, next, once, start, gap, kind, expected, marker)
+            check_item(parsed.syntax.statements, next, once, start, gap, kind,
+                expected, marker, "count")
         }
         _ -> { assert false }
     }
@@ -348,12 +353,14 @@ proc compare(line:const String in L, kind:StatementKind, expected:ExpressionKind
         Damaged { const ref parsed = partial } -> {
             assert missing
             neighbors(parsed.syntax, later, input, 36:ByteOffset, 39:ByteLength)
-            check_item(parsed.syntax.statements, read, input, first, semi, kind, expected, marker)
+            check_item(parsed.syntax.statements, read, input, first, semi, kind,
+                expected, marker, "count")
         }
         Complete { const ref parsed = tree } -> {
             assert !missing
             neighbors(parsed.syntax, later, input, 36:ByteOffset, 39:ByteLength)
-            check_item(parsed.syntax.statements, read, input, first, semi, kind, expected, marker)
+            check_item(parsed.syntax.statements, read, input, first, semi, kind,
+                expected, marker, "count")
         }
         MisplacedItems {} -> { assert false }
     }
@@ -381,6 +388,7 @@ proc check_transfer(marker:const String in T) -> void ∀[const owner T] {
     source.append(" # 界 = <-:%\r\n  ;")
     const ref line = make String(source)
     compare(line, ValueTransfer:StatementKind, MissingSource:ExpressionKind, marker, "\r\n", true)
+    local_statement(line, ValueTransfer:StatementKind, "count", marker, "count")
 }
 
 # A typed declaration can omit initialization altogether. An equals
@@ -428,11 +436,12 @@ proc check_slot() -> void {
     assert named(formatted, 0:ByteOffset, formatted.size, "ref count:T;\n")
 }
 
-# A local declaration uses the same typed marker checks as a module
-# statement. Its leading occurrence includes any written slot qualifier.
+# Reuse the module checks. The first word can be a slot qualifier
+# or just the first part of a field or indexed destination.
 func local_sites(read:const ConcreteRead in N, input:const SourceBytes in N, first:ByteOffset,
-    semi:ByteOffset, kind:StatementKind, lead:const String in L, marker:const String in T)
-    -> void ∀[const owner N, const owner L, const owner T] {
+    semi:ByteOffset, kind:StatementKind, lead:const String in L, marker:const String in T,
+    destination:const String in D)
+    -> void ∀[const owner N, const owner L, const owner T, const owner D] {
     case read of { Damaged {} -> {}; _ -> { assert false } }
     case protected_statement(read) of {
         null -> { assert false }
@@ -446,17 +455,22 @@ func local_sites(read:const ConcreteRead in N, input:const SourceBytes in N, fir
             case kept.block of {
                 null -> { assert false }
                 ref block:const Block in N -> {
-                    check_item(block.body, read, input, first, semi, kind,
-                        MissingInitializer:ExpressionKind, marker)
+                    val role <- case kind of {
+                        ReferenceAssignment -> MissingSource:ExpressionKind
+                        ValueTransfer -> MissingSource:ExpressionKind
+                        _ -> MissingInitializer:ExpressionKind
+                    }
+                    check_item(block.body, read, input, first, semi, kind, role,
+                        marker, destination)
                 }
             }
         }
     }
 }
 
-proc local_declaration(line:const String in S, kind:StatementKind,
-    lead:const String in L, marker:const String in T)
-    -> void ∀[const owner S, const owner L, const owner T] {
+proc local_statement(line:const String in S, kind:StatementKind,
+    lead:const String in L, marker:const String in T, destination:const String in D)
+    -> void ∀[const owner S, const owner L, const owner T, const owner D] {
     const ref source = make StringBuilder()
     const ref expected = make StringBuilder()
     source.append("proc   f( )  {\r\n  ")
@@ -472,17 +486,31 @@ proc local_declaration(line:const String in S, kind:StatementKind,
     const ref errors = make StringBuilder()
     const ref read = read_concrete(input, 94:RevisionId, errors)
     val semi <- 17:ByteOffset + utf8_size(line):ByteLength
-    local_sites(read, input, 18:ByteOffset, semi, kind, lead, marker)
+    local_sites(read, input, 18:ByteOffset, semi, kind, lead, marker, destination)
     const ref once = render(read, 94:RevisionId, semi)
     assert same(once, wanted)
     const ref next = read_concrete(once, 95:RevisionId, errors)
     val shifted <- semi - 4:ByteLength
-    local_sites(next, once, 14:ByteOffset, shifted, kind, lead, marker)
+    local_sites(next, once, 14:ByteOffset, shifted, kind, lead, marker, destination)
     const ref twice = render(next, 95:RevisionId, shifted)
     assert same(once, twice)
 }
 
+proc local_declaration(line:const String in S, kind:StatementKind,
+    lead:const String in L, marker:const String in T)
+    -> void ∀[const owner S, const owner L, const owner T] {
+    local_statement(line, kind, lead, marker, "")
+}
+
 export proc check_initializer() -> void {
+    val assign <- ReferenceAssignment:StatementKind
+    val transfer <- ValueTransfer:StatementKind
+    local_statement("count = ;", assign, "count", "=", "count")
+    local_statement("parent.tree = # <-:+ 界\r\n  ;", assign, "parent", "=", "parent.tree")
+    local_statement("items[名].value = ;", assign, "items", "=", "items[名].value")
+    local_statement("count <- ;", transfer, "count", "<-", "count")
+    local_statement("parent.tree <-:+ ;", transfer, "parent", "<-:+", "parent.tree")
+    local_statement("items[名].value <-:% ;", transfer, "items", "<-:%", "items[名].value")
     local_declaration("const val count:T <- # 界 = <-:+\r\n ;",
         FixedValue:StatementKind, "const", "<-")
     local_declaration("ref count = ;", ReferenceBinding:StatementKind, "ref", "=")
@@ -647,9 +675,9 @@ export proc check_boundaries() -> void {
     boundary("proc f() {\nown region count:T # <-\r\n ;\n}", false)
     boundary("proc f() {\nconst val count <-:+ ;\n}", false)
     boundary("proc f() {\nview it :=+ ;\n}", false)
-    boundary("proc f() {\ncount = ;\n}", false)
-    boundary("proc f() {\ncount <- ;\n}", false)
-    boundary("proc f() {\ncount <-:+ ;\n}", false)
+    boundary("proc f() {\ncount <-:++ ;\n}", false)
+    boundary("proc f() {\ncount = }", false)
+    boundary("proc f() {\ncount <-:+ ;\n# post\n}", false)
     boundary("proc f() { # keep\nval x <- ;\nval z <- 2;}", false)
     boundary("proc f() {\n# keep\nval x <- ;\nval z <- 2;}", false)
     boundary("proc f() {{\nval x <- ;\nval z <- 2;}}", false)
@@ -672,7 +700,7 @@ export proc check_boundaries() -> void {
     boundary("proc f() {val a <- 1;\nval x <- ;\nval z <- 2;}\nval y <- ;", false)
     boundary("proc f() {val a <- 1;\n# pre\nval x <- ;\nval z <- 2;}", false)
     boundary("proc f() {val a <- 1;\nval x <- ;\n# post\nval z <- 2;}", false)
-    boundary("proc f() {val a <- 1;\ncount = ;\nval z <- 2;}", false)
+    boundary("proc f() {val a <- 1;\ncount = ;\nval z <- ;}", false)
     boundary("proc f() {{val a <- 1;\nval x <- ;\nval z <- 2;}}", false)
     boundary("proc f() { {val a <- 1;\nval x <- ;\nval z <- 2;} }", false)
     boundary("func f() -> UInt64 {val a <- 1;\nval x <- ;\n7}", false)
