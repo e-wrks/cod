@@ -385,7 +385,7 @@ export data EntryNames {
     ptr receivers:const InferredMethods,
     ptr candidates:const CaseCandidate,
     ptr handler_site:const ExitInstallation,
-    ptr installed:const ViewInstallation, ptr views:const EffectRead, ptr exits:const EffectRead,
+    ptr installed:const ViewInstallation, ptr views:const EffectRead, ptr values:const EffectRead, ptr exits:const EffectRead,
     ptr delayed:const Statement,
     ptr installation:const ValueInstallation,
     ptr groups:const SuppliedGroup, ptr handle:const DefinitionKey,
@@ -403,7 +403,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { parameter_result = null; parameter_sites = null; receivers = null; candidates = null; handler_site = null; installed = null; views = null; exits = null; delayed = null; installation = null; groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { parameter_result = null; parameter_sites = null; receivers = null; candidates = null; handler_site = null; installed = null; views = null; values = null; exits = null; delayed = null; installation = null; groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -500,18 +500,16 @@ export func resolve_read(scope:const Bindings in W, names:EntryNames in N, value
     case selected_value(scope, value.qualification) of {
         null -> { return false }
         ref selected:const QualifiedValue in W -> {
-            val exits <- false
-            case selected.member.contract of {
-                LexicalView -> {}
-                EmptyExit -> { exits <- true }
-                _ -> { return false }
-            }
             const ref read = make EffectRead in N {
                 expression = value; capability = copy_identity(selected.capability) where [N -> W]
                 declaration <- selected.member.declaration; next = null
             }
-            if (exits) { read.next = names.exits; names.exits = read }
-            else { read.next = names.views; names.views = read }
+            case selected.member.contract of {
+                LexicalView -> { read.next = names.views; names.views = read }
+                PlainValue -> { read.next = names.values; names.values = read }
+                EmptyExit -> { read.next = names.exits; names.exits = read }
+                _ -> { return false }
+            }
             return true
         }
     }

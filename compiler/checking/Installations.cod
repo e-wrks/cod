@@ -7,7 +7,7 @@ using "./../Syntax.cod" { ExpressionKind, InstallationSite, BlockForm, CallbackH
 using "./../Spelling.cod" { named, same_word }
 using "./../Formation.cod" { SuppliedGroup, ExitInstallation, LocalUse, EntryNames, ValueInstallation, ProductField, RootProduct }
 using "./../formation" { BodySignature, FormalInput, MethodType { BoolType, ProductType, ParameterLoan, VoidType } }
-using "./Calls.cod" { accepts_received, CapturedSlots, Application, BodyInvocation, Substitution, formal, prepared_input, callback_signature, accepts_match, accepts_loan, RequiredLoan, Computation, ValueSlot, FieldMatch, ValueAction, ExitHandler, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
+using "./Calls.cod" { InstalledValue, accepts_received, CapturedSlots, Application, BodyInvocation, Substitution, formal, prepared_input, callback_signature, accepts_match, accepts_loan, RequiredLoan, Computation, ValueSlot, FieldMatch, ValueAction, ExitHandler, CallInputs, CallInput, InputForm, Initializers, CheckedValue, fact }
 using "./Locals.cod" { Environment, actual, local_call, visible_slot, fixed_at, loan_anchor, owner_role, matches_local_role }
 using "./Entries.cod" Checking
 using "./Scalars.cod" { Context, checked_operand, sole_argument, record }
@@ -124,12 +124,17 @@ func construct(ctx:Context in N, check:Checking in N, env:Environment in N, sele
 }
 
 export func initialize_value(ctx:Context in N, check:Checking in N, env:Environment in N,
-    names:const EntryNames in N, item:const Statement in N) -> ptr const Initializers in N ∀[owner N] {
+    names:const EntryNames in N, item:const Statement in N) -> ptr const InstalledValue in N ∀[owner N] {
     case names.installation of {
         null -> { return null in N }
         ref selection:const ValueInstallation in N -> {
             if (selection.statement is not item) return null in N
-            return construct(ctx, check, env, selection, selection.inputs, selection.arm)
+            case construct(ctx, check, env, selection, selection.inputs, selection.arm) of {
+                null -> { return null in N }
+                ref fields:const Initializers in N -> {
+                    return make InstalledValue in N { site = selection; fields = fields }
+                }
+            }
         }
     }
 }
