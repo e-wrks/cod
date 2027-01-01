@@ -6,7 +6,7 @@ using "pcl" { SourceBytes, ByteSpan }
 using "compiler/Syntax.cod" {
     StatementKind, Expression, ExpressionKind, Alternatives, CallbackLiteral, Argument,
     Unit, Routine, Parameter, HereInput, ArgumentDemand, ActionContract,
-    Statement, CaseItems, CaseArm, Block, BlockForm, InstallationSite, LocalMethod,
+    Statement, CaseItems, CaseArm, CaseGuard, Block, BlockForm, InstallationSite, LocalMethod,
 }
 using "compiler/Concrete.cod" { RevisionId, ConcreteTree, CallSite, parse_concrete, reconstruct }
 using "compiler/Spelling.cod" { named, text_bytes, same }
@@ -366,8 +366,22 @@ func grouped_scope(ptr item:const Expression in N, input:const SourceBytes in N,
     }
 }
 
-# The subject and first arm each have parentheses enclosing a full
-# scope. The second arm has a plain group directly after its arrow.
+# A written bar survives even if there is no guard test.
+func written_guard(ptr site:const CaseGuard in N, input:const SourceBytes in N,
+    inserted:bool, bare:bool) -> void ∀[const owner N] {
+    case site of {
+        null -> { assert false }
+        ref guard:const CaseGuard in N -> {
+            assert named(input, guard.bar.first, guard.bar.past, "|")
+            if (bare) {
+                case guard.test of { null -> {}; _ -> { assert false } }
+            } else { grouped_scope(guard.test, input, inserted) }
+        }
+    }
+}
+
+# The subject, guard and direct result each contain a full scope.
+# The next arm has a bare bar and a plain group after its arrow.
 func subject(value:const Expression in N, input:const SourceBytes in N, inserted:bool)
     -> void ∀[const owner N] {
     assert value.kind == (CaseValue:ExpressionKind)
@@ -376,7 +390,15 @@ func subject(value:const Expression in N, input:const SourceBytes in N, inserted
         null -> { assert false }
         ref arm:const CaseArm in N -> {
             case arm.body of { null -> {}; _ -> { assert false } }
+            spelling(arm.binding, input, "x")
+            written_guard(arm.guard, input, inserted, false)
             grouped_scope(arm.value, input, inserted)
+            case arm.next of {
+                null -> { assert false }
+                ref last:const CaseArm in N -> {
+                    written_guard(last.guard, input, inserted, true)
+                }
+            }
             installed(arm_statements(arm.next, Group:BlockForm), input, inserted, true)
         }
     }
@@ -539,7 +561,8 @@ export proc check_contracts() -> void {
     compare(result, Choice:Example)
     const ref match = make StringBuilder()
     match.append("val a <- case ({{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} ")
-    match.append("}}) of { 0 -> ({{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} ")
-    match.append("}}); _ -> { effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} } }")
+    match.append("}}) of { val x | ({{ effect @g([arg P, A -> P] action k:[P -> B] in G) ")
+    match.append("-> B {}; x }}) -> ({{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {}")
+    match.append("; x }}); _ | -> { effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} } }")
     compare(match, Subject:Example)
 }

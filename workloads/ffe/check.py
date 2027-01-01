@@ -143,6 +143,13 @@ def cases(command, path):
               "    0 | ok -> if ({{ " + marked + " }}) { 7 } else { 8 }\n    _ -> throw;")
     preview("audit(  7  ); " + direct % local, "    audit(  7  );\n" + formatted)
 
+    check("val n | -> n; _ -> throw;", "    val n | -> n\n    _ -> throw;")
+    for method in (local, marked):
+        check("val n | ({{ " + method + "; n }}) -> n; _ | -> throw;",
+              "    val n | ({{ " + marked + "; n }}) -> n\n    _ | -> throw;")
+    preview("audit(  7  ); 0 | {{ " + local + " }} -> 1; -1 -> 0; _ -> throw;",
+            "    audit(  7  );\n    0 | {{ " + marked + " }} -> 1;\n    -1 -> 0\n    _ -> throw;")
+
     verbatim = "audit(  case y of { true -> { effect @g([arg P,A->P]action k:[P->B]in G)->B{} } }  );"
     preview(verbatim + " ; true -> { " + local + " }",
             "    " + verbatim + "\n    ; true -> { " + marked + " }")
@@ -343,6 +350,8 @@ def contracts(command, path):
                      "val a <- make Box { {{ %s }}, 7, {{ %s }} }",
                      "val b <- make Box { x <- {{ %s }}; y = { %s }; }",
                      "val a <- case {{ %s }} of { 0 -> ({{ %s }}); _ -> { %s } }",
+                     "val a <- case {{ %s }} of { val x | ({{ %s; x }}) -> "
+                     "if (x) { {{ %s }} } else { 8 }; _ | -> { %s } }",
                      "return { if ({{ %s }}) {{ %s }} else {{{ %s }}} -> x }",
                      "val a <- make B { x <- if (p) { {{ %s }} } else { { %s } } }",
                      "init target(() => {{ %s }}, 7) {{ %s }}",
@@ -402,6 +411,10 @@ def contracts(command, path):
                             b'expected label "expression"'),
                            ("val a <- case n of { _ -> ({{ " + bare + " }} }", b'expected ")"'),
                            ("val a <- case n of { 0 -> ({{ " + bare + " }}); _ -> }",
+                            b'expected label "case result"'),
+                           ("val a <- case n of { val x | ({{ " + bare + "; x }}) && -> x }",
+                            b'expected label "operand"'),
+                           ("val a <- case n of { val x | ({{ " + bare + "; x }}) -> }",
                             b'expected label "case result"'),
                            ("return { 7 }", b'expected "->"'),
                            ("return {{ " + bare + " } -> x, a -> }", b'expected label "identifier"'),
