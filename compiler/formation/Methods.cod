@@ -614,7 +614,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
 func used_owner(header:const MethodHeader in W, binder:ByteSpan) -> bool ∀[const owner W] {
     case header.result of {
         ParameterLoan { const ref ty_site = parameter, const ref site = role } -> {
-            return ty_site.first == binder.first || site.first == binder.first
+            if (ty_site.first == binder.first || site.first == binder.first) return true
         }
         RequiredProduct { const ref name = role } -> { if (name.first == binder.first) return true }
         NullableProduct { const ref name = role } -> { if (name.first == binder.first) return true }

@@ -14,7 +14,7 @@ using "./Substitution.cod" specialize
 using "./Views.cod" view_input
 using "./Locals.cod" { Environment, anchor, destination_input, local_input, self_argument }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { RequiredLoan, Initializers, RecordBuild, ViewSelection, ViewLoan, Application, ViewReceipt, InstalledHandle, HandleBorrow, covered, application, member_application, OwnerArgument, ResultOwner, permits_owner, selected_result, CapturedSlots, CallInputs, MemberCall, Workspace, MemberUse, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, append_input, supply }
+using "./Calls.cod" { WrittenClause, RequiredLoan, Initializers, RecordBuild, ViewSelection, ViewLoan, Application, ViewReceipt, InstalledHandle, HandleBorrow, covered, application, member_application, OwnerArgument, ResultOwner, permits_owner, selected_result, CapturedSlots, CallInputs, MemberCall, Workspace, MemberUse, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, append_input, supply }
 
 export data EntryChecks {
     ptr first_member:MemberCall, ptr last_member:MemberCall,
@@ -703,7 +703,12 @@ func arguments(here prepare(ref call:Application in N) -> bool,
     -> bool ∀[owner N] {
     if (!trailing(check, call.inputs, call.expression)) return false
     if (!prepare(call)) return false
-    check.result.outcome <- select_call(call)
+    ptr written:const WrittenClause in N = null
+    case call.expression.clause of {
+        null -> {}
+        ref clause:const CallClause in N -> { written = make WrittenClause in N { source = check.source; clause = clause } }
+    }
+    check.result.outcome <- select_call(call, written)
     if (check.result.outcome != (Accepted:CallCheck)) {
         check.result.gap = call.expression
         return false
