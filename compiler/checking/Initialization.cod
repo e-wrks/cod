@@ -499,7 +499,7 @@ func fixed_link(ctx:Context in N, env:Environment in N, dest:const ProductField 
     case input.record of {
         null -> {}
         ref source:const RecordBuild in N -> {
-            if (source.anchor is not owner_input || !links_to(dest, source.fields.product.key)) return null in N
+            if (!shares_owner(ctx, source.anchor, owner_input) || !links_to(dest, source.fields.product.key)) return null in N
             return read_record(ctx, env, source, expr, dest.target)
         }
     }

@@ -162,7 +162,8 @@ func ordinary_inputs(ctx:Context in N, check:Checking in N, env:Environment in N
         }
         # Ordinary nested results participate by their selected type.
         # The process exit facility retains its own status input.
-        if ((facility == (Ordinary:Facility) && value.kind == (Call:ExpressionKind)) || scalar_input(ctx, env, value)) {
+        val computed <- value.kind == (Call:ExpressionKind) || value.kind == (Binary:ExpressionKind)
+        if ((facility == (Ordinary:Facility) && computed) || scalar_input(ctx, env, value)) {
             case checked_operand(ctx, check, env, value) of {
                 null -> { return false }
                 ref read:const CheckedValue in N -> {
@@ -559,7 +560,9 @@ func arm_body(ctx:Context in N, check:Checking in N, env:Environment in N, names
                             ValueBinding -> { case env.handle of { null -> {}; _ -> { return false } } }
                             FixedReference -> {}
                             ViewBinding -> {}
-                            PointerBinding -> { if (expr.kind != (NullLiteral:ExpressionKind)) return false }
+                            PointerBinding -> {
+                                if (expr.kind != (NullLiteral:ExpressionKind) && expr.kind != (Field:ExpressionKind)) return false
+                            }
                             ReferenceAssignment -> {}
                             ExpressionStatement -> {}
                             Match -> {}
@@ -1366,7 +1369,8 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                         more <- case item.next of {
                                             null -> false
                                             ref next:const Statement in N -> next.kind == (ViewBinding:StatementKind) ||
-                                                next.kind == (ValueTransfer:StatementKind) || next.kind == (ExpressionStatement:StatementKind)
+                                                next.kind == (ValueBinding:StatementKind) || next.kind == (ValueTransfer:StatementKind) ||
+                                                next.kind == (ExpressionStatement:StatementKind)
                                         }
                                     }
                                 }
