@@ -74,21 +74,25 @@ func scopes(routine:const Routine in N, input:const SourceBytes in N, inserted:b
     }
 }
 
-func first_arm(ptr items:const CaseItems in N, form:BlockForm) -> ptr const Statement in N
-    ∀[const owner N] {
+func first_arm(ptr items:const CaseItems in N) -> ptr const CaseArm in N ∀[const owner N] {
     case items of {
         null -> { assert false }
-        ref list:const CaseItems in N -> {
-            case list.first of {
+        ref list:const CaseItems in N -> { return list.first }
+    }
+    return null in N
+}
+
+func arm_statements(ptr item:const CaseArm in N, form:BlockForm)
+    -> ptr const Statement in N ∀[const owner N] {
+    case item of {
+        null -> { assert false }
+        ref arm:const CaseArm in N -> {
+            case arm.value of { null -> {}; _ -> { assert false } }
+            case arm.body of {
                 null -> { assert false }
-                ref arm:const CaseArm in N -> {
-                    case arm.body of {
-                        null -> { assert false }
-                        ref block:const Block in N -> {
-                            assert block.form == form
-                            return block.body
-                        }
-                    }
+                ref block:const Block in N -> {
+                    assert block.form == form
+                    return block.body
                 }
             }
         }
@@ -103,7 +107,7 @@ func arm_body(ptr first:const Statement in N, form:BlockForm) -> ptr const State
     case first of {
         null -> { assert false }
         ref match:const Statement in N -> {
-            return first_arm(match.arms, form)
+            return arm_statements(first_arm(match.arms), form)
         }
     }
     return null in N
@@ -345,12 +349,9 @@ func choice(value:const Expression in N, input:const SourceBytes in N, inserted:
     }
 }
 
-# The subject's grouping parentheses enclose a full scope. The arm
-# is a separate plain group with the same local binder spelling.
-func subject(value:const Expression in N, input:const SourceBytes in N, inserted:bool)
+func grouped_scope(ptr item:const Expression in N, input:const SourceBytes in N, inserted:bool)
     -> void ∀[const owner N] {
-    assert value.kind == (CaseValue:ExpressionKind)
-    case value.child of {
+    case item of {
         null -> { assert false }
         ref group:const Expression in N -> {
             assert group.kind == (Group:ExpressionKind)
@@ -363,7 +364,22 @@ func subject(value:const Expression in N, input:const SourceBytes in N, inserted
             }
         }
     }
-    installed(first_arm(value.arms, Group:BlockForm), input, inserted, true)
+}
+
+# The subject and first arm each have parentheses enclosing a full
+# scope. The second arm has a plain group directly after its arrow.
+func subject(value:const Expression in N, input:const SourceBytes in N, inserted:bool)
+    -> void ∀[const owner N] {
+    assert value.kind == (CaseValue:ExpressionKind)
+    grouped_scope(value.child, input, inserted)
+    case first_arm(value.arms) of {
+        null -> { assert false }
+        ref arm:const CaseArm in N -> {
+            case arm.body of { null -> {}; _ -> { assert false } }
+            grouped_scope(arm.value, input, inserted)
+            installed(arm_statements(arm.next, Group:BlockForm), input, inserted, true)
+        }
+    }
 }
 
 proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool, example:Example)
@@ -523,6 +539,7 @@ export proc check_contracts() -> void {
     compare(result, Choice:Example)
     const ref match = make StringBuilder()
     match.append("val a <- case ({{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} ")
-    match.append("}}) of { _ -> { effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} } }")
+    match.append("}}) of { 0 -> ({{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} ")
+    match.append("}}); _ -> { effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {} } }")
     compare(match, Subject:Example)
 }

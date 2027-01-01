@@ -272,9 +272,17 @@ the arrow belongs to the arm. Keep the [committed case walk](../compiler/Concret
 responsible for the arm body. A missing result anywhere in the list
 withholds the replacement.
 
-A direct arm expression can still lack the marker. For example,
-`_ -> ({{ ... }})` keeps the parentheses in `CaseArm.value`, whereas
-`_ -> {{ ... }}` supplies a block through `CaseArm.body`.
+On each committed [arm](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#matching-and-control),
+`_ -> ({{ ... }})` supplies a parenthesized expression in `CaseArm.value`.
+Visit that expression through the same value walk as the subject.
+In `_ -> {{ ... }}`, follow the statements of `CaseArm.body`.
+A nested case supplies its own committed list. Leave separator decisions
+with the existing checks for a following negative head and a
+`ThrowingFallback` with its own semicolon.
+
+In `0 | ok -> if (p) { 7 } else { 8 }`, the conditional test `p` is
+part of the direct result. The guard `ok` belongs to `CaseGuard.test`.
+A local contract inside a guard can still lack the marker.
 
 A list can close before a later syntax error. The [concrete reader](../compiler/Concrete.cod)
 checks for success at exact EOF with at most placement findings before
