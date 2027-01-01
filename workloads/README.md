@@ -192,8 +192,18 @@ After the session retires, follow `protected_sections(read)` in the
 [observer](ffe/Blocks.cod). Check each detached expectation, unexpected
 semicolon span and exact copy. The first copy includes the whitespace
 from the end of `# }` to `items`. The clean binding keeps its own integer
-and terminator outside the copies. No protected layout is available
-for these three matches.
+and terminator outside the copies. On revisions 96 and 97 check
+that `val    good  <-  7;` becomes `val good <- 7;`. Its five-byte
+reduction shifts the last initializer to byte 81 with LF and 85 with
+CRLF. Neither of the two earlier sites moves. The resulting document
+ends in LF. Reparse and require byte-identical second output.
+
+Repeat with `visit(  ) { work(  7 ); }` in the middle and
+`total <- ;` after the last binding. Each adjacent pair has one
+resume link. The callback becomes `visit() { work(7); }` and keeps
+its own close. On revision 98 a 101-letter spelling in the callback
+instead yields `ProtectedWidth` at its original span `[35,136)` with
+no replacement.
 
 The CLI also reads a variant with `proc later() { count <-:++ ; }`
 on line seven. Expect an additional `operand` at byte column 28,
@@ -276,11 +286,10 @@ revision again after reparsing. Only the last section has an editable
 successor. Repeat with 97 or 98 preserved spaces before `val` and 99
 or 100 before the close. Check the extra LF and any margin on overflow,
 the next ordinary break, the following routine and byte-identical second
-output. The earlier example with `val    good  <-  7;` between findings
-still retains all three sections without a layout.
+output.
 
-**Seed coverage.** The formatter passes two local builders through
-the recursive walk. With `data Writer { ref text:StringBuilder }`
+**Seed coverage.** The formatter passes the prefix and suffix builders
+through the recursive walk. Each intervening list uses a local builder. With `data Writer { ref text:StringBuilder }`
 and a local `const ref out = make StringBuilder()` in a procedure,
 `const ref writer = make Writer in here { text = out }` stops at
 `unsupported field assignment` with seed `bde5ba90`. The [seed](../translator/src/CoD/Calls.hs)
@@ -620,7 +629,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [9a7187d3](https://github.com/e-wrks/cod/tree/9a7187d32516641cc343ad3fa3c0418982c1b56d)
+At [39e5aca2](https://github.com/e-wrks/cod/tree/39e5aca2dd0f79a79295cef1b1a293042deed559)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained
