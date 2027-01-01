@@ -3,7 +3,7 @@ default {}
 
 using "cod/operators" { (==), (<=), (<) }
 using "pcl" { SourceBytes, ByteSpan }
-using "./../Syntax.cod" { Argument, Member, FieldMode, CallbackLiteral, BlockForm, Block, CaseArm, Receiver, Statement, StatementKind, Routine, Operation, Transfer, Expression, ExpressionKind }
+using "./../Syntax.cod" { Argument, Member, FieldMode, CallbackHead, CallbackParameter, CallbackLiteral, BlockForm, Block, CaseArm, Receiver, Statement, StatementKind, Routine, Operation, Transfer, Expression, ExpressionKind }
 using "./../Spelling.cod" { named, same_word }
 using "./../Entry.cod" { first_arm, binding_for, grouped_write }
 using "./../Formation.cod" { ScalarAnnotation, ProductField, Facility, LocalUse, ViewInstallation, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
@@ -633,10 +633,15 @@ func arm_body(ctx:Context in N, check:Checking in N, env:Environment in N, names
                                 _ -> {}
                             }
                             if (expr.kind == (PlacedNull:ExpressionKind)) return absent(ctx, env.caller, expr)
-                            # An ordinary branch can return an expression
-                            # with evaluated arguments. A terminal presence
-                            # arm still forwards its matched loan.
+                            # A call on a local binder evaluates its own arguments.
+                            # Keep the free-call path for a forwarded matched loan.
                             if (!terminal || expr.kind != (Call:ExpressionKind)) return scalar_statement(ctx, check, env, item, expr)
+                            case env.current of {
+                                null -> {}
+                                ref use:const LocalUse in N -> {
+                                    if (use.site.first == expr.first) return scalar_statement(ctx, check, env, item, expr)
+                                }
+                            }
                             if (!invocation(check, expr, null in N)) return false
                             case check.last_call of {
                                 null -> { return false }
@@ -1628,7 +1633,8 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                         Branch -> true
                                         ValueTransfer -> true
                                         ReferenceAssignment -> true
-                                        _ -> item.kind == (ValueBinding:StatementKind)
+                                        _ -> item.kind == (ValueBinding:StatementKind) ||
+                                            (next.kind == (Return:StatementKind) && case ctx.result of { BoolType -> true; _ -> false })
                                     }
                                 }
                             }
@@ -1772,6 +1778,25 @@ export func group_actions(entry:const ReachedText in N, source:const SourceBytes
                 null -> { return null in N }
                 ref ctx:Context in N -> {
                     ctx.facts.supply = site.input
+                    # The argument belongs to this invocation. Only the
+                    # literal selects the local spelling in the group.
+                    case site.argument of {
+                        null -> {}
+                        ref actual:const CheckedValue in N -> {
+                            case literal.head of {
+                                null -> { return null in N }
+                                ref head:const CallbackHead in N -> {
+                                    case head.first of {
+                                        null -> { return null in N }
+                                        ref param:const CallbackParameter in N -> {
+                                            slot(ctx.facts, param.name, actual.target, null in N, false)
+                                            ctx.facts.parameter = ctx.facts.slots
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     case dynamic.installed of {
                         null -> {}
                         ref scope:const Actions in N -> {

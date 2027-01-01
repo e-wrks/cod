@@ -177,7 +177,7 @@ export func invocation_site(env:Environment in N, item:const Statement in N) -> 
                                     env.current = local.next
                                     return make BodyInvocation in N {
                                         statement = item; expression = expr; input = input; result = result
-                                        scope = null; next = null
+                                        argument = null; scope = null; next = null
                                     }
                                 }
                             }
