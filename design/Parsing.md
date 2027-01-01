@@ -35,13 +35,14 @@ An [initialization expression](#format-an-argument-contract) retains its
 own attachments. A loop retains its own body. The call visitor selects
 no operator vocabulary and covers only the returned chains.
 
-A separate pass with the [production lexer](../compiler/Lexer.cod) over
-that snapshot visits only committed text. It can recover each comment
-from leading trivia once, without recording speculative reads or treating
-a literal's `#` as a comment. Delimiter groups include their closing tokens.
+Before grammar selection the [lexical pass](../compiler/ConcreteLexical.cod)
+covers that snapshot once in source order. The [written sites](#retain-the-written-bytes-first)
+survive parser retries and damage. On complete and placement-only reads,
+layout takes tokens and comments from this sequence. Delimiter groups
+include their closing tokens.
 Each occurrence keeps its half-open site and the preceding gap, including
 the gap at byte zero. The root retains the remainder through EOF.
-A comment leaves all trailing CR bytes before LF or EOF in the following
+An intact comment leaves all trailing CR bytes before LF or EOF in the following
 gap. Keeping one on the comment at EOF would make it part of CRLF after
 formatting, then lose it on the second pass. An interior CR stays in the
 comment. Exact reconstruction keeps both kinds.
@@ -494,9 +495,9 @@ partial result from the same read. Both keep the revision, owned snapshot,
 committed unit and projected calls. A missing type in `(x:)` has a colon
 and an empty site before `)`. With no colon there is no annotation.
 The caller's diagnostic builder outlives the parse session. Today the
-reader skips delimiter construction and UTF-8 replay on damage, including
-truncated or malformed input. The formatter can use a complete tree or
-offer a placement-only preview. A damaged read needs
+reader skips delimiter construction on damage. [Byte replay](#retain-the-written-bytes-first)
+also works on truncated or malformed input. The formatter can use a
+complete tree or offer a placement-only preview. A damaged read needs
 [syntax highlighting](#highlight-a-damaged-revision) even when it
 cannot supply either result.
 
@@ -508,48 +509,62 @@ withholds its slot. See the [focused comparisons](../workloads/README.md#format-
 
 ## Keep one lossless tree through damage
 
-**Target.** Build one production CST for every acquired revision, including
+**Target.** Build [one production CST](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#keep-damage-in-the-shared-tree)
+for every acquired revision, including
 an unfinished edit, a rejected declaration or malformed bytes. Lexical
 coverage belongs to the revision. Grammar nodes describe what the
 reader recognized, where it expected more and what it rejected.
 Finishing the tree, succeeding at a parse, publishing a definition and
 producing useful formatting are separate outcomes.
 
-**Current boundary.** [read_concrete](../compiler/Concrete.cod) retains a
-snapshot, a unit and committed calls on `Damaged`, then returns before
-building occurrences. `PartialTree` is a temporary representation.
-The complete and placement-only paths assume a matched delimiter tree
-and use UTF-8 append operations for replay. Calling `sequence` after a
-failed read would carry both assumptions into recovery. Today the CLI
-[withholds output on syntax damage](../workloads/README.md#format-a-file).
-The refusal examples in this guide describe this implementation.
+**Current boundary.** [read_concrete](../compiler/Concrete.cod) retains
+the same lexical view on `Complete`, `MisplacedItems` and `Damaged`.
+`PartialTree` still carries the damaged unit, projected calls and snapshot.
+The delimiter tree still requires intact syntax. Running layout's
+`sequence` on a failed read would assume matching closers and decodable
+spellings. The CLI [withholds output on syntax damage](../workloads/README.md#format-a-file).
 
 ### Retain the written bytes first
 
-1. Give the frontend a lossless sequence independent of successful
-   nesting. Cover the snapshot from byte zero through EOF exactly once
-   with token and comment occurrences, intervening bytes and the final
-   gap. Retain skipped bytes and any still unclassified tail. Keep quoted
-   blocks and malformed spellings intact. A failed read can end before
-   the last recognizable token. Preserve enough to enumerate later code
-   even when the file starts with an unmatched closer.
-2. Keep each spelling's raw bounds independently of the diagnostic site.
-   In [quoted](../compiler/Lexer.cod), a malformed byte can move
-   `token.first` from the opening quote to the first bad byte. For a
-   quote containing `ab`, byte `0xFF` and `#raw`, keep the quote, prefix,
-   bad byte and suffix together. Only a `#` outside the literal can start
-   a comment. Replay raw bytes without decoding, substitution or newline
-   normalization. Test exact replay separately from canonical layout.
-3. Build the selected grammatical structure over those occurrences.
-   Represent syntax errors with CST nodes. A missing child has an expected
-   role and a zero-width site. A rejected node retains its occurrences
-   and their diagnostic context. Replay each written byte only once.
-   Keep the [pcl positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision)
-   of findings independently of the missing sites. In `f(x[y[界)`, both
-   bracket lists lack a close at byte offset 9. Keep **two** missing
-   children, one per list. Both findings can point at the same written
-   `)` at `[9,10)`. It still closes the call. An offset-keyed set of
-   missing tokens would lose one role.
+`lexical(read)` returns the revision and the first read-only
+[Piece](../compiler/ConcreteLexical.cod) in its owner. Each piece has a
+nonempty half-open byte span. Together they cover the private snapshot
+from byte zero to EOF. An empty file has no first piece. The scanner
+continues through input skipped by the grammar, even after an unmatched
+closer. Tokens retain their lexer kind, including `Unclosed` and
+`Unexpected`. Whitespace and comments have their own sites.
+`Unclassified` is a fallback for any remainder if scanning stops short
+or cannot advance. Ordinary grammar recovery does not create that tail.
+
+A diagnostic can start inside a spelling. [Lexer.quoted](../compiler/Lexer.cod)
+moves `token.first` to the first malformed byte. Keep its one-byte site in
+`bad_byte`. To recover the raw opening, repeat `skip` only for `Malformed`
+at the original scan cursor and limit.
+
+- An empty result locates the token start. Keep through `token.past`,
+  including both quotes and both hashes in `"a#b`, byte `0xFF`, `c#d"`.
+  Neither hash begins a comment. A standalone bad byte can itself be
+  the whole token.
+- A nonempty result begins at damage inside a comment and ends before LF
+  or at EOF. Split that trivia prefix at the written comments. Keep the
+  damaged comment from its own `#` through the skipped suffix, including
+  any final CR. Earlier intact comments keep their usual trailing CR gap.
+
+`replay_bytes(read)` walks the sites into fresh storage in the caller's
+chosen owner. It checks continuity and the final offset and copies bytes
+without decoding or normalizing them. The [observer](../workloads/ffe/Lexical.cod)
+overwrites the input after the parse session ends and checks replay
+independently of canonical layout.
+
+**Next grammar step.** Represent missing and rejected syntax as CST nodes
+under the selected production. A missing child needs an expected role and a
+zero-width site. A rejected node needs its occurrences and diagnostic
+context. Keep the [pcl positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision)
+of findings independently of missing sites. In `f(x[y[界)`, the sequence
+already contains the one written `)` at `[9,10)`. It closes the call.
+Both bracket lists lack a close at byte offset 9. Keep **two** missing
+children, one per list. An offset-keyed set would lose one role.
+The lexical sequence alone supplies neither missing node.
 
 Use the existing lexer and pcl grammar. A separate pass over the same
 snapshot can keep lexical coverage independent of choice and rollback.
@@ -661,10 +676,14 @@ both examples returned `Damaged`. After the parse session ended,
 in both runs. It reported a missing identifier at 3:17 and a missing
 initializer at 1:16. The partial tree keeps the revision, owned snapshot,
 committed syntax and projected calls.
-The caller keeps the rendered diagnostics. The reader returns before
-building the occurrence sequence. It cannot yet enumerate all the
-written tokens and comments for highlighting. The next check is to
-recover those sites in both examples while keeping the same failed reads.
+The caller keeps the rendered diagnostics. At that revision the reader
+returned before building the occurrence sequence.
+
+The [lexical observer](../workloads/ffe/Lexical.cod) now finds the
+opener, comment, `return`, `item` and dot in the first example and the
+semicolon, comment and `later` in the second. Both reads still fail.
+These sites can support syntax coloring. Classification for an editor,
+structured error nodes and semantic refinement remain open.
 
 **Editor boundary.** Share this two-stage service between Zed and VS Code.
 Keep native adaptations in [cod-mate](https://github.com/e-wrks/cod-mate)

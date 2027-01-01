@@ -11,8 +11,9 @@ using "pcl" {
     SourcePosition, locate_source_position, render_position,
 }
 using "./SourcePosition.cod" source_lines
-using "./Lexer.cod" { TokenKind, Lexeme, scan, spells }
+using "./Lexer.cod" { TokenKind, Lexeme, spells }
 using "./Spelling.cod" { named, copy_bytes }
+using "./ConcreteLexical.cod" { Piece, PieceRole, lexical_pieces }
 using "./TokenReader.cod" new_lexeme
 using "./Parser.cod" { collect_sites, new_unit, CaseSite }
 using "pcl/Diagnostics.cod" diagnostic_scratch
@@ -29,6 +30,8 @@ using "./Syntax.cod" {
 using "./Grouping.cod" { Chain, Arguments, visit_calls }
 
 export TokenKind
+export Piece
+export PieceRole
 export CasePart
 export ContractPart
 export type Columns =: UInt64
@@ -38,7 +41,12 @@ export enum Form:UInt8 { Token, Comment, Open, Close }
 
 export enum SumPart:UInt8 { Ordinary, Head, Marker, Name, Payload, LastPayload }
 
+# The immutable copy remains private. A view identifies the revision
+# even when there are no written bytes.
+export data Lexical { revision:RevisionId, ptr first:const Piece }
+
 data Snapshot {
+    const ref lexical:const Lexical,
     const ref bytes:const SourceBytes, const ref lines:const SourceLines,
     ptr chains:const Chain,
 }
@@ -118,6 +126,46 @@ export data ConcreteRead
     = Complete { const ref tree:const ConcreteTree }
     | MisplacedItems { const ref tree:const ConcreteTree }
     | Damaged { const ref partial:const PartialTree }
+
+func snapshot_of(read:const ConcreteRead in N) -> ref const Snapshot in N ∀[const owner N] {
+    case read of {
+        Complete { const ref parsed = tree } -> { return parsed.snapshot }
+        MisplacedItems { const ref parsed = tree } -> { return parsed.snapshot }
+        Damaged { const ref parsed = partial } -> { return parsed.snapshot }
+    }
+}
+
+export func lexical(read:const ConcreteRead in N) -> ref const Lexical in N ∀[const owner N] {
+    const ref snapshot = snapshot_of(read)
+    return snapshot.lexical
+}
+
+# Walk the partition even when recovery stopped before EOF. A UTF-8
+# builder would lose the malformed spelling or reject its bytes.
+export func replay_bytes(read:const ConcreteRead in N)
+    -> ref const SourceBytes in R ∀[const owner N, owner R] {
+    const ref snapshot = snapshot_of(read)
+    const ref bytes = make SourceBytes(snapshot.bytes.size, 0) in R
+    val at <- 0:ByteOffset
+    ptr cursor:const Piece in N = snapshot.lexical.first
+    while (true) {
+        case cursor of {
+            null -> {
+                assert at == snapshot.bytes.size
+                return bytes
+            }
+            ref part:const Piece in N -> {
+                assert at == part.site.first
+                while (at < part.site.past) {
+                    bytes[at] <- snapshot.bytes[at]
+                    at <- at + 1:ByteLength
+                }
+                cursor = part.next
+            }
+        }
+    }
+    return bytes
+}
 
 export func matches(item:const Occurrence in N, text:const String in T)
     -> bool ∀[const owner N, const owner T] {
@@ -201,41 +249,50 @@ export func reconstruct(tree:const ConcreteTree in N, out:StringBuilder in R)
 }
 
 data Cursor {
-    at:ByteOffset, const ref snapshot:const Snapshot,
+    at:ByteOffset, ptr remaining:const Piece, const ref snapshot:const Snapshot,
     const ref cases:const CaseIndex, const ref contracts:const ContractParts,
 }
 
-# On intact input token.first starts the spelling. On damage quoted
-# can move it to the bad byte. Retain the raw opening before classifying
-# trivia there, or a # inside the quote could become a comment.
+# Only intact syntax enters delimiter layout. The flat sequence has
+# already split the comments and retained the exact surrounding bytes.
+func next_item(cursor:Cursor in N) -> ptr const Piece in N ∀[owner N] {
+    while (true) {
+        case cursor.remaining of {
+            null -> { return null in N }
+            ref part:const Piece in N -> {
+                cursor.remaining = part.next
+                if (part.role != (Whitespace:PieceRole)) return part
+            }
+        }
+    }
+    return null in N
+}
+
 func occurrence(cursor:Cursor in N, token:Lexeme in L)
     -> ptr Occurrence in N ∀[owner N, const owner L] {
     const ref source = cursor.snapshot.bytes
+    val form <- Token:Form
+    case next_item(cursor) of {
+        null -> { return null in N }
+        ref part:const Piece in N -> {
+            token.first <- part.site.first
+            token.past <- part.site.past
+            token.kind <- part.kind
+            if (part.role == (Comment:PieceRole)) { form <- Comment:Form }
+            else { assert part.role == (Token:PieceRole) }
+        }
+    }
+    val first <- token.first
+    val past <- token.past
     val gap <- Adjacent:Gap
-    val first <- cursor.at
-    while (first < token.first && source[first] != 35) {
+    for (i in cursor.at .. first) {
         if (gap == (Adjacent:Gap)) { gap <- Space:Gap }
-        if (source[first] == 10) {
+        if (source[i] == 10) {
             if (gap == (Line:Gap)) { gap <- Blank:Gap }
             if (gap == (Space:Gap)) { gap <- Line:Gap }
         }
-        first <- first + 1:ByteLength
     }
-    if (first == source.size) return null in N
-    val past <- token.past
-    val form <- Token:Form
-    val kind <- token.kind
-    if (first < token.first) {
-        form <- Comment:Form
-        kind <- End:TokenKind
-        past <- first
-        while (past < token.first && source[past] != 10) { past <- past + 1:ByteLength }
-        # Keep every trailing CR in the following gap, also at EOF.
-        # Appending LF must not expose another CR on the next read.
-        while (first < past && source[past - 1:ByteLength] == 13) {
-            past <- past - 1:ByteLength
-        }
-    } else {
+    if (form == (Token:Form)) {
         if (spells(source, token, "(") || spells(source, token, "[") ||
             spells(source, token, "{")) { form <- Open:Form }
         if (spells(source, token, ")") || spells(source, token, "]") ||
@@ -250,7 +307,7 @@ func occurrence(cursor:Cursor in N, token:Lexeme in L)
     val boundary <- if (direct == (Misplaced:CasePart)) { first }
         else { past - 1:ByteLength }
     # Only successful syntax reaches this pass. Both declaration markers
-    # are reserved. A comment still shares the following lexeme here.
+    # are reserved. Comments have their own occurrences.
     val declaration <- form == (Token:Form) && quantifier(source, token)
     const ref item = make Occurrence in N {
         declaration_marker <- declaration; contract <- cursor.contracts[first]
@@ -259,13 +316,12 @@ func occurrence(cursor:Cursor in N, token:Lexeme in L)
         supplied_head <- cursor.contracts[first] == (SuppliedHead:ContractPart)
         sum <- Ordinary:SumPart
         site <- make ByteSpan { first <- first; past <- past }
-        gap <- gap; form <- form; kind <- kind; snapshot = cursor.snapshot
+        gap <- gap; form <- form; kind <- token.kind; snapshot = cursor.snapshot
         before <- make ByteSpan { first <- cursor.at; past <- first }
         extent = measure(source, first, past)
         children = null; next = null
     }
     cursor.at <- past
-    if (form != (Comment:Form)) { scan(source, past, source.size, token) }
     if (form == (Open:Form)) { item.children = sequence(cursor, token) }
     return item
 }
@@ -413,7 +469,11 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
     own region run:ParseRun <- fresh_run(64)
     const ref lines = source_lines(source) where [N -> B]
     const ref unit = new_unit() where [N -> N]
+    const ref written = make Lexical in N {
+        revision <- revision; first = lexical_pieces(source)
+    }
     const ref snapshot = make Snapshot in N {
+        lexical = written
         bytes = source; lines = lines; chains = null
     }
     const ref parts = make Parts(source.size, Ordinary:CasePart) in N
@@ -444,10 +504,9 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
     call_contracts(contracts, calls.first)
     const ref cursor = make Cursor in N {
         contracts = contracts
-        at <- 0:ByteOffset; snapshot = snapshot; cases = cases
+        at <- 0:ByteOffset; remaining = written.first; snapshot = snapshot; cases = cases
     }
     const ref token = new_lexeme() where [here -> L]
-    scan(source, cursor.at, source.size, token)
     ptr first:Occurrence in N = sequence(cursor, token)
     mark_sums(unit, first)
     const ref tree = make ConcreteTree in N {
