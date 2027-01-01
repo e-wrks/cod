@@ -251,17 +251,22 @@ and a placement before braced fields. Check that an empty list, a
 missing arrow and label, a wrong label or a second capacity withhold
 the replacement.
 
+On both reads check a returned factory’s positional `7` followed by
+a full scope labeled `y`. In a direct throw after `from ({{ cause }})`,
+check `x <-` with a full scope and `y =` with a plain group. Vary the
+markers independently in the payload and explicit capacity. A missing
+argument label, later field initializer or explicit cause withholds
+the replacement.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [7933df5f](https://github.com/e-wrks/cod/tree/7933df5fb3e364f57da912e21580a7aa4d69e336)
+At [866effb9](https://github.com/e-wrks/cod/tree/866effb9e0fdcd1564d1a772db0687cd45da3143)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
-(`bde5ba90`). At [7d538912](https://github.com/e-wrks/cod/tree/7d538912c67b7b971f15e74fad9951015d40f234)
-the formatter and observer translations matched and the corpus run
-gave the same results. Of 116 compiler, 69 bundled and six formatter sources,
+(`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained
 an indivisible spelling over 100 columns. The run reports their sites.
 Only the focused examples independently check the resulting syntax.
