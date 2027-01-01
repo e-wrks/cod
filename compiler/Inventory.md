@@ -13,6 +13,56 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Supply the unit grant to the request producer
+
+[The supplied producer](grammar/Selections.cod#L352-L359) returns
+`selection(...) where [N -> N]`. It never reads `unit` as a value.
+Its placement still needs the actual allocating formal under N.
+Borrowing N through recovery does not grant allocation. See CoD
+v0.13.1 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+[Preparation](Values.cod#L2024-L2084) checks the returned call's
+destination against the supplier and the exact input selected for
+the required result. [Group entry](Values.cod#L138-L162) unpacks
+the grant from that managed formal's existing position. A placed
+supplier retains its separate controller component.
+
+At [bb48ee98](https://github.com/e-wrks/cod/commit/bb48ee98a124bb3b3ea05f16bc4f1d384426274d)
+the 128-source observer `9a02bd12` emitted five bounded request
+readers. They kept the actual producer, stopped selection after
+reading the quoted path and returned `new_request` there. They used
+[the nested items](#share-the-selected-slot-with-the-nested-item)
+in place of full recovery and omitted the final committed callback.
+With the reader and unit exchanged, a renamed owner, reversed clause
+entries or an extra diagnostic in P, the unit still received the
+request. Another variant allocated a second request before linking.
+
+For using and import, the path bounds excluded the quotes and the
+extend bit distinguished the two. A previous tail linked to the new
+request while the first stayed unchanged. Without a prior request
+both ends identified the new node. A missing quote or failed reserve
+left both links and both publication counters unchanged. The five
+readers passed 9,024 native comparisons. Another 9,024 observed the
+controller and receiving slot directly. A failure after delivery
+preserved the received offset even when publication failed.
+The [list and export](#capture-the-inner-list) controls passed
+34,416. All used packaged `-O0` and `-O2`, both widths, shared and
+separate input, moving storage and each refused reservation.
+
+The full request branch still withheld output at 203. In a separate
+cut with the shortened recovery, the [opening selector](grammar/Selections.cod#L197-L204)
+reached the level update. Adding `cut()` withheld emission.
+The saved diagnostic argument to full recovery also remains pending.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `bd9c2a8b` and cod `90f28f51`. Each read
+137 sources including 24 pcl files through EOF at 2,419,997 and
+2,419,979 bytes respectively. Both stopped at pending preparation
+(status 1, no successor). Both protected saves passed at both widths
+with analysis shortened before the module read.
+
+
 ### Share the selected slot with the nested item
 
 [The producer](../bundled/pcl/Parsing.cod#L167-L184) writes
