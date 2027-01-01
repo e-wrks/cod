@@ -28,6 +28,9 @@ using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_input
 using "./grammar/qualifications" { QualificationSite, qualified_name }
 using "./grammar/binders/knowhow" { first_name, finish_names, knowhow_names }
 using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
+using "./Syntax.cod" {
+    MethodArms, MethodArm, MethodPattern, PatternKind, ArmBody { BracedMethod, BareMethod },
+}
 using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, SliceField, SlicePattern, PatternStep, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, UnitDeclaration, TypeDeclaration, TypeForm, Variant, PositionalField, Member, RawMode, FieldMode }
 using "./Spelling.cod" { step_marker, swap_operator, same_word, named, starts_with, indexed_family }
@@ -433,7 +436,7 @@ func initializer_input(edge:Edge) -> bool {
 # A direct arm can be followed by another head, but a statement
 # destination cannot start in any of these expression slots.
 func single_value(edge:Edge) -> bool {
-    return expression_list(edge) || edge == (ControlTest:Edge) ||
+    return expression_list(edge) || edge == (ControlTest:Edge) || edge == (MethodResult:Edge) ||
         initializer_input(edge) || edge == (CaseSubject:Edge) || edge == (BeforeArrow:Edge) ||
         edge == (BracedItem:Edge) || edge == (BeforeBrace:Edge) || edge == (CallerReturn:Edge) ||
         edge == (BeforeFields:Edge) || edge == (BeforeLoop:Edge)
@@ -709,6 +712,12 @@ proc attachments(edge:Edge, host:Edge, args:Arguments in N, close:ByteOffset, dr
     }
     else {
         if (literal_head(source, token, false)) {
+            # Parenthesized arguments have their own edge. Only the direct
+            # level could consume the following method as a callback.
+            if (edge == (MethodResult:Edge)) {
+                reject(source, run, issue, token, Label:Expectation,
+                    "semicolon before the next method or braces around the callback-bearing body")
+            }
             const ref supplied = callback_literal(draft, source, run, issue, token)
             args.trailing = supplied
             past <- supplied.body.past
@@ -1079,6 +1088,12 @@ func literal_head(source:const SourceBytes in I, token:const Lexeme in L, operan
             return spells(source, next, "=>")
         }
     }
+    # A colon can also annotate an ordinary grouped operand or a call
+    # argument. Only an arrow after the enclosing close selects a callback.
+    if (spells(source, next, ":")) {
+        scan(source, token.first, source.size, next)
+        return past_pair(source, next, "(", ")") && spells(source, next, "=>")
+    }
     if (!spells(source, next, ")")) return false
     scan(source, next.past, source.size, next)
     return spells(source, next, "=>")
@@ -1093,7 +1108,8 @@ proc callback_name(draft:Draft in N, source:const SourceBytes in I, run:ParseSes
     }
     const ref next = new_lexeme() where [here -> L]
     scan(source, token.past, source.size, next)
-    if (!identifier(source, token) || !(spells(source, next, ",") || spells(source, next, ")"))) {
+    if (!identifier(source, token) || !(spells(source, next, ",") ||
+        spells(source, next, ")") || spells(source, next, ":"))) {
         const ref value = expression(draft, source, run, issue, token, Free:Edge)
         reject_span(source, run, issue, value.first, value.past, "callback binding name")
     }
@@ -1104,9 +1120,10 @@ proc callback_parameter(names:CallbackParameters in N, draft:Draft in N, source:
     run:ParseSession in P, issue:Diagnostic in P, token:Lexeme in L)
     -> void ∀[owner N, const owner I, owner P, const owner L] {
     val input <- callback_name(draft, source, run, issue, token)
+    view r := current_reader(source, run, issue, token)
+    ptr declared:const TypeAnnotation in N = arm_annotation(r, FormalType:TypeSite) where [N -> N]
     const ref item = make CallbackParameter in N {
-        name <- input
-        next = null
+        name <- input; annotation = declared; next = null
     }
     case names.last of {
         null -> { names.first = item };
@@ -1778,7 +1795,8 @@ func operand_boundary(edge:Edge, source:const SourceBytes in I, token:const Lexe
     if (edge == (CodeItem:Edge) || edge == (CodeSource:Edge)) {
         return ends_statement(CodeItem:StatementSite, source, token)
     }
-    if (edge == (CallerReturn:Edge) || edge == (BracedItem:Edge) || edge == (Source:Edge) ||
+    if (edge == (MethodResult:Edge) || edge == (CallerReturn:Edge) ||
+        edge == (BracedItem:Edge) || edge == (Source:Edge) ||
         edge == (TailValue:Edge) || edge == (GroupValue:Edge) || edge == (GroupSource:Edge)) {
         return ends_statement(GroupItem:StatementSite, source, token)
     }
@@ -4223,6 +4241,82 @@ proc owned_head(procedure:bool, first:ByteOffset, default_past:ByteOffset, sourc
     }
 }
 
+# The explicit result selects a routine. Constructors have a separate rule.
+# Keep each pattern in source order and let the existing type rule own a colon.
+data Patterns { ptr first:MethodPattern, ptr last:MethodPattern }
+
+proc method_pattern(view r:Reader[I,P,L], list:Patterns in N)
+    -> void ∀[const owner I, owner P, const owner L, owner N] {
+    val start <- r.token.first
+    val past <- r.token.past
+    val kind <- Binding:PatternKind
+    if (r.at("_")) {
+        kind <- Wildcard:PatternKind
+        r.advance()
+    } else {
+        if (r.token.kind == (Digits:TokenKind) || r.at("-")) {
+            kind <- Integer:PatternKind
+            val digits <- integer_head(r.source, r.run, r.issue, r.token)
+            past <- digits.past
+        } else {
+            r.name():void
+        }
+    }
+    ptr declared:const TypeAnnotation in N = arm_annotation(r, FormalType:TypeSite) where [N -> N]
+    const ref node = make MethodPattern in N {
+        kind <- kind; head <- make ByteSpan { first <- start; past <- past }
+        annotation = declared
+        next = null
+    }
+    case list.last of {
+        null -> { list.first = node }
+        ref previous:MethodPattern in N -> { previous.next = node }
+    }
+    list.last = node
+}
+
+proc method_body(view r:Reader[I,P,L], draft:Draft in N, procedure:bool)
+    -> ref const ArmBody in N ∀[const owner I, owner P, const owner L, owner N] {
+    if (r.at("{")) {
+        val site <- if (procedure) { GroupItem:StatementSite } else { FunctionBody:StatementSite }
+        const ref block = read_group(site, draft, r.source, r.run, r.issue, r.token)
+        return make BracedMethod in N { block = block }
+    }
+    const ref value = expression(draft, r.source, r.run, r.issue, r.token, MethodResult:Edge)
+    if (!r.at("}")) { require(";", r.source, r.run, r.issue, r.token) }
+    return make BareMethod in N { value = value }
+}
+
+proc method_arm(view r:Reader[I,P,L], draft:Draft in N, procedure:bool)
+    -> ref MethodArm in N ∀[const owner I, owner P, const owner L, owner N] {
+    const ref patterns = make Patterns in N { first = null; last = null }
+    val inputs <- r.round() {{ method_pattern(r, patterns) }}
+    val arrow <- r.expect("=>")
+    const ref body = method_body(r, draft, procedure)
+    ptr end:const ByteSpan in N = arm_separator(r.source, r.run, r.token) where [N -> N]
+    return make MethodArm in N {
+        inputs <- inputs; patterns = patterns.first; arrow <- arrow
+        body = body; terminator = end; next = null
+    }
+}
+
+proc method_arms(view r:Reader[I,P,L], draft:Draft in N, procedure:bool)
+    -> ref const MethodArms in N ∀[const owner I, owner P, const owner L, owner N] {
+    val keyword <- r.expect("of")
+    val opening <- r.expect("{")
+    const ref first = method_arm(r, draft, procedure)
+    ref last = first
+    while (r.at("(")) {
+        const ref next = method_arm(r, draft, procedure)
+        last.next = next
+        last = next
+    }
+    val closing <- r.expect("}")
+    return make MethodArms in N {
+        keyword <- keyword; opening <- opening; first = first; closing <- closing
+    }
+}
+
 # A constructor supplies its result through the product. Keep the public
 # labels on the header and the typed names on the arm that binds them.
 proc constructor_group(view r:Reader[I,P,L], draft:Draft in N)
@@ -4688,12 +4782,19 @@ proc declaration(here committed(ref request:Request in N) -> void,
     }
     if (native) { require(";", r.source, r.run, r.issue, r.token) }
     ptr methods:const MethodGroup in N = null
+    ptr arms:const MethodArms in N = null
     ptr body:const Block in N = null
     val past <- r.token.past
-    if (grouped) {
-        const ref written = constructor_group(r, draft)
-        methods = written
-        past <- written.closing.past
+    if (grouped || (ordinary && marker_kind == (ResultArrow:ResultMarker) && r.at("of"))) {
+        if (grouped) {
+            const ref written = constructor_group(r, draft)
+            methods = written
+            past <- written.closing.past
+        } else {
+            const ref written = method_arms(r, draft, procedure)
+            arms = written
+            past <- written.closing.past
+        }
     } else {
         if (family || r.at(";")) {
             if (!r.at(";")) { past <- r.token.first }
@@ -4722,7 +4823,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
         qualifier = qualifier; receiver = receiver_type; accessor = accessor_mark
         result_raw = draft.result_raw; result_mode = draft.result_mode; result_type = draft.result_type
         parameters = inputs.first; fields = draft.fields; binders = draft.binders
-        uses = draft.uses; block = body; methods = methods; next = null
+        uses = draft.uses; block = body; methods = methods; arms = arms; next = null
     }
     case unit.last of {
         null -> { unit.first = routine };

@@ -84,6 +84,16 @@ export data ConcreteTree {
     const ref snapshot:const Snapshot, trailing:ByteSpan,
 }
 
+# A damaged read still owns its committed sites and missing spans.
+# Only a clean read gives a caller a tree suitable for replacement.
+export data PartialTree {
+    revision:RevisionId, const ref syntax:const Unit, ptr calls:const CallSite,
+    const ref snapshot:const Snapshot,
+}
+export data ConcreteRead
+    = Complete { const ref tree:const ConcreteTree }
+    | Damaged { const ref partial:const PartialTree }
+
 export func matches(item:const Occurrence in N, text:const String in T)
     -> bool ∀[const owner N, const owner T] {
     return named(item.snapshot.bytes, item.site.first, item.site.past, text)
@@ -241,8 +251,8 @@ proc read_syntax(unit:Unit in N, snapshot:Snapshot in N,
     }}
 }
 
-export proc parse_concrete(input:const SourceBytes in N, revision:RevisionId,
-    errors:StringBuilder in M) -> ptr const ConcreteTree in N ∀[owner N, owner M] {
+export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
+    errors:StringBuilder in M) -> ref const ConcreteRead in N ∀[owner N, owner M] {
     const ref source = copy_bytes(input) where [N -> S]
     own region run:ParseRun <- fresh_run(64)
     const ref lines = source_lines(source) where [N -> B]
@@ -253,23 +263,36 @@ export proc parse_concrete(input:const SourceBytes in N, revision:RevisionId,
     const ref reports = read_syntax(unit, snapshot, run.session, run.issue)
     val success <- run.session.outcome == (ConsumedSuccess:ParseOutcome) ||
         run.session.outcome == (EmptySuccess:ParseOutcome)
+    # Join callback heads by position. The visitor's order is immaterial.
+    const ref calls = make Calls in N { first = null }
+    const ref heads = make CallbackHeads(source.size, 0) in N
+    visit_calls((args, past) => { remember(calls, heads, args, past) }, snapshot.chains)
     if (!success || reports.size != 0 || run.session.state.offset != source.size) {
         reports.visit() (issue) => {
             val rendered <- render_diagnostic(errors, issue, source, lines)
             assert rendered
         }
-        return null in N
+        const ref partial = make PartialTree in N {
+            revision <- revision; syntax = unit; calls = calls.first; snapshot = snapshot
+        }
+        return make Damaged in N { partial = partial }
     }
-    # Join callback heads by position. The visitor's order is immaterial.
-    const ref calls = make Calls in N { first = null }
-    const ref heads = make CallbackHeads(source.size, 0) in N
-    visit_calls((args, past) => { remember(calls, heads, args, past) }, snapshot.chains)
     const ref cursor = make Cursor in N { at <- 0:ByteOffset; snapshot = snapshot; heads = heads }
     const ref token = new_lexeme() where [here -> L]
     scan(source, cursor.at, source.size, token)
     ptr first:const Occurrence in N = sequence(cursor, token)
-    return make ConcreteTree in N {
+    const ref tree = make ConcreteTree in N {
         revision <- revision; syntax = unit; calls = calls.first; first = first; snapshot = snapshot
         trailing <- make ByteSpan { first <- cursor.at; past <- source.size }
+    }
+    return make Complete in N { tree = tree }
+}
+
+export proc parse_concrete(input:const SourceBytes in N, revision:RevisionId,
+    errors:StringBuilder in M) -> ptr const ConcreteTree in N ∀[owner N, owner M] {
+    const ref result = read_concrete(input, revision, errors)
+    case result of {
+        Complete { const ref parsed = tree } -> { return parsed }
+        Damaged {} -> { return null in N }
     }
 }

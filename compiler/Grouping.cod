@@ -55,6 +55,7 @@ export enum Edge:UInt8 {
     Destination, Source, CodeSource, ModuleSource, Standalone, Invocation, TailItem,
     GroupValue, GroupSource, GroupDestination, FunctionItem, TailValue, BracketArgument, ControlTest, BracketInRound,
     ConstructorArgument, SingleExpression, FirstWrite, CaseSubject, BeforeFields, BeforeLoop, DeferredCall, CaseItem, CallerReturn,
+    MethodResult,
 }
 
 export data Chain {

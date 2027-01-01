@@ -48,7 +48,9 @@ export data Expression {
 
 # A block supplied directly after a call has no written parameter list or arrow.
 # A missing binding has an empty name at its comma.
-export data CallbackParameter { name:ByteSpan, ptr next:CallbackParameter }
+export data CallbackParameter {
+    name:ByteSpan, ptr annotation:const TypeAnnotation, ptr next:CallbackParameter,
+}
 export data CallbackHead { parameters:ByteSpan, ptr first:const CallbackParameter, arrow:ByteSpan }
 export data CallbackLiteral { ptr head:const CallbackHead, const ref body:const Block }
 
@@ -373,6 +375,22 @@ export data MethodGroup {
     arrow:ByteSpan, const ref body:const Block, closing:ByteSpan,
 }
 
+# A result-bearing method list is distinct from a grouped product constructor.
+export enum PatternKind:UInt8 { Binding, Wildcard, Integer }
+export data MethodPattern {
+    kind:PatternKind, head:ByteSpan, ptr annotation:const TypeAnnotation, ptr next:MethodPattern,
+}
+export data ArmBody
+    = BracedMethod { const ref block:const Block }
+    | BareMethod { const ref value:const Expression }
+export data MethodArm {
+    inputs:ByteSpan, ptr patterns:const MethodPattern, arrow:ByteSpan,
+    const ref body:const ArmBody, ptr terminator:const ByteSpan, ptr next:MethodArm,
+}
+export data MethodArms {
+    keyword:ByteSpan, opening:ByteSpan, const ref first:const MethodArm, closing:ByteSpan,
+}
+
 # The type-oriented form puts the kind keyword after the name and colon.
 export enum SymbolKind:UInt8 { ProcedureFamily, HereExit }
 # The first written item decides the list style on a type-oriented
@@ -398,7 +416,8 @@ export data Routine {
     ptr qualifier:const ByteSpan, ptr receiver:const TypeUse, ptr accessor:const ByteSpan,
     ptr result_raw:const ByteSpan, ptr result_mode:const ByteSpan, ptr result_type:const TypeUse,
     ptr parameters:Parameter, ptr fields:ResultField, ptr binders:Binder,
-    ptr uses:Qualification, ptr block:const Block, ptr methods:const MethodGroup, ptr next:Routine,
+    ptr uses:Qualification, ptr block:const Block, ptr methods:const MethodGroup,
+    ptr arms:const MethodArms, ptr next:Routine,
 }
 
 export data InfixDeclaration {

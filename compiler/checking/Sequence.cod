@@ -1811,6 +1811,10 @@ export func group_actions(entry:const ReachedText in N, source:const SourceBytes
                                     case head.first of {
                                         null -> { return null in N }
                                         ref param:const CallbackParameter in N -> {
+                                            case param.annotation of {
+                                                null -> {}
+                                                _ -> { return null in N }
+                                            }
                                             slot(ctx.facts, param.name, actual.target, null in N, false)
                                             ctx.facts.parameter = ctx.facts.slots
                                         }
