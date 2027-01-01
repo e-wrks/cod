@@ -917,7 +917,8 @@ export const func IndexedInput[E,I].([])(i:I) -> view E ∀[E,I];
 Retain the written result marker and the type it qualifies. Distinguish
 the requirement from a nominal view type and from `∀[view A]`.
 The latter introduces a result binder. Here `E` is already a type.
-An implementation with a body must specify a definite result.
+Each implementation must establish a definite result, including
+by ordinary inference where available.
 
 For the input `77`, the byte producer delivers independent bits and
 the piece producer lends the original leaf. Even for the same `E`,
@@ -925,8 +926,12 @@ different implementations may choose different permitted contracts.
 Check each selected implementation independently of the receiving
 syntax. Preserve the contract through specialization or dispatch.
 A use requiring a target must have that guarantee on every path.
-Never manufacture a reference to a value, copy a loan into bits,
-accept absence in place of the target or extend its lifetime.
+Satisfying this requirement and receiving a fresh view preserve
+the selected result. Neither step creates a target for a value,
+copies a loan into bits, admits absence in place of the target
+or extends its lifetime. Ordinary [scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#scalar-result-reception)
+still allows an explicit `val` to read a loan or a fresh `ref` to
+materialize an independent scalar.
 
 **Current readers.** In the private library on
 [#1387](https://github.com/e-wrks/cod/pull/1387), the production
