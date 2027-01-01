@@ -335,13 +335,14 @@ func forward(env:Environment in N, actuals:CallInputs in N, value:const Expressi
         null -> {}
         ref item:const ValueSlot in N -> {
             if (pass_match(actuals, value, item)) return true
-            # A computed scalar formal already holds its argument value.
-            # Forward loans separately, retaining their original owner.
-            val saved <- case item.input of {
+            # Keep the formal slot for both a saved scalar and a writable
+            # word. The selected signature decides whether to read or lend.
+            val use_slot <- case item.input of {
                 null -> true
-                ref input:const CallInput in N -> input.form == (Computed:InputForm) || input.form == (LocalValue:InputForm)
+                ref input:const CallInput in N -> input.form == (Computed:InputForm) ||
+                    input.form == (LocalValue:InputForm) || input.form == (WordPlace:InputForm)
             }
-            if (saved) {
+            if (use_slot) {
                 const ref arg = supply(actuals, value, LocalValue:InputForm)
                 arg.slot = item
                 return true

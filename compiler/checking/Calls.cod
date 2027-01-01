@@ -1291,19 +1291,31 @@ func view_argument(header:const MethodHeader in N, inputs:const CallInputs in N,
     }
 }
 
-# This loan is a writable local of the invoking full scope. A value
-# parameter, projection or received reference needs different evidence.
-func word_place(arg:const CallInput in N) -> ptr const ValueSlot in N ∀[const owner N] {
-    case arg.computed of {
+# Keep a read available to a value candidate until the call is selected.
+# A writable reference formal already denotes the original slot.
+func word_place(arg:const CallInput in N, scalar:const MethodType in N)
+    -> ptr const ValueSlot in N ∀[const owner N] {
+    ptr place:const ValueSlot in N = null
+    if (arg.form == (LocalValue:InputForm)) {
+        place = arg.slot
+    } else {
+        case arg.computed of {
+            null -> { return null in N }
+            ref read:const CheckedValue in N -> {
+                if (read.operation_kind != (ReadSlot:ValueAction)) return null in N
+                place = read.slot
+            }
+        }
+    }
+    case place of {
         null -> { return null in N }
-        ref read:const CheckedValue in N -> {
-            if (read.operation_kind != (ReadSlot:ValueAction)) return null in N
-            case read.slot of {
-                null -> { return null in N }
-                ref slot:const ValueSlot in N -> {
-                    if (!slot.writable) return null in N
-                    case slot.input of { null -> {}; _ -> { return null in N } }
-                    case slot.target of { UInt64Type -> { return slot }; _ -> { return null in N } }
+        ref slot:const ValueSlot in N -> {
+            if (!slot.writable || !same_scalar(slot.target, scalar)) return null in N
+            case slot.input of {
+                null -> { return slot }
+                ref received:const CallInput in N -> {
+                    if (received.form == (WordPlace:InputForm)) return slot
+                    return null in N
                 }
             }
         }
@@ -1413,8 +1425,8 @@ func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:
     ptr written:const WrittenClause in N)
     -> bool ∀[const owner N] {
     case slot.target of {
-        WordReference -> {
-            case word_place(arg) of { null -> { return false }; _ -> {} }
+        WordReference { const ref scalar = scalar } -> {
+            case word_place(arg, scalar) of { null -> { return false }; _ -> {} }
             return loan_owner(header, inputs, slot, arg)
         }
         _ -> {}
@@ -1563,8 +1575,8 @@ func receive(inputs:CallInputs in N, header:const MethodHeader in N) -> void ∀
                         # Only the winning signature turns the local use
                         # into a loan. A value candidate needs its read.
                         case slot.target of {
-                            WordReference -> {
-                                arg.slot = word_place(arg)
+                            WordReference { const ref scalar = scalar } -> {
+                                arg.slot = word_place(arg, scalar)
                                 arg.computed = null
                                 arg.form <- WordPlace:InputForm
                             }

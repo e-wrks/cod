@@ -84,7 +84,7 @@ func parameters(facts:Computation in N, routine:const Routine in N, inputs:const
                             null -> { return false }
                             ref formal:const FormalInput in N -> {
                                 case formal.target of {
-                                    WordReference -> { slot(facts, parameter.name, make UInt64Type in N {}, arg, true) }
+                                    WordReference { const ref scalar = scalar } -> { slot(facts, parameter.name, scalar, arg, true) }
                                     _ -> { slot(facts, parameter.name, formal.target, arg, false) }
                                 }
                             }
