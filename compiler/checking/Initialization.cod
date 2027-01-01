@@ -13,7 +13,7 @@ using "./Entries.cod" { Checking, allocator }
 using "./Scalars.cod" { Context, checked_operand, record, save_value, word_product, word_pair, cell_literal }
 using "./Records.cod" selected_product
 using "./Construction.cod" field_writes
-using "./Links.cod" { selected_link, shares_owner, placed_link }
+using "./Links.cod" { selected_link, shares_owner, placed_link, local_owner, read_slot }
 
 func placed_bytes(path:const ArrayLoan in N, expected:const ArrayShape in N, owner_input:const CallInput in N)
     -> bool ∀[const owner N] {
@@ -420,6 +420,23 @@ export func assign_local(ctx:Context in N, check:Checking in N, env:Environment 
         null -> { return false }
         ref place:const CheckedValue in N -> {
             if (expr.kind == (Name:ExpressionKind) && dest.lexical is not ctx.facts) {
+                # Copy the selected offset. Later writes to either slot
+                # still name separate storage under the same owner.
+                case selected_link(ctx.facts, env) of {
+                    null -> {}
+                    ref source:const ProductReceipt in N -> {
+                        if (!same_key(source.slot.target, dest.slot.target) ||
+                            (source.slot.readonly && !dest.slot.readonly)) return false
+                        case local_owner(dest) of {
+                            null -> { return false }
+                            ref grant:const CallInput in N -> {
+                                if (!shares_owner(ctx, local_owner(source), grant)) return false
+                            }
+                        }
+                        if (!bound_value(env, source.slot.declaration, expr)) return false
+                        return case read_slot(ctx, source, expr) of { null -> false; _ -> true }
+                    }
+                }
                 case env.current of {
                     null -> { return false }
                     ref use:const LocalUse in N -> {

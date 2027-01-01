@@ -13,6 +13,43 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the first catch clause
+
+`defer catch (e:const E) {}` has no group. In `defer {} catch (e:const E) {}`
+the group exists and is empty. In `try {} ;` the [reader](Parser.cod#L2843)
+records one missing handler at the semicolon and leaves it for the caller.
+See CoD v0.13.1 [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
+These comparisons cover parsing only.
+
+The first [catch](Parser.cod#L2808) has no predecessor. Write `null in N`
+to give that argument the owner of the returned clause. Bare `null`
+at this call still stops preparation. For [first = last](Parser.cod#L2858),
+[check](checking/Initialization.cod#L426) the selected source slot,
+product, access and owner. Copy its offset into `first`, whose target is readonly.
+Rebinding `last` leaves `first` pointing at the original clause.
+Each later catch links from its predecessor. The handler span ends at
+the last body or the finalizer. See [Payload transfer and place selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#payload-transfer-and-place-selection).
+
+At [583c7832](https://github.com/e-wrks/cod/commit/583c78320de49e3460e8adab872a6d3912a666fe)
+a private 128-source observer entered `read_statement(FunctionBody)`
+with the defer and try paths, complete handler routines and shorter
+entry, statement and primary paths. The emitted reader (`b6e25a48`)
+passed 3,200 comparisons at packaged `-O0` and `-O2`. They included
+successive catches, a finalizer, a rejected annotation and a deferred
+call, matching narrow and wide layouts, shared and separate source
+storage, movement at every growth and each reserve failing in turn.
+Moving the two declarations (`72e248bb`) and copying back between
+two writable targets (`17b15d10`) passed another 6,400 comparisons.
+A separate 76-source seed client checked the original statements.
+Restoring the throw and transfer branches stopped at 203 without
+output. Intact collect stopped at 184.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `8e4d6b5a` and cod `8e2fcecc` at `-O2`. Both read 137 sources
+including 24 pcl files to EOF, 2,316,167 and 2,316,149 bytes respectively.
+Both stopped at preparation with status 1.
+
+
 ### Keep the first named return item
 
 In `return {{ k } -> x, other -> y }` the [reader](Parser.cod#L2115)
