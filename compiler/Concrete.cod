@@ -632,8 +632,9 @@ func resume_sibling(block:const Block in N, kept:const ProtectedStatement in N,
                     if (item.site.past != block.past || !matches(item, "}")) return null in N
                     return resume
                 }
-                if (item.site.first == kept.statement.first) {
-                    if (item.before.first != kept.site.first || !matches(item, "val")) {
+                if (item.site.first == kept.leading.site.first) {
+                    if (item.before.first != kept.site.first ||
+                        item.site.past != kept.leading.site.past) {
                         return null in N
                     }
                     started <- true

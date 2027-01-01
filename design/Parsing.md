@@ -657,7 +657,8 @@ All three semicolons retain their own written sites.
 
 **Current protection.** A [ProtectedStatement](../compiler/ConcreteProtection.cod)
 keeps one committed statement, its missing child, detached
-diagnostic, protected span, exact bytes and next lexical piece together.
+diagnostic, protected span, exact bytes and the leading and following
+lexical pieces together.
 [protected_statement(read)](../compiler/Concrete.cod) gives the first
 match. A null `block` identifies a module statement. For module layout,
 use `protected_layout(read)` for the ordered list. A [procedure binding](#observe-a-missing-initializer-inside-a-routine)
@@ -867,12 +868,27 @@ revision after the parse session retires. Follow `Routine.block`, its
 therefore offers no layout for these examples.
 
 For one finding after a completed read through EOF, the [concrete reader](../compiler/ConcreteProtection.cod)
-can retain a `ValueBinding` directly inside an ordinary free procedure's
-single-brace group. Check the written braces against that block. Match
-the binding's `<-`, its empty `MissingInitializer` and its own written
-semicolon to the structured `initializer` expectation and unexpected
-bytes. Detach the finding into the revision owner while the parse
-session is live.
+can retain a declaration directly inside an ordinary free procedure's
+single-brace group. Check the written braces against that block. Apply
+the [module declaration checks](#format-safe-parts-of-a-damaged-revision)
+to the committed kind, name, type and exact initializer marker. Match
+the empty `MissingInitializer` and the declaration's own semicolon to
+the structured `initializer` expectation and unexpected bytes. Detach
+the finding into the revision owner while the parse session is live.
+
+| Written declaration | Initializer marker |
+| --- | --- |
+| `val`, `const val`, `own region` | `<-` |
+| `ref`, `const ref`, `ptr`, `raw ptr`, `const ptr`, borrowed `region` | `=` |
+| `view` | `:=` |
+
+The leading piece can be `const`, `raw` or `own`. Retain its full
+token span and join both ends to the direct child occurrence. Starting
+at the following word would move the qualifier outside the copy.
+The parser gives `ref count:T;` no initializer child. The checker owns
+the [CoD v0.13.1 requirement to bind a reference](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+An assignment or transfer with a `MissingSource` still withholds
+procedure layout.
 
 For the first binding in the block, take the end of the written
 opening brace as the left boundary. Keep the brace editable so both

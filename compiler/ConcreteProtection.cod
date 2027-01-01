@@ -18,7 +18,8 @@ using "./Syntax.cod" {
 export data ProtectedStatement {
     site:ByteSpan, const ref bytes:const SourceBytes,
     ptr block:const Block, const ref statement:const Statement, const ref missing:const Expression,
-    const ref finding:const Diagnostic, const ref following:const Piece,
+    const ref finding:const Diagnostic,
+    const ref leading:const Piece, const ref following:const Piece,
 }
 
 func line_break(piece:const Piece in N, source:const SourceBytes in N)
@@ -84,21 +85,15 @@ func bounded(unit:const Unit in N, first:ByteOffset, past:ByteOffset, shared:boo
 
 # A borrowed region carries both sites. Match them to the first
 # token of the statement and the last token before the missing child.
-func borrow_sites(item:const Statement in N, ptr head:const Piece in N,
+func borrow_sites(item:const Statement in N, word:const Piece in N,
     marker:const Piece in N, source:const SourceBytes in N) -> bool ∀[const owner N] {
     case item.borrow of {
         null -> { return false }
         ref site:const RegionBorrow in N -> {
-            if (site.marker.first != marker.site.first || site.marker.past != marker.site.past ||
-                !named(source, marker.site.first, marker.site.past, "=")) return false
-            case head of {
-                null -> { return false }
-                ref word:const Piece in N -> {
-                    return word.role == (Token:PieceRole) && word.kind == (Word:TokenKind) &&
-                        site.keyword.first == word.site.first && site.keyword.past == word.site.past &&
-                        named(source, word.site.first, word.site.past, "region")
-                }
-            }
+            return site.marker.first == marker.site.first && site.marker.past == marker.site.past &&
+                named(source, marker.site.first, marker.site.past, "=") &&
+                site.keyword.first == word.site.first && site.keyword.past == word.site.past &&
+                named(source, word.site.first, word.site.past, "region")
         }
     }
 }
@@ -107,7 +102,7 @@ func borrow_sites(item:const Statement in N, ptr head:const Piece in N,
 # Only the last nontrivia occurrence before the gap can introduce its
 # missing initializer. Declaration markers are exact, even when a
 # longer token with the same prefix could be a value transfer.
-func declaration_marker(item:const Statement in N, ptr head:const Piece in N,
+func declaration_marker(item:const Statement in N, head:const Piece in N,
     ptr previous:const Piece in N, source:const SourceBytes in N) -> bool ∀[const owner N] {
     case item.binding of {
         null -> { return false }
@@ -260,10 +255,12 @@ func surround(unit:const Unit in N, ptr block:const Block in N,
             }
         }
     }
-    while (true) {
+    val searching <- true
+    while (searching) {
         case cursor of {
             null -> { return null in N }
             ref part:const Piece in N -> {
+                cursor = part.next
                 if (part.site.past == item.first && line_break(part, source)) {
                     first <- part.site.first
                     head = part.next
@@ -272,36 +269,48 @@ func surround(unit:const Unit in N, ptr block:const Block in N,
                     if ((!shared && first == item.first) || part.role != (Token:PieceRole) ||
                         part.kind != (Delimiter:TokenKind) || part.site.past != item.past ||
                         !named(source, part.site.first, part.site.past, ";")) return null in N
-                    if (missing.kind == (MissingInitializer:ExpressionKind) &&
-                        !declaration_marker(item, head, previous, source)) return null in N
-                    case after_line(part.next, source) of {
-                        null -> { return null in N }
-                        ref next:const Piece in N -> {
-                            if (next.role != (Token:PieceRole) ||
-                                next.kind == (TripleQuoted:TokenKind)) return null in N
-                            val safe <- case block of {
-                                null -> bounded(unit, first, next.site.first, shared)
-                                ref body:const Block in N -> interior(body, item, first,
-                                    next, start, source)
-                            }
-                            if (!safe) return null in N
-                            return make ProtectedStatement in N {
-                                site <- make ByteSpan { first <- first; past <- next.site.first }
-                                bytes = copy_span(source, first, next.site.first) where [N -> S]
-                                block = block; statement = item; missing = missing; following = next
-                                finding = issue.retain_diagnostic() where [N -> N]
-                            }
-                        }
+                    searching <- false
+                } else {
+                    if (part.role != (Whitespace:PieceRole) && part.role != (Comment:PieceRole)) {
+                        previous = part
                     }
                 }
-                if (part.role != (Whitespace:PieceRole) && part.role != (Comment:PieceRole)) {
-                    previous = part
-                }
-                cursor = part.next
             }
         }
     }
-    return null in N
+    # Keep the whole first token, including the qualifier in const ref
+    # or own region. Only the last nontrivia token can supply the marker.
+    case head of {
+        null -> { return null in N }
+        ref leading:const Piece in N -> {
+            if (leading.role != (Token:PieceRole) ||
+                leading.site.first != item.first) return null in N
+            if (missing.kind == (MissingInitializer:ExpressionKind)) {
+                if (leading.kind != (Word:TokenKind) ||
+                    !declaration_marker(item, leading, previous, source)) return null in N
+            }
+            case after_line(cursor, source) of {
+                null -> { return null in N }
+                ref next:const Piece in N -> {
+                    if (next.role != (Token:PieceRole) ||
+                        next.kind == (TripleQuoted:TokenKind)) return null in N
+                    val safe <- case block of {
+                        null -> bounded(unit, first, next.site.first, shared)
+                        ref body:const Block in N -> interior(body, item, first,
+                            next, start, source)
+                    }
+                    if (!safe) return null in N
+                    return make ProtectedStatement in N {
+                        site <- make ByteSpan { first <- first; past <- next.site.first }
+                        bytes = copy_span(source, first, next.site.first) where [N -> S]
+                        block = block; statement = item; missing = missing
+                        leading = leading; following = next
+                        finding = issue.retain_diagnostic() where [N -> N]
+                    }
+                }
+            }
+        }
+    }
 }
 
 # Reference assignment and value transfer both have a MissingSource.
@@ -357,8 +366,7 @@ func match_statement(unit:const Unit in N, ptr block:const Block in N, ptr start
                             case block of {
                                 null -> {}
                                 _ -> {
-                                    if (item.kind != (ValueBinding:StatementKind) ||
-                                        gap.kind != (MissingInitializer:ExpressionKind)) {
+                                    if (gap.kind != (MissingInitializer:ExpressionKind)) {
                                         return null in N
                                     }
                                 }
