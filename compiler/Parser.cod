@@ -2032,16 +2032,21 @@ proc factory_continues(source:const SourceBytes in I, token:const Lexeme in L)
     val first <- next.first
     scan(source, next.past, source.size, next)
     own region probe:ParseRun <- fresh_run(64)
-    probe.session.move_cursor(next.first)
-    const ref draft = new_draft(null in probe, null in probe, null in probe)
-    during_input(probe.session, probe.issue) {{
+    return probe_factory(source, next, first, probe.session, probe.issue)
+}
+
+proc probe_factory(source:const SourceBytes in I, next:Lexeme in L, first:ByteOffset,
+    session:ParseSession in P, issue:Diagnostic in P) -> bool ∀[const owner I, const owner L, owner P] {
+    session.move_cursor(next.first)
+    const ref draft = new_draft(null in P, null in P, null in P)
+    during_input(session, issue) {{
         item() {{
-            view r := current_reader(source, probe.session, probe.issue, next)
+            view r := current_reader(source, session, issue, next)
             # Stop the destination before a transfer marker.
             make_exception(first, Destination:Edge, r, draft):void
         }}
     }}
-    if (probe.session.outcome != (ConsumedSuccess:ParseOutcome)) return false
+    if (session.outcome != (ConsumedSuccess:ParseOutcome)) return false
     return name_suffix(source, next) || spells(source, next, "(")
 }
 

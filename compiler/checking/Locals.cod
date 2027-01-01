@@ -614,18 +614,21 @@ export func anchor(source:const SourceBytes in N, caller:const Application in N,
     return null in N
 }
 
+func direct_field(value:const Expression in N, use:const LocalUse in N) -> bool ∀[const owner N] {
+    case value.child of {
+        null -> { return false }
+        ref base:const Expression in N -> {
+            return base.kind == (Name:ExpressionKind) && base.first == use.site.first && base.past == use.site.past
+        }
+    }
+}
+
 export func field_receiver(env:Environment in N, source:const SourceBytes in N,
     subject:const Expression in N, role:ByteSpan) -> ptr const CallInput in N ∀[owner N] {
     case env.current of {
         null -> { return null in N }
         ref use:const LocalUse in N -> {
-            case subject.child of {
-                null -> { return null in N }
-                ref base:const Expression in N -> {
-                    if (base.kind != (Name:ExpressionKind) || base.first != use.site.first ||
-                        base.past != use.site.past) return null in N
-                }
-            }
+            if (!direct_field(subject, use)) return null in N
             case actual(env, use.binder) of {
                 null -> { return null in N }
                 ref arg:const CallInput in N -> {
@@ -688,12 +691,7 @@ export func relay(ptr caller:const Application in N, actuals:CallInputs in N, va
 
 func root(source:const SourceBytes in N, acquisition:const Acquisition in N, actuals:CallInputs in N,
     value:const Expression in N, site:ByteSpan) -> bool ∀[owner N] {
-    case acquisition.local.declaration.binding of {
-        null -> { return false }
-        ref name:const ByteSpan in N -> {
-            if (name.first != site.first || name.past != site.past) return false
-        }
-    }
+    if (!bound_by(acquisition.local.declaration, site)) return false
     case value.label of {
         null -> { return false }
         ref field:const ByteSpan in N -> {
@@ -717,6 +715,16 @@ func root(source:const SourceBytes in N, acquisition:const Acquisition in N, act
     return false
 }
 
+export func root_input(ptr acquired:const Acquisition in N, source:const SourceBytes in N,
+    actuals:CallInputs in N, value:const Expression in N, use:const LocalUse in N) -> bool ∀[owner N] {
+    case acquired of {
+        null -> { return false }
+        ref acquisition:const Acquisition in N -> {
+            return direct_field(value, use) && root(source, acquisition, actuals, value, use.binder)
+        }
+    }
+}
+
 export func local_input(env:Environment in N, source:const SourceBytes in N,
     actuals:CallInputs in N, value:const Expression in N) -> bool ∀[owner N] {
     case env.current of {
@@ -737,17 +745,11 @@ export func local_input(env:Environment in N, source:const SourceBytes in N,
                 }
                 return forward(env, actuals, value, use.binder)
             }
-            case value.child of {
-                null -> { return false }
-                ref base:const Expression in N -> {
-                    if (base.kind != (Name:ExpressionKind) || base.first != use.site.first ||
-                        base.past != use.site.past) return false
-                }
-            }
             case env.bytes of {
                 null -> {}
                 ref bytes:const ArrayLoan in N -> {
                     if (bound_by(bytes.declaration, use.binder)) {
+                        if (!direct_field(value, use)) return false
                         case value.label of {
                             null -> { return false }
                             ref field:const ByteSpan in N -> {
@@ -760,16 +762,8 @@ export func local_input(env:Environment in N, source:const SourceBytes in N,
                     }
                 }
             }
-            case env.acquired of {
-                null -> {}
-                ref acquisition:const Acquisition in N -> {
-                    if (root(source, acquisition, actuals, value, use.binder)) return true
-                }
-            }
-            case env.enclosing of {
-                null -> { return false }
-                ref outer:const Acquisition in N -> { return root(source, outer, actuals, value, use.binder) }
-            }
+            return root_input(env.acquired, source, actuals, value, use) ||
+                root_input(env.enclosing, source, actuals, value, use)
         }
     }
 }
