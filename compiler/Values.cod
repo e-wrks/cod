@@ -2187,7 +2187,11 @@ func full_group(graph:Functions in G, entry:const ReachedText in N, site:const B
             case group.expression.literal of {
                 null -> { return null in G }
                 ref literal:const CallbackLiteral in N -> {
-                    if (literal.body.form != (FullScope:BlockForm)) return null in G
+                    # A checked single-brace relay can use ordinary call
+                    # failure, but cannot terminate an outward transfer here.
+                    if (literal.body.form != (FullScope:BlockForm)) {
+                        case scope.outward of { null -> {}; _ -> { return null in G } }
+                    }
                     case scope.borrowed of {
                         null -> {}
                         ref receipt:const ViewReceipt in N -> {
