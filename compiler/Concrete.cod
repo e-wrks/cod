@@ -19,7 +19,7 @@ using "./TokenReader.cod" new_lexeme
 using "./Parser.cod" { collect_sites, new_unit, CaseSite, PayloadSite }
 using "pcl/Diagnostics.cod" diagnostic_scratch
 using "./ConcreteContracts.cod" {
-    ContractPart, ContractParts, mark_contracts, callback_contracts,
+    ContractPart, ContractParts, mark_contracts, callback_contracts, value_contracts,
 }
 using "./ConcreteCases.cod" {
     CasePart, Parts, Boundaries, KeptEnds, CaseIndex, mark,
@@ -116,6 +116,10 @@ export data CallSite {
 }
 
 data Calls { ptr first:const CallSite }
+
+# Temporary references for this read. An Ungrouped expression leaves
+# its atoms on the selected chain until vocabulary grouping.
+data OperandRoot { const ref value:const Expression, ptr next:const OperandRoot }
 
 # The original child in the selected chain. A missing operand has
 # no certified statement boundary for a verbatim copy yet.
@@ -587,11 +591,22 @@ func mark_cases(here incomplete(ref item:const Argument in N) -> void,
 # Report the actual incomplete argument independently of any layout marks.
 func project_arguments(here incomplete(ref item:const Argument in N) -> void,
     snapshot:const Snapshot in N, parts:Parts in N, boundaries:Boundaries in N,
-    contracts:ContractParts in N, unit:const Unit in N, ptr calls:const CallSite in N)
+    contracts:ContractParts in N, unit:const Unit in N, ptr calls:const CallSite in N,
+    ptr roots:const OperandRoot in N)
     -> void ∀[owner N] {
     mark_cases(incomplete, snapshot, parts, boundaries, contracts)
     mark_contracts(incomplete, contracts, unit)
     call_contracts(incomplete, contracts, calls)
+    ptr cursor:const OperandRoot in N = roots
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref root:const OperandRoot in N -> {
+                value_contracts(incomplete, contracts, root.value)
+                cursor = root.next
+            }
+        }
+    }
 }
 
 func section_for(kept:const ProtectedStatement in N) -> ref ProtectedSection in N ∀[owner N] {
@@ -982,12 +997,17 @@ export proc read_revision(input:const SourceBytes in N, revision:RevisionId)
     # Only returned chains can publish a site. A failed draft or factory
     # probe cannot add a bracket even if it found a closing delimiter.
     const ref calls = make Calls in N { first = null }
+    ptr roots:const OperandRoot in N = null
     visit_chains((args, past) => { remember(calls, args, past) }, (opening, close) => {
         snapshot.brackets = make BracketSite in N {
             opening <- opening; close = close; next = snapshot.brackets
         }
     }, (value) => {
-        snapshot.operands = make OperandSite in N { missing = value; next = snapshot.operands }
+        if (value.kind == (MissingOperand:ExpressionKind)) {
+            snapshot.operands = make OperandSite in N { missing = value; next = snapshot.operands }
+        } else {
+            roots = make OperandRoot in N { value = value; next = roots }
+        }
     }, snapshot.chains)
     const ref draft = make Protection in N { first = null }
     val complete_operands <- case snapshot.operands of { null -> true; _ -> false }
@@ -1017,7 +1037,7 @@ export proc read_revision(input:const SourceBytes in N, revision:RevisionId)
         ptr first_gap:const Argument in N = null
         project_arguments((item) => {
             case first_gap of { null -> { first_gap = item }; _ -> {} }
-        }, snapshot, parts, boundaries, contracts, unit, calls.first)
+        }, snapshot, parts, boundaries, contracts, unit, calls.first, roots)
         case first_gap of { null -> {}; _ -> { safe <- false } }
     }
     if (!safe) { draft.first = null }

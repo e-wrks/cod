@@ -512,6 +512,35 @@ forwarded names and braced field writes. The four postfix bracket
 controls still changed `table[ , 7]` to `table[, 7]`. Under the earlier
 call suppression `init target(-> )()` still became `init target(->)()`.
 
+**Operand roots before grouping.** At [e7e5fadc](https://github.com/e-wrks/cod/tree/e7e5fadc0e079be11da36340b115382a7405b037)
+compare `init target(-> )()` with `init target()(-> )`. The first gap
+belongs to an [operand](../design/Parsing.md#visit-selected-operand-roots)
+and the second belongs to the suffix. In the [observer](ffe/CallArguments.cod)
+put a broken declaration before each missing argument. Require the
+committed payload and exact replay with no published layout. Check
+the [one missing operand](ffe/Operands.cod) of `visit(7 +   )[0]`
+against the argument's pending child by identity.
+
+Repeat the registration controls above on 12 forms including a
+prefix, an infix, a comma after a leading write and an array with
+a following index. All 384 damaged file and pipe inputs withheld
+output. All 192 valid or protected controls repeated byte for byte.
+In a separate build with both kinds of report muted, assert on a
+second incomplete argument visit. Each of the 288 single-gap
+examples still reached refusal without triggering the assertion.
+
+Check the [trailing head](ffe/check.py) in
+`outer((init t() (x) => {{ ... }}) + 7)`. Put a local method with
+an argument contract inside the callback. Across 192 comparisons
+both spellings converged, with the space or comment before the
+head, exactly one `∃` and identical bytes on the second pass.
+
+With only argument and label reports in `report_gaps` muted,
+`table[(init t(-> )) + 1]` withheld output. The direct value in
+`table[init t(-> )]` still lost the gap.
+In `table[ , 7]`, [bracket_argument](../compiler/Parser.cod) uses
+`missing_expression`, so that separate report remains active.
+
 **Writable array in a field.** A draft `ArgumentWalk` had
 `const ref marks:ContractParts` and `ptr incomplete:const Argument`.
 Seed `bde5ba90` stopped at `marks = contracts` with
@@ -978,6 +1007,21 @@ grew by 250 bytes per command. Both reached the same pending result
 and repeated the 28, 66 and 12 comparisons. In eight additional
 command reads, two missing fields followed by a missing positional
 operand kept their order, roles and byte positions.
+
+At [2cde9841](https://github.com/e-wrks/cod/tree/2cde9841a1d436e498c80cbd1552b1dcbedb08ce)
+the operand visitor shortened `Grouping.cod` by 13 bytes. The two
+commands reached pending preparation on 2,446,948 and 2,446,930
+source bytes. Integrating [#1372](https://github.com/e-wrks/cod/pull/1372)
+changed only `GroupCalls.cod` in the command lists. At
+[e7e5fadc](https://github.com/e-wrks/cod/tree/e7e5fadc0e079be11da36340b115382a7405b037)
+the 99 CLI and 109 observer inputs were unchanged from the
+[observer pin](https://github.com/e-wrks/cod/tree/8da0e73851141059181551842d170ad457b53a64).
+The focused checks and 184 of 194 repeated with the same ten refusals.
+All 139 generated files per compiler command matched the integrated
+base without the visitor change. Both commands again reached pending
+preparation. The 137 sources each included 24 pcl files and totaled
+2,447,619 bytes for `cfe` and 2,447,601 for `cod`. On both pins the
+28 recovery, 66 postfix bracket and 12 indexed `argv` checks passed.
 
 At [9cd33cae](https://github.com/e-wrks/cod/tree/9cd33cae07557b0d10eca90c841d924dc9f21c21)
 both seed-built commands reached the pending preparation
