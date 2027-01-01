@@ -471,7 +471,7 @@ binding. All 144 valid controls matched the previous command and
 formatted identically twice. Repeat `init target()(-> )` with a
 missing label in the second list. The call walk still catches it.
 
-Ten file and pipe controls exposed the remaining limit under
+At that pin ten file and pipe controls exposed a limit under
 suppression. Try `outer(init target(-> ))`, `val x <- (init target(-> ))`,
 `init target(-> )()`, `visit() { effect init @slot(-> ); }` and
 `outer(make exception E(-> ))`. Each lost the space before the inner
@@ -483,6 +483,43 @@ close. The ordinary command still refused each input.
 accepts the absent arm first. These two disjoint, unguarded arms
 can use that order in the observer. Revisit when a caller needs the
 other order. See CoD v0.13.1 [matching and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#matching-and-control).
+
+**Recursive argument walk.** At [2f69881c](https://github.com/e-wrks/cod/tree/2f69881c3476e6112ef88d55a157505c6405a560)
+the [observer](ffe/CallArguments.cod) also checks the
+[shared traversal](../design/Parsing.md#follow-arguments-through-their-values).
+On revision 122 visit `val good <- (init target(-> , init inner(, 7)));`.
+The callback receives the request with its empty label at 28 and
+the inner missing argument at 41. Check both without relying on
+diagnostic count or traversal order.
+
+On revision 123 start with a protected initializer and follow it with
+`outer((init target(-> )))` or an installation inside a callback.
+Require the earlier payload site and byte replay. Neither a section nor
+a replacement may escape. Repeat with the two argument registrations
+suppressed, then suppress the earlier initializer registration too.
+
+Across 16 enclosing forms all 512 damaged file and pipe inputs withheld
+output in all three builds. All 256 valid or protected results matched
+the prior command and repeated byte for byte. Compare a written label
+against a missing label before both a comma and a close. Keep comments
+containing false delimiters, Unicode, LF and CRLF in the comparisons.
+
+In a separate copy suppress registration for `MissingArgument` in
+`missing_expression` and for missing names in `missing_name`. All
+28 damaged array, constructor, named return and region examples
+withheld output. The 48 valid controls included empty lists, slices,
+forwarded names and braced field writes. The four postfix bracket
+controls still changed `table[ , 7]` to `table[, 7]`. Under the earlier
+call suppression `init target(-> )()` still became `init target(->)()`.
+
+**Writable array in a field.** A draft `ArgumentWalk` had
+`const ref marks:ContractParts` and `ptr incomplete:const Argument`.
+Seed `bde5ba90` stopped at `marks = contracts` with
+`unsupported field assignment`. The [field writer](../translator/src/CoD/Calls.hs)
+accepts an array loan there only for a readonly target. Keep the
+writable array explicit. A unary `here` callback passes the original
+argument to the caller's local pointer. Revisit field storage when
+a caller needs to retain that writable array.
 
 On revision 91 the [block observer](ffe/Blocks.cod) follows `protected_statement(read)`
 after the session ends. Check the detached `initializer` expectation,
