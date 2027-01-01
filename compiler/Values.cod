@@ -2968,6 +2968,17 @@ func placed_receipt(actions:const Actions in N) -> bool ∀[const owner N] {
         null -> { return false }
         ref read:const CheckedValue in N -> {
             case read.result_build of { null -> {}; _ -> { return true } }
+            # An explicit absence already has the checked result role.
+            # A forwarded call must place in this activation's destination.
+            if (read.operation_kind == (NullLink:ValueAction)) {
+                return case read.target of { NullableProduct -> true; _ -> false }
+            }
+            if (read.operation_kind == (PendingCall:ValueAction)) {
+                return case read.call of {
+                    null -> false
+                    ref call:const Application in N -> result_placement(actions.facts, call)
+                }
+            }
             case read.record of {
                 null -> {}
                 ref build:const RecordBuild in N -> {
