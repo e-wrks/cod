@@ -183,8 +183,35 @@ proc f() {val a <- 1;
 With LF the missing child is at byte 37 and the copy spans `[21,52)`.
 With CRLF they move to 38 and `[21,54)`. Appending 120 ASCII letters
 to the comment extends the latter copy to `[21,174)`. Check
-replay and the absence of a layout throughout. The [boundary controls](ffe/Initializer.cod)
-include an unclosed block, mixed damage and standalone comments.
+replay and compare the whole in-memory result, including the unchanged
+comment. The [boundary controls](ffe/Initializer.cod) withhold layout
+on an unclosed block, mixed damage or standalone comments.
+
+On revisions 92 and 93 the same observer checks a CRLF copy between
+two editable statements. Formatting the prefix moves the missing
+initializer from byte 45 to 39. Check the original finding again after
+reparsing. Compare the exact copy on each revision and the entire second
+output, including the following routine.
+
+| Spaces at the end of the copy | Next spelling | Expected layout |
+| --- | --- | --- |
+| 97 | `val` | Ends at column 100. The name starts on the next line after four spaces. |
+| 98 | `val` | Append LF and four spaces outside the copy. The second read keeps those five bytes once. |
+| 5 | 100-letter name | Append LF alone. The name fills a fresh line. |
+
+The next ordinary statement starts after four spaces. The closing brace
+and following procedure return to the root margin. The CLI continues to
+withhold output on these syntax errors.
+
+**Seed coverage.** The formatter passes two local builders through
+the recursive walk. With `data Writer { ref text:StringBuilder }`
+and a local `const ref out = make StringBuilder()` in a procedure,
+`const ref writer = make Writer in here { text = out }` stops at
+`unsupported field assignment` with seed `bde5ba90`. The [seed](../translator/src/CoD/Calls.hs)
+can [borrow a builder for a call](../translator/README.md#build-the-usage-text).
+Its field assignment path does not yet accept that builder reference.
+Revisit when a caller needs to store the reference. See CoD v0.13.1
+[Building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/String.md#building-and-rendering).
 
 For `count = ;`, check the destination, the written `=` and the empty
 `MissingSource` with its `assignment source` label on both reads. With
@@ -484,7 +511,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [2a8ddbe3](https://github.com/e-wrks/cod/tree/2a8ddbe342a16db174aa458db7b5937c8fbc6405)
+At [b0264b7e](https://github.com/e-wrks/cod/tree/b0264b7e5d13af7a172cbf812ded02c20aee595d)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained
