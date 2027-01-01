@@ -521,6 +521,22 @@ def contracts(command, path):
         assert result.returncode == 1 and not result.stdout and reason in result.stderr, result
 
 
+def bracket_closes(command, path):
+    for gap in ("", " # gap\r\n"):
+        for count in range(3):
+            source = "f(x[y[界" + ("]" if count else "") + gap + ("]" if count == 2 else "") + ")"
+            path.write_bytes(source.encode())
+            if count == 2:
+                round_trip(command, path, source)
+            else:
+                result = invoke(command, path)
+                location = b"2:1" if gap else (b"1:11" if count else b"1:10")
+                line = b")" if gap else source.encode()
+                finding = location + b': error\n  ' + line + b'\n  unexpected ")"\n  expected "]"\n'
+                assert result.returncode == 1 and not result.stdout, result
+                assert result.stderr == finding * (2 - count), result
+
+
 def focused(command, probe, work):
     path = work / "input.cod"
     original = "pair(  7   ,   # 界\r\r\n\t 7 ) \t# end\r".encode()
@@ -559,6 +575,7 @@ def focused(command, probe, work):
         round_trip(command, path, source, expected.encode())
     sums(command, path)
     cases(command, path)
+    bracket_closes(command, path)
     generics(command, path)
     contracts(command, path)
     # The trusted seed can accept a reserved local name in an observer.
