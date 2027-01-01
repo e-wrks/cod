@@ -18,7 +18,7 @@ using "./Project.cod" reached_file
 using "./checking/Definitions.cod" { selected_file, declared_product, definition_body }
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
-using "./checking/Locals.cod" { loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_slot, reference_origin }
+using "./checking/Locals.cod" { loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_slot, borrowed_word, reference_origin }
 using "./checking/Calls.cod" { result_source, Substitution, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
@@ -171,7 +171,11 @@ func unpack_slot(graph:Functions in G, fn:Function in G, facts:const Computation
             origin <- LiveSlot:LoanSource
         }
         _ -> {
-            if (slot.writable || copied_product(slot)) return false
+            if (slot.writable) {
+                if (!borrowed_word(slot)) return false
+                origin <- LiveSlot:LoanSource
+            }
+            if (copied_product(slot)) return false
             val uniform <- graph.captured_edge == fn.storage_edge && fn.storage_edge != 0:ByteLength
             if (!captured_layout(supply, slot.input, uniform)) return false
             case slot.target of {
@@ -3531,6 +3535,11 @@ func supplied_input(graph:Functions in G, facts:const Computation in N, arg:cons
         null -> { return null in G }
         ref slot:const ValueSlot in N -> {
             if (copied_product(slot)) return null in G
+            if (borrowed_word(slot)) {
+                const ref pass = operation(graph, PassSlot:ValueAction)
+                pass.binder <- slot.binder.first
+                return pass
+            }
             const ref read = slot_read(graph, slot.binder.first)
             case slot.target of {
                 ViewResult -> { read.operation_kind <- RelayView:ValueAction }

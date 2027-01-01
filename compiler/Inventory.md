@@ -13,6 +13,52 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Use the received level in a list element
+
+[Selection](grammar/Selections.cod#L201-L217) receives a writable
+level and passes it to the [selector](grammar/Selections.cod#L167-L178)
+from inside a comma element. A local copy in either supplied body
+would hide a failed member read from [recovery](grammar/Selections.cod#L308-L335).
+CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+keeps the supplying activation’s slot live.
+
+A [received slot](checking/Locals.cod#L128-L171) must be writable,
+with a checked WordPlace and the declared WordReference scalar.
+It uses its [formal position](GroupCalls.cod#L195-L226) once.
+[Preparing the supply](Values.cod#L3522-L3549) passes the slot itself.
+A nested list reads its earlier component from the outer supply.
+That index can differ from the inner one because the outer producer
+also receives a result controller. [Unpacking](Values.cod#L156-L190)
+keeps the slot live. Passing the enum by value still reads its
+current code.
+
+At [86409e83](https://github.com/e-wrks/cod/commit/86409e83a64fdd8190179df199ad1b48a7f74f65)
+the private 128-source reader observer `fbabdce3` used bounded
+[member lists](grammar/Selections.cod#L84-L106). Fourteen variants
+passed 92,064 comparisons with packaged `-O0` and `-O2`, both widths,
+shared or separate input, moving storage and each refused reserve.
+They included a write through a received parameter in another group
+(previously 203), writing in the outer producer and reading in each
+element, and changing two received slots then restoring just the
+second. Permuting the parameters moved the level relative to the
+reader and its sibling. The [earlier list and export comparisons](#capture-the-inner-list)
+passed another 34,416.
+
+The full request branch still withheld emission (203). The
+separate checker observer `6392c314` still reached the selected
+call without checked actions (76). Cutting before the [fixed
+path](grammar/Selections.cod#L194) gave 78 and including its
+initializer gave 76. In the bounded list, inserting an assertion
+between the element’s write call and read_member also stayed
+pending (203).
+Packaged `-O2` cfe `f365af2e` and cod `ceb7e60a` built with
+[the verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+read 137 sources including 24 pcl files to EOF at 2,408,043 and
+2,408,025 bytes. Both stopped at preparation (1) without a successor.
+Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths.
+
+
 ### Lend the selection level
 
 The [request producer](grammar/Selections.cod#L352-L360) passes a
