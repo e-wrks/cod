@@ -7,7 +7,7 @@ using "pcl" ByteSpan
 using "./Syntax.cod" {
     Unit, Routine, MethodGroup, Parameter, ArgumentDemand, HereInput, Knowhow, KnowhowOperation,
     Statement, Block, InstallationSite, LocalMethod, HandlerList, CatchClause, FinallyClause,
-    RegionOptions, ExceptionMake, FreshRegion,
+    RegionOptions, ExceptionMake, CauseClause, FreshRegion,
     MethodArms, MethodArm, ArmBody { BracedMethod, BareMethod },
     Argument, Expression, ExpressionKind, Alternatives, CallbackLiteral, CallbackHead,
 }
@@ -72,9 +72,14 @@ func child_contracts(parts:ContractParts in N, value:const Expression in N) -> v
 }
 
 # A factory owns its placement even in throw make exception. A direct
-# throw stores placement on the statement. Neither list is the payload.
-func capacity_contracts(parts:ContractParts in N, ptr fresh:const FreshRegion in N)
-    -> void ∀[owner N] {
+# throw or rethrow keeps the clauses on the statement. In rethrow from
+# there is a cause even though the statement has no operand.
+func placement_contracts(parts:ContractParts in N, ptr cause:const CauseClause in N,
+    ptr fresh:const FreshRegion in N) -> void ∀[owner N] {
+    case cause of {
+        null -> {}
+        ref clause:const CauseClause in N -> { value_contracts(parts, clause.value) }
+    }
     case fresh of {
         null -> {}
         ref region:const FreshRegion in N -> { argument_contracts(parts, region.options.entries) }
@@ -91,7 +96,9 @@ export func value_contracts(parts:ContractParts in N, value:const Expression in 
     }
     case value.made of {
         null -> {}
-        ref site:const ExceptionMake in N -> { capacity_contracts(parts, site.fresh) }
+        ref site:const ExceptionMake in N -> {
+            placement_contracts(parts, site.cause, site.fresh)
+        }
     }
     case value.kind of {
         Group -> { child_contracts(parts, value) }
@@ -198,7 +205,7 @@ export func installations(parts:ContractParts in N, ptr first:const Statement in
                         }
                     }
                 }
-                capacity_contracts(parts, item.fresh)
+                placement_contracts(parts, item.cause, item.fresh)
                 case item.value of {
                     null -> {}
                     ref value:const Expression in N -> { value_contracts(parts, value) }

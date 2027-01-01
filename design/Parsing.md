@@ -283,10 +283,20 @@ parenthesized block supplies the cause. The payload retains both
 field names, the two write markers and the semicolons. Keep the full
 scope for `x` and the plain group for `y`.
 
-Omitted placement uses the image default capacity. An explicit
-`from cause` selects the cause’s owner. Neither supplies a capacity
-expression to format. Local contracts in cause expressions can still
-lack the marker.
+For a factory, omitted placement uses the image default capacity.
+An explicit `from cause` selects the cause’s owner. Follow the written
+`CauseClause.value` on `Expression.made.cause` for a factory and on
+`Statement.cause` for a direct throw or rethrow. Visit the statement’s
+clause independently of its operand. In `rethrow from ({{ ...; e }})`
+the statement has no operand and the cause retains a parenthesized
+full scope. A bare `rethrow` has no written cause to visit.
+
+At the start of a direct throw operand the [reader](../compiler/Parser.cod)
+expects a name. In `throw from(7)`, `from` is a
+[reserved word](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#reserved-words)
+and the read fails there. In `rethrow from(7)` the keyword introduces
+the grouped cause. Formatting these forms makes no decision about
+the type of a cause or the availability of an enclosing catch.
 
 In a conditional expression, follow the test in `Conditional.child`
 and both operands in `Alternatives`. Format all three written expressions

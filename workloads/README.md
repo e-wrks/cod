@@ -258,13 +258,19 @@ markers independently in the payload and explicit capacity. A missing
 argument label, later field initializer or explicit cause withholds
 the replacement.
 
+Check the written `from` and the parenthesized full scope on a thrown
+factory and on a rethrow with no operand. Vary the markers in a cause
+and payload independently. Compare `rethrow from(7)` with the located
+refusal at column 7 in `throw from(7)`. Missing causes and an unclosed
+group withhold the replacement.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [866effb9](https://github.com/e-wrks/cod/tree/866effb9e0fdcd1564d1a772db0687cd45da3143)
+At [d46f598f](https://github.com/e-wrks/cod/tree/d46f598f446df1272d89162d7edcbd3a5b79a000)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained
