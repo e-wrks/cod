@@ -6,7 +6,7 @@ using "bytes" { ByteOffset, ByteLength }
 using "pcl" { ByteSpan, SourceBytes }
 using "string/Builder.cod" StringBuilder
 using "./Message.cod" literal
-using "./GroupCalls.cod" { product_role, record_role, captures_result, supplier_roles, discarded_call, uses_receipt, call_width, captured_layout, initial_handler, invoked_site, supply_position, view_position, uses_local, saved_link, shares_supply, shared_pointer }
+using "./GroupCalls.cod" { product_role, record_role, captures_result, supplier_roles, discarded_call, uses_receipt, call_width, captured_layout, initial_handler, invoked_site, supply_position, region_position, view_position, uses_local, saved_link, shares_supply, shared_pointer }
 using "./ResultSlots.cod" { ComponentIndex, component_index, AlternativeIndex, Part, position, variant_index }
 using "./Spelling.cod" { text_bytes, copy_bytes, same }
 using "./Syntax.cod" { CallbackLiteral, BlockForm, Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
@@ -224,6 +224,18 @@ func unpack_binding(graph:Functions in G, fn:Function in G, actions:const Action
     case supply.captured of {
         null -> { return false }
         ref saved:const CapturedSlots in N -> {
+            case saved.acquired of {
+                null -> {}
+                ref opened:const Acquisition in N -> {
+                    if (bound_by(opened.local.declaration, site)) {
+                        val position <- region_position(supply, opened)
+                        if (position == 0:ComponentIndex) return false
+                        val binder <- opened.local.declaration.first
+                        return unpacked(fn.captures, binder) ||
+                            unpack_position(graph, fn, binder, position, SuppliedSlot:LoanSource)
+                    }
+                }
+            }
             case saved.borrowed of {
                 null -> {}
                 ref receipt:const ViewReceipt in N -> {
@@ -4189,6 +4201,18 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
                     }
                 }
             }
+            case saved.acquired of {
+                null -> {}
+                ref opened:const Acquisition in N -> {
+                    val position <- region_position(supply, opened)
+                    if (position != 0:ComponentIndex) {
+                        if (facts.acquired is not opened) return null in G
+                        const ref binding = operation(graph, Number:ValueAction)
+                        binding.binder <- opened.local.declaration.first
+                        store_fixed(result, binding, position)
+                    }
+                }
+            }
             case saved.borrowed of {
                 null -> {}
                 ref receipt:const ViewReceipt in N -> {
@@ -4216,16 +4240,26 @@ func supply_record(graph:Functions in G, facts:const Computation in N, supply:co
     }
 }
 
-# Forwarded roots travel through their parameter. Only a direct
-# projection uses the controller opened in this activation.
+# A supplier's root still uses the selected field in its original
+# layout. The local controller is a loan, never an acquired backing.
 func acquired_term(graph:Functions in G, facts:const Computation in N, arg:const CallInput in N, edge:ByteLength)
     -> ptr Term in G ∀[owner G, const owner N] {
-    case facts.acquired of {
+    case arg.acquisition of {
         null -> { return null in G }
         ref opened:const Acquisition in N -> {
-            case arg.acquisition of {
-                null -> { return null in G }
-                ref actual:const Acquisition in N -> { if (actual is not opened) return null in G }
+            if (facts.acquired is not opened) {
+                case facts.supply of {
+                    null -> { return null in G }
+                    ref supply:const CallInput in N -> {
+                        val position <- region_position(supply, opened)
+                        case supplied_slot(graph, position) of {
+                            null -> { return null in G }
+                            ref slot:const LoanSlot in G -> {
+                                if (slot.binder != opened.local.declaration.first) return null in G
+                            }
+                        }
+                    }
+                }
             }
             case arg.root of {
                 null -> { return null in G }
@@ -4251,6 +4285,18 @@ func acquired_term(graph:Functions in G, facts:const Computation in N, arg:const
 func supplied_parameter(graph:Functions in G, supply:const CallInput in N, input:const CallInput in N)
     -> ptr Term in G ∀[owner G, const owner N] {
     val position <- supply_position(supply, input, null in N, null in N, null in N)
+    case supplied_slot(graph, position) of {
+        null -> { return null in G }
+        ref slot:const LoanSlot in G -> {
+            const ref read = slot_read(graph, slot.binder)
+            read.managed <- true
+            return read
+        }
+    }
+}
+
+func supplied_slot(graph:const Functions in G, position:ComponentIndex)
+    -> ptr const LoanSlot in G ∀[const owner G] {
     if (position == 0:ComponentIndex) return null in G
     ptr cursor:const LoanSlot in G = null
     case graph.current of {
@@ -4265,9 +4311,7 @@ func supplied_parameter(graph:Functions in G, supply:const CallInput in N, input
             null -> { return null in G }
             ref slot:const LoanSlot in G -> {
                 if (slot.origin == (SuppliedSlot:LoanSource) && slot.index == position - 1:ComponentIndex) {
-                    const ref read = slot_read(graph, slot.binder)
-                    read.managed <- true
-                    return read
+                    return slot
                 }
                 cursor = slot.next
             }

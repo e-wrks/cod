@@ -7,9 +7,9 @@ using "pcl" ByteSpan
 using "./ResultSlots.cod" ComponentIndex
 using "./formation" { BodySignature, FormalInput, MethodType { VoidType, WordReference, ProductType, NullableProduct, ArrayType, BoolType, UInt64Brand, RuneType, EnumType, StringType, ViewResult, ParameterLoan, HereType } }
 using "./Syntax.cod" { Routine, Parameter, Statement, StatementKind, Expression, ExpressionKind }
-using "./Formation.cod" { ProductSlot, MethodBody, EntryNames, SuppliedGroup, LocalUse, ExitInstallation }
+using "./Formation.cod" { RegionLocal, ProductSlot, MethodBody, EntryNames, SuppliedGroup, LocalUse, ExitInstallation }
 using "./checking/Locals.cod" { live_slot, link_at, bound_slot, received_parameter }
-using "./checking/Calls.cod" { niladic_result, ProductReceipt, ValueSlot, ViewReceipt, InputForm, Actions, RecordBuild, Application, CallInputs, CallInput, RequiredLoan, CapturedSlots, BodyInvocation, ExitHandler, CheckedValue, ValueAction }
+using "./checking/Calls.cod" { Computation, Acquisition, niladic_result, ProductReceipt, ValueSlot, ViewReceipt, InputForm, Actions, RecordBuild, Application, CallInputs, CallInput, RequiredLoan, CapturedSlots, BodyInvocation, ExitHandler, CheckedValue, ValueAction }
 
 # The installed literal has no preparation effects. Its return is
 # available only after the installation in the selected block.
@@ -137,7 +137,50 @@ export func captures_result(supply:const CallInput in N) -> bool ∀[const owner
 export func supply_position(supply:const CallInput in N, ptr input:const CallInput in N,
     ptr fixed:const RequiredLoan in N, ptr record:const RecordBuild in N, ptr local:const ValueSlot in N)
     -> ComponentIndex ∀[const owner N] {
-    return position_of(supply, input, fixed, record, local, null in N)
+    return position_of(supply, input, fixed, record, local, null in N, null in N)
+}
+
+# The owner stays in the routine which opened it. Only an immediate
+# group naming that declaration can borrow its live controller.
+func direct_region(supply:const CallInput in N) -> ptr const Acquisition in N ∀[const owner N] {
+    case supply.captured of {
+        null -> { return null in N }
+        ref saved:const CapturedSlots in N -> {
+            case saved.invocation of { null -> {}; _ -> { return null in N } }
+            case supply.supplier of {
+                null -> { return null in N }
+                ref caller:const Application in N -> {
+                    case caller.actions of {
+                        null -> { return null in N }
+                        ref scope:const Actions in N -> { if (scope.facts.acquired is not saved.acquired) return null in N }
+                    }
+                }
+            }
+            case saved.acquired of {
+                null -> { return null in N }
+                ref opened:const Acquisition in N -> {
+                    case opened.local.declaration.binding of {
+                        null -> { return null in N }
+                        ref name:const ByteSpan in N -> {
+                            case supply.group of {
+                                null -> { return null in N }
+                                ref group:const SuppliedGroup in N -> {
+                                    if (unused(group.names, name)) return null in N
+                                    return opened
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export func region_position(supply:const CallInput in N, opened:const Acquisition in N)
+    -> ComponentIndex ∀[const owner N] {
+    if (direct_region(supply) is not opened) return 0:ComponentIndex
+    return position_of(supply, null in N, null in N, null in N, null in N, null in N, opened)
 }
 
 # An optional lexical view follows the common positions. An outer
@@ -155,7 +198,7 @@ export func view_position(supply:const CallInput in N, receipt:const ViewReceipt
             }
         }
     }
-    return position_of(supply, null in N, null in N, null in N, null in N, receipt)
+    return position_of(supply, null in N, null in N, null in N, null in N, receipt, null in N)
 }
 
 # A nested rule can relay the outer record without reading the loan
@@ -210,7 +253,7 @@ func rule_input(item:const CallInput in N, body:const BodySignature in N) -> boo
 
 func position_of(supply:const CallInput in N, ptr input:const CallInput in N,
     ptr fixed:const RequiredLoan in N, ptr record:const RecordBuild in N, ptr local:const ValueSlot in N,
-    ptr borrowed:const ViewReceipt in N) -> ComponentIndex ∀[const owner N] {
+    ptr borrowed:const ViewReceipt in N, ptr region_input:const Acquisition in N) -> ComponentIndex ∀[const owner N] {
     ptr cursor:const CallInput in N = null
     case supply.supplier of {
         null -> { return 0:ComponentIndex }
@@ -298,7 +341,12 @@ func position_of(supply:const CallInput in N, ptr input:const CallInput in N,
     }
     while (true) {
         case scalars of {
-            null -> { return case borrowed of { null -> 0:ComponentIndex; _ -> position + 1:ComponentIndex } }
+            null -> {
+                case region_input of { null -> {}; _ -> { return position + 1:ComponentIndex } }
+                case borrowed of { null -> { return 0:ComponentIndex }; _ -> {} }
+                case direct_region(supply) of { null -> {}; _ -> { position <- position + 1:ComponentIndex } }
+                return position + 1:ComponentIndex
+            }
             ref slot:const ValueSlot in N -> {
                 if (uses_local(supply, slot)) {
                     position <- position + 1:ComponentIndex
