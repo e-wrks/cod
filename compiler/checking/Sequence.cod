@@ -20,7 +20,7 @@ using "./Initialization.cod" { placement as record_owner, initialized, read_loan
 using "./Calls.cod" { copied_product, Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, annotation_at, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Locals.cod" { Environment, borrow_owner, matches_local_role, actual, bound_slot, fixed_at, loan_anchor, argument_anchor, field_owner, record_at, anchor, environment, materialize, bound_value }
-using "./Scalars.cod" { remember_site, record, Context, slot, product_result, receiver_input, bind_component, value_context, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
+using "./Scalars.cod" { nullable_field, remember_site, record, Context, slot, product_result, receiver_input, bind_component, value_context, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
 using "./Links.cod" { return_absence, returned_link, return_link, receive_product, rebind, shares_owner, local_owner, bind_subject, bind_target, selected_link, read_slot }
@@ -871,15 +871,21 @@ func forwards_owner(ctx:const Context in N, arg:const CallInput in N, site:ByteS
     }
 }
 
-# A required field already has the result target. Keep its source
-# projection and check the role against this routine's own input.
+# Return the offset from the source projection, including zero on a
+# nullable link. Check its role against this routine's own input.
 func field_result(ctx:const Context in N, env:const Environment in N, value:const CheckedValue in N) -> bool ∀[const owner N] {
     case value.projection of {
         null -> { return false }
         ref path:const Projection in N -> {
-            if (path.field.declaration.mode != (Required:FieldMode)) return false
             case ctx.result of {
+                NullableProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
+                    return case nullable_field(env, path, key, readonly) of {
+                        null -> false
+                        ref input:const CallInput in N -> matches_local_role(ctx.facts, ctx.source, input, role)
+                    }
+                }
                 RequiredProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
+                    if (path.field.declaration.mode != (Required:FieldMode)) return false
                     if ((!readonly && path.readonly) || !links_to(path.field, key)) return false
                     return case field_owner(env, path.owner_input) of {
                         null -> false
@@ -1076,12 +1082,14 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         }
         OwnedHandle -> { return own_resource(ctx, check, env, names, item, expr) }
         Match -> {
-            if (expr.kind == (Call:ExpressionKind)) return match_call(ctx, check, env, item)
             val terminal <- outer && returns_from_match(ctx, item, expr)
             case binding_at(names, item) of {
-                null -> { return test_link(ctx, check, env, names, item, expr, terminal) }
+                null -> {
+                    if (expr.kind == (Call:ExpressionKind)) return match_call(ctx, check, env, item)
+                    return test_link(ctx, check, env, names, item, expr, terminal)
+                }
                 ref binding:const PresenceBinding in N -> {
-                    if (expr.kind == (Field:ExpressionKind) || nullable_parameter(ctx, env, expr)) {
+                    if (expr.kind == (Field:ExpressionKind) || expr.kind == (Call:ExpressionKind) || nullable_parameter(ctx, env, expr)) {
                         return bind_subject(ctx, check, env, expr, binding) &&
                             arm(ctx, check, env, names, binding.absent.body, terminal) &&
                             arm(ctx, check, env, names, binding.arm.body, terminal)
@@ -1177,7 +1185,9 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                     return forwarded_return(ctx, check, env, expr)
                 }
                 NullableProduct -> {
-                    if (expr.kind == (Call:ExpressionKind)) return forwarded_return(ctx, check, env, expr)
+                    if (expr.kind == (Call:ExpressionKind) || expr.kind == (Field:ExpressionKind)) {
+                        return forwarded_return(ctx, check, env, expr)
+                    }
                 }
                 ViewResult -> {
                     if (!invocation(check, expr, null in N)) return false

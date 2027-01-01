@@ -11,16 +11,17 @@ using "./Calls.cod" { ProductReceipt, ProductMatch, Projection, Computation, Val
 using "./Entries.cod" { Checking, allocator }
 using "./Locals.cod" { Environment, owner_role, borrow_owner, bound_slot, matches_owner, matches_local_role, bound_by, bound_value }
 using "./Regions.cod" result_input
-using "./Scalars.cod" { Context, nullable_field, matched_slot, placed_value, checked_operand, slot as local_slot, record }
+using "./Scalars.cod" { Context, nullable_field, matched_slot, nullable_call, placed_value, checked_operand, slot as local_slot, record }
 
 # A nullable parameter supplies its own role even on absence.
-# A stored link borrows the role of the selected receiver.
+# A field uses the receiver's owner and a call uses its selected argument.
 func nullable_owner(env:const Environment in N, value:const CheckedValue in N,
     target:const DefinitionKey in N, limited:bool) -> ptr const CallInput in N ∀[const owner N] {
     case value.projection of {
         null -> {}
         ref link:const Projection in N -> { return nullable_field(env, link, target, limited) }
     }
+    if (value.operation_kind == (PendingCall:ValueAction)) return nullable_call(value, target, limited)
     if (value.operation_kind != (ReadSlot:ValueAction)) return null in N
     case value.target of {
         NullableProduct { const ref key = product, val readonly <-, } -> {

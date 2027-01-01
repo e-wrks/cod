@@ -1514,7 +1514,7 @@ func match_binding(step:Step in G, graph:Functions in G, facts:const Computation
                     ref match:const FieldMatch in N -> {
                         if (match.subject is value) {
                             step.binder <- match.binding.name.first
-                            if (value.operation_kind == (ReadField:ValueAction)) return true
+                            if (value.operation_kind == (ReadField:ValueAction) || value.operation_kind == (PendingCall:ValueAction)) return true
                             if (value.operation_kind != (ReadSlot:ValueAction)) return false
                             case formal(facts, match.owner_input) of {
                                 null -> { step.match_owner = destination_slot(graph, facts, match.owner_input) }
