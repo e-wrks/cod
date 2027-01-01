@@ -14,7 +14,7 @@ using "./Effects.cod" departure
 using "./Views.cod" { view_return, forwarded_view, installation_site }
 using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
-using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
+using "./Installations.cod" { initialize_value, invocation_site, bound_invocation, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { placement as record_owner, initialized, plain_value, read_loan, bind_reference, rebind_reference, construct_local, field_destination, assign_record, admits_loan, assign_local, builds_value, local_bits, bits_return }
 using "./Calls.cod" { FieldMatch, copied_product, Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
@@ -379,10 +379,37 @@ func assign_call(ctx:Context in N, check:Checking in N, env:Environment in N,
     }
 }
 
-func assign_result(ctx:Context in N, check:Checking in N, env:Environment in N, link:const ProductReceipt in N,
-    left:const Expression in N, expr:const Expression in N) -> bool ∀[owner N] {
-    if (!bound_value(env, link.slot.declaration, left)) return false
-    case read_slot(ctx, link, left) of { null -> { return false }; _ -> {} }
+# A supplied producer keeps its own invocation. Its borrowed result
+# must belong to the controller of this captured slot.
+func assign_producer(ctx:Context in N, env:Environment in N, link:const ProductReceipt in N,
+    item:const Statement in N) -> bool ∀[owner N] {
+    case bound_invocation(env, item, true) of {
+        null -> { return false }
+        ref site:BodyInvocation in N -> {
+            case env.caller.substitution of {
+                null -> { return false }
+                ref actual:const Substitution in N -> {
+                    if (actual.owner_input is not local_owner(link)) return false
+                }
+            }
+            case site.result of {
+                RequiredProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
+                    const ref name = link.slot.owner_name
+                    if (!same_word(ctx.source, role.first, role.past, name.first, name.past)) return false
+                    if (!same_key(key, link.slot.target) || (readonly && !link.slot.readonly)) return false
+                }
+                _ -> { return false }
+            }
+            remember_site(ctx, site)
+            const ref answer = record(ctx, site.expression, PendingCall:ValueAction, site.result)
+            answer.invocation = site
+            return true
+        }
+    }
+}
+
+func assign_result(ctx:Context in N, check:Checking in N, env:Environment in N,
+    link:const ProductReceipt in N, expr:const Expression in N) -> bool ∀[owner N] {
     if (!ordinary_call(ctx, check, env, expr)) return false
     case check.last_call of {
         null -> { return false }
@@ -1201,13 +1228,18 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                 null -> { return false }
                 ref write:const Transfer in N -> {
                     if (write.destination.kind == (Field:ExpressionKind)) return assign_field(ctx, check, env, write.destination, expr)
-                    if (!outer) {
-                        case selected_link(ctx.facts, env) of {
-                            null -> {}
-                            ref dest:const ProductReceipt in N -> {
+                    case selected_link(ctx.facts, env) of {
+                        null -> {}
+                        ref dest:const ProductReceipt in N -> {
+                            if (dest.lexical is not ctx.facts && expr.kind == (Call:ExpressionKind)) {
+                                if (!bound_value(env, dest.slot.declaration, write.destination)) return false
+                                case read_slot(ctx, dest, write.destination) of { null -> { return false }; _ -> {} }
+                                if (outer) return assign_producer(ctx, env, dest, item)
+                                return assign_result(ctx, check, env, dest, expr)
+                            }
+                            if (!outer) {
                                 if (dest.lexical is ctx.facts || expr.kind == (Name:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind) ||
                                     expr.kind == (Construction:ExpressionKind)) return assign_local(ctx, check, env, dest, write.destination, expr)
-                                if (expr.kind == (Call:ExpressionKind)) return assign_result(ctx, check, env, dest, write.destination, expr)
                                 return rebind(ctx, check, env, dest, write.destination, expr)
                             }
                         }

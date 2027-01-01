@@ -13,6 +13,52 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Check the producer at each assignment
+
+[Parsing.choose](../bundled/pcl/Parsing.cod#L106-L114) shares one
+pointer between two supplied groups. The first parser can return a
+target with a failed outcome. The second assignment must call the
+second producer and retain its own delivery and departure paths. See
+CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#backtracking-at-choice).
+
+Consume the [captured destination](checking/Sequence.cod#L1231-L1241)
+before selecting the [bound invocation](checking/Installations.cod#L159-L193).
+Check the [specialized result](checking/Sequence.cod#L384-L409)
+against the slot's product key, access and local owner. The two
+spellings of O belong to choose. The caller binds N to O through
+its own [clause](grammar/Selections.cod#L84-L106). Keep the invocation
+on the pending call at this expression. The ordinary assignment in
+a nested branch still uses its existing call check.
+
+At [4e4a33c7](https://github.com/e-wrks/cod/commit/4e4a33c7edc940236665d40b28b6c93ec8f7461b)
+a private 128-source observer (`a0f7a55c`) followed one declaration
+through member_list, combine, ordered_choice and both child deliveries.
+It shortened unrelated statement and declaration work and omitted the
+misplacement walk. Both clause orders reached 185 with distinct
+invocations of the first and second inputs, the same captured slot and
+the selected result at each call. Exchanging the calls reached 192
+at the first input comparison. Renaming the slot and producers, the
+supplier's owner and both generic parameters retained 185. A statement
+after the first assignment still left a continuation. Both producer
+scopes stopped at their returns. The ordinary output probe withheld
+output at 203 in both orders. Checking the direct make and the fixed
+list return under the supplier's grant, then delivering the result,
+remain open.
+
+Separately a 33-source seed client ran the original choice under
+during and item at both widths and packaged `-O0` and `-O2` (85).
+It received a writable box with 17 on first success and 23 on retry
+after the first returned 17 with a failed outcome. Two failures and
+a second rejection after allocation both left EmptyFailure.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+built cfe `3f41e516` and cod `0cee7b80` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF (2,376,820
+and 2,376,802 bytes), returned 1 pending preparation and produced no
+successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths.
+
 ### Choose the diagnostic after retry
 
 When [both alternatives fail](../bundled/pcl/Choice.cod#L321-L354),

@@ -10,10 +10,10 @@ None.
 
 - **In progress** `ffe` — [Format argument contracts](design/Parsing.md#format-an-argument-contract) in constructor arguments and comma-separated `make` operands. Next check named field writes.
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Check the [assignments in a supplied choice](bundled/pcl/Parsing.cod#L106-L114). A failed first producer can return a target. The caller must receive the successful alternative’s target.
+- **In progress** `prod-compiler` — Check both [member list returns](compiler/grammar/Selections.cod#L84-L106) against the supplier’s own storage grant. A failed first producer can still return a target. Only the successful alternative may deliver it.
 - **Planned** `prod-compiler` — [Highlight damaged revisions](design/Parsing.md#highlight-a-damaged-revision). First retain written occurrences through damage, then refine them with [source-module facts](design/CompilerState.md#display-the-source-modules-answer).
+- **Delivered** `prod-compiler` — [Check the producer at each assignment](compiler/Inventory.md#check-the-producer-at-each-assignment). The two calls in a supplied choice bind different producers to the same captured slot.
 - **Delivered** `prod-compiler` — [Choose the diagnostic after retry](compiler/Inventory.md#choose-the-diagnostic-after-retry). Both failures can contribute custom messages without losing the selected recovery position.
-- **Delivered** `prod-compiler` — [Keep the choice snapshot through cleanup](compiler/Inventory.md#keep-the-choice-snapshot-through-cleanup). A delayed report can read the earlier diagnostic after the right parser grows its storage.
 
 ### Proof
 
@@ -27,7 +27,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [a2876071](compiler/Inventory.md#choose-the-diagnostic-after-retry) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [4e4a33c7](compiler/Inventory.md#check-the-producer-at-each-assignment) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Format For Ever](design/Parsing.md#format-one-revision) | [At 9a3d88b0](workloads/README.md#format-a-file) constructor labels and the leading operand before a comma survived reformatting. 181 of 191 sources formatted twice identically. | Complete canonical layout. Ten sources contain overlong spellings. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
