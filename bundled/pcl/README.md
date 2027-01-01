@@ -149,8 +149,10 @@ The delivered target keeps its own actual owner. Keep
 [Bound and Branch](Rules.cod) under the existing
 [Monad and Alternative requirements](../monad/Operations.cod),
 including the directional argument check on bind. The stored action
-and synchronous formal have separate readers. The current library
-does not implement these new delivery paths.
+and [synchronous formal](../../design/Parsing.md#retain-the-mode-of-a-synchronous-producer)
+have separate readers. The [action reader](../../design/Parsing.md#retain-each-action-invocation-result)
+keeps each marker on its own invocation, including a nested result.
+The current library does not implement these new delivery paths.
 
 ## Read a token stream
 
