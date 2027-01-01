@@ -7,7 +7,7 @@ using "./../Spelling.cod" { named, copy_span }
 using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Argument, Statement, StatementKind, Member, FieldMode }
 using "./../Formation.cod" { DefinitionKey, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, LocalUse, links_to, same_key }
 using "./../formation" { FormalInput, ArrayShape, octets, MethodType { ArrayReference, ArrayType, NullableProduct, RequiredProduct, ProductType } }
-using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild, ResultBuild }
+using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, FieldMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild, ResultBuild }
 using "./Locals.cod" { Environment, reference_origin, loan_anchor, field_owner, bound_value, fixed_at, fixed_input, record_at }
 using "./Entries.cod" { Checking, allocator }
 using "./Scalars.cod" { Context, checked_operand, boolean_test, choice, copy_source, record, save_value, word_product, word_pair, cell_literal }
@@ -192,6 +192,28 @@ export func admits_loan(field:const ProductField in N, result:const MethodType i
     }
 }
 
+# A present binding keeps the offset saved by its match, even after
+# the source link changes. Its access can be narrower than the field's.
+func slot_target(ctx:const Context in N, value:const CheckedValue in N, owner_input:const CallInput in N,
+    field:const ProductField in N) -> bool ∀[const owner N] {
+    val limited <- case field.declaration.readonly of { null -> false; _ -> true }
+    case value.slot of {
+        null -> { return false }
+        ref slot:const ValueSlot in N -> {
+            case slot.matched_field of {
+                null -> {}
+                ref match:const FieldMatch in N -> {
+                    return (limited || !match.binding.readonly) && shares_owner(ctx, match.owner_input, owner_input)
+                }
+            }
+        }
+    }
+    return case matching_formal(ctx, value, owner_input) of {
+        null -> false
+        ref formal:const FormalInput in N -> limited || !formal.readonly
+    }
+}
+
 # The same link may be initialized in a make or assigned through
 # a writable projection. Its owner is independent of its offset.
 func product_link(ctx:Context in N, check:Checking in N, env:Environment in N,
@@ -232,14 +254,7 @@ func product_link(ctx:Context in N, check:Checking in N, env:Environment in N,
                     case value.projection of {
                         null -> {
                             if (!links_to(field, target)) return null in N
-                            case matching_formal(ctx, value, owner_input) of {
-                                null -> { return null in N }
-                                ref formal:const FormalInput in N -> {
-                                    if (formal.readonly) {
-                                        case field.declaration.readonly of { null -> { return null in N }; _ -> {} }
-                                    }
-                                }
-                            }
+                            if (!slot_target(ctx, value, owner_input, field)) return null in N
                         }
                         _ -> { if (!prior_link(ctx, env, field, value, owner_input)) return null in N }
                     }

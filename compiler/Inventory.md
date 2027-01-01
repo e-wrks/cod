@@ -13,6 +13,43 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Append the qualifications of a module statement
+
+For `A::f(); B::g();`, [qualify](Parser.cod#L1138-L1149) appends
+a node to each statement’s draft. [Publication](Parser.cod#L4839-L4848)
+stores the first matched offset in the unit or the preceding tail’s
+next field. It then copies the draft’s last link to the pending tail.
+Each qualified expression still points to its own node. With only
+one qualification the first and last links agree.
+
+After checking the destination’s target, [product_link](checking/Initialization.cod#L219)
+uses [slot_target](checking/Initialization.cod#L197) to distinguish a
+matched binding from a parameter. A present binding supplies the offset
+saved at the match. Check the binding’s access and the owner recorded
+by that match. An ordinary parameter still uses its selected formal.
+See CoD v0.13.1 [matching and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#matching-and-control)
+and [binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+At [d9ddadf8](https://github.com/e-wrks/cod/commit/d9ddadf844e2c86b3726837cdcb783e55af50059)
+the private 128-source observer called module_statement twice, omitting
+the adjacency checks. It kept the expression statement path, the
+qualified head and the call list, shortening ordinary names and omitting
+attachments. The splice (`ebb71465`), clearing `draft.uses` just after
+matching (`10ca6abd`) and exchanging unit and pending inputs (`0a3dd4a8`)
+passed 16,896 comparisons at packaged `-O0` and `-O2`. They varied which
+heads were qualified, UTF-8 and comments, final semicolon, both matching
+link widths and shared or separate input. Storage moved on growth.
+Each failed reservation preserved the links already published.
+
+Restoring the ambiguity checks still stopped at 203, including the
+lookahead in [after_path](Parser.cod#L4790). Intact collection stopped
+at 184. The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `ee27aa44` and cod `9f4dc5ec` at packaged `-O2`. Both read
+137 sources including 24 pcl files through EOF (2,336,826 and
+2,336,808 bytes respectively), returned 1 pending preparation and
+produced no successor. Both [shortened saved commands](../workloads/launch/commands.py#L532-L582)
+passed at both widths.
+
 ### Test adjacency against the previous statement
 
 Before publishing a statement, [module_statement](Parser.cod#L4814-L4833)
