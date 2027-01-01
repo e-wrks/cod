@@ -390,10 +390,13 @@ func enter_scope(scope:Actions in N, ptr call:const Application in N, ptr outer:
 }
 
 func same_product_result(result:const MethodType in N, key:const DefinitionKey in N,
-    site:const ByteSpan in N, access:bool) -> bool ∀[const owner N] {
+    site:const ByteSpan in N, access:bool, nullable:bool) -> bool ∀[const owner N] {
     case result of {
         RequiredProduct { const ref other = product, const ref binder = role, val readonly <-, } -> {
-            return same_key(key, other) && access == readonly && binder.first == site.first && binder.past == site.past
+            return !nullable && same_key(key, other) && access == readonly && binder.first == site.first && binder.past == site.past
+        }
+        NullableProduct { const ref other = product, const ref binder = role, val readonly <-, } -> {
+            return nullable && same_key(key, other) && access == readonly && binder.first == site.first && binder.past == site.past
         }
         _ -> { return false }
     }
@@ -422,10 +425,12 @@ func reentry(parent:const Application in N, call:const Application in N, direct:
                             }
                         }
                         RequiredProduct { const ref product = product, const ref role = role, val readonly <-, } -> {
-                            if (!same_product_result(right.result, product, role, readonly)) return null in N
+                            if (!same_product_result(right.result, product, role, readonly, false)) return null in N
+                        }
+                        NullableProduct { const ref product = product, const ref role = role, val readonly <-, } -> {
+                            if (!same_product_result(right.result, product, role, readonly, true)) return null in N
                         }
                         VoidType -> {
-                            if (!direct) return null in N
                             case right.result of { VoidType -> {}; _ -> { return null in N } }
                         }
                         _ -> { return null in N }
