@@ -13,6 +13,56 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Relay the borrowed request controller
+
+[read_request](grammar/Selections.cod#L352-L375) receives a possible
+Request under the unit's owner. [recover_committed](../bundled/pcl/Parsing.cod#L167-L199)
+forwards that owner to `recover_one`. The session and live diagnostic
+can be in a different region. A zero offset still has the selected
+owner. Only normal delivery can replace the receiving slot. See
+CoD v0.13.1 [Establishing a callable result](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#establishing-a-callable-result)
+and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+[Receiving the call](Values.cod#L4045-L4072) requires the same input
+as the selected substitution. [The relay](Values.cod#L949-L965)
+checks that input against its own borrow before forwarding.
+[Preparation](Values.cod#L3163-L3223) takes the controller from the
+actual formal, the matching destination or the incoming borrow.
+The hidden controller grants no allocation. Ordinary calls still use
+their formal roles. Generic reentry and mixed layouts remain outside
+this path.
+
+At [db08d39e](https://github.com/e-wrks/cod/commit/db08d39e0ec32fb4a0dbddbc2f64c9e50abbb60d)
+the 128-source observer `2fcd5936` emitted five bounded readers.
+All kept the forwarding call and shortened `recover_one`. The request
+cut returned the initially absent local without running the producer.
+Four private member readers used a placed supplier. They returned
+a wildcard list, cleared it before returning, rejected after reserving
+the member, or skipped the producer. A later allocation moved the
+backing before the list read. The synchronizer was unused.
+
+The five modules passed 2,880 native comparisons. A second 2,880
+observed the incoming controller and the receiving slot directly
+in private instrumented copies. Normal delivery wrote offset 320
+or 456 for the list and zero for absence. Rejection or failure before
+delivery left the initial marker 136 unchanged. Reordering the unit
+and reader, renaming the binders and reversing clause order together
+or separately added 864 checks of the actual unit controller.
+The [list and export](#capture-the-inner-list) controls passed
+34,416. These runs used packaged `-O0` and `-O2`, both widths,
+moving storage, each refused reservation and shared or separate input.
+The request branch with the original recovery still withheld output
+at 203. The nested item needs the live selected slot. Successful
+synchronization in that branch remains unverified in emitted code.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `9f9051f2` and cod `673f5b95`. They
+read 137 sources each including 24 pcl files through EOF at 2,416,370
+and 2,416,352 bytes respectively. Both stopped at pending preparation
+(status 1, no successor). Both protected saves passed at both widths
+with analysis shortened before the module read.
+
+
 ### Reset depth after a member separator
 
 When a semicolon and a member close precede a comma,
