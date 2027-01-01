@@ -13,6 +13,51 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Use the saved offset inside item
+
+[The synchronizer](../bundled/pcl/Parsing.cod#L184-L190) receives
+`original.offset` inside a nested `item`. [Selection recovery](grammar/Selections.cod#L326-L329)
+uses that byte position to avoid reporting the same malformed token
+twice. A different malformed token still needs its own finding.
+
+[Supply](checking/Entries.cod#L237-L256) saves the visible slots and
+the enclosing invocation. [Checking the group](checking/Bodies.cod#L806-L828)
+installs its scope before following nested calls. [Local lookup](checking/Locals.cod#L162-L208)
+uses the visible declaration only when it is the received loan
+parameter of that exact invocation with the same supplier.
+The slot retains the [checked target and owner](#bind-the-saved-diagnostic-in-recovery)
+under CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+At [4fe076cb](https://github.com/e-wrks/cod/commit/4fe076cbabd19f6a62475364fd00e04e4294cd78)
+the 128-source observer `24b09a88` in a shortened declaration
+reader found the nested scope (122, previously 121). Observer
+`576ec69c` followed the second callback's ByteOffset argument to
+a field read on the received input. It reached the selected
+`recover_selection` without a checked body (130). Renaming the two
+owner roles independently, saving a later snapshot or reading
+`issue.offset` first preserved that result. Passing the live field
+instead identified the separate issue input (126). Omitting the
+[depth reset](grammar/Selections.cod#L319-L326) or explicitly typing
+the zero let the check pass that branch. Reference delivery remains
+pending. The request observer `2bec00d0` withheld emission (203).
+Its separate [list and export](#capture-the-inner-list) controls
+passed 34,416 native comparisons with moving storage and refused
+reserves.
+
+A separate 77-source seed client used the original `collect` on a
+damaged selector followed by a valid request. Byte 0xff at 18
+produced one registration. With another at 20, history contained
+each offset once. Only the following request was published (86
+at both region widths and packaged `-O0` and `-O2`).
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `e8be3fad` and cod `0ced10f9`. Each
+reached EOF on 137 sources including 24 pcl files, 2,413,548 and
+2,413,530 bytes respectively, then stopped at pending preparation
+(status 1, no successor). Both protected saves passed at both widths
+with analysis shortened before the module read.
+
+
 ### Bind the saved diagnostic in recovery
 
 [with_recovery](../bundled/pcl/Choice.cod#L441-L448) saves the
