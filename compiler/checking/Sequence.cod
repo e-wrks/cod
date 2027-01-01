@@ -20,7 +20,7 @@ using "./Initialization.cod" { placement as record_owner, initialized, plain_val
 using "./Calls.cod" { FieldMatch, copied_product, Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, OwnerArgument, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, annotation_at, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Substitution.cod" { local_sites, group_result }
-using "./Locals.cod" { Environment, borrow_owner, destination_input, clause_owner, matches_local_role, actual, bound_slot, fixed_at, loan_anchor, argument_anchor, field_owner, record_at, anchor, environment, materialize, bound_value }
+using "./Locals.cod" { Environment, borrow_owner, destination_input, clause_owner, matches_local_role, actual, bound_slot, visible_slot, fixed_at, loan_anchor, argument_anchor, field_owner, record_at, anchor, environment, materialize, bound_value }
 using "./Scalars.cod" { nullable_field, remember_site, record, Context, slot, product_result, receiver_input, bind_component, value_context, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
@@ -41,7 +41,7 @@ func scalar_input(ctx:const Context in N, env:const Environment in N, value:cons
         case env.current of {
             null -> { return false }
             ref use:const LocalUse in N -> {
-                case bound_slot(ctx.facts.slots, use.binder) of {
+                case visible_slot(ctx.facts, use.binder) of {
                     null -> { return false }
                     ref slot:const ValueSlot in N -> {
                         if (copied_product(slot)) return true
@@ -62,7 +62,7 @@ func scalar_input(ctx:const Context in N, env:const Environment in N, value:cons
         null -> { return false }
         ref use:const LocalUse in N -> {
             case actual(env, use.binder) of { null -> {}; _ -> { return true } }
-            case bound_slot(ctx.facts.slots, use.binder) of {
+            case visible_slot(ctx.facts, use.binder) of {
                 null -> {}
                 ref slot:const ValueSlot in N -> {
                     case slot.target of { ProductType -> { return true }; _ -> {} }
