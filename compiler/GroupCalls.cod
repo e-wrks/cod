@@ -341,9 +341,6 @@ export func shares_supply(outer:const CallInput in N, inner:const CallInput in N
     }
 }
 
-# A call after reception may use the lexical record. A captured
-# product can be used when its layout agrees. Until callback
-# destinations are represented, their formals must remain unused.
 func unused(names:const EntryNames in N, binder:ByteSpan) -> bool ∀[const owner N] {
     ptr cursor:const LocalUse in N = names.locals
     while (true) {
@@ -358,6 +355,8 @@ func unused(names:const EntryNames in N, binder:ByteSpan) -> bool ∀[const owne
     return false
 }
 
+# A call after reception can forward a group from the same invocation.
+# Only a captured product needs the corresponding document layout.
 func received_inputs(body:const MethodBody in N, names:const EntryNames in N, inputs:const CallInputs in N,
     receipt:const ViewReceipt in N, uniform:bool) -> bool ∀[const owner N] {
     case names.groups of { null -> {}; _ -> { return false } }
@@ -385,13 +384,14 @@ func received_inputs(body:const MethodBody in N, names:const EntryNames in N, in
                                         if (capture.invocation is not receipt.invocation) return false
                                     }
                                 }
-                            }
-                            if (!unused(names, parameter.name)) {
-                                if (!uniform) return false
-                                case product_role(arg) of { null -> { return false }; _ -> {} }
-                                case arg.record of {
-                                    null -> { case product_role(arg.forwarded) of { null -> { return false }; _ -> {} } }
-                                    ref record:const RecordBuild in N -> { case product_role(record.anchor) of { null -> { return false }; _ -> {} } }
+                            } else {
+                                if (!unused(names, parameter.name)) {
+                                    if (!uniform) return false
+                                    case product_role(arg) of { null -> { return false }; _ -> {} }
+                                    case arg.record of {
+                                        null -> { case product_role(arg.forwarded) of { null -> { return false }; _ -> {} } }
+                                        ref record:const RecordBuild in N -> { case product_role(record.anchor) of { null -> { return false }; _ -> {} } }
+                                    }
                                 }
                             }
                         }
