@@ -13,9 +13,67 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Append to the request from the comma body
+
+The second [request producer](grammar/Selections.cod#L217-L226)
+allocates a list. The comma callback needs that particular result
+even after earlier appends moved the storage. The grouped and single
+paths share [read_selector](grammar/Selections.cod#L183-L187).
+It reads one selector with the same factory callback, site and live
+level, then appends it. The writable list supports the helper's N.
+The caller provides authority in that owner through its placement.
+Reading a captured reference alone confers no right to allocate.
+See CoD v0.13.1 [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#owner-qualified-construction)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+A 49-source seed client compared the original calls at
+[cee61372](https://github.com/e-wrks/cod/commit/cee613722b10515303b45e29fee5b5be9f80cb7e)
+with the helper at [221d119a](https://github.com/e-wrks/cod/commit/221d119aeda19301fe9df5cf85200f1937eb1172).
+Both used the unchanged selector body. Starting with a prior tail,
+`A as 名` with or without `{ x, y }` appended the alias at [5,8)
+and restored the enclosing level. With `{ }` the prior tail stayed
+last with no next link. The level remained SingleMembers or
+NestedMembers according to the site. Both clients returned 86 at
+packaged `-O0` and `-O2` exercising 32 and 64 bits.
+
+At [09d08ac6](https://github.com/e-wrks/cod/commit/09d08ac6a5f55b4ccb28b7cd128dc6feaeef770e),
+[preparation](Values.cod#L3636-L3699) checks the immediate producer,
+its lexical facts and the allocator of the fixed result. The new
+environment copies incoming components from their enclosing positions.
+It [saves the list](Values.cod#L3808-L3827) from its own declaration
+only when used. The [argument](Values.cod#L3950-L3986) reads both
+controller and offset at the inner position. An unused earlier result
+needs no load.
+
+The 128-source observer `44f6e785` used [shortened recovery](#supply-the-unit-grant-to-the-request-producer)
+and publication through both counters. It kept the wildcard and
+grouped list, shortened the individual selector to take one name,
+and omitted the ungrouped suffix and committed callback. Six modules
+passed 32,352 native comparisons. An unused list, a spare allocated
+before or after the list, appending to the spare alone and retaining
+both distinguished the captures. Inputs included a trailing comma,
+a three-name list with a UTF-8 name and a failed close. Each completed
+append preserved the earlier links. Failed reads left the unit's
+previous tail and counters intact. The [member and export](#capture-the-inner-list)
+controls passed 34,416. These ran at both levels and widths with
+shared and separate input, moving storage and each refused reservation.
+
+The earlier inline placement of the nested selector still withheld
+emission at 203. The intact selector and full request also withheld
+output. The [alias lookahead](grammar/heads/publication/Publication.cod#L404-L427)
+needs a fixed scalar position. Nested member choice, factory lookahead
+and full recovery remain separate.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `318f34d9` and cod `b1849a1e`. Both
+read 137 sources including 24 pcl files through EOF at 2,427,728
+and 2,427,710 bytes respectively. Both exited 1 at preparation
+without a successor. Both shortened protected saves passed at both widths.
+
+
 ### Allocate a request in either choice branch
 
-The [wildcard and list](grammar/Selections.cod#L204-L221) both
+The [wildcard and list](grammar/Selections.cod#L210-L227) both
 allocate a request in the result owner of `selection`. The enclosing
 procedure receives that controller. Its supplied branches run in
 their own activations and read the controller from their lexical
@@ -63,7 +121,7 @@ at both widths.
 
 ### Increment the active cut counter
 
-An [opening selector](grammar/Selections.cod#L197-L204) commits a
+An [opening selector](grammar/Selections.cod#L203-L210) commits a
 request before its local choice. In [cut](../bundled/pcl/Parsing.cod#L58-L61)
 the declared alias selects the installed session's counter once.
 Updating a temporary copy would let the enclosing rule retry.
@@ -103,7 +161,7 @@ moving backing and refusal at each reservation.
 An intervening assertion, a statement after the update or a different
 destination still withheld output. General alias lifetimes remain
 open. The intact request branch stopped at 203 without emission.
-The [choice after cut](grammar/Selections.cod#L204-L221) still needs
+The [choice after cut](grammar/Selections.cod#L210-L227) still needs
 the supplier's result controller for the fixed request. Full recovery
 also needs delivery of the saved diagnostic argument.
 
@@ -116,7 +174,7 @@ and no successor. Both shortened protected saves passed at both widths.
 
 ### Supply the unit grant to the request producer
 
-[The supplied producer](grammar/Selections.cod#L352-L359) returns
+[The supplied producer](grammar/Selections.cod#L358-L365) returns
 `selection(...) where [N -> N]`. It never reads `unit` as a value.
 Its placement still needs the actual allocating formal under N.
 Borrowing N through recovery does not grant allocation. See CoD
@@ -152,7 +210,7 @@ The [list and export](#capture-the-inner-list) controls passed
 separate input, moving storage and each refused reservation.
 
 The full request branch still withheld output at 203. In a separate
-cut with the shortened recovery, the [opening selector](grammar/Selections.cod#L197-L204)
+cut with the shortened recovery, the [opening selector](grammar/Selections.cod#L203-L210)
 reached the level update. Adding `cut()` withheld emission.
 The saved diagnostic argument to full recovery also remains pending.
 
@@ -199,7 +257,7 @@ checks passed 34,416. All used packaged `-O0` and `-O2`, both widths,
 shared and separate input, moving storage and each failed reservation.
 The request branch still stopped at 203 without output. Its producer
 needs the unit's formal grant for the placed call to
-[selection](grammar/Selections.cod#L352-L360).
+[selection](grammar/Selections.cod#L358-L366).
 
 The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 and packaged `-O2` built cfe `ce338b70` and cod `3af45227`. They read
@@ -211,7 +269,7 @@ analysis shortened before the module read.
 
 ### Relay the borrowed request controller
 
-[read_request](grammar/Selections.cod#L352-L375) receives a possible
+[read_request](grammar/Selections.cod#L358-L381) receives a possible
 Request under the unit's owner. [recover_committed](../bundled/pcl/Parsing.cod#L167-L199)
 forwards that owner to `recover_one`. The session and live diagnostic
 can be in a different region. A zero offset still has the selected
@@ -262,8 +320,8 @@ with analysis shortened before the module read.
 ### Reset depth after a member separator
 
 When a semicolon and a member close precede a comma,
-[recover_separator](grammar/Selections.cod#L274-L285) leaves that
-comma for the outer list. [The synchronizer](grammar/Selections.cod#L308-L350)
+[recover_separator](grammar/Selections.cod#L280-L291) leaves that
+comma for the outer list. [The synchronizer](grammar/Selections.cod#L314-L356)
 sets depth to zero before looking for the next sibling. Retaining
 the old depth can make it consume the caller's close too.
 
@@ -309,7 +367,7 @@ at both widths with analysis shortened before the module read.
 ### Use the saved offset inside item
 
 [The synchronizer](../bundled/pcl/Parsing.cod#L184-L190) receives
-`original.offset` inside a nested `item`. [Selection recovery](grammar/Selections.cod#L326-L329)
+`original.offset` inside a nested `item`. [Selection recovery](grammar/Selections.cod#L332-L335)
 uses that byte position to avoid reporting the same malformed token
 twice. A different malformed token still needs its own finding.
 
@@ -330,7 +388,7 @@ a field read on the received input. It reached the selected
 owner roles independently, saving a later snapshot or reading
 `issue.offset` first preserved that result. Passing the live field
 instead identified the separate issue input (126). Omitting the
-[depth reset](grammar/Selections.cod#L319-L326) or explicitly typing
+[depth reset](grammar/Selections.cod#L325-L332) or explicitly typing
 the zero let the check pass that branch. Reference delivery remains
 pending. The request observer `2bec00d0` withheld emission (203).
 Its separate [list and export](#capture-the-inner-list) controls
@@ -399,7 +457,7 @@ with analysis shortened before the module read.
 
 ### Read the saved path in both alternatives
 
-The [wildcard and explicit list](grammar/Selections.cod#L201-L222)
+The [wildcard and explicit list](grammar/Selections.cod#L207-L228)
 each call `new_request` with the [same saved path](#save-the-quoted-path-before-advancing)
 as the ungrouped request. Each call copies the two words when it
 runs. The choice body reads the slot belonging to the supplying
@@ -443,10 +501,10 @@ passed at both widths.
 
 ### Save the quoted path before advancing
 
-[Selection](grammar/Selections.cod#L184-L195) saves the two bounds
+[Selection](grammar/Selections.cod#L190-L201) saves the two bounds
 inside the quotes. Reading either bound from the live token after
 `advance` could give a selector or even the next item. The
-[ungrouped request](grammar/Selections.cod#L222-L225) needs the
+[ungrouped request](grammar/Selections.cod#L228-L231) needs the
 saved pair by value. See CoD v0.13.1 [Payload transfer and place selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#payload-transfer-and-place-selection).
 
 [Entry](Entry.cod#L812-L841) resolves the initializer before
@@ -489,10 +547,10 @@ passed at both widths.
 
 ### Use the received level in a list element
 
-[Selection](grammar/Selections.cod#L201-L217) receives a writable
+[Selection](grammar/Selections.cod#L207-L223) receives a writable
 level and passes it to the [selector](grammar/Selections.cod#L167-L178)
 from inside a comma element. A local copy in either supplied body
-would hide a failed member read from [recovery](grammar/Selections.cod#L308-L335).
+would hide a failed member read from [recovery](grammar/Selections.cod#L314-L341).
 CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
 keeps the supplying activation’s slot live.
 
@@ -521,7 +579,7 @@ passed another 34,416.
 The full request branch still withheld emission (203). The
 separate checker observer `6392c314` still reached the selected
 call without checked actions (76). Cutting before the [fixed
-path](grammar/Selections.cod#L194) gave 78 and including its
+path](grammar/Selections.cod#L200) gave 78 and including its
 initializer gave 76. In the bounded list, inserting an assertion
 between the element’s write call and read_member also stayed
 pending (203).
@@ -535,10 +593,10 @@ passed at both widths.
 
 ### Lend the selection level
 
-The [request producer](grammar/Selections.cod#L352-L360) passes a
+The [request producer](grammar/Selections.cod#L358-L366) passes a
 writable SelectionLevel. The [selector](grammar/Selections.cod#L167-L178)
 changes it before reading members and restores it only on success.
-On failure [synchronization](grammar/Selections.cod#L308-L335)
+On failure [synchronization](grammar/Selections.cod#L314-L341)
 takes the current value. A copy made before the selector ran would
 lose the distinction between an inner close and an outer one.
 See CoD v0.13.1 [Typed enum domains](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#typed-enum-domains)
@@ -559,7 +617,7 @@ a private 128-source observer `451d21dc` followed the producer to
 the selected fourth argument, a writable SelectionLevel, with the
 request still allocated under the unit input. The unedited selection
 had a body but no checked actions (76). Returning a request just
-before [the fixed path](grammar/Selections.cod#L194) gave 78.
+before [the fixed path](grammar/Selections.cod#L200) gave 78.
 Including that binding gave 76 even without the span arithmetic.
 Changing only `const val` to `val` in that cut gave 78.
 
@@ -593,7 +651,7 @@ Both stopped at preparation (1) without a successor. Both
 
 ### Follow the request producer
 
-[read_request](grammar/Selections.cod#L352-L375) supplies a required
+[read_request](grammar/Selections.cod#L358-L381) supplies a required
 Request in the unit’s owner. [recover_committed](../bundled/pcl/Parsing.cod#L196-L199)
 passes the producer to [recover_one](../bundled/pcl/Parsing.cod#L167-L192).
 Its assignment uses the inner substitution. Reading the inner
@@ -608,7 +666,7 @@ Use the supplier’s clause and source to [resolve the role](checking/Substituti
 Only that activation supplies allocation authority. A second relay
 remains pending.
 
-[selection](grammar/Selections.cod#L183-L184) declares five owners.
+[selection](grammar/Selections.cod#L189-L190) declares five owners.
 Name its request destination with `where [N -> N]`, as in the
 [member list call](grammar/Selections.cod#L174-L177).
 The earlier `where [N]` works because N is first. With
@@ -647,7 +705,7 @@ passed at both widths.
 
 ### Restore the parser checkpoint
 
-A [request producer](grammar/Selections.cod#L352-L375) can return a target
+A [request producer](grammar/Selections.cod#L358-L381) can return a target
 and still report failure. [The supplied parser](../bundled/pcl/Parsing.cod#L167-L192)
 clears that target. After a cut it also restores the report count and
 history before [synchronization](../bundled/pcl/Choice.cod#L437-L471).
@@ -750,7 +808,7 @@ and produced no successor.
 
 ### Relay the recovery callbacks
 
-[read_request](grammar/Selections.cod#L352-L375) needs a Request
+[read_request](grammar/Selections.cod#L358-L381) needs a Request
 in the unit’s region. [recover_committed](../bundled/pcl/Parsing.cod#L165-L199)
 passes both callbacks to `recover_one`. Its session and working
 diagnostic share P. Choosing P for the result would make a request
@@ -803,7 +861,7 @@ passed at both widths.
 
 ### Check the committed request
 
-[read_request](grammar/Selections.cod#L352-L375) calls `committed(list)`
+[read_request](grammar/Selections.cod#L358-L381) calls `committed(list)`
 only after linking the request and advancing both counters. The arm
 binding names the target saved on entry. Reading the live `accepted`
 pointer again could pass a different target. See CoD v0.13.1
@@ -855,7 +913,7 @@ passed at both widths.
 
 ### Receive a recovered request
 
-In [read_request](grammar/Selections.cod#L352-L375), the producer
+In [read_request](grammar/Selections.cod#L358-L381), the producer
 must return a target on normal delivery. Its parse outcome can still
 indicate failure. [Successful synchronization](../bundled/pcl/Parsing.cod#L167-L199)
 then returns null. Publishing the failed producer’s target would link
@@ -935,18 +993,18 @@ At [81115108](https://github.com/e-wrks/cod/commit/811151088958d1a3b6762b8b8f6c3
 the 128-source observer `c862e95e` kept the
 [one declaration cut](#finish-a-void-match), restoring the whole
 member list including both alternatives and the comma reader.
-[default_entry](grammar/Selections.cod#L235-L253) accepts
+[default_entry](grammar/Selections.cod#L241-L259) accepts
 `default { T { x, y, } }` with two entries on the member list.
 The wildcard has one member covering the dots. Empty braces reject.
 A written alias stops at `as`. Changing just the private caller’s
 alias setting retains the marker and new name. Repeat both orders
 of the reader and flag. The four modules (`55b4f1fa`, `2564cc91`,
 `e9e29ad5`, `238d1718`) passed 26,976 executions. Restoring the
-[export_name](grammar/Selections.cod#L377-L391) branch as well
+[export_name](grammar/Selections.cod#L383-L397) branch as well
 (`b60e77fc`) passed 7,440 more. Check UTF-8 extents, first, last,
 next, cursor, diagnostic and publication through movement and
 refusal at each reserve, both owner widths and shared or separate
-source at packaged `-O0` and `-O2`. Adding [read_request](grammar/Selections.cod#L352-L375)
+source at packaged `-O0` and `-O2`. Adding [read_request](grammar/Selections.cod#L358-L381)
 still withheld output at 203.
 
 The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
@@ -1587,7 +1645,7 @@ passed at both widths.
 ### Carry alias permission into the member list
 
 The [selector](grammar/Selections.cod#L172-L181) allows aliases.
-[Default entries](grammar/Selections.cod#L235-L252) and standalone
+[Default entries](grammar/Selections.cod#L241-L258) and standalone
 publication do not. For the [explicit alternative](grammar/Selections.cod#L52-L104),
 each invocation supplies the immutable Boolean in its
 [formal position](GroupCalls.cod#L179-L213). Store it as a
@@ -1761,7 +1819,7 @@ unused (`f663d775`). All 9,728 comparisons passed at packaged
 `-O0` and `-O2`, including both link widths, shared and separate
 input storage, movement and every refused reservation.
 
-The [actual request notification](grammar/Selections.cod#L351-L370)
+The [actual request notification](grammar/Selections.cod#L357-L376)
 after publication remains beyond this comparison. Adding the
 initial doclet read, substituting a fresh group for the relay,
 or using the niladic body to advance the captured token stopped
