@@ -9,25 +9,55 @@ using "pcl" { ByteSpan, SourceBytes, Diagnostic, UnexpectedKind, Expectation }
 using "compiler/Concrete.cod" {
     RevisionId, ConcreteRead { Complete, MisplacedItems, Damaged }, ConcreteTree, PartialTree,
     read_concrete, replay_bytes, lexical, Lexical, Piece, PieceRole, TokenKind,
-    ProtectedBinding, protected_binding,
+    ProtectedBinding, protected_binding, ProtectedLayout, protected_layout, Occurrence,
 }
 using "compiler/Syntax.cod" {
-    Unit, Routine, Statement, StatementKind, Transfer, Expression, ExpressionKind,
+    Unit, Routine, Block, Statement, StatementKind, Transfer, Expression, ExpressionKind,
 }
 using "compiler/Spelling.cod" { named, text_bytes, same, matches }
 using "./Lexical.cod" expect
+using "ffe/Format.cod" {
+    ProtectedResult { ProtectedOutput, ProtectedWidth }, format_protected,
+    FormatResult { Replacement, Preview, TooWide }, format,
+}
 
-func neighbors(unit:const Unit in N, later:ByteOffset, bytes:const SourceBytes in N)
+func returned(routine:const Routine in N, bytes:const SourceBytes in N,
+    numeral:const String in T) -> void ∀[const owner N, const owner T] {
+    case routine.block of {
+        null -> { assert false }
+        ref block:const Block in N -> {
+            case block.body of {
+                null -> { assert false }
+                ref item:const Statement in N -> {
+                    assert item.kind == (Return:StatementKind)
+                    case item.next of { null -> {}; _ -> { assert false } }
+                    case item.value of {
+                        null -> { assert false }
+                        ref value:const Expression in N -> {
+                            assert value.kind == (Integer:ExpressionKind)
+                            assert named(bytes, value.first, value.past, numeral)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func neighbors(unit:const Unit in N, later:ByteOffset, bytes:const SourceBytes in N,
+    end_first:ByteOffset, width:ByteLength)
     -> void ∀[const owner N] {
     case unit.first of {
         null -> { assert false }
         ref left:const Routine in N -> {
-            assert left.first == 0:ByteOffset && left.past == 36:ByteOffset
+            assert left.first == 0:ByteOffset && left.past == end_first
+            returned(left, bytes, "1")
             assert named(bytes, left.name.first, left.name.past, "first")
             case left.next of {
                 null -> { assert false }
                 ref right:const Routine in N -> {
-                    assert right.first == later && right.past == later + 39:ByteLength
+                    assert right.first == later && right.past == later + width
+                    returned(right, bytes, "7")
                     assert named(bytes, right.name.first, right.name.past, "later")
                     case right.next of { null -> {}; _ -> { assert false } }
                 }
@@ -75,6 +105,7 @@ func middle(unit:const Unit in N, bytes:const SourceBytes in N, first:ByteOffset
 
 func withheld(read:const ConcreteRead in N) -> void ∀[const owner N] {
     case protected_binding(read) of { null -> {}; _ -> { assert false } }
+    case protected_layout(read) of { null -> {}; _ -> { assert false } }
 }
 
 func fragment(read:const ConcreteRead in N, input:const SourceBytes in N,
@@ -94,6 +125,59 @@ func fragment(read:const ConcreteRead in N, input:const SourceBytes in N,
             assert kept.following.site.first == later
             assert named(input, later, kept.following.site.past, "proc")
             assert matches(kept.bytes, input, 36:ByteOffset, later)
+        }
+    }
+}
+
+func render(read:const ConcreteRead in N, id:RevisionId, semi:ByteOffset)
+    -> ref const SourceBytes in N ∀[owner N] {
+    case protected_layout(read) of {
+        null -> { assert false }
+        ref parts:const ProtectedLayout in N -> {
+            assert parts.revision == id && parts.binding.missing.first == semi
+            case format_protected(parts) of {
+                ProtectedWidth {} -> { assert false }
+                ProtectedOutput { val revision <-, const ref bytes = output,
+                    const ref report = finding } -> {
+                    assert revision == id && report.offset == semi
+                    assert report.unexpected_past == semi + 1:ByteLength
+                    val correct <- report.expects_only(Label:Expectation, "initializer")
+                    assert correct
+                    return bytes
+                }
+            }
+        }
+    }
+    const ref copy = replay_bytes(read) where [N -> R]
+    return copy
+}
+
+proc reparse(read:const ConcreteRead in N, input:const SourceBytes in N,
+    first:ByteOffset, semi:ByteOffset, later:ByteOffset) -> void ∀[owner N] {
+    const ref once = render(read, 61:RevisionId, semi)
+    val start <- first - 1:ByteLength
+    val gap <- semi - 1:ByteLength
+    val right <- later - 1:ByteLength
+    assert named(once, 0:ByteOffset, 35:ByteOffset, "proc first() -> UInt64 { return 1 }")
+    assert named(once, right, once.size, "proc later() -> UInt64 { return 7 }\n")
+    const ref errors = make StringBuilder()
+    const ref next = read_concrete(once, 63:RevisionId, errors)
+    case next of {
+        Damaged { const ref parsed = partial } -> {
+            assert parsed.revision == 63:RevisionId
+            neighbors(parsed.syntax, right, once, 35:ByteOffset, 35:ByteLength)
+            middle(parsed.syntax, once, start, gap, MissingInitializer:ExpressionKind)
+        }
+        _ -> { assert false }
+    }
+    const ref twice = render(next, 63:RevisionId, gap)
+    assert same(once, twice)
+    # Check both original edges and the detached finding after the new read.
+    fragment(read, input, first, semi, later)
+    case protected_binding(read) of {
+        null -> { assert false }
+        ref kept:const ProtectedBinding in N -> {
+            assert matches(kept.bytes, once, 35:ByteOffset, right)
         }
     }
 }
@@ -125,18 +209,18 @@ proc compare(line:const String in L, expected:ExpressionKind, ending:const Strin
     case read of {
         Damaged { const ref parsed = partial } -> {
             assert expected != (Integer:ExpressionKind)
-            neighbors(parsed.syntax, later, input)
+            neighbors(parsed.syntax, later, input, 36:ByteOffset, 39:ByteLength)
             middle(parsed.syntax, input, first, semi, expected)
         }
         Complete { const ref parsed = tree } -> {
             assert expected == (Integer:ExpressionKind)
-            neighbors(parsed.syntax, later, input)
+            neighbors(parsed.syntax, later, input, 36:ByteOffset, 39:ByteLength)
             middle(parsed.syntax, input, first, semi, expected)
         }
         MisplacedItems {} -> { assert false }
     }
     if (expected == (MissingInitializer:ExpressionKind)) {
-        fragment(read, input, first, semi, later)
+        reparse(read, input, first, semi, later)
     } else { withheld(read) }
     const ref view_sites = lexical(read)
     assert view_sites.revision == 61:RevisionId
@@ -198,4 +282,114 @@ export proc check_boundaries() -> void {
     boundary("proc a() {}\n# separate\nval x <- ; # keep\nproc b() {}", false)
     boundary("proc a() {}\nval x <- ; # keep\ndata Box {}\nproc b() {}", false)
     boundary("proc a() {}\nval x <- ; # keep\n\"\"\"doc\"\"\"\nproc b() {}", false)
+}
+
+proc ordinary(input:const SourceBytes in N) -> ref const SourceBytes in N ∀[owner N] {
+    const ref errors = make StringBuilder()
+    case read_concrete(input, 64:RevisionId, errors) of {
+        Complete { const ref parsed = tree } -> {
+            case format(parsed) of {
+                Replacement { const ref bytes = output } -> { return bytes }
+                _ -> { assert false }
+            }
+        }
+        _ -> { assert false }
+    }
+    return input
+}
+
+# Compare each side with the ordinary formatter on that side alone.
+# Its final LF on the left must coincide with the first protected byte.
+proc sides(left:const String in L, right:const String in R)
+    -> void ∀[const owner L, const owner R] {
+    const ref prefix = text_bytes(left) where [here -> W]
+    const ref suffix = text_bytes(right) where [here -> W]
+    const ref before = ordinary(prefix)
+    const ref after = ordinary(suffix)
+    const ref source = make StringBuilder()
+    source.append(left)
+    source.append("\nval x <- ; # keep\n")
+    source.append(right)
+    const ref text = make String(source)
+    const ref input = text_bytes(text) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(input, 65:RevisionId, errors)
+    const ref once = render(read, 65:RevisionId, prefix.size + 10:ByteLength)
+    val start <- once.size - after.byte_length
+    assert matches(before, once, 0:ByteOffset, before.size)
+    assert named(once, before.size, start, "val x <- ; # keep\n")
+    assert matches(after, once, start, once.size)
+    const ref next = read_concrete(once, 66:RevisionId, errors)
+    const ref twice = render(next, 66:RevisionId, before.size + 9:ByteLength)
+    assert same(once, twice)
+}
+
+proc width(left:bool) -> void {
+    const ref source = make StringBuilder()
+    if (!left) { source.append("proc a() {}\nval x <- ;\n") }
+    source.append("proc ")
+    for (i in 0:UInt64 .. 101:UInt64) { source.append("x") }
+    source.append("() {}")
+    if (left) { source.append("\nval x <- ;\nproc b() {}") }
+    const ref text = make String(source)
+    const ref input = text_bytes(text) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(input, 67:RevisionId, errors)
+    check_width(read, if (left) { 5:ByteOffset } else { 28:ByteOffset })
+}
+
+func check_width(read:const ConcreteRead in N, offset:ByteOffset) -> void ∀[owner N] {
+    case protected_layout(read) of {
+        null -> { assert false }
+        ref parts:const ProtectedLayout in N -> {
+            case format_protected(parts) of {
+                ProtectedWidth { const ref item = problem } -> { assert item.site.first == offset }
+                ProtectedOutput {} -> { assert false }
+            }
+        }
+    }
+}
+
+func check_indent(read:const ConcreteRead in N, once:const SourceBytes in N,
+    spaces:UInt64) -> void ∀[const owner N] {
+    case protected_binding(read) of {
+        null -> { assert false }
+        ref kept:const ProtectedBinding in N -> {
+            assert matches(kept.bytes, once, kept.site.first, kept.site.past)
+            if (spaces == 96) {
+                assert named(once, kept.site.past, once.size, "proc\nb() {}\n")
+            } else {
+                assert named(once, kept.site.past, once.size, "\nproc b() {}\n")
+            }
+        }
+    }
+}
+
+proc indented(spaces:UInt64) -> void {
+    const ref source = make StringBuilder()
+    source.append("proc a() {}\nval x <- ; # keep\r\n")
+    for (i in 0:UInt64 .. spaces) { source.append(" ") }
+    source.append("proc  b( ){}")
+    const ref text = make String(source)
+    const ref input = text_bytes(text) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(input, 68:RevisionId, errors)
+    const ref once = render(read, 68:RevisionId, 21:ByteOffset)
+    check_indent(read, once, spaces)
+    const ref next = read_concrete(once, 69:RevisionId, errors)
+    const ref twice = render(next, 69:RevisionId, 21:ByteOffset)
+    assert same(once, twice)
+}
+
+export proc check_sides() -> void {
+    sides("data X=A{}\n|B{}\nproc  a( ){case x of {; true ->  1 false ->  2}}",
+        "proc b( ){visit() (x) => {{work()}}}\ndata Y=C{}\n|D{}")
+    sides("proc a() {}\nval y  <-  1;", "val z   <-  7;\nproc b() {}")
+    indented(96)
+    indented(97)
+    indented(98)
+    indented(100)
+    indented(145)
+    width(true)
+    width(false)
 }
