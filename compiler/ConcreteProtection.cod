@@ -195,7 +195,7 @@ func group_opener(block:const Block in N, ptr start:const Piece in N,
 # The opening brace remains editable. A first binding must meet it
 # exactly at the start of the leading gap. Each preceding statement
 # moves that edge forward, so an intervening comment still fails.
-func interior(block:const Block in N, item:const Statement in N, first:ByteOffset,
+func interior(block:const Block in N, item:const Statement in N, first:ByteOffset, shared:bool,
     following:const Piece in N, ptr start:const Piece in N, source:const SourceBytes in N)
     -> bool ∀[const owner N] {
     case item.next of {
@@ -224,7 +224,11 @@ func interior(block:const Block in N, item:const Statement in N, first:ByteOffse
         case cursor of {
             null -> { return false }
             ref member:const Statement in N -> {
-                if (member.first == item.first) return member.past == item.past && edge == first
+                if (member.first == item.first) {
+                    # An adjacent fragment starts at this very token.
+                    # Its predecessor already verified and copied the gap.
+                    return member.past == item.past && (shared || edge == first)
+                }
                 edge <- member.past
                 cursor = member.next
             }
@@ -296,7 +300,7 @@ func surround(unit:const Unit in N, ptr block:const Block in N,
                         next.kind == (TripleQuoted:TokenKind)) return null in N
                     val safe <- case block of {
                         null -> bounded(unit, first, next.site.first, shared)
-                        ref body:const Block in N -> interior(body, item, first,
+                        ref body:const Block in N -> interior(body, item, first, shared,
                             next, start, source)
                     }
                     if (!safe) return null in N
@@ -340,18 +344,26 @@ func statement_gap(item:const Statement in N, gap:const Expression in N,
     }
 }
 
-func match_statement(unit:const Unit in N, ptr block:const Block in N, ptr start:const Piece in N,
+# Select the first committed container once. A later diagnosis must
+# match a subsequent statement on that same list, even across clean code.
+export func protect_statement(unit:const Unit in N, ptr start:const Piece in N,
     ptr prior:const ProtectedStatement in N, source:const SourceBytes in N,
     issue:const Diagnostic in P) -> ptr const ProtectedStatement in N ∀[owner N, const owner P] {
     if (issue.unexpected != (UnexpectedBytes:UnexpectedKind)) return null in N
+    ptr block:const Block in N = null
     ptr cursor:const Statement in N = unit.statements
-    case block of {
-        null -> {}
-        ref body:const Block in N -> { cursor = body.body }
-    }
     case prior of {
-        null -> {}
-        ref left:const ProtectedStatement in N -> { cursor = left.statement.next }
+        null -> {
+            block = routine_body(unit, issue.offset)
+            case block of {
+                null -> {}
+                ref body:const Block in N -> { cursor = body.body }
+            }
+        }
+        ref left:const ProtectedStatement in N -> {
+            block = left.block
+            cursor = left.statement.next
+        }
     }
     while (true) {
         case cursor of {
@@ -372,12 +384,6 @@ func match_statement(unit:const Unit in N, ptr block:const Block in N, ptr start
         }
     }
     return null in N
-}
-
-export func protect_statement(unit:const Unit in N, ptr start:const Piece in N,
-    ptr prior:const ProtectedStatement in N, source:const SourceBytes in N,
-    issue:const Diagnostic in P) -> ptr const ProtectedStatement in N ∀[owner N, const owner P] {
-    return match_statement(unit, null in N, start, prior, source, issue)
 }
 
 func routine_body(unit:const Unit in N, at:ByteOffset)
@@ -402,15 +408,4 @@ func routine_body(unit:const Unit in N, at:ByteOffset)
         }
     }
     return null in N
-}
-
-export func protect_interior(unit:const Unit in N, ptr start:const Piece in N,
-    source:const SourceBytes in N, issue:const Diagnostic in P)
-    -> ptr const ProtectedStatement in N ∀[owner N, const owner P] {
-    case routine_body(unit, issue.offset) of {
-        null -> { return null in N }
-        ref block:const Block in N -> {
-            return match_statement(unit, block, start, null in N, source, issue)
-        }
-    }
 }
