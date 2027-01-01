@@ -56,7 +56,8 @@ and transfer sources. Bounded module statements and statements in
 [separate or nested groups](#observe-a-missing-initializer-inside-a-routine)
 share [one recursive traversal](#format-by-visiting-the-cst). The
 [transitional reader](#derive-protection-from-committed-syntax)
-still consults reports before supplying that tree.
+uses the committed statement lists for these copies. An unaccounted
+recovery can still veto the whole layout.
 
 Follow CoD v0.13.1 [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision),
 [adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces)
@@ -718,9 +719,9 @@ a nonempty site. In `count = ;` the assignment has a `MissingSource`.
 All three semicolons retain their own written sites.
 
 **Current protection.** A [ProtectedStatement](../compiler/ConcreteProtection.cod)
-keeps one committed statement, its missing child, detached
-diagnostic, protected span, exact bytes and the leading and following
-lexical pieces together.
+keeps one committed statement, its missing child, protected span, exact
+bytes and the leading and following lexical pieces. Read the input
+diagnostics separately with `findings(read)`.
 [protected_sections(read)](../compiler/Concrete.cod) returns the ordered
 matches. `protected_statement(read)` projects the first fragment.
 A null `block` identifies a module statement. Each other fragment keeps
@@ -728,9 +729,8 @@ its own enclosing [group](#observe-a-missing-initializer-inside-a-routine).
 Use `protected_layout(read)` to obtain the whole occurrence tree when
 available. The read stays `Damaged` even after a successful replacement.
 
-The [temporary adapter](#derive-protection-from-committed-syntax) matches
-the reported offset to an empty child and the unexpected span to the
-written semicolon ending its statement. The kind, marker and child
+The [statement walk](#derive-protection-from-committed-syntax) matches
+the empty child to its own written semicolon. The kind, marker and child
 determine the role. The labels here describe current diagnostics.
 
 | Written statement | Committed kind | Missing child | Expected label | Protected |
@@ -861,7 +861,7 @@ statement. Mark sums on the whole root list. Follow `CaseSite.prior`
 and mark the same case and argument sites as on an ordinary read.
 Validate each copy and resume against its direct siblings. Publish
 the links only after the full traversal succeeds. `ProtectedLayout.root`
-keeps the complete tree and `first` supplies the ordered findings.
+keeps the complete tree and `first` supplies the sections in source order.
 
 [format](../ffe/Format.cod) and `format_protected` both call `document`.
 Each editable run contributes text to the result. A protected child
@@ -878,7 +878,8 @@ spelling that cannot fit even on a fresh line still gives a located
 `ProtectedWidth` and no output.
 
 `ProtectedOutput` keeps the input revision. Follow `first` and each
-section's `next` to retrieve every detached `fragment.finding`.
+section's `next` to retrieve the statements and missing children.
+The read retains the messages separately in bundle order.
 With LF the original finding still points at 54. A [fresh read](../workloads/ffe/Initializer.cod)
 of the output finds the same missing role and semicolon at 53.
 Both reads stay `Damaged`. In the [three-statement example](../workloads/ffe/Multiple.cod)
@@ -981,34 +982,58 @@ the CLI responsible for delivering diagnostics for the input revision
 separately from the formatted bytes. One displayed message for both
 missing brackets in `f(x[y[界)` must leave both children available.
 
-**Transition at [0d14924b](https://github.com/e-wrks/cod/tree/0d14924ba2d146983b237fa7c61ab884e865cbaf).**
-[statement_gap](../compiler/ConcreteProtection.cod) no longer tests the
-expectation label. Changing `initializer` to `binding value` preserves
-the output in the two-routine example. The empty child, declaration
-kind, written marker, terminator and verified joins still have to match.
+**The regression.** At [0d14924b](https://github.com/e-wrks/cod/tree/0d14924ba2d146983b237fa7c61ab884e865cbaf)
+the formatter tolerated a different initializer label. Suppressing
+registration still turned `val count   <-   ;` into `val count <-;`.
+The retained `ValueBinding` at `[37,55)` had the same empty
+`MissingInitializer` at 54. Iterating reports had skipped that child.
 
-**Suppression still changes bytes.** In a disposable parser build,
-suppressing registration for `MissingInitializer` alone left the
-`ValueBinding` and its missing child intact at byte 54. The command
-returned 0 but changed `val count   <-   ;` to `val count <-;`.
-The [comparison](../workloads/README.md#format-a-file) exposes a
-remaining dependency before layout.
+**Statement coverage at [08bd9077](https://github.com/e-wrks/cod/tree/08bd9077da04cb1c45882b97fb8cb87e151a3c9b).**
+[read_revision](../compiler/Concrete.cod) merges the committed lists
+`Unit.statements` and `Unit.first` by written start. Within each
+routine, follow the block's direct statements, descending into
+`group` and `alternative` in order. A supported empty value leads to
+[protect_statement](../compiler/ConcreteProtection.cod) with the actual
+parent and the previous fragment. Require the complete declaration or
+transfer marker, written semicolon and both lexical joins. Reject a
+missing value outside the supported contexts on that walk. Collect
+all sections before consuming the diagnostic bundle. This pass gives
+an adjacent statement the same start even if its predecessor produces
+no message. It also keeps an uncertain later join from publishing a
+partial replacement.
 
-Full independence is unfinished. [read_concrete](../compiler/Concrete.cod)
-still uses `completed`, `intact`, the report count and
-`reports.visit` → `add_section` to decide which candidates reach layout.
-The adapter still takes positions and unexpected spans from the
-[finished bundle](../bundled/pcl/DiagnosticBundles.cod), in visit order.
-A failed match discards the sections. Placement handling also consults
-registration state. The CLI still dispatches on the read outcome.
-Removing these checks alone would expose syntax whose recovery extent
-has no reliable structural representation yet.
+`reports.visit` retains the messages in the revision owner. The CLI
+requests `render_findings` separately. In-memory clients can inspect or
+format the read before rendering any message. The [comparison](../workloads/README.md#format-a-file)
+includes suppressing the initializer registration while retaining the
+assignment report, and suppressing both. The same protected bytes
+survive either choice.
 
-Next enumerate missing children in committed syntax and retain evidence
-of any unclassified recovery before publishing a layout view. Replace
-the report walk and global gates with local coverage checks. Compare
-the same CST with reports present and absent, including a later
-unsupported edit. A missing report cannot establish a safe join.
+**Remaining gates.** A malformed piece, unclassified tail, missing
+postfix bracket close or retained missing routine input close already
+withholds layout structurally. For recovery outside the projection,
+`covered` can still veto layout if a message lacks a matching unexpected
+semicolon span. Each message can match any supported child. No message
+is required for a child. The adapter also checks the parser outcome
+and EOF in `completed`, and registration state for placement alone.
+Consequently the invariant above remains unfinished. For example,
+a trailing callback's body is outside the direct statement walk.
+
+```cod
+proc   f( ) { visit() {
+val count   <-   ;
+} }
+```
+
+The production command refuses this input. In a private build that
+suppresses the initializer registration, the same child inside the
+callback can still become `val count <-;`. The corresponding child
+in a direct `if` group retains its bytes in both builds.
+
+Next retain committed recovery sites where the grammar currently leaves
+only a report, including damage inside callback bodies. Preserve branch
+selection and rollback. Replace the remaining gates as that coverage
+becomes available. A missing message cannot establish a reliable join.
 
 ### Observe a missing initializer inside a routine
 
@@ -1086,8 +1111,8 @@ own closer when the member is last.
 
 Copying through the last finding as one span would freeze the clean
 binding. The [three spans](../workloads/README.md#format-a-file) leave
-that binding outside the copies. Each finding is detached into the
-revision owner with its own statement. An unsupported later operand
+that binding outside the copies. The same revision owns the separate
+message list. An unsupported later operand
 error still invalidates the whole set.
 
 **Findings in separate procedures.** In the [three-procedure example](../workloads/README.md#format-a-file)
