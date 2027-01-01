@@ -7,7 +7,8 @@ using "string/Builder.cod" StringBuilder
 using "pcl" { SourceBytes, Expectation, UnexpectedKind, Diagnostic }
 using "compiler/Concrete.cod" {
     RevisionId, ConcreteRead { Damaged }, PartialTree, read_concrete, replay_bytes, lexical,
-    Lexical, Piece, PieceRole, TokenKind, ProtectedStatement, protected_statement, protected_layout,
+    Lexical, Piece, PieceRole, TokenKind, ProtectedStatement, protected_statement,
+    ProtectedSection, ProtectedLayout, protected_layout, Occurrence,
 }
 using "compiler/Syntax.cod" {
     Unit, Routine, Block, BlockForm, Statement, StatementKind, Expression, ExpressionKind,
@@ -15,6 +16,7 @@ using "compiler/Syntax.cod" {
 }
 using "compiler/Spelling.cod" { text_bytes, named, same, matches }
 using "./Lexical.cod" expect
+using "ffe/Format.cod" { ProtectedResult { ProtectedOutput, ProtectedWidth }, format_protected }
 
 enum Example:UInt8 {
     First, Middle, Last, AtClose, Full, Separated, Nested, FinalValue, BeforeValue,
@@ -341,7 +343,23 @@ proc interior(ending:const String in T, crlf:bool, long:bool) -> void ∀[const 
     const ref errors = make StringBuilder()
     const ref read = read_concrete(input, 91:RevisionId, errors)
     case read of { Damaged {} -> {}; _ -> { assert false } }
-    case protected_layout(read) of { null -> {}; _ -> { assert false } }
+    case protected_layout(read) of {
+        null -> { assert false }
+        ref parts:const ProtectedLayout in here -> {
+            case format_protected(parts) of {
+                ProtectedWidth {} -> { assert false }
+                ProtectedOutput { const ref bytes = output } -> {
+                    const ref result = make StringBuilder()
+                    result.append("proc f() { val a <- 1;")
+                    result.append(span)
+                    result.append("val z <- 2; }\n")
+                    const ref full = make String(result)
+                    const ref rendered = text_bytes(full) where [here -> W]
+                    assert same(bytes, rendered)
+                }
+            }
+        }
+    }
     const ref copy = replay_bytes(read) where [here -> R]
     assert same(copy, input)
     val semi <- if (crlf) { 38:ByteOffset } else { 37:ByteOffset }
@@ -357,7 +375,116 @@ proc interior(ending:const String in T, crlf:bool, long:bool) -> void ∀[const 
     }
 }
 
+func check_copy(section:const ProtectedSection in N, span:const SourceBytes in W,
+    shifted:bool) -> void ∀[const owner N, const owner W] {
+    const ref kept = section.fragment
+    val first <- if (shifted) { 26:ByteOffset } else { 32:ByteOffset }
+    val semi <- if (shifted) { 39:ByteOffset } else { 45:ByteOffset }
+    assert kept.site.first == first && kept.site.past == first + span.byte_length
+    assert same(kept.bytes, span)
+    assert kept.statement.kind == (ValueBinding:StatementKind)
+    assert kept.missing.kind == (MissingInitializer:ExpressionKind)
+    assert kept.missing.first == semi && kept.missing.past == semi
+    const ref report = kept.finding
+    assert report.offset == semi && report.unexpected_past == semi + 1:ByteLength
+    assert report.expects_only(Label:Expectation, "initializer")
+    case section.next of { null -> {}; _ -> { assert false } }
+    case section.editable of {
+        null -> { assert false }
+        ref child:const Occurrence in N -> {
+            assert child.site.first == kept.site.past && child.site.past == kept.following.site.past
+        }
+    }
+    case kept.block of {
+        null -> { assert false }
+        ref block:const Block in N -> {
+            assert block.form == (Group:BlockForm)
+            val open <- if (shifted) { 9:ByteOffset } else { 13:ByteOffset }
+            assert block.first == open
+        }
+    }
+}
+
+func render(read:const ConcreteRead in N, span:const SourceBytes in W, shifted:bool)
+    -> ref const SourceBytes in N ∀[owner N, const owner W] {
+    val id <- if (shifted) { 93:RevisionId } else { 92:RevisionId }
+    case read of {
+        Damaged { const ref parsed = partial } -> { assert parsed.revision == id }
+        _ -> { assert false }
+    }
+    case protected_layout(read) of {
+        null -> { assert false }
+        ref parts:const ProtectedLayout in N -> {
+            assert parts.revision == id
+            case format_protected(parts) of {
+                ProtectedWidth {} -> { assert false }
+                ProtectedOutput { val revision <-, const ref bytes = output,
+                    const ref section = first } -> {
+                    assert revision == id
+                    check_copy(section, span, shifted)
+                    return bytes
+                }
+            }
+        }
+    }
+    const ref copy = replay_bytes(read) where [N -> R]
+    return copy
+}
+
+# The second read owns any extra break and margin placed after the
+# original gap. Exercise the return from the group to another routine.
+proc resume(spaces:UInt64, wide:bool) -> void {
+    const ref span = make StringBuilder()
+    span.append("\r\n val x  <- ; # 界\r\n")
+    for (i in 0:UInt64 .. spaces) { span.append(" ") }
+    const ref original = make String(span)
+    const ref source = make StringBuilder()
+    source.append("proc   f( )  {\n val  a  <-    1;")
+    source.append(span)
+    const ref result = make StringBuilder()
+    result.append("proc f() {\n    val a <- 1;")
+    if (wide) {
+        span.append("\n")
+        result.append(span)
+        for (i in 0:UInt64 .. 100:UInt64) {
+            source.append("p")
+            result.append("p")
+        }
+        source.append("(  );")
+        result.append("\n    ();")
+    } else {
+        source.append("val   z   <-  2;")
+        if (spaces == 98) { span.append("\n    ") }
+        result.append(span)
+        if (spaces == 97) { result.append("val\n    z <- 2;") }
+        else { result.append("val z <- 2;") }
+    }
+    source.append("\n   work(   7  );\n     }\n proc  after( ){ }")
+    result.append("\n    work(7);\n}\nproc after() {}\n")
+    const ref revised = make String(span)
+    const ref text = make String(source)
+    const ref expected = make String(result)
+    const ref input = text_bytes(text) where [here -> W]
+    const ref before = text_bytes(original) where [here -> W]
+    const ref after = text_bytes(revised) where [here -> W]
+    const ref wanted = text_bytes(expected) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(input, 92:RevisionId, errors)
+    const ref once = render(read, before, false)
+    assert same(once, wanted)
+    const ref next = read_concrete(once, 93:RevisionId, errors)
+    const ref twice = render(next, after, true)
+    assert same(once, twice)
+    case protected_layout(read) of {
+        null -> { assert false }
+        ref parts:const ProtectedLayout in here -> { check_copy(parts.first, before, false) }
+    }
+}
+
 export proc check_blocks() -> void {
+    resume(97, false)
+    resume(98, false)
+    resume(5, true)
     interior("\n", false, false)
     interior("\r\n", true, false)
     interior("\r\n", true, true)

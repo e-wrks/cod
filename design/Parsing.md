@@ -52,7 +52,8 @@ receives just the tree. It obtains spellings and locations through tree
 operations. The parse run can retire before either operation. The CLI
 withholds output on syntax failure. An [in-memory caller](#format-safe-parts-of-a-damaged-revision)
 can format around multiple missing initializers, assignment sources
-and transfer sources in bounded module statements.
+and transfer sources in bounded module statements. It can also format
+around [one missing initializer inside a procedure](#observe-a-missing-initializer-inside-a-routine).
 
 Follow CoD v0.13.1 [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision),
 [adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces)
@@ -793,7 +794,7 @@ the piece already found after the line break. Begin the second copy at
 `count`. Both semicolons and both zero-width children keep separate
 sites. No editable space remains between the copies.
 
-**In-memory layout.** [protected_layout(read)](../compiler/Concrete.cod)
+**Module layout.** For module statements [protected_layout(read)](../compiler/Concrete.cod)
 offers a prefix and a list starting at `ProtectedLayout.first`. Each
 `ProtectedSection` pairs its fragment with the following editable root
 occurrences up to the next fragment or EOF. Stop at the exact left edge
@@ -882,10 +883,29 @@ breaks the left match. A standalone comment at either join, another
 finding, a binding in a nested block or a missing neighbor also
 withholds the view.
 
-The returned `protected_statement(read)` keeps this block and both
-braces remain outside the span. `protected_layout(read)` is still
-absent. Splitting at the module root would separate an opener from
-its children and lose the indentation needed for the next statement.
+**Interior layout.** Splitting at the module root would separate an
+opener from its children and lose the indentation for the next statement.
+For this one bounded finding, `ProtectedLayout.prefix` keeps the whole
+occurrence tree. Join the opening to `Block.first` and check the closer
+against `Block.past`. Locate the binding, its semicolon and the following
+piece in the opener's direct children. The binding's leading gap starts
+at the protected left edge even when a preceding call owns its close.
+The one section's `editable` link resumes at the following sibling.
+
+[write_items](../ffe/Format.cod) reaches that leading gap at the active
+group depth. Flush the first builder, keep the raw copy and switch to
+the second builder for the rest of the tree. Clear the previous token
+and carry the last protected column. Both gaps are already in the copy.
+The next spelling can start immediately. If it would overflow, add LF
+outside the span and use the current indentation if it fits, otherwise
+start at column zero. The next read includes any added bytes in the
+protected gap. A subsequent ordinary break uses the group indentation
+and its closer uses the parent margin. Returning to the root keeps the
+second builder active for later routines.
+
+The [observer](../workloads/README.md#format-a-file) checks both
+revisions and identical second output. The CLI still withholds output
+and the read stays `Damaged`.
 
 In `proc f() {val x <- ;   val z <- 2;}` the first binding starts just
 after the opener. Its empty initializer is at byte 19. The semicolon is
