@@ -13,7 +13,7 @@ using "./../formation" { DefinitionKey, ArrayShape, octets, MemberMethod, Receiv
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Views.cod" { view_input, formal_component }
-using "./Locals.cod" { Environment, matches_local_role, visible_slot, field_owner, local_input, fixed_input, relay }
+using "./Locals.cod" { Environment, matches_local_role, reference_origin, visible_slot, field_owner, local_input, fixed_input, relay }
 using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
@@ -1148,14 +1148,14 @@ func projected(ctx:Context in N, expr:const Expression in N, label:ByteSpan, ty:
     case product_type(ctx.entry, ty) of {
         null -> { return null in N }
         ref product:const RootProduct in N -> {
-            return member_value(ctx, expr, label, product, origin, readonly, base, receiver, matched)
+            return member_value(ctx, expr, label, product, origin, readonly, base, receiver, matched, null in N)
         }
     }
 }
 
 func member_value(ctx:Context in N, expr:const Expression in N, label:ByteSpan, product:const RootProduct in N,
     ptr origin:const CallInput in N, readonly:bool, ptr base:const Projection in N,
-    ptr receiver:const ProductMatch in N, ptr matched:const FieldMatch in N) -> ptr const CheckedValue in N ∀[owner N] {
+    ptr receiver:const ProductMatch in N, ptr matched:const FieldMatch in N, ptr live:const ValueSlot in N) -> ptr const CheckedValue in N ∀[owner N] {
     case product_member(ctx.source, product, label) of {
         null -> { return null in N }
         ref field:const ProductField in N -> {
@@ -1164,7 +1164,7 @@ func member_value(ctx:Context in N, expr:const Expression in N, label:ByteSpan, 
             val limited <- readonly || case field.declaration.readonly of { null -> false; _ -> true }
             const ref read = record(ctx, expr, ReadField:ValueAction, field.target)
             read.projection = make Projection in N {
-                product = product; owner_input = origin; base = base; receiver = receiver; matched = matched; field = field; readonly <- limited;
+                product = product; owner_input = origin; base = base; receiver = receiver; matched = matched; live = live; field = field; readonly <- limited;
                 rebindable <- !readonly && !field.declaration.fixed && field.declaration.mode == (Nullable:FieldMode)
             }
             return read
@@ -1266,6 +1266,15 @@ func read_accessor(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
 
 func receiver_rows(ctx:const Context in N, param:const ValueSlot in N)
     -> ptr const ReceiverMethods in N ∀[const owner N] {
+    case reference_origin(param) of {
+        null -> {}
+        ref build:const RecordBuild in N -> {
+            case scope(ctx) of {
+                null -> { return null in N }
+                ref env:const Environment in N -> { return inferred_members(env.names, build.fields.product.key) }
+            }
+        }
+    }
     case param.matched_field of {
         null -> {}
         ref match:const FieldMatch in N -> {
@@ -1438,7 +1447,7 @@ func product_read(ctx:Context in N, expr:const Expression in N, base:const Expre
                 _ -> {}
             }
             if (!uncontested(ctx, slot, label)) return null in N
-            return member_value(ctx, expr, label, product, arg, readonly, null in N, null in N, slot.matched_field)
+            return member_value(ctx, expr, label, product, arg, readonly, null in N, null in N, slot.matched_field, null in N)
         }
     }
 }
@@ -1535,7 +1544,7 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
                                 }
                                 ctx.local = use.next
                                 return member_value(ctx, expr, label, receiver.product, receiver.subject.owner_input,
-                                    receiver.binding.readonly, null in N, receiver, null in N)
+                                    receiver.binding.readonly, null in N, receiver, null in N, null in N)
                             }
                         }
                     }
@@ -1576,6 +1585,14 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
             }
             case slot.input of {
                 null -> {
+                    case reference_origin(slot) of {
+                        null -> {}
+                        ref build:const RecordBuild in N -> {
+                            if (!uncontested(ctx, slot, label)) return null in N
+                            return member_value(ctx, expr, label, build.fields.product, build.anchor, false,
+                                null in N, null in N, null in N, slot)
+                        }
+                    }
                     case slot.matched_field of {
                         null -> {}
                         ref match:const FieldMatch in N -> {

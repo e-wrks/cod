@@ -3,12 +3,12 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" { ByteSpan, SourceBytes }
-using "./../Spelling.cod" named
-using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, Member, FieldMode }
+using "./../Spelling.cod" { named, copy_span }
+using "./../Syntax.cod" { Expression, ExpressionKind, Argument, Statement, StatementKind, Member, FieldMode }
 using "./../Formation.cod" { DefinitionKey, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, LocalUse, links_to, same_key }
 using "./../formation" { FormalInput, ArrayShape, octets, MethodType { ArrayReference, ArrayType, NullableProduct, RequiredProduct, ProductType } }
 using "./Calls.cod" { Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild, ResultBuild }
-using "./Locals.cod" { Environment, loan_anchor, field_owner, bound_value, fixed_at, fixed_input, record_at }
+using "./Locals.cod" { Environment, reference_origin, loan_anchor, field_owner, bound_value, fixed_at, fixed_input, record_at }
 using "./Entries.cod" { Checking, allocator }
 using "./Scalars.cod" { Context, checked_operand, copy_source, record, save_value, word_product, word_pair, cell_literal }
 using "./Records.cod" selected_product
@@ -351,6 +351,104 @@ export func field_destination(ctx:Context in N, check:Checking in N, env:Environ
 }
 
 # A stored link and a local pointer can both receive this offset.
+# A fixed local can lend its writable target to a rebindable reference.
+# Resolve the earlier declaration before the new binding becomes visible.
+func fixed_build(env:const Environment in N) -> ptr const RecordBuild in N ∀[const owner N] {
+    case env.current of {
+        null -> { return null in N }
+        ref use:const LocalUse in N -> {
+            case record_at(env.records, use.binder) of {
+                null -> { return null in N }
+                ref build:const RecordBuild in N -> {
+                    if (build.activation is not env.caller || build.declaration.kind != (FixedReference:StatementKind)) return null in N
+                    return build
+                }
+            }
+        }
+    }
+}
+
+func reference_type(ctx:Context in N, build:const RecordBuild in N)
+    -> ptr const MethodType in N ∀[owner N] {
+    case build.anchor of { null -> { return null in N }; _ -> {} }
+    case build.declaration.value of {
+        null -> { return null in N }
+        ref creation:const Expression in N -> {
+            case creation.placement of {
+                null -> { return null in N }
+                ref role:const ByteSpan in N -> {
+                    return make RequiredProduct in N {
+                        product = build.fields.product.key; role = role; readonly <- false
+                        label = copy_span(ctx.source, role.first, role.past) where [N -> S]
+                    }
+                }
+            }
+        }
+    }
+}
+
+export func bind_reference(ctx:Context in N, env:Environment in N, item:const Statement in N,
+    expr:const Expression in N) -> bool ∀[owner N] {
+    case fixed_build(env) of {
+        null -> { return false }
+        ref build:const RecordBuild in N -> {
+            case reference_type(ctx, build) of {
+                null -> { return false }
+                ref target:const MethodType in N -> {
+                    case read_record(ctx, env, build, expr, target) of {
+                        null -> { return false }
+                        ref read:const CheckedValue in N -> {
+                            case item.binding of {
+                                null -> { return false }
+                                ref name:const ByteSpan in N -> { save_value(ctx, name, read) }
+                            }
+                            env.slots = ctx.facts.slots
+                            return true
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func replaces(ctx:const Context in N, slot:const ValueSlot in N, build:const RecordBuild in N)
+    -> bool ∀[const owner N] {
+    if (!slot.writable) return false
+    case reference_origin(slot) of {
+        null -> { return false }
+        ref origin:const RecordBuild in N -> {
+            if (!same_key(build.fields.product.key, origin.fields.product.key)) return false
+            return case origin.anchor of {
+                null -> false
+                ref grant:const CallInput in N -> shares_owner(ctx, build.anchor, grant)
+            }
+        }
+    }
+}
+
+export func rebind_reference(ctx:Context in N, check:Checking in N, env:Environment in N,
+    left:const Expression in N, expr:const Expression in N) -> bool ∀[owner N] {
+    if (left.kind != (Name:ExpressionKind) || expr.kind != (Name:ExpressionKind)) return false
+    case checked_operand(ctx, check, env, left) of {
+        null -> { return false }
+        ref place:const CheckedValue in N -> {
+            case place.slot of {
+                null -> { return false }
+                ref slot:const ValueSlot in N -> {
+                    case fixed_build(env) of {
+                        null -> { return false }
+                        ref build:const RecordBuild in N -> {
+                            if (!replaces(ctx, slot, build)) return false
+                            return case read_record(ctx, env, build, expr, slot.target) of { null -> false; _ -> true }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func read_record(ctx:Context in N, env:Environment in N, build:const RecordBuild in N,
     expr:const Expression in N, target:const MethodType in N) -> ptr CheckedValue in N ∀[owner N] {
     if (!bound_value(env, build.declaration, expr)) return null in N

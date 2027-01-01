@@ -356,7 +356,10 @@ func construction(names:EntryNames in N, scope:const Bindings in W, source:const
             ref name:const ByteSpan in N -> { return case_candidates(names, scope, source, name) }
         }
     }
-    if (value.kind == (Call:ExpressionKind)) { return operand(names, scope, source, locals, value) }
+    if (value.kind == (Call:ExpressionKind) ||
+        (item.kind == (ReferenceBinding:StatementKind) && value.kind == (Name:ExpressionKind))) {
+        return operand(names, scope, source, locals, value)
+    }
     if (value.kind == (FieldWrites:ExpressionKind) || value.kind == (Construction:ExpressionKind)) {
         return product_value(names, scope, source, locals, value)
     }

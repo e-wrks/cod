@@ -18,7 +18,7 @@ using "./Project.cod" reached_file
 using "./checking/Definitions.cod" { selected_file, declared_product, declared_body }
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
-using "./checking/Locals.cod" { loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_scalar }
+using "./checking/Locals.cod" { loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_slot, reference_origin }
 using "./checking/Calls.cod" { ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
@@ -134,7 +134,7 @@ func capture(graph:Functions in G, fn:Function in G, facts:const Computation in 
 
 # A forwarded rule names the original supplier's parameters. Unpack
 # only those it uses. Fixed words keep their value, managed loans
-# keep their controller and local scalars keep their live storage.
+# keep their controller and mutable locals keep their live storage.
 func supplied_slots(graph:Functions in G, fn:Function in G, actions:const Actions in N)
     -> bool ∀[owner G, const owner N] {
     case actions.facts.supply of {
@@ -158,7 +158,13 @@ func unpack_slot(graph:Functions in G, fn:Function in G, facts:const Computation
         null -> {
             # Locals declared in this invocation already have storage.
             if (slot is bound_slot(facts.slots, slot.binder)) return true
-            if (!live_scalar(slot)) return false
+            if (!live_slot(slot)) return false
+            case reference_origin(slot) of {
+                null -> {}
+                ref record:const RecordBuild in N -> {
+                    if (!unpack_grant(graph, fn, facts, supply, record.anchor)) return false
+                }
+            }
             origin <- LiveSlot:LoanSource
         }
         _ -> {
@@ -249,24 +255,26 @@ func supplied(arg:const CallInput in N) -> bool ∀[const owner N] {
     return case arg.supplier of { null -> false; _ -> true }
 }
 
-# The matched offset lives in this arm. The pointer that supplied
-# it still lives in the caller. Unpack its controller even when the
-# group never names the granting formal directly.
-func unpack_link(graph:Functions in G, fn:Function in G, facts:const Computation in N,
-    supply:const CallInput in N, item:const ValueSlot in N, link:const ProductReceipt in N)
-    -> bool ∀[owner G, const owner N] {
-    case link.call of { null -> {}; _ -> { return false } }
-    case link.owner_input of {
+# The offset can change in the supplier. Keep its original controller
+# even when the group never names the granting formal directly.
+func unpack_grant(graph:Functions in G, fn:Function in G, facts:const Computation in N,
+    supply:const CallInput in N, ptr input:const CallInput in N) -> bool ∀[owner G, const owner N] {
+    case input of {
         null -> { return false }
         ref grant:const CallInput in N -> {
             case formal(facts, grant) of {
                 null -> { return false }
-                ref origin:const ValueSlot in N -> {
-                    if (!unpack_slot(graph, fn, facts, supply, origin)) return false
-                }
+                ref origin:const ValueSlot in N -> { return unpack_slot(graph, fn, facts, supply, origin) }
             }
         }
     }
+}
+
+func unpack_link(graph:Functions in G, fn:Function in G, facts:const Computation in N,
+    supply:const CallInput in N, item:const ValueSlot in N, link:const ProductReceipt in N)
+    -> bool ∀[owner G, const owner N] {
+    case link.call of { null -> {}; _ -> { return false } }
+    if (!unpack_grant(graph, fn, facts, supply, link.owner_input)) return false
     case supply.captured of {
         null -> { return false }
         ref saved:const CapturedSlots in N -> {
@@ -558,6 +566,10 @@ func field_place(result:Term in G, graph:Functions in G, entry:const ReachedText
             case field.matched of {
                 null -> {}
                 ref match:const FieldMatch in N -> { binder <- match.binding.name.first }
+            }
+            case field.live of {
+                null -> {}
+                ref slot:const ValueSlot in N -> { binder <- slot.binder.first }
             }
             result.first = slot_read(graph, binder)
         }
@@ -1700,6 +1712,18 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
     case routine of {
         null -> {}
         ref actions:const Actions in N -> {
+            if (item.kind == (ReferenceBinding:StatementKind)) {
+                case item.value of {
+                    null -> { return false }
+                    ref initial:const Expression in N -> {
+                        if (initial.kind == (Name:ExpressionKind)) {
+                            step.kind <- PointerBinding:StatementKind
+                            step.value = term(graph, entry, source, facts, edge, initial)
+                            return case step.value of { null -> false; _ -> true }
+                        }
+                    }
+                }
+            }
             if (item.kind == (FixedReference:StatementKind) || item.kind == (ReferenceBinding:StatementKind)) {
                 case actions.workspace of {
                     null -> {}
