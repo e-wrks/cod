@@ -16,7 +16,7 @@ using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
-using "./Initialization.cod" { placement as record_owner, initialized, read_loan, bind_reference, rebind_reference, construct_local, field_destination, assign_record, admits_loan, assign_local, builds_value, local_bits, bits_return }
+using "./Initialization.cod" { placement as record_owner, initialized, plain_value, read_loan, bind_reference, rebind_reference, construct_local, field_destination, assign_record, admits_loan, assign_local, builds_value, local_bits, bits_return }
 using "./Calls.cod" { FieldMatch, copied_product, Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, Application, ResultOwner, selected_result, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, annotation_at, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
 using "./Locals.cod" { Environment, borrow_owner, matches_local_role, actual, bound_slot, fixed_at, loan_anchor, argument_anchor, field_owner, record_at, anchor, environment, materialize, bound_value }
@@ -98,8 +98,19 @@ func selected_member(check:const Checking in N) -> ptr const Application in N âˆ
     }
 }
 
-func record_argument(ctx:Context in N, check:Checking in N, env:Environment in N,
+func product_argument(ctx:Context in N, check:Checking in N, env:Environment in N,
     inputs:CallInputs in N, expr:const Expression in N) -> bool âˆ€[owner N] {
+    # An unplaced word pair is an immediate value. Only a placed
+    # construction needs a controller and a fresh target offset.
+    case expr.placement of {
+        null -> {
+            return case plain_value(ctx, check, env, expr) of {
+                null -> false
+                ref value:const CheckedValue in N -> scalar_argument(ctx, inputs, value)
+            }
+        }
+        _ -> {}
+    }
     case selected_product(ctx.entry, env.names, expr) of {
         null -> { return false }
         ref product:const RootProduct in N -> {
@@ -121,7 +132,7 @@ func ordinary_inputs(ctx:Context in N, check:Checking in N, env:Environment in N
     return positional_inputs((value) => {{
         if (facility == (Ordinary:Facility) &&
             (value.kind == (Construction:ExpressionKind) || value.kind == (FieldWrites:ExpressionKind))) {
-            return record_argument(ctx, check, env, inputs, value)
+            return product_argument(ctx, check, env, inputs, value)
         }
         if (value.kind == (Name:ExpressionKind)) {
             case selected_link(ctx.facts, env) of {

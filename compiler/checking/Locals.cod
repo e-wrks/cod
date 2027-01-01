@@ -501,8 +501,8 @@ export func anchor(source:const SourceBytes in N, caller:const Application in N,
             null -> { return null in N }
             ref input:const CallInput in N -> {
                 if ((input.form == (RootLoan:InputForm) || input.form == (RecordLoan:InputForm) ||
-                    input.form == (RequiredLoanInput:InputForm) || input.form == (ViewReference:InputForm) ||
-                    input.form == (LinkInput:InputForm) || input.form == (NestedCall:InputForm)) &&
+                    input.form == (RequiredLoanInput:InputForm) || input.form == (PresentLoan:InputForm) ||
+                    input.form == (ViewReference:InputForm) || input.form == (LinkInput:InputForm) || input.form == (NestedCall:InputForm)) &&
                     matches_owner(source, input, role)) {
                     case input.formal of {
                         null -> {}
