@@ -248,6 +248,8 @@ func effect(ctx:Context in N, check:Checking in N, names:const EntryNames in N, 
                         VoidType -> true
                         BoolType -> expr is not item.value
                         ProductType -> expr is not item.value
+                        RequiredProduct { const ref role = role } ->
+                            expr is not item.value && case assigned_owner(ctx, call, role) of { null -> false; _ -> true }
                         BottomType -> case item.next of { null -> true; _ -> false }
                         _ -> false
                     }

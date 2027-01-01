@@ -3576,6 +3576,7 @@ func discarded(graph:Functions in G, entry:const ReachedText in N, call:const Ap
         ref result:const MethodType in N -> {
             case result of {
                 BoolType -> { return active_result(graph, entry, call, edge, provider) }
+                RequiredProduct -> { return active_result(graph, entry, call, edge, provider) }
                 ProductType -> { return routine_body(graph, entry, call, edge, ImmediateResult:ResultForm, provider) }
                 _ -> { return prepare_update(graph, entry, call, edge, provider) }
             }
