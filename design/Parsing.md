@@ -660,7 +660,7 @@ keeps one committed statement, its missing child, detached
 diagnostic, protected span, exact bytes and next lexical piece together.
 [protected_statement(read)](../compiler/Concrete.cod) gives the first
 match. A null `block` identifies a module statement. For module layout,
-use `protected_layout(read)` for the ordered list. An [interior binding](#observe-a-missing-initializer-inside-a-routine)
+use `protected_layout(read)` for the ordered list. A [procedure binding](#observe-a-missing-initializer-inside-a-routine)
 can retain its block and finding independently of layout. The read
 stays `Damaged`. The CLI withholds output.
 
@@ -874,16 +874,20 @@ semicolon to the structured `initializer` expectation and unexpected
 bytes. Detach the finding into the revision owner while the parse
 session is live.
 
-Follow the same block's statement list to both immediate neighbors.
-The preceding statement must end where the leading whitespace begins.
+For the first binding in the block, take the end of the written
+opening brace as the left boundary. Keep the brace editable so both
+`proc f(){` and `proc   f( )  {` can become `proc f() {`. Walk the
+block's own statement list. Each preceding statement moves the boundary
+to its exclusive end. Require the leading whitespace to start exactly
+there. An intervening comment breaks the match.
+
 The next statement must start at the first token after the trailing
 whitespace. Require LF in each gap. Copy both gaps and any same-line
-comment after the semicolon. A comment after the preceding statement
-breaks the left match. A standalone comment at either join, another
-finding, a binding in a nested block or a missing neighbor also
+comment after the semicolon. A standalone comment at either join,
+another finding, a binding in a nested block or a missing successor
 withholds the view.
 
-**Interior layout.** Splitting at the module root would separate an
+**Procedure layout.** Splitting at the module root would separate an
 opener from its children and lose the indentation for the next statement.
 For this one bounded finding, `ProtectedLayout.prefix` keeps the whole
 occurrence tree. Join the opening to `Block.first` and check the closer
@@ -910,6 +914,7 @@ and the read stays `Damaged`.
 In `proc f() {val x <- ;   val z <- 2;}` the first binding starts just
 after the opener. Its empty initializer is at byte 19. The semicolon is
 part of the statement and the three spaces after it are a separate gap.
+This same-line example lacks both required line breaks.
 In `proc f() {val x <- }` the empty initializer is also at 19. Here the
 statement ends at 19 and the block owns the closing brace at `[19,20)`.
 A future copy cannot include the unexpected token unconditionally.
