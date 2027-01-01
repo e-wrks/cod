@@ -299,15 +299,13 @@ proc choose(here left() -> void, here right() -> void,
     session.hints.expected <- hint_expected;
     session.continuation = hint;
     succeed(session);
-    if (pending.outward) {
-        defer {
-            if (pending.delivered && session.outcome == (EmptySuccess:ParseOutcome)) {
-                session.retry = earlier;
-                choice_hints(session, failure, offset)
-            }
-        }
-        right()
-    } else { right() };
+    # The right arm may leave its supplier. Retain the choice mode
+    # through normal failure selection and check delivery at scope exit.
+    val outward <- pending.outward
+    defer {
+        if (outward) { finish_alternative(pending, session, earlier, failure, offset) }
+    }
+    right()
     if (session.outcome == (ConsumedSuccess:ParseOutcome)) return;
     if (session.outcome == (EmptySuccess:ParseOutcome)) {
         if (alternatives) {
@@ -356,6 +354,15 @@ proc choose(here left() -> void, here right() -> void,
     session.hints.expected <- hint_expected
     session.continuation = hint
     session.outcome <- EmptyFailure:ParseOutcome
+}
+
+func finish_alternative(pending:const RuleReturn in R, session:ParseSession in P,
+    ptr earlier:const ExpectedItem in P, failure:const Diagnostic in P, offset:ByteOffset)
+    -> void ∀[owner P, const owner R] {
+    if (pending.delivered && session.outcome == (EmptySuccess:ParseOutcome)) {
+        session.retry = earlier;
+        choice_hints(session, failure, offset)
+    }
 }
 
 export proc ordered_result(here left() -> void, here right() -> void,

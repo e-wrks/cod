@@ -2162,6 +2162,63 @@ func restoration(write:const Step in G) -> bool ∀[const owner G] {
     }
 }
 
+# A failed acquisition can reach the drain before the result exists.
+# Save only a fixed call result defined on the path to registration.
+# A declaration in a branch would need its own scope check.
+func acquired(ptr cursor:const Step in G, registration:const Step in G, binder:ByteOffset)
+    -> bool ∀[const owner G] {
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref step:const Step in G -> {
+                if (step is registration) return false
+                if (step.kind == (FixedReference:StatementKind) && step.binder == binder) {
+                    return case step.value of {
+                        null -> false
+                        ref value:const Term in G -> value.operation_kind == (Invoke:ValueAction) && value.managed
+                    }
+                }
+                cursor = step.next
+            }
+        }
+    }
+    return false
+}
+
+# A reporting routine has no incoming group environment. Its single
+# registration can supply fixed loans to the delayed call in the same
+# representation. Only the binding is saved, never a field of its target.
+func delayed_inputs(graph:Functions in G, fn:const Function in G, registration:Step in G, call:Term in G)
+    -> bool ∀[owner G] {
+    if (fn.result == (GroupResult:ResultForm)) return false
+    ptr cursor:Term in G = call.first
+    val position <- 0:ComponentIndex
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref input:Term in G -> {
+                if (input.operation_kind == (ReadRecord:ValueAction)) {
+                    if (!input.managed || !acquired(fn.body, registration, input.binder)) return false
+                    if (position == 0:ComponentIndex) { registration.value = operation(graph, BuildSupply:ValueAction) }
+                    case registration.value of {
+                        null -> { return false }
+                        ref supply:Term in G -> {
+                            const ref read = operation(graph, ReadRecord:ValueAction)
+                            read.binder <- input.binder
+                            input.component <- position
+                            input.operation_kind <- ReadCapture:ValueAction
+                            position <- position + 1:ComponentIndex
+                            store_fixed(supply, read, position)
+                        }
+                    }
+                }
+                cursor = input.next
+            }
+        }
+    }
+    return false
+}
+
 # The drain is also reached from failures before registration. It
 # can read slots available on entry, or call a producer there. A
 # second outward transfer would need a separate destination.
@@ -2173,6 +2230,7 @@ func drain_terms(ptr first:const Term in G) -> bool ∀[const owner G] {
             ref item:const Term in G -> {
                 case item.operation_kind of {
                     ReadSlot -> {}
+                    ReadCapture -> {}
                     # A nullable argument pairs the live offset with its
                     # entry controller. Check the contained read below.
                     Grouping -> { if (!item.managed) return false }
@@ -2193,19 +2251,20 @@ func drain_terms(ptr first:const Term in G) -> bool ∀[const owner G] {
     return false
 }
 
-func reporting(test:const Step in G) -> bool ∀[const owner G] {
+func reporting(graph:Functions in G, fn:const Function in G, registration:Step in G, test:Step in G)
+    -> bool ∀[owner G] {
     if (test.kind != (Branch:StatementKind) || !drain_terms(test.value)) return false
     case test.next of { null -> {}; _ -> { return false } }
     case test.alternative of { null -> {}; _ -> { return false } }
     case test.group of {
         null -> { return false }
-        ref report:const Step in G -> {
+        ref report:Step in G -> {
             if (report.kind != (ExpressionStatement:StatementKind)) return false
             case report.next of { null -> {}; _ -> { return false } }
-            if (!drain_terms(report.value)) return false
             case report.value of {
                 null -> { return false }
-                ref call:const Term in G -> {
+                ref call:Term in G -> {
+                    if (!delayed_inputs(graph, fn, registration, call) || !drain_terms(call)) return false
                     case call.called of {
                         null -> { return false }
                         ref target:const Function in G -> { return target.result == (VoidResult:ResultForm) }
@@ -2243,7 +2302,7 @@ func local_loan(facts:const Computation in N, loan:const RequiredLoan in N) -> b
 
 # Builder and lexical scratch use separate storage. Release scratch
 # after saving the scalar or immediate pair selected for return.
-func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const owner G, const owner N] {
+func activation(graph:Functions in G, fn:Function in G, actions:const Actions in N) -> bool ∀[owner G, const owner N] {
     case actions.link of {
         null -> {}
         ref link:const ProductReceipt in N -> {
@@ -2311,20 +2370,20 @@ func activation(fn:Function in G, actions:const Actions in N) -> bool ∀[const 
             if (fn.result != (ImmediateResult:ResultForm) || terminal.kind != (Return:StatementKind)) return false
         }
     }
-    ptr cursor:const Step in G = fn.body
+    ptr cursor:Step in G = fn.body
     while (true) {
         case cursor of {
             null -> { return false }
-            ref step:const Step in G -> {
+            ref step:Step in G -> {
                 if (step.kind == (Deferred:StatementKind)) {
                     case step.group of {
                         null -> { return false }
-                        ref write:const Step in G -> {
+                        ref write:Step in G -> {
                             case actions.installed of {
-                                null -> { if (!reporting(write)) return false }
+                                null -> { if (!reporting(graph, fn, step, write)) return false }
                                 _ -> { if (fn.installed || !restoration(write)) return false }
                             }
-                            fn.cleanup = write
+                            fn.cleanup = step
                             return true
                         }
                     }
@@ -2416,7 +2475,7 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     case routine of {
         null -> {}
         ref actions:const Actions in N -> {
-            if (!activation(fn, actions)) { graph.first = completed; return null in G }
+            if (!activation(graph, fn, actions)) { graph.first = completed; return null in G }
         }
     }
     publish(graph, fn)
@@ -3293,6 +3352,14 @@ func loan_input(graph:Functions in G, facts:const Computation in N, arg:const Ca
     }
 }
 
+func store_fixed(result:Term in G, read:Term in G, position:ComponentIndex) -> void ∀[owner G] {
+    read.managed <- true
+    read.component <- position - 1:ComponentIndex
+    read.next = result.first
+    result.first = read
+    result.magnitude <- position:UInt64
+}
+
 # Populate a fixed loan at the same position used by the reader.
 func save_fixed(graph:Functions in G, result:Term in G, item:const Statement in N, position:ComponentIndex)
     -> bool ∀[owner G, const owner N] {
@@ -3300,11 +3367,7 @@ func save_fixed(graph:Functions in G, result:Term in G, item:const Statement in 
     case fixed_read(graph, item) of {
         null -> { return false }
         ref read:Term in G -> {
-            read.managed <- true
-            read.component <- position - 1:ComponentIndex
-            read.next = result.first
-            result.first = read
-            result.magnitude <- position:UInt64
+            store_fixed(result, read, position)
             return true
         }
     }
