@@ -125,8 +125,8 @@ export data ConcreteTree {
 
 # Only a ProtectedLayout supplies editable occurrence lists.
 # For module statements prefix and editable are disjoint root lists.
-# For one interior binding prefix retains the entire tree. The section
-# resumes at a direct sibling or the closing brace of that group.
+# For one interior run prefix retains the entire tree. Only the last
+# section resumes at a direct sibling or the closing brace of that group.
 export data ProtectedSection {
     const ref fragment:const ProtectedStatement, column:Columns,
     ptr editable:const Occurrence, ptr next:ProtectedSection,
@@ -622,39 +622,36 @@ func split_layout(cursor:Cursor in N, token:Lexeme in L, unit:const Unit in N,
     }
 }
 
-# Join only direct children. A preceding call owns its close, so the
-# exact end of that sibling is the start of the binding's leading gap.
-func resume_sibling(block:const Block in N, kept:const ProtectedStatement in N,
-    ptr children:const Occurrence in N) -> ptr const Occurrence in N ∀[const owner N] {
-    ptr cursor:const Occurrence in N = children
-    ptr resume:const Occurrence in N = null
+# Walk direct siblings only. The first copy starts at its leading
+# gap. Each later copy begins at the preceding verified resume token.
+func after_fragment(kept:const ProtectedStatement in N, ptr start:const Occurrence in N,
+    shared:bool) -> ptr const Occurrence in N ∀[const owner N] {
+    ptr cursor:const Occurrence in N = start
     val started <- false
     val ended <- false
     while (true) {
         case cursor of {
             null -> { return null in N }
             ref item:const Occurrence in N -> {
-                # The recorded next piece can be the close itself.
-                if (ended && item.site.first == kept.following.site.first &&
-                    item.site.past == kept.following.site.past) { resume = item }
-                if (item.form == (Close:Form)) {
-                    if (item.site.past != block.past || !matches(item, "}")) return null in N
-                    return resume
-                }
-                if (item.site.first == kept.leading.site.first) {
-                    if (item.before.first != kept.site.first ||
-                        item.site.past != kept.leading.site.past) {
-                        return null in N
-                    }
-                    started <- true
-                }
-                if (item.site.first == kept.missing.first) {
-                    if (!started || item.site.past != kept.statement.past ||
-                        !matches(item, ";")) return null in N
-                    ended <- true
+                if (ended) {
+                    if (item.site.first == kept.following.site.first &&
+                        item.site.past == kept.following.site.past) return item
+                    if (item.form != (Comment:Form)) return null in N
                 } else {
-                    if (ended && item.site.first < kept.site.past &&
-                        item.form != (Comment:Form)) return null in N
+                    if (item.form == (Close:Form)) return null in N
+                    if (item.site.first == kept.leading.site.first) {
+                        val edge <- if (shared) { item.site.first } else { item.before.first }
+                        if (edge != kept.site.first || item.site.past != kept.leading.site.past) {
+                            return null in N
+                        }
+                        started <- true
+                    }
+                    if (shared && !started) { return null in N }
+                    if (item.site.first == kept.missing.first) {
+                        if (!started || item.site.past != kept.statement.past ||
+                            !matches(item, ";")) return null in N
+                        ended <- true
+                    }
                 }
                 cursor = item.next
             }
@@ -663,36 +660,75 @@ func resume_sibling(block:const Block in N, kept:const ProtectedStatement in N,
     return null in N
 }
 
+func closes_group(start:const Occurrence in N, block:const Block in N)
+    -> bool ∀[const owner N] {
+    ref item = start
+    while (item.form != (Close:Form)) {
+        case item.next of {
+            null -> { return false }
+            ref next:const Occurrence in N -> { item = next }
+        }
+    }
+    return item.site.past == block.past && matches(item, "}")
+}
+
+# Publish a single resume only after the entire run and the group's
+# closing delimiter match. A clean intervening sibling ends eligibility.
+func resume_run(block:const Block in N, first:ProtectedSection in N,
+    ptr children:const Occurrence in N) -> bool ∀[owner N] {
+    ref section = first
+    ptr cursor:const Occurrence in N = children
+    val shared <- false
+    while (true) {
+        case after_fragment(section.fragment, cursor, shared) of {
+            null -> { return false }
+            ref resume:const Occurrence in N -> {
+                case section.next of {
+                    null -> {
+                        if (!closes_group(resume, block)) return false
+                        section.editable = resume
+                        return true
+                    }
+                    ref next:ProtectedSection in N -> {
+                        if (section.fragment.site.past != next.fragment.site.first) return false
+                        section = next
+                        cursor = resume
+                        shared <- true
+                    }
+                }
+            }
+        }
+    }
+    return false
+}
+
 func routine_resume(first:const Occurrence in N, block:const Block in N,
-    kept:const ProtectedStatement in N) -> ptr const Occurrence in N ∀[const owner N] {
+    section:ProtectedSection in N) -> bool ∀[owner N] {
     ptr cursor:const Occurrence in N = first
     while (true) {
         case cursor of {
-            null -> { return null in N }
+            null -> { return false }
             ref item:const Occurrence in N -> {
                 if (item.site.first == block.first && item.form == (Open:Form)) {
-                    return resume_sibling(block, kept, item.children)
+                    return resume_run(block, section, item.children)
                 }
                 cursor = item.next
             }
         }
     }
-    return null in N
+    return false
 }
 
 func interior_layout(cursor:Cursor in N, token:Lexeme in L, unit:const Unit in N,
     section:ProtectedSection in N, block:const Block in N)
     -> ptr const ProtectedLayout in N ∀[owner N, const owner L] {
-    # The writer can resume only once inside a group.
-    case section.next of { null -> {}; _ -> { return null in N } }
     ptr root:Occurrence in N = sequence(cursor, token)
     case cursor.remaining of { null -> {}; _ -> { return null in N } }
     mark_sums(unit, root)
     case root of {
         null -> { return null in N }
         ref first:const Occurrence in N -> {
-            section.editable = routine_resume(first, block, section.fragment)
-            case section.editable of { null -> { return null in N }; _ -> {} }
+            if (!routine_resume(first, block, section)) return null in N
             return make ProtectedLayout in N {
                 revision <- cursor.snapshot.lexical.revision; prefix = first; first = section
             }
