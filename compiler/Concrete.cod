@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" {
     SourceBytes, SourceLines, ByteSpan, ParseRun, fresh_run, ParseSession,
-    Diagnostic, DiagnosticBundle, render_diagnostic, ParseOutcome,
+    Diagnostic, DiagnosticBundle, UnexpectedKind, render_diagnostic, ParseOutcome,
     SourcePosition, locate_source_position, render_position,
 }
 using "./SourcePosition.cod" source_lines
@@ -25,7 +25,8 @@ using "./ConcreteCases.cod" {
 using "./grammar" with_progress
 using "./grammar/heads" quantifier
 using "./Syntax.cod" {
-    Unit, Request, Statement, Block, Expression, CallbackLiteral, Argument, CallClause,
+    Unit, Routine, Request, Statement, Block, Expression, ExpressionKind,
+    CallbackLiteral, Argument, CallClause,
     TypeDeclaration, Variant,
 }
 using "./Grouping.cod" { Chain, Arguments, visit_suffixes }
@@ -47,7 +48,12 @@ export enum SumPart:UInt8 { Ordinary, Head, Marker, Name, Payload, LastPayload }
 # even when there are no written bytes.
 export data Lexical { revision:RevisionId, ptr first:const Piece }
 
+# Retain the presentation stream in bundle order, independently
+# of the source order and number of protected statements.
+export data Finding { const ref issue:const Diagnostic, ptr next:Finding }
+
 data Snapshot {
+    ptr findings:const Finding,
     const ref lexical:const Lexical,
     const ref bytes:const SourceBytes, const ref lines:const SourceLines,
     ptr chains:const Chain, ptr brackets:const BracketSite, ptr listed:const CaseSite,
@@ -129,8 +135,7 @@ export data Copy {
     const ref bytes:const SourceBytes, column:Columns, const ref resume:const Occurrence,
 }
 
-# Sections keep the individual findings even without a layout. The
-# editable link skips a shared boundary, where the next copy starts.
+# The editable link skips a shared boundary, where the next copy starts.
 export data ProtectedSection {
     const ref fragment:const ProtectedStatement, column:Columns,
     ptr editable:const Occurrence, ptr next:ProtectedSection,
@@ -173,8 +178,28 @@ export func brackets(read:const ConcreteRead in N) -> ptr const BracketSite in N
     return snapshot.brackets
 }
 
-# All findings must match before any section is available. The detached
-# findings and their exact spans can outlive the session without a layout.
+export func findings(read:const ConcreteRead in N) -> ptr const Finding in N ∀[const owner N] {
+    const ref snapshot = snapshot_of(read)
+    return snapshot.findings
+}
+
+export func render_findings(read:const ConcreteRead in N, errors:StringBuilder in M)
+    -> void ∀[const owner N, owner M] {
+    const ref snapshot = snapshot_of(read)
+    ptr cursor:const Finding in N = snapshot.findings
+    while (true) {
+        case cursor of {
+            null -> { return }
+            ref entry:const Finding in N -> {
+                val rendered <- render_diagnostic(errors, entry.issue,
+                    snapshot.bytes, snapshot.lines)
+                assert rendered
+                cursor = entry.next
+            }
+        }
+    }
+}
+
 export func protected_sections(read:const ConcreteRead in N)
     -> ptr const ProtectedSection in N ∀[const owner N] {
     case read of {
@@ -492,14 +517,6 @@ func completed(run:const ParseSession in P, source:const SourceBytes in N)
     return success && run.state.offset == source.size
 }
 
-# The ordinary whole-tree path excludes syntax damage even if the
-# parser reached EOF after recovering.
-func intact(run:const ParseSession in P, source:const SourceBytes in N, cases:const CaseIndex in N)
-    -> bool ∀[const owner P, const owner N] {
-    return completed(run, source) &&
-        (run.state.registered == 0 || cases.placement_only)
-}
-
 proc read_syntax(unit:Unit in N, snapshot:Snapshot in N, cases:CaseIndex in N,
     parts:Parts in N, kept:KeptEnds in N, run:ParseSession in P, issue:Diagnostic in P)
     -> ref const DiagnosticBundle in P ∀[owner N, owner P] {
@@ -545,17 +562,16 @@ func section_for(kept:const ProtectedStatement in N) -> ref ProtectedSection in 
     }
 }
 
-# Transitional adapter. Reports still locate candidate statements until
-# committed recovery nodes can account for the entire revision. Message
-# text cannot identify the missing role. Never publish a partial match.
 func add_section(draft:Protection in N, unit:const Unit in N, snapshot:const Snapshot in N,
-    issue:const Diagnostic in P) -> bool ∀[owner N, const owner P] {
+    ptr block:const Block in N, item:const Statement in N, gap:const Expression in N)
+    -> bool ∀[owner N] {
     ptr prior:const ProtectedStatement in N = null
     case draft.last of {
         null -> {}
         ref last:const ProtectedSection in N -> { prior = last.fragment }
     }
-    case protect_statement(unit, snapshot.lexical.first, prior, snapshot.bytes, issue) of {
+    case protect_statement(unit, snapshot.lexical.first, prior, snapshot.bytes,
+        block, item, gap) of {
         null -> { return false }
         ref kept:const ProtectedStatement in N -> {
             const ref section = section_for(kept)
@@ -567,6 +583,157 @@ func add_section(draft:Protection in N, unit:const Unit in N, snapshot:const Sna
             return true
         }
     }
+}
+
+func statement_sites(draft:Protection in N, unit:const Unit in N, snapshot:const Snapshot in N,
+    ptr parent:const Block in N, item:const Statement in N, supported:bool) -> bool ∀[owner N] {
+    case item.value of {
+        null -> {}
+        ref value:const Expression in N -> {
+            if (value.kind == (MissingInitializer:ExpressionKind) ||
+                value.kind == (MissingSource:ExpressionKind)) {
+                return supported && add_section(draft, unit, snapshot, parent, item, value)
+            }
+            if (value.kind == (MissingOperand:ExpressionKind)) return false
+        }
+    }
+    return group_sites(draft, unit, snapshot, item.group, supported) &&
+        group_sites(draft, unit, snapshot, item.alternative, supported)
+}
+
+func group_sites(draft:Protection in N, unit:const Unit in N, snapshot:const Snapshot in N,
+    ptr group:const Block in N, supported:bool) -> bool ∀[owner N] {
+    case group of {
+        null -> { return true }
+        ref block:const Block in N -> {
+            ptr cursor:const Statement in N = block.body
+            while (true) {
+                case cursor of {
+                    null -> { return true }
+                    ref item:const Statement in N -> {
+                        if (!statement_sites(draft, unit, snapshot, block, item, supported)) {
+                            return false
+                        }
+                        cursor = item.next
+                    }
+                }
+            }
+        }
+    }
+    return false
+}
+
+func free_procedure(routine:const Routine in N) -> bool ∀[const owner N] {
+    if (!routine.procedure || routine.operator_name || routine.symbol_method) return false
+    case routine.receiver of { null -> {}; _ -> { return false } }
+    case routine.owned of { null -> {}; _ -> { return false } }
+    case routine.native of { null -> {}; _ -> { return false } }
+    case routine.symbol of { null -> {}; _ -> { return false } }
+    return true
+}
+
+# The unit retains two ordered lists. Merge their written sites so that
+# a shared gap has exactly one owner even if no message was registered.
+func collect_sections(draft:Protection in N, unit:const Unit in N, snapshot:const Snapshot in N)
+    -> bool ∀[owner N] {
+    ptr statements:const Statement in N = unit.statements
+    ptr routines:const Routine in N = unit.first
+    while (true) {
+        val take_routine <- true
+        case statements of {
+            null -> {}
+            ref item:const Statement in N -> {
+                val earlier <- case routines of {
+                    null -> true
+                    ref routine:const Routine in N -> item.first < routine.first
+                }
+                if (earlier) {
+                    if (!statement_sites(draft, unit, snapshot, null in N, item, true)) return false
+                    statements = item.next
+                    take_routine <- false
+                }
+            }
+        }
+        if (take_routine) {
+            case routines of {
+                null -> { return true }
+                ref routine:const Routine in N -> {
+                    case routine.missing_input_close of { null -> {}; _ -> { return false } }
+                    if (!group_sites(draft, unit, snapshot, routine.block,
+                        free_procedure(routine))) {
+                        return false
+                    }
+                    routines = routine.next
+                }
+            }
+        }
+    }
+    return false
+}
+
+# Transitional safety check for recoveries without a committed child.
+# This can veto an incomplete projection. It cannot request, locate or
+# order a copy. A known gap needs no report and can have several.
+func represented(ptr first:const ProtectedSection in N, issue:const Diagnostic in N)
+    -> bool ∀[const owner N] {
+    if (issue.unexpected != (UnexpectedBytes:UnexpectedKind)) return false
+    ptr cursor:const ProtectedSection in N = first
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref section:const ProtectedSection in N -> {
+                const ref kept = section.fragment
+                if (kept.missing.first == issue.offset &&
+                    kept.statement.past == issue.unexpected_past) return true
+                cursor = section.next
+            }
+        }
+    }
+    return false
+}
+
+func covered(ptr first:const ProtectedSection in N, ptr head:const Finding in N)
+    -> bool ∀[const owner N] {
+    ptr cursor:const Finding in N = head
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref entry:const Finding in N -> {
+                if (!represented(first, entry.issue)) return false
+                cursor = entry.next
+            }
+        }
+    }
+    return false
+}
+
+# These recoveries already have structural evidence. Refuse even in
+# the absence of a corresponding diagnostic until layout can copy them.
+func known_pieces(snapshot:const Snapshot in N) -> bool ∀[const owner N] {
+    ptr brackets:const BracketSite in N = snapshot.brackets
+    val pending <- true
+    while (pending) {
+        case brackets of {
+            null -> { pending <- false }
+            ref site:const BracketSite in N -> {
+                if (site.close.first == site.close.past) return false
+                brackets = site.next
+            }
+        }
+    }
+    ptr pieces:const Piece in N = snapshot.lexical.first
+    while (true) {
+        case pieces of {
+            null -> { return true }
+            ref part:const Piece in N -> {
+                if (part.role == (Unclassified:PieceRole) || part.kind == (Malformed:TokenKind)) {
+                    return false
+                }
+                pieces = part.next
+            }
+        }
+    }
+    return false
 }
 
 # Walk direct siblings only. Each run starts at its leading gap.
@@ -724,8 +891,8 @@ func protected_tree(root:Occurrence in N, first:ProtectedSection in N)
     return null in N
 }
 
-export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
-    errors:StringBuilder in M) -> ref const ConcreteRead in N ∀[owner N, owner M] {
+export proc read_revision(input:const SourceBytes in N, revision:RevisionId)
+    -> ref const ConcreteRead in N ∀[owner N] {
     const ref source = copy_bytes(input) where [N -> S]
     own region run:ParseRun <- fresh_run(64)
     const ref lines = source_lines(source) where [N -> B]
@@ -734,7 +901,7 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
         revision <- revision; first = lexical_pieces(source)
     }
     const ref snapshot = make Snapshot in N {
-        lexical = written; listed = null
+        lexical = written; listed = null; findings = null
         bytes = source; lines = lines; chains = null; brackets = null
     }
     const ref parts = make Parts(source.size, Ordinary:CasePart) in N
@@ -755,23 +922,35 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
         }
     }, snapshot.chains)
     const ref draft = make Protection in N { first = null; last = null }
-    val isolated <- reports.size != 0 && completed(run.session, source)
-    if (reports.size != 0) {
-        reports.visit() (issue) => {
-            if (isolated) { isolated <- add_section(draft, unit, snapshot, issue) }
-            val rendered <- render_diagnostic(errors, issue, source, lines)
-            assert rendered
+    val safe <- completed(run.session, source) && known_pieces(snapshot) &&
+        collect_sections(draft, unit, snapshot)
+    ptr tail:Finding in N = null
+    reports.visit() (issue) => {
+        const ref entry = make Finding in N {
+            issue = issue.retain_diagnostic() where [N -> N]; next = null
         }
+        case tail of {
+            null -> { snapshot.findings = entry }
+            ref previous:Finding in N -> { previous.next = entry }
+        }
+        tail = entry
     }
-    val ordinary <- intact(run.session, source, cases)
-    if (!isolated) { draft.first = null }
+    if (safe && !cases.placement_only) {
+        safe <- covered(draft.first, snapshot.findings)
+    }
+    val ordinary <- false
+    case draft.first of {
+        null -> { ordinary <- safe }
+        _ -> { if (cases.placement_only) { safe <- false } }
+    }
+    if (!safe) { draft.first = null }
     ptr first:Occurrence in N = null
     const ref cursor = make Cursor in N {
         contracts = contracts
         at <- 0:ByteOffset; remaining = written.first; snapshot = snapshot; cases = cases
     }
     const ref token = new_lexeme() where [here -> L]
-    if (ordinary || isolated) {
+    if (safe) {
         mark_cases(snapshot, parts, boundaries, contracts)
         mark_contracts(contracts, unit)
         call_contracts(contracts, calls.first)
@@ -807,6 +986,13 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
     }
     if (cases.placement_only) return make MisplacedItems in N { tree = tree }
     return make Complete in N { tree = tree }
+}
+
+export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
+    errors:StringBuilder in M) -> ref const ConcreteRead in N ∀[owner N, owner M] {
+    const ref read = read_revision(input, revision)
+    render_findings(read, errors)
+    return read
 }
 
 export proc parse_concrete(input:const SourceBytes in N, revision:RevisionId,

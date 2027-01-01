@@ -3,7 +3,7 @@ default {}
 
 using "bytes" { ByteOffset, ByteLength, (+) }
 using "cod/operators" (==)
-using "pcl" { SourceBytes, Expectation, UnexpectedKind, Diagnostic }
+using "pcl" SourceBytes
 using "string/Builder.cod" StringBuilder
 using "compiler/Concrete.cod" {
     RevisionId, ConcreteRead { Damaged }, PartialTree, read_concrete, replay_bytes,
@@ -12,7 +12,7 @@ using "compiler/Concrete.cod" {
 }
 using "compiler/Syntax.cod" { Statement, StatementKind, Expression, ExpressionKind }
 using "compiler/Spelling.cod" { text_bytes, same, named, matches }
-using "./Lexical.cod" expect
+using "./Lexical.cod" { expect, check_finding }
 using "ffe/Format.cod" { ProtectedResult { ProtectedOutput, ProtectedWidth }, format_protected }
 
 func finding(read:const ConcreteRead in N, bytes:const SourceBytes in N,
@@ -23,17 +23,14 @@ func finding(read:const ConcreteRead in N, bytes:const SourceBytes in N,
     assert kept.statement.past == semi + 1:ByteLength
     assert named(bytes, semi, kept.statement.past, ";")
     expect(lexical(read), Token:PieceRole, Delimiter:TokenKind, semi, kept.statement.past)
-    const ref report = kept.finding
-    assert report.offset == semi && report.unexpected_past == kept.statement.past
-    assert report.unexpected == (UnexpectedBytes:UnexpectedKind)
     if (assignment) {
         assert kept.statement.kind == (ReferenceAssignment:StatementKind)
         assert kept.missing.kind == (MissingSource:ExpressionKind)
-        assert report.expects_only(Label:Expectation, "assignment source")
+        check_finding(read, semi, "assignment source")
     } else {
         assert kept.statement.kind == (ValueBinding:StatementKind)
         assert kept.missing.kind == (MissingInitializer:ExpressionKind)
-        assert report.expects_only(Label:Expectation, "initializer")
+        check_finding(read, semi, "initializer")
     }
 }
 

@@ -3,7 +3,7 @@ default {}
 
 using "bytes" ByteOffset
 using "cod/operators" { (==), (<) }
-using "pcl" { ByteSpan, SourceBytes, Diagnostic, UnexpectedKind }
+using "pcl" { ByteSpan, SourceBytes }
 using "./Lexer.cod" TokenKind
 using "./grammar/heads/bindings" value_binding
 using "./Spelling.cod" { named, copy_span, value_transfer }
@@ -18,7 +18,6 @@ using "./Syntax.cod" {
 export data ProtectedStatement {
     site:ByteSpan, const ref bytes:const SourceBytes,
     ptr block:const Block, const ref statement:const Statement, const ref missing:const Expression,
-    const ref finding:const Diagnostic,
     const ref leading:const Piece, const ref following:const Piece,
 }
 
@@ -240,8 +239,7 @@ func interior(block:const Block in N, item:const Statement in N, first:ByteOffse
 func surround(unit:const Unit in N, ptr block:const Block in N,
     item:const Statement in N, missing:const Expression in N,
     ptr start:const Piece in N, ptr prior:const ProtectedStatement in N,
-    source:const SourceBytes in N, issue:const Diagnostic in P)
-    -> ptr const ProtectedStatement in N ∀[owner N, const owner P] {
+    source:const SourceBytes in N) -> ptr const ProtectedStatement in N ∀[owner N] {
     val first <- item.first
     val shared <- false
     ptr head:const Piece in N = null
@@ -309,7 +307,6 @@ func surround(unit:const Unit in N, ptr block:const Block in N,
                         bytes = copy_span(source, first, next.site.first) where [N -> S]
                         block = block; statement = item; missing = missing
                         leading = leading; following = next
-                        finding = issue.retain_diagnostic() where [N -> N]
                     }
                 }
             }
@@ -339,78 +336,12 @@ func statement_gap(item:const Statement in N, gap:const Expression in N,
     }
 }
 
-# Descend through committed statement groups. A missing value in
-# an expression, a case arm or a callback is outside these lists.
-func containing(ptr group:const Block in N, at:ByteOffset) -> bool ∀[const owner N] {
-    case group of {
-        null -> { return false }
-        ref body:const Block in N -> { return body.first < at && at < body.past }
-    }
-    return false
-}
-
-# The adapter still uses a report to locate a candidate. Derive the
-# role and both copy boundaries from the committed syntax and pieces.
+# The caller supplies the committed parent and its actual statement.
+# An empty child alone cannot delimit a safe copy.
 export func protect_statement(unit:const Unit in N, ptr start:const Piece in N,
     ptr prior:const ProtectedStatement in N, source:const SourceBytes in N,
-    issue:const Diagnostic in P) -> ptr const ProtectedStatement in N ∀[owner N, const owner P] {
-    if (issue.unexpected != (UnexpectedBytes:UnexpectedKind)) return null in N
-    ptr block:const Block in N = routine_body(unit, issue.offset)
-    ptr cursor:const Statement in N = unit.statements
-    case block of {
-        null -> {}
-        ref body:const Block in N -> { cursor = body.body }
-    }
-    while (true) {
-        case cursor of {
-            null -> { return null in N }
-            ref item:const Statement in N -> {
-                ptr nested:const Block in N = null
-                if (containing(item.group, issue.offset)) { nested = item.group }
-                if (containing(item.alternative, issue.offset)) { nested = item.alternative }
-                case nested of {
-                    null -> { cursor = item.next }
-                    ref child:const Block in N -> {
-                        block = child
-                        cursor = child.body
-                    }
-                }
-                if (item.past == issue.unexpected_past) {
-                    case item.value of {
-                        null -> { return null in N }
-                        ref gap:const Expression in N -> {
-                            if (gap.first != gap.past || gap.first != issue.offset ||
-                                !statement_gap(item, gap, source)) return null in N
-                            return surround(unit, block, item, gap, start, prior, source, issue)
-                        }
-                    }
-                }
-            }
-        }
-    }
-    return null in N
-}
-
-func routine_body(unit:const Unit in N, at:ByteOffset)
-    -> ptr const Block in N ∀[const owner N] {
-    ptr cursor:const Routine in N = unit.first
-    while (true) {
-        case cursor of {
-            null -> { return null in N }
-            ref routine:const Routine in N -> {
-                if (routine.first < at && at < routine.past) {
-                    if (!routine.procedure || routine.operator_name || routine.symbol_method) {
-                        return null in N
-                    }
-                    case routine.receiver of { null -> {}; _ -> { return null in N } }
-                    case routine.owned of { null -> {}; _ -> { return null in N } }
-                    case routine.native of { null -> {}; _ -> { return null in N } }
-                    case routine.symbol of { null -> {}; _ -> { return null in N } }
-                    return routine.block
-                }
-                cursor = routine.next
-            }
-        }
-    }
-    return null in N
+    ptr block:const Block in N, item:const Statement in N, gap:const Expression in N)
+    -> ptr const ProtectedStatement in N ∀[owner N] {
+    if (gap.first != gap.past || !statement_gap(item, gap, source)) return null in N
+    return surround(unit, block, item, gap, start, prior, source)
 }

@@ -127,8 +127,11 @@ errors or the validity of the enclosing construct.
 must follow from the revision and committed CST alone. Diagnostics
 may be suppressed, relabeled, regrouped, reordered or rendered differently
 for each client. None may select a span, authorize a join or substitute
-for missing syntax. The current reader still gates the layout view on
-reports and parse completion during this migration.
+for missing syntax. The [reader](../compiler/Concrete.cod) now enumerates
+statement gaps before visiting the bundle. Each copy keeps the syntax
+that owns it. A separate list retains the input messages after the
+session retires. During migration, an unmatched report, placement
+registration and parse completion can still affect eligibility.
 
 ### Display the source module's answer
 

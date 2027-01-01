@@ -5,7 +5,7 @@ using "bytes" { ByteOffset, ByteLength, (+), (-) }
 using "cod/operators" { (==), (<) }
 using "std:text-storage" utf8_size
 using "string/Builder.cod" StringBuilder
-using "pcl" { ByteSpan, SourceBytes, Diagnostic, UnexpectedKind, Expectation }
+using "pcl" { ByteSpan, SourceBytes }
 using "compiler/Concrete.cod" {
     RevisionId, ConcreteRead { Complete, MisplacedItems, Damaged }, ConcreteTree, PartialTree,
     read_concrete, replay_bytes, lexical, Lexical, Piece, PieceRole, TokenKind,
@@ -17,7 +17,7 @@ using "compiler/Syntax.cod" {
     Expression, ExpressionKind,
 }
 using "compiler/Spelling.cod" { named, text_bytes, same, matches }
-using "./Lexical.cod" expect
+using "./Lexical.cod" { expect, check_finding }
 using "ffe/Format.cod" {
     ProtectedResult { ProtectedOutput, ProtectedWidth }, format_protected,
     FormatResult { Replacement, Preview, TooWide }, format,
@@ -233,19 +233,15 @@ func withheld(read:const ConcreteRead in N) -> void ∀[const owner N] {
     case protected_layout(read) of { null -> {}; _ -> { assert false } }
 }
 
-func expectation(report:const Diagnostic in N, kind:StatementKind) -> bool ∀[const owner N] {
+func check_role(read:const ConcreteRead in N, semi:ByteOffset, kind:StatementKind)
+    -> void ∀[const owner N] {
     if (kind == (ReferenceAssignment:StatementKind)) {
-        return report.expects_only(Label:Expectation, "assignment source")
+        check_finding(read, semi, "assignment source")
+        return
     }
     if (kind == (ValueTransfer:StatementKind)) {
-        return report.expects_only(Label:Expectation, "transfer source")
-    }
-    assert kind == (ValueBinding:StatementKind) || kind == (ReferenceBinding:StatementKind) ||
-        kind == (FixedValue:StatementKind) || kind == (FixedReference:StatementKind) ||
-        kind == (PointerBinding:StatementKind) || kind == (FixedPointer:StatementKind) ||
-        kind == (ViewBinding:StatementKind) || kind == (RegionBinding:StatementKind) ||
-        kind == (OwnedRegion:StatementKind)
-    return report.expects_only(Label:Expectation, "initializer")
+        check_finding(read, semi, "transfer source")
+    } else { check_finding(read, semi, "initializer") }
 }
 
 func fragment(read:const ConcreteRead in N, input:const SourceBytes in N,
@@ -259,9 +255,7 @@ func fragment(read:const ConcreteRead in N, input:const SourceBytes in N,
             assert kept.statement.first == first && kept.statement.past == semi + 1:ByteLength
             assert kept.missing.kind == expected
             assert kept.missing.first == semi && kept.missing.past == semi
-            assert expectation(kept.finding, kept.statement.kind)
-            assert kept.finding.unexpected == (UnexpectedBytes:UnexpectedKind)
-            assert kept.finding.offset == semi && kept.finding.unexpected_past == kept.statement.past
+            check_role(read, semi, kept.statement.kind)
             assert kept.following.site.first == later
             assert named(input, later, kept.following.site.past, "proc")
             assert matches(kept.bytes, input, 36:ByteOffset, later)
@@ -279,10 +273,8 @@ func render(read:const ConcreteRead in N, id:RevisionId, semi:ByteOffset)
                 ProtectedWidth {} -> { assert false }
                 ProtectedOutput { val revision <-, const ref bytes = output,
                     const ref section = first } -> {
-                    const ref report = section.fragment.finding
-                    assert revision == id && report.offset == semi
-                    assert report.unexpected_past == semi + 1:ByteLength
-                    assert expectation(report, parts.first.fragment.statement.kind)
+                    assert revision == id && section.fragment.missing.first == semi
+                    check_role(read, semi, section.fragment.statement.kind)
                     return bytes
                 }
             }
