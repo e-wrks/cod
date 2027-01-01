@@ -256,7 +256,15 @@ export func record_at(ptr cursor:const RecordBuild in N, site:ByteSpan)
 # is different from the granting input's.
 export func argument_anchor(facts:const Computation in N, input:const CallInput in N)
     -> ptr const CallInput in N ∀[const owner N] {
-    case input.link_owner of { null -> {}; _ -> { return input.link_owner } }
+    case input.link_owner of {
+        null -> {}
+        ref source:const CallInput in N -> {
+            # A nested result names the selected actual of its own
+            # call. Follow that operand within this same activation.
+            if (input.form == (NestedCall:InputForm)) return argument_anchor(facts, source)
+            return source
+        }
+    }
     case input.forwarded of { null -> {}; _ -> { return input.forwarded } }
     # A fixed local can supply the result role through its own
     # producer. Follow that declaration, even across several calls.
