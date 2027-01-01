@@ -125,7 +125,7 @@ export data ConcreteTree {
 
 # For module statements prefix and editable are disjoint root lists.
 # For one interior binding prefix retains the entire tree. The section
-# resumes at a direct sibling in the same group after the copy.
+# resumes at a direct sibling or the closing brace of that group.
 export data ProtectedSection {
     const ref fragment:const ProtectedStatement, column:Columns,
     ptr editable:const Occurrence, ptr next:ProtectedSection,
@@ -625,6 +625,9 @@ func resume_sibling(block:const Block in N, kept:const ProtectedStatement in N,
         case cursor of {
             null -> { return null in N }
             ref item:const Occurrence in N -> {
+                # The recorded next piece can be the close itself.
+                if (ended && item.site.first == kept.following.site.first &&
+                    item.site.past == kept.following.site.past) { resume = item }
                 if (item.form == (Close:Form)) {
                     if (item.site.past != block.past || !matches(item, "}")) return null in N
                     return resume
@@ -643,8 +646,6 @@ func resume_sibling(block:const Block in N, kept:const ProtectedStatement in N,
                     if (ended && item.site.first < kept.site.past &&
                         item.form != (Comment:Form)) return null in N
                 }
-                if (ended && item.site.first == kept.following.site.first &&
-                    item.site.past == kept.following.site.past) { resume = item }
                 cursor = item.next
             }
         }
