@@ -4,7 +4,7 @@ default {}
 using "bytes" { ByteOffset, ByteLength, (-) }
 using "cod/operators" { (==), (<) }
 using "pcl" { SourceBytes, ByteSpan }
-using "./Syntax.cod" { CaseItems, CaseArm, Block, Statement, Expression, ExpressionKind }
+using "./Syntax.cod" { CaseItems, CaseArm, CaseGuard, Block, Statement, Expression, ExpressionKind }
 using "./ConcreteContracts.cod" { ContractParts, installations, value_contracts }
 
 export enum CasePart:UInt8 {
@@ -80,6 +80,15 @@ export func mark(parts:Parts in N, boundaries:Boundaries in N, contracts:Contrac
         case cursor of {
             null -> { return }
             ref arm:const CaseArm in N -> {
+                case arm.guard of {
+                    null -> {}
+                    ref guard:const CaseGuard in N -> {
+                        case guard.test of {
+                            null -> {}
+                            ref test:const Expression in N -> { value_contracts(contracts, test) }
+                        }
+                    }
+                }
                 case arm.body of {
                     null -> {}
                     ref body:const Block in N -> { installations(contracts, body.body) }

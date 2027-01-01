@@ -280,9 +280,17 @@ A nested case supplies its own committed list. Leave separator decisions
 with the existing checks for a following negative head and a
 `ThrowingFallback` with its own semicolon.
 
-In `0 | ok -> if (p) { 7 } else { 8 }`, the conditional test `p` is
-part of the direct result. The guard `ok` belongs to `CaseGuard.test`.
-A local contract inside a guard can still lack the marker.
+In `val x | ready(x) -> if (x) { 7 } else { 8 }`, the matching arm
+introduces `x` for both the guard and the result. The conditional test
+is part of the result. Visit the guard through `CaseGuard.test` on the
+same committed arm. The formatter preserves these occurrences and leaves
+binding checks to the compiler.
+
+Distinguish an absent guard from a [bare bar](../workloads/projects/README.md#distinguish-bare-bars-from-incomplete-guards-and-results).
+The reader keeps the bar in `_ | -> throw;` with no test to visit.
+Keep both the bar and the fallback's semicolon. In
+`val x | ready(x) && -> x` the guard has started and lacks an operand.
+That damaged read withholds the replacement.
 
 A list can close before a later syntax error. The [concrete reader](../compiler/Concrete.cod)
 checks for success at exact EOF with at most placement findings before
