@@ -13,6 +13,56 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Choose the diagnostic after retry
+
+When [both alternatives fail](../bundled/pcl/Choice.cod#L321-L354),
+the reader can rewind to entry while retaining a deeper error. Use
+[one decision](../bundled/pcl/WorkingDiagnostics.cod#L223-L256) for
+the diagnostic and the saved recovery position. Only full replacement
+by the left failure restores its recovery position and expected byte.
+A tie can add messages to the right failure. The public output parameter
+is still cleared before any fallible merge. See CoD v0.13.1
+[Backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#backtracking-at-choice).
+
+[Custom messages](../bundled/pcl/WorkingDiagnostics.cod#L185-L221)
+compare by bytes. A duplicate returns the existing head. A new message
+prepends a node. Collect [both operands](Entry.cod#L697-L709) of the
+grouped assignment, keeping the matched head’s [owner](checking/Locals.cod#L195-L227)
+separate from its saved offset. Check the [formal loan](checking/Sequence.cod#L903-L932)
+against the result key, access and local role. Both arms of the
+[final match](checking/Sequence.cod#L1081-L1089) must return. Prepare
+the [recursive call](Values.cod#L1770-L1792) on the new head and
+the next message. Only publish the final head on success. See
+[Reference assignment and swap](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#reference-assignment-and-swap).
+
+At [a2876071](https://github.com/e-wrks/cod/commit/a2876071d6f3e382d370bcc46507ed4701eac041)
+a private 128-source observer (`07cf7a80`) replaced the declaration
+walk with a direct ordered_choice. The trailing left parser rejected
+with the initial issue. The second copied a distinct issue from
+history and rejected. The production output (`a5941659`) passed
+25,080 comparisons at packaged `-O0` and `-O2`, both widths, including
+relocation and each refused reserve. At a tie, left A B A C and
+right B D gave C A B D. Failure on the second prepend kept B D.
+Renaming the inner role, also exchanging the two inputs, and clearing
+the destination after matching added 75,240 comparisons. Ordinary
+expectations on the original module added 14,560, including visible
+earlier prepends after later failure. Removing either terminal return
+withheld output.
+
+Before and after the change a separate seed client of
+select_choice_failure and merge_choice_failure returned 85 at both
+levels and widths. The actual [member list](grammar/Selections.cod#L84-L106)
+still withheld output in both clause orders. Its generic
+[assignments](../bundled/pcl/Parsing.cod#L106-L114) remain open.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+built cfe `4f78061e` and cod `6870939f` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF (2,374,982
+and 2,374,964 bytes), returned 1 pending preparation and produced no
+successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths.
+
+
 ### Keep the choice snapshot through cleanup
 
 After saving the left diagnostic, [choose](../bundled/pcl/Choice.cod#L290-L314)

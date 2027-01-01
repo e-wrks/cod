@@ -700,7 +700,8 @@ func write_names(names:EntryNames in N, scope:const Bindings in W, source:const 
     if (!operand(names, scope, source, locals, write.left)) return false
     if (named(source, write.first, write.past, "=")) {
         if (write.right.kind == (NullLiteral:ExpressionKind)) return true
-        if (write.right.kind != (Name:ExpressionKind) && write.right.kind != (Field:ExpressionKind)) return false
+        if (write.right.kind != (Name:ExpressionKind) &&
+            write.right.kind != (Field:ExpressionKind) && write.right.kind != (Call:ExpressionKind)) return false
         return operand(names, scope, source, locals, write.right)
     }
     return named(source, write.first, write.past, "<-") && operand(names, scope, source, locals, write.right)
