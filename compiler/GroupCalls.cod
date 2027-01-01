@@ -8,7 +8,7 @@ using "./ResultSlots.cod" ComponentIndex
 using "./formation" { FormalInput, MethodType { WordReference, ProductType, NullableProduct, ArrayType, BoolType, RuneType, EnumType, StringType, ViewResult, ParameterLoan, HereType } }
 using "./Syntax.cod" { Routine, Parameter, Statement, StatementKind, Expression, ExpressionKind }
 using "./Formation.cod" { ProductSlot, MethodBody, EntryNames, SuppliedGroup, LocalUse, ExitInstallation }
-using "./checking/Locals.cod" { live_slot, bound_by }
+using "./checking/Locals.cod" { live_slot, bound_by, bound_slot }
 using "./checking/Calls.cod" { niladic_result, ProductReceipt, ValueSlot, ViewReceipt, InputForm, Actions, RecordBuild, Application, CallInputs, CallInput, RequiredLoan, CapturedSlots, BodyInvocation, ExitHandler, CheckedValue, ValueAction }
 
 # The installed literal has no preparation effects. Its return is
@@ -292,6 +292,25 @@ func position_of(supply:const CallInput in N, ptr input:const CallInput in N,
     return 0:ComponentIndex
 }
 
+# A nested item can be supplied before the enclosing group ever
+# accesses the pointer. Its descriptor belongs to the outer group.
+export func shared_pointer(outer:const CallInput in N, inner:const CallInput in N, site:ByteSpan)
+    -> ComponentIndex ∀[const owner N] {
+    case saved_link(inner, site) of {
+        null -> { return 0:ComponentIndex }
+        ref link:const ProductReceipt in N -> {
+            if (saved_link(outer, site) is not link) return 0:ComponentIndex
+        }
+    }
+    case outer.captured of {
+        null -> { return 0:ComponentIndex }
+        ref saved:const CapturedSlots in N -> {
+            case saved.invocation of { null -> {}; _ -> { return 0:ComponentIndex } }
+            return supply_position(outer, null in N, null in N, null in N, bound_slot(saved.slots, site))
+        }
+    }
+}
+
 func shared_locals(outer:const CallInput in N, inner:const CallInput in N, ptr slots:const ValueSlot in N)
     -> bool ∀[const owner N] {
     while (true) {
@@ -299,9 +318,13 @@ func shared_locals(outer:const CallInput in N, inner:const CallInput in N, ptr s
             null -> { return true }
             ref slot:const ValueSlot in N -> {
                 if (uses_local(inner, slot)) {
-                    val position <- supply_position(outer, null in N, null in N, null in N, slot)
-                    if (position == 0:ComponentIndex ||
-                        position != supply_position(inner, null in N, null in N, null in N, slot)) return false
+                    if (captures_result(inner) && case slot.target of { NullableProduct -> true; _ -> false }) {
+                        if (shared_pointer(outer, inner, slot.binder) == 0:ComponentIndex) return false
+                    } else {
+                        val position <- supply_position(outer, null in N, null in N, null in N, slot)
+                        if (position == 0:ComponentIndex ||
+                            position != supply_position(inner, null in N, null in N, null in N, slot)) return false
+                    }
                 }
                 slots = slot.next
             }
@@ -331,6 +354,12 @@ export func shares_supply(outer:const CallInput in N, inner:const CallInput in N
                 null -> { return false }
                 ref b:const CapturedSlots in N -> {
                     if (a.records is not b.records) return false
+                    if (captures_result(inner)) {
+                        case b.invocation of {
+                            null -> { return false }
+                            ref enclosing:const BodyInvocation in N -> { if (enclosing.input is not outer) return false }
+                        }
+                    }
                     # A nested group may use the same prefix without
                     # needing the outer group's live slots.
                     if (!shared_locals(outer, inner, b.slots)) return false

@@ -13,6 +13,51 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Share the selected slot with the nested item
+
+[The producer](../bundled/pcl/Parsing.cod#L167-L184) writes
+`selected` inside `item`. The enclosing group can then clear it.
+Both operations need the pointer in `recover_one` even when the
+outer group first uses it after supplying the inner body. See CoD
+v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+[Sharing](GroupCalls.cod#L295-L365) checks the supplier and enclosing
+invocation. For a pointer under the captured result controller, both
+sites must identify the same receipt. Its declaration selects the
+component of the outer descriptor. A prior clear can expose another
+local slot description in the enclosing group without changing that
+receipt. [Unpacking](Values.cod#L267-L310) uses the original grant
+and the same nonzero component position. This covers one enclosing
+group. The separate inner record path remains unchanged.
+
+At [4dfb1152](https://github.com/e-wrks/cod/commit/4dfb1152be1ce3c2e54b1ff7b1ad2932e3a47dd1)
+the 128-source observer `735662ab` emitted five private variants of
+the [placed member comparison](#relay-the-borrowed-request-controller).
+Two nested items stood in for the recovery boundary and its parse
+body. With or without a clear before the inner item, the returned
+list survived growth. It also survived a clear of a different
+pointer declared first. With that other pointer declared last,
+returning it gave absence whether cleared before or after the item.
+Returning the earlier pointer in this order remains pending at
+[the return check](checking/Sequence.cod#L1347-L1354).
+
+The five modules passed 3,480 native checks. Another 3,480 observed
+the receiving slot directly, including the unchanged marker on a
+failure before delivery. The [list and export](#capture-the-inner-list)
+checks passed 34,416. All used packaged `-O0` and `-O2`, both widths,
+shared and separate input, moving storage and each failed reservation.
+The request branch still stopped at 203 without output. Its producer
+needs the unit's formal grant for the placed call to
+[selection](grammar/Selections.cod#L352-L360).
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `ce338b70` and cod `3af45227`. They read
+137 sources each including 24 pcl files through EOF at 2,418,336 and
+2,418,318 bytes respectively, stopping at pending preparation (status
+1, no successor). Both protected saves passed at both widths with
+analysis shortened before the module read.
+
+
 ### Relay the borrowed request controller
 
 [read_request](grammar/Selections.cod#L352-L375) receives a possible
