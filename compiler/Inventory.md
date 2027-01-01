@@ -64,6 +64,13 @@ and 2,390,800 bytes), returned 1 pending preparation and produced
 no successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
 passed at both widths.
 
+After [integrating #1297](https://github.com/e-wrks/cod/commit/0bbbc9f5c7b13f2841e52399be65cfc6b321376c)
+the two comment lines shortened Parser by two bytes. Both source
+lists and all 139 generated C++ files per command matched. The same
+binaries read that revision to EOF at 2,390,816 and 2,390,798 bytes
+and reached the same pending result. The focused comparisons above
+use the original archive.
+
 
 ### Capture the inner list
 
