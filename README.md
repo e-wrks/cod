@@ -9,9 +9,9 @@ None.
 ### Dev
 
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.
-- **In progress** `prod-compiler` — Prepare the [case arm separators](compiler/Parser.cod#L2596). A single semicolon supplies both neighboring arms. With two, each arm keeps its own span.
+- **In progress** `prod-compiler` — Carry the [receiver annotation](compiler/Parser.cod#L2551) into a case pattern. A missing type after a colon must leave the arrow or closing parenthesis for the arm.
+- **Delivered** `prod-compiler` — [Neighboring case arms](compiler/Inventory.md#share-a-written-arm-separator) share a single semicolon and keep distinct spans for two. A misplaced statement breaks the sharing in the bounded reader.
 - **Delivered** `prod-compiler` — [Sharing completed function checks](compiler/Inventory.md#share-completed-function-checks) let a bounded run with all primary branches reach the next unsupported operation in about 505 MiB. The earlier run was stopped at 22 GiB.
-- **Delivered** `prod-compiler` — In [a bounded statement reader](compiler/Inventory.md#follow-the-grant-of-a-local-record), `{} ; y` keeps the block on a scoped statement. A final `{}` keeps it on the returned expression.
 
 ### Proof
 
@@ -25,7 +25,7 @@ None.
 
 | Stage | Demonstrated | Still to show |
 | --- | --- | --- |
-| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [9373931a](compiler/Inventory.md#share-completed-function-checks) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
+| [Production readers built from Haskell](translator/README.md#build-both-production-readers) | At [f4ddcab6](compiler/Inventory.md#share-a-written-arm-separator) each read 137 sources including 24 pcl files. The [earlier build](design/Building.md#return-through-tree-release) remains pinned. | Complete checking and preparation, build a successor with production and run it on an independent input. |
 | [Production reader built by the Lean seed](compiler/Inventory.md#reserved-words-and-body-openings) | Each entry opened the same 97 sources as its seed translation, including 24 pcl files. The [earlier comparison](https://github.com/e-wrks/cod/pull/979#pullrequestreview-6558538930) included two more signature files. | Fix grammar gaps that affect the compiler build now and track the rest for [full coverage](design/Parsing.md#complete-the-production-parser). |
 | [Shared frontend](compiler/Inventory.md#reserved-words-and-body-openings) | At `26367085` all 299 outlines were clean. All project reads reached EOF. Four bundled files still failed as project copies. | Check the selected bodies in their declaring interpretations. |
 | [Checking and CoD IR](design/CoDIR.md) | The reader connects source locations and requests to module formation. | Carry checked operations, ownership and departures through the production graph to execution. |
