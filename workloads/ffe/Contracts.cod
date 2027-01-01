@@ -7,7 +7,7 @@ using "compiler/Syntax.cod" {
     StatementKind, Expression, ExpressionKind, Alternatives, CallbackLiteral, Argument,
     RegionOptions, ExceptionMake, CauseClause, FreshRegion,
     Unit, Routine, Parameter, FormalDefault, CallerDefault, HereInput,
-    ArgumentDemand, ActionContract,
+    ArgumentDemand, ActionContract, Transfer,
     Statement, CaseItems, CaseArm, CaseGuard, Block, BlockForm, InstallationSite, InstallationInputs,
     LocalMethod, MethodArms, MethodArm, ArmBody { BareMethod, BracedMethod },
 }
@@ -144,7 +144,7 @@ enum Example:UInt8 {
     Here, Arms, InnerScope, OuterScope, Results, Arrays,
     Round, Braced, Lone, Writes, Choice, Subject, Options, Factory, Direct,
     ExceptionInputs, ExceptionFields, RethrowCause, FactoryCause, EmptyInit, InitInputs,
-    MethodResults, Defaults,
+    MethodResults, Defaults, TransferValue, AssignReference,
 }
 
 func headless(ptr body:const CallbackLiteral in N, form:BlockForm)
@@ -509,6 +509,36 @@ func thrown(ptr first:const Statement in N, input:const SourceBytes in N,
     }
 }
 
+func write_sites(ptr first:const Statement in N, kind:StatementKind,
+    input:const SourceBytes in N, inserted:bool) -> void ∀[const owner N] {
+    case first of {
+        null -> { assert false }
+        ref stmt:const Statement in N -> {
+            assert stmt.kind == kind
+            case stmt.transfer of {
+                null -> { assert false }
+                ref write:const Transfer in N -> {
+                    val mark <- write.marker
+                    if (kind == (ValueTransfer:StatementKind)) {
+                        assert named(input, mark.first, mark.past, "<-")
+                    } else {
+                        assert named(input, mark.first, mark.past, "=")
+                    }
+                    grouped_scope(write.destination, input, inserted)
+                    assert write.destination.past < mark.first
+                    case stmt.value of {
+                        null -> { assert false }
+                        ref source:const Expression in N -> {
+                            assert mark.past < source.first
+                            grouped_scope(source, input, inserted)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 enum DefaultForm:UInt8 { Definition, Returned, Terminated }
 
 func default_operand(ptr first:const Parameter in N, form:DefaultForm,
@@ -676,6 +706,13 @@ proc checked(input:const SourceBytes in N, id:RevisionId, inserted:bool, example
                         null -> { assert false }
                         ref value:const Expression in N -> { subject(value, input, inserted) }
                     }
+                }
+                TransferValue -> {
+                    write_sites(tree.syntax.statements, ValueTransfer:StatementKind, input, inserted)
+                }
+                AssignReference -> {
+                    write_sites(tree.syntax.statements, ReferenceAssignment:StatementKind,
+                        input, inserted)
                 }
                 Defaults -> {
                     case tree.syntax.first of {
@@ -884,4 +921,12 @@ export proc check_contracts() -> void {
     values.append("c:T {{ return {{ effect @g([arg P, A -> P] action k:[P -> B] in G) ")
     values.append("-> B {}; 7 }}; }}) -> void {}")
     compare(values, Defaults:Example)
+    const ref move = make StringBuilder()
+    move.append("({{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {}; dst }}) <- ")
+    move.append("({{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {}; src }});")
+    compare(move, TransferValue:Example)
+    const ref bind = make StringBuilder()
+    bind.append("({{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {}; dst }}) = ")
+    bind.append("({{ effect @g([arg P, A -> P] action k:[P -> B] in G) -> B {}; src }});")
+    compare(bind, AssignReference:Example)
 }

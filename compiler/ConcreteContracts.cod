@@ -7,7 +7,7 @@ using "pcl" ByteSpan
 using "./Syntax.cod" {
     Unit, Routine, MethodGroup, Parameter, FormalDefault, ArgumentDemand, HereInput,
     Knowhow, KnowhowOperation,
-    Statement, Block, InstallationSite, InstallationInputs, LocalMethod,
+    Statement, Transfer, Block, InstallationSite, InstallationInputs, LocalMethod,
     HandlerList, CatchClause, FinallyClause,
     RegionOptions, ExceptionMake, CauseClause, FreshRegion,
     MethodArms, MethodArm, ArmBody { BracedMethod, BareMethod },
@@ -220,6 +220,12 @@ export func installations(parts:ContractParts in N, ptr first:const Statement in
                     }
                 }
                 placement_contracts(parts, item.cause, item.fresh)
+                case item.transfer of {
+                    null -> {}
+                    ref write:const Transfer in N -> {
+                        value_contracts(parts, write.destination)
+                    }
+                }
                 case item.value of {
                     null -> {}
                     ref value:const Expression in N -> { value_contracts(parts, value) }
