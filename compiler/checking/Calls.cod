@@ -28,7 +28,7 @@ export data CapturedSlots {
     # A nested handler can belong to a full body inside the supplying routine.
     ptr invocation:const BodyInvocation, ptr slots:const ValueSlot, ptr borrowed:const ViewReceipt,
     ptr link:const ProductReceipt, ptr acquired:const Acquisition,
-    ptr loan:const RequiredLoan, ptr records:const RecordBuild,
+    ptr loan:const RequiredLoan, ptr records:const RecordBuild, ptr bytes:const ArrayLoan,
 }
 
 # A function value is selected in the supplying world. Invocation uses
