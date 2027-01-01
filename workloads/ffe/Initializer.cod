@@ -12,7 +12,7 @@ using "compiler/Concrete.cod" {
     ProtectedStatement, protected_statement, ProtectedLayout, protected_layout, Occurrence,
 }
 using "compiler/Syntax.cod" {
-    Unit, Routine, Block, Statement, StatementKind, TypeUse, Transfer, RawMode,
+    Unit, Routine, Block, Statement, StatementKind, TypeUse, Transfer, RawMode, RegionBorrow,
     Expression, ExpressionKind,
 }
 using "compiler/Spelling.cod" { named, text_bytes, same, matches }
@@ -80,6 +80,38 @@ func iterator_type(target:const TypeUse in N, bytes:const SourceBytes in N,
     }
 }
 
+func borrowed_type(target:const TypeUse in N, bytes:const SourceBytes in N,
+    start:ByteOffset) -> void ∀[const owner N] {
+    assert named(bytes, start, target.past, "const Module in pkg")
+    case target.readonly of {
+        null -> { assert false }
+        ref qualifier:const ByteSpan in N -> {
+            assert qualifier.first == start && named(bytes, start, qualifier.past, "const")
+        }
+    }
+    assert named(bytes, target.type_name.first, target.type_name.past, "Module")
+    case target.owner_name of {
+        null -> { assert false }
+        ref label:const ByteSpan in N -> {
+            assert label.past == target.past && named(bytes, label.first, label.past, "pkg")
+        }
+    }
+}
+
+func borrow_sites(item:const Statement in N, written:const Lexical in N,
+    bytes:const SourceBytes in N, start:ByteOffset) -> void ∀[const owner N] {
+    case item.borrow of {
+        null -> { assert false }
+        ref site:const RegionBorrow in N -> {
+            assert site.keyword.first == item.first
+            assert named(bytes, item.first, site.keyword.past, "region")
+            expect(written, Token:PieceRole, Word:TokenKind, item.first, site.keyword.past)
+            assert site.marker.first == start && site.marker.past == start + 1:ByteLength
+            assert named(bytes, start, site.marker.past, "=")
+        }
+    }
+}
+
 # The slot qualifier is already checked by the statement kind.
 # Check the target qualifier and the actual marker independently.
 func declaration_site(read:const ConcreteRead in N, item:const Statement in N,
@@ -90,24 +122,26 @@ func declaration_site(read:const ConcreteRead in N, item:const Statement in N,
         case item.target of {
             null -> { assert false }
             ref target:const TypeUse in N -> {
-                if (item.kind == (ViewBinding:StatementKind)) {
-                    iterator_type(target, bytes, start)
-                } else {
-                    if (named(bytes, start, start + 1:ByteLength, "T")) {
-                        case target.readonly of { null -> {}; _ -> { assert false } }
-                    } else {
-                        case target.readonly of {
-                            null -> { assert false }
-                            ref qualifier:const ByteSpan in N -> {
-                                assert qualifier.first == start
-                                assert named(bytes, qualifier.first, qualifier.past, "const")
-                                start <- qualifier.past + 1:ByteLength
+                case item.kind of {
+                    ViewBinding -> { iterator_type(target, bytes, start) }
+                    RegionBinding -> { borrowed_type(target, bytes, start) }
+                    _ -> {
+                        if (named(bytes, start, start + 1:ByteLength, "T")) {
+                            case target.readonly of { null -> {}; _ -> { assert false } }
+                        } else {
+                            case target.readonly of {
+                                null -> { assert false }
+                                ref qualifier:const ByteSpan in N -> {
+                                    assert qualifier.first == start
+                                    assert named(bytes, qualifier.first, qualifier.past, "const")
+                                    start <- qualifier.past + 1:ByteLength
+                                }
                             }
                         }
+                        assert target.type_name.first == start
+                        assert named(bytes, start, target.type_name.past, "T")
+                        assert target.past == target.type_name.past
                     }
-                    assert target.type_name.first == start
-                    assert named(bytes, start, target.type_name.past, "T")
-                    assert target.past == target.type_name.past
                 }
                 start <- target.past + 1:ByteLength
             }
@@ -118,6 +152,7 @@ func declaration_site(read:const ConcreteRead in N, item:const Statement in N,
     }
     const ref written = lexical(read)
     expect(written, Token:PieceRole, Symbolic:TokenKind, start, start + width)
+    if (item.kind == (RegionBinding:StatementKind)) { borrow_sites(item, written, bytes, start) }
     return start
 }
 
@@ -198,7 +233,7 @@ func expectation(report:const Diagnostic in N, kind:StatementKind) -> bool ∀[c
     assert kind == (ValueBinding:StatementKind) || kind == (ReferenceBinding:StatementKind) ||
         kind == (FixedValue:StatementKind) || kind == (FixedReference:StatementKind) ||
         kind == (PointerBinding:StatementKind) || kind == (FixedPointer:StatementKind) ||
-        kind == (ViewBinding:StatementKind)
+        kind == (ViewBinding:StatementKind) || kind == (RegionBinding:StatementKind)
     return report.expects_only(Label:Expectation, "initializer")
 }
 
@@ -399,6 +434,11 @@ export proc check_initializer() -> void {
     compare("const val count:T <- # 界 = <-:+\r\n  ;", bits, initializer, "<-", "\r\n", true)
     compare("const val count <- 7;", bits, Integer:ExpressionKind, "<-", "\n", false)
     check_slot()
+    val borrowed <- RegionBinding:StatementKind
+    compare("region count = ;", borrowed, initializer, "=", "\n", false)
+    compare("region count:const Module in pkg = ;", borrowed, initializer, "=", "\r\n", false)
+    compare("region count:const Module in pkg = # 界 := <-\r\n ;", borrowed, initializer, "=",
+        "\r\n", true)
     val record <- ViewBinding:StatementKind
     compare("view it := ;", record, initializer, ":=", "\n", false)
     compare("view it:RuneIter[O] := ;", record, initializer, ":=", "\r\n", false)
@@ -488,6 +528,9 @@ proc missing_type(text:const String in T, at:ByteOffset) -> void ∀[const owner
 }
 
 export proc check_boundaries() -> void {
+    boundary("proc a() {}\nregion count:const Module in pkg # =\r\n ;\nproc b() {}", false)
+    boundary("proc a() {}\nregion count:T <- ;\nproc b() {}", false)
+    boundary("proc a() {}\nown region count:T <- ;\nproc b() {}", false)
     boundary("proc a() {}\nview it:RuneIter[O] = ;\nproc b() {}", false)
     boundary("proc a() {}\nview it:RuneIter[O] :=+ ;\nproc b() {}", false)
     boundary("proc a() {}\nview it:RuneIter[O] # :=\r\n ;\nproc b() {}", false)

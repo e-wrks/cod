@@ -175,6 +175,14 @@ initializer finding. Keep the typed `=` and `:=+` controls at column 21
 with an expected `:=`. Also round-trip a producer call on its own, in an
 assignment and in both forms of view reception.
 
+For `region count = ;` and `region count:const Module in pkg = ;`,
+compare both retained borrow sites with their lexical tokens on both
+reads. Check the qualifier, type name and written owner when present.
+With `=` only in a comment, a wrong marker or an owning declaration,
+expect no protected layout. Round-trip a region field and a completed
+borrow. Check that `parent.tree = ;` still expects an assignment source
+and `parent.tree <- ;` a transfer source.
+
 Compare each side independently with ordinary formatting. Include sums
 on both sides, a prefixed case, a trailing callback and extra clean
 statements. With 96 protected spaces, `proc` ends at column 100. With
@@ -415,7 +423,7 @@ before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [24f070ea](https://github.com/e-wrks/cod/tree/24f070ea8eac6246dc0daf22cb5c3833d2822466)
+At [22407e58](https://github.com/e-wrks/cod/tree/22407e584f7bc22d29af7d8230d37ef523689f36)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 118 compiler, 69 bundled and six formatter sources,
 183 reparsed and formatted identically on the second pass. Ten contained
