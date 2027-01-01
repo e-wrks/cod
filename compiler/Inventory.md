@@ -13,6 +13,42 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Restore the choice checkpoint
+
+[Choice](../bundled/pcl/Choice.cod#L272-L301) saves the history and
+continuation before the left parser runs. Its failure can register
+another diagnostic or clear either field. Looking up the session
+fields again would lose the checkpoint. [Declare the local pointer](checking/Links.cod#L202-L214)
+once its source and owner are checked, whether the source is a field
+or a name. The [assignment](checking/Initialization.cod#L235-L243)
+can then read the saved offset without requiring a preceding match.
+Zero is a saved value under the same owner. See CoD v0.13.1
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+At [2499dc13](https://github.com/e-wrks/cod/commit/2499dc13d28fd69bf2226944c5f4974fd2790741)
+a private 128-source observer (`3fc98850`) passed two short parsers
+to [ordered_choice](../bundled/pcl/Choice.cod#L367-L371) in place of
+the declarations loop. It kept choose through the second succeed,
+then called the right parser directly. Seven emitted modules passed
+18,000 comparisons at packaged `-O0` and `-O2` across both widths,
+shared and separate source storage, moving growth and each refused
+allocation. The left parser cleared one or both links, kept them,
+registered a different diagnostic, or changed the cursor and hint.
+After retry both saved offsets and the count were restored. A successful
+left parser kept its own writes. Failure to save the diagnostic left
+the earlier writes visible and skipped the right parser. The parent
+observer stopped at 203 without output on all seven.
+
+The outward cleanup, final failure selection and assignments inside
+[choose's suppliers](../bundled/pcl/Parsing.cod#L106-L114) remain
+separate demands. The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+built cfe `36ce55cd` and cod `35f3567f` at packaged `-O2`. Both
+read 137 sources including 24 pcl files through EOF (2,368,752 and
+2,368,734 bytes), returned 1 pending preparation and produced no
+successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths.
+
+
 ### Specialize the local choice pointer
 
 [choose](../bundled/pcl/Parsing.cod#L106-L114) saves a producer's
