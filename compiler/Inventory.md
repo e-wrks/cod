@@ -13,6 +13,51 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Capture the inner list
+
+In [member_list](grammar/Selections.cod#L84-L106), only the second
+producer makes the explicit list. Its comma reader needs that list
+alongside the enclosing reader and alias permission. Reusing the
+producer’s environment as it stands would omit the list. See
+CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+Keep [sharing](GroupCalls.cod#L314-L354) when the required positions
+agree. Otherwise [check the nested capture](Values.cod#L3473-L3514)
+against the same supplier and the immediate invoking scope. The
+[record declaration](Values.cod#L3333-L3346) must identify the build
+in that scope’s own facts. Limit the added path to one fixed record
+and positional inputs. Recompute each inner position. The
+[original index](Values.cod#L3516-L3549) can differ because the
+outer producer has a result controller. Copy [the whole pair](ValueEmission.cod#L74-L118)
+from the incoming position and store the list with its own controller
+and offset. A later append can move the backing.
+
+At [81115108](https://github.com/e-wrks/cod/commit/811151088958d1a3b6762b8b8f6c3b4520c3694e)
+the 128-source observer `c862e95e` kept the
+[one declaration cut](#finish-a-void-match), restoring the whole
+member list including both alternatives and the comma reader.
+[default_entry](grammar/Selections.cod#L235-L253) accepts
+`default { T { x, y, } }` with two entries on the member list.
+The wildcard has one member covering the dots. Empty braces reject.
+A written alias stops at `as`. Changing just the private caller’s
+alias setting retains the marker and new name. Repeat both orders
+of the reader and flag. The four modules (`55b4f1fa`, `2564cc91`,
+`e9e29ad5`, `238d1718`) passed 26,976 executions. Restoring the
+[export_name](grammar/Selections.cod#L377-L391) branch as well
+(`b60e77fc`) passed 7,440 more. Check UTF-8 extents, first, last,
+next, cursor, diagnostic and publication through movement and
+refusal at each reserve, both owner widths and shared or separate
+source at packaged `-O0` and `-O2`. Adding [read_request](grammar/Selections.cod#L352-L375)
+still withheld output at 203.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+built cfe `9c1899d2` and cod `a595ad49` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF (2,389,076
+and 2,389,058 bytes), returned 1 pending preparation and produced no
+successor. Both [shortened saves](../workloads/launch/commands.py#L550-L600)
+passed at both widths.
+
+
 ### Deliver the selected loan
 
 In [choose](../bundled/pcl/Parsing.cod#L106-L114), the first producer

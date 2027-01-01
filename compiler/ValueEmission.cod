@@ -71,40 +71,49 @@ func reserve_environment(out:StringBuilder in O, expr:const Term in G) -> void �
     out.append("\n")
 }
 
+func supplied_pair(out:StringBuilder in O, item:const Term in G) -> void ∀[owner O, const owner G] {
+    if (item.operation_kind == (ReadCapture:ValueAction)) {
+        load_loan(out, item.id, item.magnitude:ComponentIndex) { out.append("%environment") }
+        return
+    }
+    if (item.operation_kind == (RelayView:ValueAction) || item.operation_kind == (PassSlot:ValueAction) ||
+        item.operation_kind == (RelayGroup:ValueAction)) {
+        tag(out, "  %loan", item.id)
+        out.append(" = insertvalue { ptr, i64 } zeroinitializer, ")
+        case item.operation_kind of {
+            PassSlot -> { numbered(out, "ptr %slot", item.binder) }
+            RelayGroup -> { numbered(out, "ptr %supply", item.binder) }
+            _ -> { numbered(out, "ptr %view", item.binder) }
+        }
+        out.append(", 0")
+    } else {
+        evaluate(out, item)
+        tag(out, "  %owner_pair", item.id)
+        if (item.counted) { tag(out, " = insertvalue { ptr, i64 } poison, ptr %p", item.id) }
+        else {
+            if (item.managed) { numbered(out, " = insertvalue { ptr, i64 } poison, ptr %data", item.binder) }
+            else { out.append(" = insertvalue { ptr, i64 } poison, ptr null") }
+        }
+        tag(out, ", 0\n  %loan", item.id)
+        tag(out, " = insertvalue { ptr, i64 } %owner_pair", item.id)
+        tag(out, ", i64 %v", item.id)
+        out.append(", 1")
+    }
+}
+
 func fill_environment(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
     ptr cursor:const Term in G = expr.first
     while (true) {
         case cursor of {
             null -> { return }
             ref item:const Term in G -> {
-                if (item.operation_kind == (RelayView:ValueAction) || item.operation_kind == (PassSlot:ValueAction) ||
-                    item.operation_kind == (RelayGroup:ValueAction)) {
-                    tag(out, "  %loan", item.id)
-                    out.append(" = insertvalue { ptr, i64 } zeroinitializer, ")
-                    case item.operation_kind of {
-                        PassSlot -> { numbered(out, "ptr %slot", item.binder) }
-                        RelayGroup -> { numbered(out, "ptr %supply", item.binder) }
-                        _ -> { numbered(out, "ptr %view", item.binder) }
-                    }
-                    tag(out, ", 0\n  %component", item.id)
-                } else {
-                    evaluate(out, item)
-                    tag(out, "  %owner_pair", item.id)
-                    if (item.counted) { tag(out, " = insertvalue { ptr, i64 } poison, ptr %p", item.id) }
-                    else {
-                        if (item.managed) { numbered(out, " = insertvalue { ptr, i64 } poison, ptr %data", item.binder) }
-                        else { out.append(" = insertvalue { ptr, i64 } poison, ptr null") }
-                    }
-                    tag(out, ", 0\n  %loan", item.id)
-                    tag(out, " = insertvalue { ptr, i64 } %owner_pair", item.id)
-                    tag(out, ", i64 %v", item.id)
-                    tag(out, ", 1\n  %component", item.id)
-                }
+                supplied_pair(out, item)
+                tag(out, "\n  %saved_component", item.id)
                 tag(out, " = getelementptr { ptr, i64 }, ptr %supply_record", expr.id)
                 out.append(", i64 ")
                 decimal(out, item.component:UInt64)
                 tag(out, "\n  store { ptr, i64 } %loan", item.id)
-                tag(out, ", ptr %component", item.id)
+                tag(out, ", ptr %saved_component", item.id)
                 out.append("\n")
                 cursor = item.next
             }
