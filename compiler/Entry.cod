@@ -809,6 +809,7 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                         if (!body_scope) return stop(names, item.first, item.past)
                         retain_receivers(names, scope)
                     }
+                    PlaceAlias -> { if (!body_scope) return stop(names, item.first, item.past) }
                     FixedValue -> { if (!body_scope) return stop(names, item.first, item.past) }
                     ValueBinding -> { if (!body_scope) return stop(names, item.first, item.past) }
                     ReferenceBinding -> { if (!body_scope) return stop(names, item.first, item.past) }
@@ -899,7 +900,7 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                     item.kind == (PointerBinding:StatementKind) || item.kind == (ReferenceBinding:StatementKind) ||
                     item.kind == (OwnedHandle:StatementKind) ||
                     item.kind == (ValueBinding:StatementKind) || item.kind == (FixedValue:StatementKind) ||
-                    item.kind == (ViewBinding:StatementKind)) {
+                    item.kind == (ViewBinding:StatementKind) || item.kind == (PlaceAlias:StatementKind)) {
                     case item.binding of {
                         null -> { return stop(names, item.first, item.past) }
                         ref site:const ByteSpan in N -> {
