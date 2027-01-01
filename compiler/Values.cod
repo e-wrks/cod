@@ -6,7 +6,7 @@ using "bytes" { ByteOffset, ByteLength }
 using "pcl" { ByteSpan, SourceBytes }
 using "string/Builder.cod" StringBuilder
 using "./Message.cod" literal
-using "./GroupCalls.cod" { product_role, record_role, captures_result, supplier_roles, uses_receipt, call_width, captured_layout, initial_handler, invoked_site, supply_position, view_position, uses_local, saved_link, shares_supply }
+using "./GroupCalls.cod" { product_role, record_role, captures_result, supplier_roles, uses_receipt, call_width, captured_layout, initial_handler, invoked_site, supply_position, view_position, uses_local, saved_link, shares_supply, shared_pointer }
 using "./ResultSlots.cod" { ComponentIndex, component_index, AlternativeIndex, Part, position, variant_index }
 using "./Spelling.cod" { text_bytes, copy_bytes, same }
 using "./Syntax.cod" { CallbackLiteral, BlockForm, Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
@@ -295,6 +295,16 @@ func unpack_link(graph:Functions in G, fn:Function in G, facts:const Computation
     case supply.captured of {
         null -> { return false }
         ref saved:const CapturedSlots in N -> {
+            case saved.invocation of {
+                null -> {}
+                ref enclosing:const BodyInvocation in N -> {
+                    if (captures_result(supply)) {
+                        if (!shares_supply(enclosing.input, supply)) return false
+                        val shared <- shared_pointer(enclosing.input, supply, item.binder)
+                        return unpack_position(graph, fn, item.binder.first, shared, LiveSlot:LoanSource)
+                    }
+                }
+            }
             val position <- supply_position(supply, null in N, null in N, null in N, bound_slot(saved.slots, item.binder))
             return unpack_position(graph, fn, item.binder.first, position, LiveSlot:LoanSource)
         }
