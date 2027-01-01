@@ -6,7 +6,7 @@ using "bytes" ByteLength
 using "pcl" ByteSpan
 using "./Syntax.cod" { Statement, StatementKind, Expression, CaseArm, Block }
 using "./Revision.cod" ReachedText
-using "./checking/Calls.cod" { Application, Actions, CallInput, CallInputs, InputForm, RecordBuild, ValueSlot, ValueAction, CheckedValue }
+using "./checking/Calls.cod" { Application, Actions, Computation, CallInput, CallInputs, InputForm, RecordBuild, ValueSlot, ValueAction, CheckedValue }
 using "./Values.cod" { Functions, Function, ValueId, fresh, fact, update, array_producer }
 using "./RegionStorage.cod" region_storage
 using "./Tree.cod" TreeLayout
