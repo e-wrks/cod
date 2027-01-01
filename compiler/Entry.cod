@@ -473,7 +473,7 @@ export func first_arm(item:const Statement in N) -> ptr const CaseArm in N ∀[c
 
 # These arms have direct answers, no pattern bindings and one final
 # wildcard. The subject supplies the domain later in checking.
-func enum_arms(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+func direct_arms(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr locals:const Local in N, first:const CaseArm in N) -> bool ∀[owner N, const owner W] {
     ptr cursor:const CaseArm in N = first
     while (true) {
@@ -499,7 +499,7 @@ func enum_arms(names:EntryNames in N, scope:const Bindings in W, source:const So
     return false
 }
 
-# The null arm precedes one typed reference arm. Leave the reference
+# The null arm precedes a wildcard or a typed reference arm. Leave the reference
 # out of the subject and out of the null arm's lexical environment.
 # A value arm introduces its receiver only after the subject and
 # the absent alternative have been read in the enclosing scope.
@@ -517,13 +517,21 @@ func case_value(names:EntryNames in N, scope:const Bindings in W, source:const S
             case arms.first of {
                 null -> { return false }
                 ref absent:const CaseArm in N -> {
-                    if (!named(source, absent.head.first, absent.head.past, "null")) return enum_arms(names, scope, source, locals, absent)
+                    if (!named(source, absent.head.first, absent.head.past, "null")) return direct_arms(names, scope, source, locals, absent)
                     case absent.guard of { null -> {}; _ -> { return false } }
                     case absent.receipt of { null -> {}; _ -> { return false } }
                     case absent.value of {
                         null -> { return false }
                         ref answer:const Expression in N -> {
                             if (!operand(names, scope, source, locals, answer)) return false
+                        }
+                    }
+                    case absent.next of {
+                        null -> { return false }
+                        ref other:const CaseArm in N -> {
+                            if (named(source, other.head.first, other.head.past, "_")) {
+                                return direct_arms(names, scope, source, locals, other)
+                            }
                         }
                     }
                     if (!typed_arm(names, scope, source, absent, absent.next)) return false

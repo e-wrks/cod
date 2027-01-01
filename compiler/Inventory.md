@@ -13,6 +13,42 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the binding on the slice endpoint
+
+In `case x of { (val lo:Index .. /+ val k:Step) -> a } ;`
+the [start](Parser.cod#L2655-L2659) keeps `lo` and its type after
+the arm clears its own two slots. The step keeps `k` and its type.
+`(..)` has a slice with neither endpoint. `(val x)` has an ordinary
+binding and no slice. Writing both endpoints retains both and
+registers one finding at the second. A separate 76-source seed client
+confirmed these distinctions through the original parser. See CoD
+v0.13.1 [matching a stored step](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Iteration.md#matching-a-stored-step).
+This exercises parsing. Matching a runtime slice remains separate.
+
+At [04fc6236](https://github.com/e-wrks/cod/tree/04fc6236b0b1a18ac23d8e053653f9846beab58e)
+[select the slot](checking/Sequence.cod#L325) before checking the
+call. The first argument to [slice_pattern](Parser.cod#L2574)
+supplies the owner even with offset zero. Only successful delivery
+replaces the slot. [Clearing](checking/Scalars.cod#L1884) writes
+zero to the local and leaves its former target alone. The
+[Boolean case](Parser.cod#L2666) uses the [ordered scalar choices](checking/Scalars.cod#L971)
+to compare the entire offset with zero. Its wildcard introduces no loan.
+
+A private 128-source observer retained the [annotation comparison](#receive-an-arm-annotation)
+through the slice, followed by the closing parenthesis when enclosed,
+a required arrow and a free expression. One comparison kept the
+outer binding too. Two more included the Boolean case and set the
+head start to its end on true, reversing just the answers. All four
+modules matched on rebuild. 16,960 checks at packaged `-O0` and
+`-O2` covered both matching widths, shared and separate source
+storage, movement and each failed reservation. Including the receiver
+list stopped at 203 without output. Intact collect stopped at 184.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `d3e3677a` and cod `8ae26551` at packaged `-O2`. Both read
+137 sources including 24 pcl through EOF, 2,304,013 and 2,303,995 bytes
+respectively. Both stopped at preparation with status 1.
+
 ### Receive an arm annotation
 
 In `case x of { ref x -> y } ;` the [annotation](Parser.cod#L2551)

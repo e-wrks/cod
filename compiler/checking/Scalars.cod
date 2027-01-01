@@ -18,7 +18,7 @@ using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocati
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { EnumArm, fact, BodyInvocation, niladic_result, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { ScalarArm, fact, BodyInvocation, niladic_result, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     ptr sequence_check:Checking, ptr current:const Statement, ptr first_site:BodyInvocation, ptr last_site:BodyInvocation,
@@ -966,27 +966,51 @@ func nullable_owner(value:const CheckedValue in N, binding:const PresenceBinding
     }
 }
 
-# The reached case returns the same enum as its subject. Retain
-# written order and require a direct fallback after the named arms.
-func enum_arms(ctx:Context in N, names:const EntryNames in N, domain:const DefinitionKey in N,
-    arm:const CaseArm in N, target:const MethodType in N) -> ptr EnumArm in N ∀[owner N] {
+# Direct answers keep written order and a final wildcard. A nullable
+# slot tests its entire offset against zero without binding a target.
+func scalar_arms(ctx:Context in N, names:const EntryNames in N, subject:const MethodType in N,
+    arm:const CaseArm in N, target:const MethodType in N) -> ptr ScalarArm in N ∀[owner N] {
+    case arm.guard of { null -> {}; _ -> { return null in N } }
     case arm_value(ctx, arm) of {
         null -> { return null in N }
         ref answer:const CheckedValue in N -> {
             if (!same_scalar(target, answer.target)) return null in N
-            const ref item = make EnumArm in N { code <- 0; answer = answer.expression; next = null }
+            const ref item = make ScalarArm in N { code <- 0; answer = answer.expression; next = null }
             case arm.next of {
                 null -> { if (!named(ctx.source, arm.head.first, arm.head.past, "_")) return null in N }
                 ref following:const CaseArm in N -> {
-                    case selected_pattern(names, arm.head, domain) of {
-                        null -> { return null in N }
-                        ref member:const CaseCandidate in N -> { item.code <- member.code }
+                    case subject of {
+                        EnumType { const ref key = domain } -> {
+                            case selected_pattern(names, arm.head, key) of {
+                                null -> { return null in N }
+                                ref member:const CaseCandidate in N -> { item.code <- member.code }
+                            }
+                        }
+                        NullableProduct -> {
+                            if (!named(ctx.source, arm.head.first, arm.head.past, "null")) return null in N
+                            case following.next of { null -> {}; _ -> { return null in N } }
+                        }
+                        _ -> { return null in N }
                     }
-                    item.next = enum_arms(ctx, names, domain, following, target)
+                    item.next = scalar_arms(ctx, names, subject, following, target)
                     case item.next of { null -> { return null in N }; _ -> {} }
                 }
             }
             return item
+        }
+    }
+}
+
+func direct_choice(ctx:Context in N, names:const EntryNames in N, expr:const Expression in N,
+    subject:const MethodType in N, arm:const CaseArm in N, target:const MethodType in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    case arm.next of { null -> { return null in N }; _ -> {} }
+    case scalar_arms(ctx, names, subject, arm, target) of {
+        null -> { return null in N }
+        ref choices:const ScalarArm in N -> {
+            const ref result = record(ctx, expr, Choice:ValueAction, target)
+            result.choices = choices
+            return result
         }
     }
 }
@@ -997,15 +1021,10 @@ func select_answer(ctx:Context in N, names:const EntryNames in N, expr:const Exp
         null -> { return null in N }
         ref arm:const CaseArm in N -> {
             case value.target of {
-                EnumType { const ref key = domain } -> {
-                    case arm.next of { null -> { return null in N }; _ -> {} }
-                    case enum_arms(ctx, names, key, arm, value.target) of {
-                        null -> { return null in N }
-                        ref choices:const EnumArm in N -> {
-                            const ref result = record(ctx, expr, Choice:ValueAction, value.target)
-                            result.choices = choices
-                            return result
-                        }
+                EnumType -> { return direct_choice(ctx, names, expr, value.target, arm, value.target) }
+                NullableProduct -> {
+                    if (value.operation_kind == (ReadSlot:ValueAction)) {
+                        return direct_choice(ctx, names, expr, value.target, arm, make BoolType in N {})
                     }
                 }
                 _ -> {}
@@ -1868,7 +1887,18 @@ func clear_link(ctx:Context in N, dest:const Expression in N, rhs:const Expressi
         null -> { return false }
         ref left:const CheckedValue in N -> {
             case left.projection of {
-                null -> { return false }
+                null -> {
+                    # Clearing a local link changes only its offset. The
+                    # binding still carries the original target and role.
+                    if (left.operation_kind != (ReadSlot:ValueAction)) return false
+                    case left.target of { NullableProduct -> {}; _ -> { return false } }
+                    case left.slot of {
+                        null -> { return false }
+                        ref slot:const ValueSlot in N -> { if (!slot.writable) return false }
+                    }
+                    record(ctx, rhs, NullLink:ValueAction, left.target):void
+                    return true
+                }
                 ref field:const Projection in N -> {
                     if (!field.rebindable) return false
                     const ref empty = record(ctx, rhs, ClearLink:ValueAction, left.target)

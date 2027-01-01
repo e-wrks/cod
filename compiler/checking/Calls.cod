@@ -88,13 +88,13 @@ export data SumBuild {
     const ref selected:const SumCase, ptr first:FieldWrite,
 }
 # The final arm is the wildcard. Earlier codes belong to the checked
-# subject's domain, even if another enum offers the same names.
-export data EnumArm {
-    code:UInt64, const ref answer:const Expression, ptr next:EnumArm,
+# subject's domain. Zero tests absence for a nullable slot.
+export data ScalarArm {
+    code:UInt64, const ref answer:const Expression, ptr next:ScalarArm,
 }
 
 export data CheckedValue {
-    ptr choices:const EnumArm,
+    ptr choices:const ScalarArm,
     ptr result_build:const ResultBuild,
     ptr invocation:const BodyInvocation,
     ptr bits:const Initializers, ptr variant:const SumBuild,
