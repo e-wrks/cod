@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Return the selected cause
+
+At [ce45ec2f](https://github.com/e-wrks/cod/tree/ce45ec2fc41d2a9a676b7687e3c9f65765762cc3),
+[make_cause](Parser.cod#L1858) follows the [positional list](#report-linked-arguments-before-delivery).
+In `make exception E() from -> label`, the arrow stays current.
+The reader registers “exception cause” at [24,26), builds the missing
+operand at [24,24) and returns a new clause. In
+`make exception E() from - ;` the operand rule reports “operand” at
+[26,27). The parser retains the ungrouped expression [24,26) and
+returns the clause it already created. Both keep the parentheses
+[16,18) and the keyword [19,23).
+
+[Check a direct construction](checking/Sequence.cod#L1156) on its
+return expression. [Preparation](Values.cod#L2717) selects that
+expression in the reached arm. Only the terminal expression can
+satisfy the existing terminal placement and lexical checks.
+After checking the owner, assignment and return [read the same
+fixed target](checking/Initialization.cod#L363) with the required
+key and access. The pointer can later change independently of the
+binding used for clause.value.past. See CoD v0.13.1
+[scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#scalar-result-reception)
+and [owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#owner-qualified-construction).
+
+The 128-source observer passed 19,168 comparisons across packaged
+`-O0` and `-O2`, both matching layouts, separate and shared input,
+moving storage and each failed reservation. Controls reordered the
+clause fields and changed the pointer to a second clause while
+keeping the first end. Under ConstructorArgument, `from - ,` waits
+until after the clause reserve to report the missing operand. The
+observer still shortens other expression and declaration paths.
+Fresh regions and field construction remain separate. Rebuilding
+another clause directly from cause.value, full make_exception and
+intact collect withheld output.
+
+With the [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+and packaged `-O2`, cfe `e304c113` and cod `a39bcb71` read all 137
+sources including 24 pcl through EOF, 2,274,580 and 2,274,562 bytes.
+Both stopped at preparation with status 1.
+
 ### Report linked arguments before delivery
 
 At [6889dfbe](https://github.com/e-wrks/cod/tree/6889dfbef268f33c78e96315e6aa9ebb2ade16f3),
