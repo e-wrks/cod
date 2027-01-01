@@ -116,6 +116,13 @@ A [formatter replacement](Parsing.md#format-safe-parts-of-a-damaged-revision)
 can coexist with a failed read. Applying it creates a new revision and
 cannot retroactively validate either the old syntax or its semantic facts.
 
+In the [recursive layout design](Parsing.md#format-by-visiting-the-cst),
+a parent can have reliable boundaries while a child is unfinished.
+Keep every missing role, rejected occurrence and diagnostic on the
+revision even when one protected span covers several of them. The
+number of copies made for layout says nothing about the number of
+errors or the validity of the enclosing construct.
+
 ### Display the source module's answer
 
 **Editor design.** Start with [syntax for the entire revision](Parsing.md#highlight-a-damaged-revision),

@@ -55,6 +55,8 @@ can format around multiple missing initializers, assignment sources
 and transfer sources in bounded module statements. It can also format
 around [adjacent or separated statements in one procedure group](#observe-a-missing-initializer-inside-a-routine).
 Findings in different procedures still withhold the replacement.
+The [recursive traversal](#format-by-visiting-the-cst) is the next
+step for these already bounded fragments.
 
 Follow CoD v0.13.1 [byte positions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#byte-positions-in-a-revision),
 [adjacent opening braces](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#adjacent-opening-braces)
@@ -919,6 +921,65 @@ if earlier formatting shifted offsets. Verify every protected byte,
 the surviving good syntax and a byte-identical second format. Run these
 [comparisons](../workloads/README.md#format-a-file) outside production.
 The [command contract](#deliver-a-formatted-document) governs successful delivery separately.
+
+### Format by visiting the CST
+
+**Caller.** An editor sends three procedures in one revision. The
+[observer](../workloads/README.md#format-a-file) finds an unfinished
+binding in `a` and an unfinished assignment in `c`. Each procedure
+also has a healthy binding. Copying the interval between the findings
+would freeze `b` and both healthy neighbors. Rejecting the whole document
+would lose every useful edit. The caller needs a single replacement
+with all three healthy bindings formatted.
+
+**Target.** Use one recursive traversal for clean and damaged revisions.
+Visit children of a reliable parent in written order even when some have
+errors. Apply the usual spacing, indentation, width and separator rules
+to editable occurrences. At a protected child, copy its exact bytes in
+place of visiting the covered occurrences. Include the comments, gaps
+and meaningful punctuation assigned to that span. Advance once past
+the copy. Give each byte at a shared boundary to one copy. No extra break,
+indent or separator may enter a protected gap.
+
+Resume with the enclosing context, the actual ending column and the
+correct preceding occurrence where ordinary spacing still applies.
+Account for bytes already copied on the same line. Return from a group
+through its own closer and continue at the parent’s next child. A
+protected line can exceed the style limit. An indivisible editable
+spelling that cannot fit still fails before source delivery. Apply
+the final newline rule once at the root, respecting any protected EOF.
+
+**Where to stop.** The production CST owns the written boundaries.
+Use the smallest enclosing fragment that can be copied without
+changing a role or joining unrelated tokens on reparse. Widen locally
+when a delimiter, comment, required separator or uncertain attachment
+prevents a safe join. An empty missing initializer alone protects
+nothing. Two missing brackets at the same byte can require a single
+copy while retaining [both roles](#retain-each-postfix-bracket-close).
+Preserve undecodable bytes directly. Never invent a missing expression
+or closer. Keep independently bounded siblings editable, including
+siblings inside a nested group.
+
+**Migration.** At [#1355](https://github.com/e-wrks/cod/pull/1355)
+the [concrete reader](../compiler/Concrete.cod) still matches reported
+findings to committed statements. It can retain both sections in the
+example, but layout splits module lists or resumes inside one procedure.
+Start by attaching the verified boundaries to the ordinary occurrence
+tree. Validate joins against the owning lists before exposing a layout.
+Reuse the [formatter’s byte chunks](../ffe/Format.cod) for raw copies.
+Retire the separate layout paths as the recursive traversal covers
+their callers. Move protection decisions to committed syntax as the
+[lossless CST](#keep-one-lossless-tree-through-damage) gains missing and
+rejected nodes. Diagnostics remain evidence for the user. They must
+not become a dispatch table for combinations of errors.
+
+A new supported child should compose with other supported children in
+the same list, across procedures and at module level. Verify this by
+moving and repeating the same damaged child among clean siblings.
+Keep the [whole-document contract](#deliver-a-formatted-document),
+including input locations, independent compilation failure and the
+revision check at application. Neither compiler command depends on
+this migration.
 
 ### Observe a missing initializer inside a routine
 
