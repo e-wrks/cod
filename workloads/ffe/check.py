@@ -545,6 +545,8 @@ def initializer_boundary(command, path):
             ("val count   <-   ;", 18, "initializer"),
             ("count = ;", 9, "assignment source"),
             ("count <- ;", 10, "transfer source"),
+            *((f"count <-:{op} ;", 12, "transfer source") for op in "+-*/%"),
+            ("count <-:++ ;", 13, "operand"),
             ("ref count = ;", 13, "initializer"),
         ]:
             middle = statement + " # still working" + extra

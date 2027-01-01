@@ -3,7 +3,7 @@ default {}
 
 using "cod/operators" { (==), (<), (+), (-) }
 using "compiler/Concrete.cod" {
-    ConcreteTree, ProtectedLayout, ProtectedBinding, Occurrence, RevisionId,
+    ConcreteTree, ProtectedLayout, ProtectedStatement, Occurrence, RevisionId,
     append_item, layout_extent, following, matches,
     Columns, Extent, Gap, Form, SumPart, CasePart, ContractPart,
 }
@@ -94,7 +94,7 @@ func emit(item:const Occurrence in N, layout:Layout in N, indent:Columns,
     -> bool ∀[owner N, owner R] {
     val needed <- required(item)
     const ref extent = layout_extent(item)
-    # A misplaced case item must fit. The protected binding bypasses
+    # A misplaced case item must fit. The protected statement bypasses
     # this path, but its final indentation contributes to the next line.
     if (100:Columns < extent.longest || 100:Columns < needed) return false
     case layout.prior of {
@@ -247,7 +247,7 @@ export func format_protected(parts:const ProtectedLayout in R)
     const ref after = make String(right)
     const ref prefix = text_bytes(before) where [here -> W]
     const ref suffix = text_bytes(after) where [here -> W]
-    const ref kept = parts.binding.bytes
+    const ref kept = parts.fragment.bytes
     val size <- prefix.size + kept.byte_length + suffix.byte_length
     const ref bytes = make Bytes(size, 0) in R
     val at <- append_bytes(bytes, 0:ByteOffset, prefix)
@@ -255,6 +255,6 @@ export func format_protected(parts:const ProtectedLayout in R)
     at <- append_bytes(bytes, at, suffix)
     assert at == size
     return make ProtectedOutput in R {
-        revision <- parts.revision; output = bytes; finding = parts.binding.finding
+        revision <- parts.revision; output = bytes; finding = parts.fragment.finding
     }
 }
