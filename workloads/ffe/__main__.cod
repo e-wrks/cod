@@ -52,7 +52,7 @@ func check_call(tree:const ConcreteTree in N, bytes:const SourceBytes in N)
 }
 
 proc check_output(bytes:const SourceBytes in N) -> Int32 ∀[owner N] {
-    const ref expected = text_bytes("pair(7, # 界\n    7)\n") where [here -> W]
+    const ref expected = text_bytes("pair(7, # 界\n    7) # end\n") where [here -> W]
     assert same(bytes, expected)
     const ref errors = make StringBuilder()
     case parse_concrete(bytes, 42:RevisionId, errors) of {

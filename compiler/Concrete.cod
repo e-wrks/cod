@@ -156,7 +156,9 @@ func occurrence(cursor:Cursor in N, token:Lexeme in L)
         kind <- End:TokenKind
         past <- first
         while (past < token.first && source[past] != 10) { past <- past + 1:ByteLength }
-        if (past < token.first && source[past - 1:ByteLength] == 13) {
+        # Keep every trailing CR in the following gap, also at EOF.
+        # Appending LF must not expose another CR on the next read.
+        while (first < past && source[past - 1:ByteLength] == 13) {
             past <- past - 1:ByteLength
         }
     } else {

@@ -31,7 +31,7 @@ def round_trip(command, path, source, expected=None, result=None):
 
 def focused(command, probe, work):
     path = work / "input.cod"
-    original = "pair(  7   ,   # 界\r\n\t 7 ) \t\n\n".encode()
+    original = "pair(  7   ,   # 界\r\r\n\t 7 ) \t# end\r".encode()
     path.write_bytes(original)
     # No truncation. The CoD observer writes "next" after parsing and
     # checks both trees, their reconstructions and replacement revisions.
@@ -39,11 +39,14 @@ def focused(command, probe, work):
         subprocess.run([probe, path], stdout=output, check=True, env={})
     assert path.read_bytes() == b"next" + original[4:]
     path.write_bytes(original)
-    round_trip(command, path, original, "pair(7, # 界\n    7)\n".encode())
+    round_trip(command, path, original, "pair(7, # 界\n    7) # end\n".encode())
     assert path.read_bytes() == original
 
     for source, expected in [
         ("", ""),
+        ("call() # end\r", "call() # end\n"),
+        ("#end\r\r\n", "#end\n"),
+        ("# one\r# two\r\r\ncall()", "# one\r# two\ncall()\n"),
         ("  # first\r\n\t# last", "# first\n# last\n"),
         ('val s   <-  "#7"  # 界', 'val s <- "#7" # 界\n'),
         ('val s <- """a\r\n# 界"""', 'val s <- """a\r\n# 界"""\n'),
