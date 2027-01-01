@@ -13,6 +13,62 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Lend the builder to path construction
+
+[Discovery](Discovery.cod#L343-L362) owns the empty builder.
+[Path construction](Discovery.cod#L204-L222) can append a directory,
+the selected segment and a suffix. Passing the current buffer address
+would lose the target on growth. Passing a callee’s local builder
+would leave the caller’s path empty. See CoD v0.13.1
+[Building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/String.md#building-and-rendering)
+and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
+
+[Preparation](Values.cod#L710-L773) checks the local workspace against
+its creating activation. [The argument](Values.cod#L4436-L4445)
+passes its controller. A text or span append in the callee uses
+the writable allocating formal of that invocation. The [call](ValueEmission.cod#L244-L263)
+and [signature](ValueEmission.cod#L1336-L1357) agree on one pointer.
+The [creating activation](ValueEmission.cod#L1439-L1449) releases
+the current backing on either exit.
+
+The [file read](FileResponse.cod#L314-L334) supplies the exact
+rejection workspace to `analyze`. [Pass it](ReadEmission.cod#L167-L187)
+independently of the joined filename. This caller exposed two
+mistakes in private comparisons. Saving a product offset in the
+callback descriptor referenced a nonexistent slot. [Skip that
+component](GroupCalls.cod#L278-L305) while counting its position.
+A span append with only a borrowed builder also lacked its
+[helper](ValueEmission.cod#L1451-L1488). A borrower can need the
+operation without owing cleanup.
+
+At [b9622804](https://github.com/e-wrks/cod/tree/b962280454cd30b94685f49a7ae0369d4ba83974)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `3c7fe0db` and cod `884f34fc`.
+Each read 137 inputs including 24 pcl through EOF (2,511,302 and
+2,511,284 bytes), stopped at preparation with status 1 and wrote
+no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
+
+The [shortened reader](#supply-the-filename-array-to-discovery)
+saved 21 variants per entry and passed 1,671 executions each.
+A private niladic callback read the later role after moving the
+builder to the first position and changing the role to
+`LanguageCatalog`. A captured append, writes after the report
+receipt and three longer discovery bodies starting with the
+conditional snapshot withheld output.
+
+Twelve instrumented 32-bit modules passed 13,678 checks at packaged
+`-O0` and `-O2` combined. Five exercised the intact path algorithm
+and variations with an extra local builder, writes around the call
+or reordered arguments. From `src/字/__main__.cod`, `./../b`
+produced `src/b/__modu__.cod`. The same request at the root
+returned false. Seven others wrote to the actual message builder
+before the line table. Normal rejection reported both appends
+once. Acceptance and allocation failure emitted nothing. A partial
+UTF-8 span left only the prefix. Each growth moved storage and
+each allocation was refused in turn. No live allocation remained.
+The [next snapshot](Discovery.cod#L359-L362), source lookup and
+complete reporting path remain open.
+
 ### Link a resolution and return its route
 
 [Discovery](Discovery.cod#L345-L355) starts each resolution with
@@ -31,8 +87,8 @@ can differ from the one just linked.
 At [f13357fe](https://github.com/e-wrks/cod/commit/f13357fe01c2a853a1e82bb613bb726b1a224cf0),
 a wildcard on `answer.conflict` read the array count at offset zero
 and took the present arm on absence. A bare subscript could also
-reach the header without a presence check. For the [wildcard](Values.cod#L1708-L1724),
-[prepare the offset](Values.cod#L2209-L2220) before any header
+reach the header without a presence check. For the [wildcard](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/Values.cod#L1708-L1724),
+[prepare the offset](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/Values.cod#L2209-L2220) before any header
 read. [Indexing](checking/Scalars.cod#L957-L978) accepts a projected
 array only through a required link until the checked null path is
 supported. A bounds check alone cannot distinguish absence from
@@ -76,8 +132,8 @@ projection with the same product key and two inline words. A stored
 link does not qualify. [Field initialization](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/Values.cod#L3319-L3356)
 and [argument preparation](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/Values.cod#L4572-L4579) use the same
 copy operation. An inline projection gives the subobject offset.
-[Read both words](ValueEmission.cod#L673-L696) from the current
-source backing before the next input. The [store](ValueEmission.cod#L490-L518)
+[Read both words](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L673-L696) from the current
+source backing before the next input. The [store](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L490-L518)
 uses the destination controller. Its LLVM names must differ from
 the read’s names even though both have the same value ID.
 
@@ -122,7 +178,7 @@ call and allocator in the supplying activation. The [saved pair](https://github.
 carries the controller and offset. A [forwarded argument](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/Values.cod#L4446-L4465)
 continues to use its own formal.
 
-The [shared record positions](GroupCalls.cod#L319-L350) must be
+The [shared record positions](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/GroupCalls.cod#L319-L350) must be
 independent of that optional capture. At [e8165f31](https://github.com/e-wrks/cod/commit/e8165f3110f800e881f62203d2ec0ff31b82ccd8)
 a nested callback using a separate `Resolutions` in D read component
 13, where the outer callback stored the filename in W. The callee
@@ -259,7 +315,7 @@ read on the received input. [Invocation](https://github.com/e-wrks/cod/blob/1554
 passes the current offset once with its controller.
 [Ordinary analysis](FileResponse.cod#L290-L296) already requires
 matching document and lexical widths. It now records the document
-width [while preparing that call](FileResponse.cod#L356-L372)
+width [while preparing that call](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/FileResponse.cod#L356-L372)
 and restores the prior width before inspecting the result.
 
 At [f5901464](https://github.com/e-wrks/cod/tree/f5901464b5b19f7ee19223d4be11aebe110821e8)
@@ -485,7 +541,7 @@ The actual `parse_source` still needs the world root in that group.
 
 The [present file arm](Project.cod#L112-L123) notifies the source
 list before calling `analyze`. Presence alone cannot decide the
-result. The [ordinary call](FileResponse.cod#L314-L413) pairs each
+result. The [ordinary call](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/FileResponse.cod#L314-L413) pairs each
 checked input with its prepared parameter in order. The matched bytes
 and document share a controller but start at different offsets.
 `SourceRole` comes from the argument, even when the derived `Demand`
@@ -493,7 +549,7 @@ has different bits. The [rejection workspace](Preparation.cod#L256-L291)
 belongs to [compile](Command.cod#L124-L132). Passing the joined
 filename instead would change the text reported on false.
 
-[Emission](ReadEmission.cod#L129-L232) tests delivery first. Only a
+[Emission](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ReadEmission.cod#L129-L232) tests delivery first. Only a
 delivered answer joins the separate missing-file result. On false,
 [reporting](Build.cod#L204-L239) keeps the current message bytes live
 through the write, including a failed write. See CoD v0.13.1
@@ -517,7 +573,7 @@ error still reached the I/O handler.
 A separate 1,032 native checks at packaged `-O0` and `-O2` moved the
 backings and refused each allocation in turn. A payload injected at
 call entry reached stderr only on false, with no live blocks left.
-Writing through the forwarded builder in CoD remains open. Ordinary
+[Later CoD writes](#lend-the-builder-to-path-construction) exercise the same workspace. Ordinary
 analysis requires one edge for the managed inputs, including 32-bit
 lexical `Sources`. Projected run roots must match too. The intact
 [revision case](Project.cod#L82-L90), the complete module reader and
@@ -628,7 +684,7 @@ managed numeric offset for an unforwarded, uncaptured root.
 [Its preparation](https://github.com/e-wrks/cod/blob/a2db2785ab322792f4f75cbbbdd8d3b51cd94e6a/compiler/Values.cod#L4169-L4196) already matched the
 acquisition and located the field at the [acquired width](RegionStorage.cod#L143-L152).
 The binder names the local controller. Ordinary numeric operands
-cannot supply it. [Cleanup](ValueEmission.cod#L1430-L1437)
+cannot supply it. [Cleanup](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L1430-L1437)
 still releases the backing current at exit.
 
 Private 129-source observers `17eb4fb4` and `9e989f4c` used a
@@ -712,7 +768,7 @@ At [7a96b51a](https://github.com/e-wrks/cod/commit/7a96b51afbb3a2b1a3dba45465652
 [declaration, access and owner checks](checking/Locals.cod#L226-L261).
 For a local pointer, [preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L1652-L1730) finds
 the exact subject and binding. A term gains one optional link so
-[the arm](ValueEmission.cod#L321-L341) can use the formal's controller
+[the arm](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L321-L341) can use the formal's controller
 with the offset just loaded from the cursor. Both exits of
 `offset_of` must return the selected numeric brand. Both exits
 of the merge must return an entry.
@@ -955,9 +1011,9 @@ v0.13.1 [Symbol declarations and installations](https://github.com/e-wrks/cod-la
 At [85b7cf8f](https://github.com/e-wrks/cod/commit/85b7cf8f1e2eafc20284e7cc9875fe13f4637566)
 [preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L1758-L1774) uses the checked constructor
 writes and the declared field positions. The first statement installs
-the pair in [activation storage](ValueEmission.cod#L944-L952).
+the pair in [activation storage](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L944-L952).
 Each [dependent call](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2769-L2784) takes the invoking
-function’s storage separately from the parser view. A [write](ValueEmission.cod#L913-L928)
+function’s storage separately from the parser view. A [write](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L913-L928)
 replaces just the selected word. The caller retains its own pair
 across a nested installation. This covers synchronous calls with one
 plain provider and up to two Boolean fields.
@@ -1092,7 +1148,7 @@ name or field on a name. It still checks each call. Once the
 [callee effects](checking/Bodies.cod#L800-L839) are known,
 [preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2187-L2195) withholds this form if it
 needs an outward transfer. Otherwise the existing
-[call result](ValueEmission.cod#L267-L277) propagates failure.
+[call result](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L267-L277) propagates failure.
 
 The private 129-source observer `2e19eaf7` kept the
 [one-declaration comparison](#deliver-the-matched-request-to-the-callback)
@@ -1280,7 +1336,7 @@ At [959d40a2](https://github.com/e-wrks/cod/commit/959d40a2dce8c1e4abb6b7506cf4b
 procedure with the existing [single restoration](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2363-L2382).
 The destination is a field on a slot. The source is a slot or number.
 This leaves the installed and reporting paths unchanged. The
-[drain](ValueEmission.cod#L1388-L1402) tests registration and
+[drain](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L1388-L1402) tests registration and
 disarms before executing the write.
 
 The private 129-source observer kept the [shortened request and
@@ -1463,7 +1519,7 @@ reads the same fact. A [direct argument](https://github.com/e-wrks/cod/blob/a0ad
 must identify that exact acquisition. [Forwarding](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L4114-L4149)
 keeps using the intervening formal. The [declaration walk](RegionStorage.cod#L87-L164)
 computes the aligned start for both initialization and borrowing.
-The [call](ValueEmission.cod#L1104-L1115) gets the live controller
+The [call](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L1104-L1115) gets the live controller
 and offset. No backing address crosses the call.
 
 The 129-source observers `5d1d56ad` and `6d1048d0` each prepared
@@ -1511,10 +1567,10 @@ back on function preparation. The [supported activation](https://github.com/e-wr
 has one outer acquisition and a scalar result, optionally with
 lexical scratch, without a delayed group or handler.
 
-Start with an empty controller. [Acquire](ValueEmission.cod#L1075-L1088)
+Start with an empty controller. [Acquire](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L1075-L1088)
 at the declaration, including the header and fields at the selected
 width. On failure leave the controller empty and go to the ordinary
-failure path. Hold the result across [cleanup](ValueEmission.cod#L1400-L1414).
+failure path. Hold the result across [cleanup](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L1400-L1414).
 Release the current backing if present, then the lexical storage.
 A skipped acquisition needs no release.
 
@@ -1821,7 +1877,7 @@ terminal `<-:+` update. The [literal and addition](https://github.com/e-wrks/cod
 checks are shared with local counters. With only a UInt64 field and
 an integer literal, nothing can change the active session between
 selection and addition. [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L1349-L1386) uses
-the same field for the read and write. [Emission](ValueEmission.cod#L917-L936)
+the same field for the read and write. [Emission](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L917-L936)
 evaluates its receiver once, checks overflow and stores through
 the same controller and offset on success.
 
@@ -2960,9 +3016,9 @@ The result of the acquisition is unavailable on that path. For a
 [direct argument](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2165-L2223) from an earlier fixed call
 result, reuse the supplier's controller and offset representation.
 The single registration belongs to an ordinary function with no
-incoming group environment. [Reserve the slots](ValueEmission.cod#L1406-L1418)
-on entry, [fill them](ValueEmission.cod#L1108-L1116) before arming,
-and [test and disarm](ValueEmission.cod#L1345-L1356) before invoking
+incoming group environment. [Reserve the slots](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L1406-L1418)
+on entry, [fill them](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L1108-L1116) before arming,
+and [test and disarm](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L1345-L1356) before invoking
 the group. Mutable slots stay live. No general deferred exception
 handling or repeated registration follows from this case.
 
@@ -3164,9 +3220,9 @@ passed at both widths.
 
 The [continuation](../bundled/pcl/Choice.cod#L58-L81) can finish before
 it uses the earlier hints. A direct return from a procedure without
-scratch storage used to bypass registered work. [Hold the answer](ValueEmission.cod#L1395-L1410)
+scratch storage used to bypass registered work. [Hold the answer](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L1395-L1410)
 whenever the function has cleanup, including for an explicit void
-return. The [drain](ValueEmission.cod#L1316-L1356) tests registration
+return. The [drain](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L1316-L1356) tests registration
 on every exit. It disarms the group before any fallible work, so
 a failed report cannot repeat or deliver the saved success.
 See CoD v0.13.1 [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution).
@@ -3416,7 +3472,7 @@ longer invalid path before consuming a separator. If either lookahead
 test fails, it returns the incoming span. [Check the product key](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L779-L809)
 and use [the same slot distinction](checking/Calls.cod#L79-L85) in
 [preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L1156-L1173). A value initializer or a
-copied formal supplies both words to [delivery](ValueEmission.cod#L912-L944).
+copied formal supplies both words to [delivery](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L912-L944).
 A product loan supplies an offset instead.
 
 At [5b531884](https://github.com/e-wrks/cod/commit/5b531884f072c8b133a1cf663514307a21c2fcc0)
@@ -3717,7 +3773,7 @@ against the declared key, access and local role. A call with a
 [presence binding](checking/Sequence.cod#L1084-L1097) uses the same
 [actual input](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Scalars.cod#L971-L992) as an expression
 match. The [checked subject](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L1511-L1520) identifies
-the controller for [binding the returned offset](ValueEmission.cod#L802-L816).
+the controller for [binding the returned offset](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L802-L816).
 A failed call reaches neither arm.
 
 At [5c2fa4da](https://github.com/e-wrks/cod/commit/5c2fa4dabd6e38597f81f581f605604b361ca20c)
@@ -3754,9 +3810,9 @@ See CoD v0.13.1 [normal tails in a void context](https://github.com/e-wrks/cod-l
 
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2262-L2276) admits void procedures with
 lexical storage, retaining the exclusions for handlers and deferred
-work in that combination. With a [held void result](ValueEmission.cod#L1403-L1410),
+work in that combination. With a [held void result](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L1403-L1410),
 initialize the answer to ordinary success. An explicit return still
-saves its result. [The drain](ValueEmission.cod#L1318-L1365) selects
+saves its result. [The drain](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L1318-L1365) selects
 failure independently of that initial answer and releases acquired
 storage once. Builder storage has the earlier restrictions.
 
@@ -3832,8 +3888,8 @@ on a stored nullable link. The field must refer to the requested product
 and permit the binding’s access. Check the owner against the binding’s
 role before introducing the [present arm’s slot](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Scalars.cod#L1086).
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L1060) keeps the receiver’s controller and the
-loaded offset. [The branch](ValueEmission.cod#L276-L309) tests that
-whole offset once and [binds it](ValueEmission.cod#L782) only on the
+loaded offset. [The branch](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L276-L309) tests that
+whole offset once and [binds it](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L782) only on the
 present path. See CoD v0.13.1 [matching and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#matching-and-control).
 
 At [16a2077d](https://github.com/e-wrks/cod/commit/16a2077d31f6b10b900543b67068922f16601858)
@@ -4120,8 +4176,8 @@ the same product with the supported word layout. A loan alone
 does not supply a copy. See CoD v0.13.1
 [Payload transfer and place selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#payload-transfer-and-place-selection).
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L878) keeps the construction on its arm.
-The [pair builder](ValueEmission.cod#L946) used for returns now
-also supplies a [branch result](ValueEmission.cod#L319). It evaluates
+The [pair builder](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L946) used for returns now
+also supplies a [branch result](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L319). It evaluates
 fields in written order and puts each word in its declared position.
 Only the selected arm can reach the join with a normal result.
 
@@ -4207,7 +4263,7 @@ the [inline initializer](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d4
 operand. Require the field's product key and two-word layout. A
 managed link to the same product cannot supply those bits. The
 [field value](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2710) is evaluated at its written position,
-after the slot reservation. The [store](ValueEmission.cod#L462)
+after the slot reservation. The [store](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L462)
 uses the current backing after successful delivery. An explicit
 nested make still uses its own field writes. See CoD v0.13.1
 [Payload transfer and place selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#payload-transfer-and-place-selection).
@@ -4252,7 +4308,7 @@ At [21152b57](https://github.com/e-wrks/cod/commit/21152b572dfb7eecc1fe563095382
 For an [ordinary call](checking/Sequence.cod#L358), check its required
 result against the field's product and access. The grant established
 through `draft` must agree with the field owner. Explicit placement
-still checks the written destination. The [store](ValueEmission.cod#L462)
+still checks the written destination. The [store](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L462)
 uses the selected offset under the current base after normal delivery.
 See CoD v0.13.1 [Payload transfer and place selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#payload-transfer-and-place-selection).
 
@@ -4595,7 +4651,7 @@ The [conditional](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8
 another choice or a saved pair as well as a call. Require a copy source
 on each arm, the same product key and the supported two-word layout.
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L759) checks both immediate results.
-[Emission](ValueEmission.cod#L319) takes the whole pair from the selected
+[Emission](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L319) takes the whole pair from the selected
 normal predecessor. Two loans to the same product would not establish
 a copy. See [Bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#bits-payloads).
 
@@ -4676,7 +4732,7 @@ At [a90446ff](https://github.com/e-wrks/cod/tree/a90446ff054686acb5c3b082e553444
 each delivered element returns the style for the next one. The
 [marker length](Parser.cod#L2246) uses the selected accessor on the
 matched span. Saving only its offset would leave the receiver without
-a controller. [Bind both](ValueEmission.cod#L806) in the present arm
+a controller. [Bind both](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L806) in the present arm
 when the checked loan supplies an owner. The later receipt match
 uses its own saved target for the whole span write, even across
 growth. See [payload transfer and place selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#payload-transfer-and-place-selection).
@@ -4792,7 +4848,7 @@ prevents delivery. See CoD v0.13.1 [owner-qualified construction](https://github
 The [nested match](Parser.cod#L2446) can finish a Boolean function.
 The next [pattern boundary](Parser.cod#L2483) uses a wildcard on
 `prior.body`. [Check both terminal arms](checking/Sequence.cod#L578)
-and [retain their returns](ValueEmission.cod#L818) even without a
+and [retain their returns](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L818) even without a
 binding. Dropping that fact reached an assertion during emission.
 See [matching and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#matching-and-control).
 
@@ -4951,7 +5007,7 @@ at the outermost active root, including earlier siblings. No scope on
 the path may introduce a handler or installation. [Gather and distribute](checking/Bodies.cod#L518)
 the installed record and rejection destination, requiring agreement
 on each. A missing name at a comma returns before acquiring lookahead.
-A written name can [save the pair](ValueEmission.cod#L899) across
+A written name can [save the pair](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L899) across
 [lexical storage release](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2071). A failure or rejection
 delivers no name.
 
@@ -4988,7 +5044,7 @@ to `type_argument` separately. Deeper applications can still return
 through the existing recursive `type_arguments` call. Each invocation
 keeps its own supplier. The [assignment](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L385)
 to `args.clause` uses the checked N grant for the [new record](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L1246).
-[Publish the offset](ValueEmission.cod#L462) only after the writes,
+[Publish the offset](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L462) only after the writes,
 using the current backing. A repeated `where` rejects before publication.
 See CoD v0.13.1 [call clauses](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#a-call-clause-or-an-indexed-read),
 [direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
@@ -5181,8 +5237,8 @@ own receiver methods in the visible rows. The diagnostic stays
 writable in the session despite the fixed binding. See CoD v0.13.1
 [binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
 
-[Save the pair](ValueEmission.cod#L899) before the
-[drain](ValueEmission.cod#L1297). A successful report resumes the
+[Save the pair](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L899) before the
+[drain](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L1297). A successful report resumes the
 pending return or rejection. A failed reserve retains prior findings
 and delivers neither. Each activation still has one registration.
 Attached clauses and catchable failures during cleanup remain open.
@@ -5225,7 +5281,7 @@ and [deferred registration and execution](https://github.com/e-wrks/cod-lang/blo
 
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2009) admits one guarded report with
 entry slots and calls that cannot transfer outward. The
-[drain](ValueEmission.cod#L1292) disarms the registration and
+[drain](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L1292) disarms the registration and
 saves and clears the pending departure marker. It restores the
 marker only after successful reporting. A failed reservation keeps
 earlier effects and bypasses the handler. Attached clauses and a
@@ -5301,7 +5357,7 @@ with both link widths.
 The [checker](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Scalars.cod#L1724) requires a writable copy
 and a writable declared field for the component update. For the whole
 pair it checks the nominal product. The [prepared component](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L700)
-uses its declaration position. The [store](ValueEmission.cod#L868)
+uses its declaration position. The [store](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L868)
 waits for the new value before preserving the other word and writing
 the updated pair. See CoD v0.13.1 [payload transfer and place selection](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#payload-transfer-and-place-selection).
 
@@ -5337,7 +5393,7 @@ See CoD v0.13.1 [units and nominal scalar domains](https://github.com/e-wrks/cod
 
 The [checked body](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Sequence.cod#L1569) retains the result
 owner supplied by its caller. The [placement](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L369)
-requires that grant and a placed result. The [function entry](ValueEmission.cod#L1339)
+requires that grant and a placed result. The [function entry](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L1339)
 names the incoming controller once using the routine's own declaration
 site. Each reached make reserves in that document. The present arm
 keeps the offset selected by matching last. Its write to previous.next
@@ -5372,7 +5428,7 @@ ends just after the close even with trivia between 界 and the close.
 
 The [store](checking/Initialization.cod#L79) and
 [argument](checking/Scalars.cod#L486) check the selected product.
-For a plain pair of word fields the [copy](ValueEmission.cod#L475)
+For a plain pair of word fields the [copy](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L475)
 uses both declaration positions. The [projected argument](Values.cod)
 reads both words when that argument runs. Neither use retains an
 address into the document. The [placement](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/checking/Entries.cod#L599)
@@ -5450,7 +5506,7 @@ evaluating its mode field.
 A make inside a call uses the [ordinary product walk](Entry.cod#L115).
 The [positional check](checking/Sequence.cod#L100) records the selected
 grant and ordered initializers at that operand. The [argument](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L3069)
-uses the existing [reservation and stores](ValueEmission.cod#L498).
+uses the existing [reservation and stores](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L498).
 Only then does [append](Grouping.cod#L23) receive the controller
 and new offset. For `make Link[T,ref U]`, a failed reservation for
 the second Argument leaves the saved mode and Name for U allocated.
@@ -5493,7 +5549,7 @@ squares use the same Reader and immutable ArgumentSite. The
 invoke outside from inside another full group. [Checking](checking/Bodies.cod#L607)
 follows each site with the current installation. The [environment](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2937)
 carries the enum value and the pointer for the [selected niladic
-formal](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/GroupCalls.cod#L149) at separate positions. The [callee](ValueEmission.cod#L1114)
+formal](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/GroupCalls.cod#L149) at separate positions. The [callee](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L1114)
 uses that pointer for the reached invocation. A closing bracket
 skips outside in both tests. Under InParentheses, a right parenthesis
 instead stays current. [missing_site](grammar/reader/Reader.cod#L79)
@@ -6319,7 +6375,7 @@ rejects at x. No span reaches the caller.
 [Checking](checking/Scalars.cod#L900) requires two calls returning
 the same nominal bits product in the supported word layout.
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L590) checks both result forms. The
-[existing branch](ValueEmission.cod#L253) runs only the selected
+[existing branch](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L253) runs only the selected
 call and joins the complete immediate result after normal delivery.
 This keeps both bounds through the later call to expect. See CoD
 v0.12.2 [Bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.12.2/spec/Storage.md#bits-payloads)
@@ -6396,7 +6452,7 @@ before calling [custom_failure](../bundled/pcl/WorkingDiagnostics.cod#L291),
 starting at byte 3 the message recommends `42:UInt8` and the
 registered unexpected bytes cover [3,7).
 
-The [copy](ValueEmission.cod#L564) uses a separate empty destination
+The [copy](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L564) uses a separate empty destination
 and the existing counted append, including for zero bytes. This
 allows later writes without changing the borrowed immutable input.
 Both buffers stay live until the call drains. The current bound is
@@ -7467,7 +7523,7 @@ An explicit return keeps its own destination. See
 
 [Entry](Entry.cod#L585) retains the destination, marker and right operand
 from the bare transfer or the earlier explicit discard. Both use the
-[same registration](#register-the-cut-restoration). The [cleanup](ValueEmission.cod#L1079)
+[same registration](#register-the-cut-restoration). The [cleanup](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L1079)
 reads the live slot and resolves the session against its current backing.
 A delayed group with attached handlers stays pending. Ignoring a
 `finally` that writes 12 would leave the restored count in place.
