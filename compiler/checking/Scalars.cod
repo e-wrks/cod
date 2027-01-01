@@ -254,7 +254,7 @@ func select_binary(call:Application in N, methods:const FreeMethods in N,
     left:const CheckedValue in N, right:const CheckedValue in N) -> CallCheck ∀[owner N] {
     computed(call.inputs, left)
     computed(call.inputs, right)
-    return free_call(call, methods)
+    return free_call(call, methods, null in N)
 }
 
 # Only a complete search with no applicable definition can reach the
@@ -866,7 +866,7 @@ func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse 
         read.call = call
         return read
     }
-    if (select_call(call) != (Accepted:CallCheck)) return null in N
+    if (select_call(call, null in N) != (Accepted:CallCheck)) return null in N
     if (use.facility == (TextSize:Facility)) {
         const ref size = record(ctx, expr, TextLength:ValueAction, make UInt64Type in N {})
         size.call = call

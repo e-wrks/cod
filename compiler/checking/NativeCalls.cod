@@ -48,7 +48,7 @@ export func acquire(entry:const ReachedText in N, caller:const Application in N,
         }
     }
     case value.arguments of { null -> {}; _ -> { return OutsideSubset:CallCheck } }
-    val selected <- select_call(call)
+    val selected <- select_call(call, null in N)
     if (selected != (Accepted:CallCheck)) return selected
     if (!covered(caller, call)) return UnhandledDeparture:CallCheck
     if (!provides_handle(call, target)) return HandleMismatch:CallCheck
