@@ -1,7 +1,7 @@
-"""Locate a missing initializer inside the block that actually owns it."""
+"""Locate unfinished statements inside the block that owns them."""
 default {}
 
-using "bytes" { ByteOffset, ByteLength, (+), (-) }
+using "bytes" { ByteOffset, ByteLength, byte_distance, (+), (-) }
 using "cod/operators" (==)
 using "string/Builder.cod" StringBuilder
 using "pcl" { SourceBytes, Expectation, UnexpectedKind, Diagnostic }
@@ -12,14 +12,14 @@ using "compiler/Concrete.cod" {
 }
 using "compiler/Syntax.cod" {
     Unit, Routine, Block, BlockForm, Statement, StatementKind, Expression, ExpressionKind,
-    CallbackLiteral,
+    CallbackLiteral, Transfer,
 }
 using "compiler/Spelling.cod" { text_bytes, named, same, matches }
 using "./Lexical.cod" expect
 using "ffe/Format.cod" { ProtectedResult { ProtectedOutput, ProtectedWidth }, format_protected }
 
 enum Example:UInt8 {
-    First, Middle, Last, AtClose, Full, Separated, Nested, FinalValue, BeforeValue,
+    First, Middle, Last, AtClose, Full, Separated, Nested, FinalValue, BeforeValue, Several,
 }
 
 func delimiter(written:const Lexical in N, at:ByteOffset) -> void ∀[const owner N] {
@@ -237,12 +237,88 @@ func scope(block:const Block in N, written:const Lexical in N, bytes:const Sourc
     }
 }
 
+# Walk the committed list in order. Two empty sources have different
+# markers. The good binding between the transfer and initializer stays whole.
+func member(ptr cursor:const Statement in N, written:const Lexical in N,
+    bytes:const SourceBytes in N, first:ByteOffset, semi:ByteOffset, kind:StatementKind,
+    child:ExpressionKind)
+    -> ptr const Statement in N ∀[const owner N] {
+    case cursor of {
+        null -> { assert false; return null in N }
+        ref item:const Statement in N -> {
+            assert item.kind == kind && item.first == first && item.past == semi + 1:ByteLength
+            delimiter(written, semi)
+            assert named(bytes, semi, item.past, ";")
+            case item.value of {
+                null -> { assert false }
+                ref value:const Expression in N -> {
+                    assert value.kind == child && value.past == semi
+                    if (child == (Integer:ExpressionKind)) {
+                        assert named(bytes, value.first, value.past, "7")
+                        assert named(bytes, first, item.past, "val    good  <-  7;")
+                    } else { assert value.first == semi }
+                }
+            }
+            if (child == (MissingSource:ExpressionKind)) {
+                case item.transfer of {
+                    null -> { assert false }
+                    ref write:const Transfer in N -> {
+                        const ref marker = write.marker
+                        expect(written, Token:PieceRole, Symbolic:TokenKind,
+                            marker.first, marker.past)
+                        assert marker.past == semi - 1:ByteLength
+                        assert write.destination.first == first
+                        assert write.destination.past == marker.first - 1:ByteLength
+                        if (kind == (ReferenceAssignment:StatementKind)) {
+                            assert named(bytes, marker.first, marker.past, "=")
+                        } else { assert named(bytes, marker.first, marker.past, "<-:+") }
+                    }
+                }
+            }
+            return item.next
+        }
+    }
+}
+
+func several(block:const Block in N, written:const Lexical in N, bytes:const SourceBytes in N,
+    assignment:ByteOffset) -> void ∀[const owner N] {
+    val close <- bytes.size - 1:ByteLength
+    braces(block, written, bytes, 9:ByteOffset, close, close)
+    val first <- assignment - 8:ByteLength
+    val indent <- byte_distance(10:ByteOffset, first)
+    gap(written, 10:ByteOffset, first, false)
+    ptr cursor:const Statement in N = member(block.body, written, bytes, first, assignment,
+        ReferenceAssignment:StatementKind, MissingSource:ExpressionKind)
+
+    # One space, "# }", then one whitespace piece up to the next destination.
+    val transfer <- assignment + 5:ByteLength + indent
+    gap(written, assignment + 1:ByteLength, transfer, true)
+    val semi <- transfer + 22:ByteLength
+    cursor = member(cursor, written, bytes, transfer, semi,
+        ValueTransfer:StatementKind, MissingSource:ExpressionKind)
+    val good <- semi + 1:ByteLength + indent
+    gap(written, semi + 1:ByteLength, good, false)
+    cursor = member(cursor, written, bytes, good, good + 18:ByteLength,
+        ValueBinding:StatementKind, Integer:ExpressionKind)
+    val last <- good + 19:ByteLength + indent
+    gap(written, good + 19:ByteLength, last, false)
+    case cursor of {
+        null -> { assert false }
+        ref item:const Statement in N -> {
+            assert item.first == last
+            missing(item, written, bytes, last + 9:ByteLength)
+            last_item(block, last)
+            gap(written, item.past, close, false)
+        }
+    }
+}
+
 proc sample(text:const String in T, example:Example, comments:bool, offset:ByteOffset)
     -> void ∀[const owner T] {
     const ref bytes = text_bytes(text) where [here -> W]
     const ref errors = make StringBuilder()
     const ref read = read_concrete(bytes, 90:RevisionId, errors)
-    # These controls lack a safe join, a direct binding or a clean successor.
+    # None of these controls has one eligible finding with two verified joins.
     case protected_statement(read) of { null -> {}; _ -> { assert false } }
     const ref message = make String(errors)
     const ref rendered = text_bytes(message) where [here -> W]
@@ -265,6 +341,7 @@ proc sample(text:const String in T, example:Example, comments:bool, offset:ByteO
                         ref block:const Block in here -> {
                             assert block.past == routine.past && routine.past == bytes.size
                             case example of {
+                                Several -> { several(block, written, copy, offset) }
                                 First -> { position(block, written, copy, example, comments, offset) }
                                 Middle -> { position(block, written, copy, example, comments, offset) }
                                 Last -> { position(block, written, copy, example, comments, offset) }
@@ -551,7 +628,26 @@ proc closing(head:const String in T, open:ByteOffset, sole:bool, spaces:UInt64)
     compare_layout(source, result, original, span, open, edge, next_edge)
 }
 
+proc group_findings(ending:const String in T, semi:ByteOffset) -> void ∀[const owner T] {
+    const ref source = make StringBuilder()
+    source.append("proc f() {")
+    source.append(ending)
+    source.append("  count = ; # }")
+    source.append(ending)
+    source.append("  items[名].value <-:+ ;")
+    source.append(ending)
+    source.append("  val    good  <-  7;")
+    source.append(ending)
+    source.append("  val x <- ;")
+    source.append(ending)
+    source.append("}")
+    const ref text = make String(source)
+    sample(text, Several:Example, true, semi)
+}
+
 export proc check_blocks() -> void {
+    group_findings("\n", 21:ByteOffset)
+    group_findings("\r\n", 22:ByteOffset)
     closing("proc   f( )  {", 13:ByteOffset, false, 0)
     closing("proc   f( )  {", 13:ByteOffset, false, 99)
     closing("proc   f( )  {", 13:ByteOffset, false, 100)
