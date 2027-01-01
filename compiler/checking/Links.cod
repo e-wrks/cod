@@ -3,8 +3,8 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" ByteSpan
-using "./../Spelling.cod" named
-using "./../Syntax.cod" { Expression, ExpressionKind, Statement, Member, FieldMode }
+using "./../Spelling.cod" { named, same_word, copy_span }
+using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Statement, Member, FieldMode }
 using "./../Formation.cod" { links_to, same_key, DefinitionKey, ProductSlot, ProductField, PresenceBinding, LocalUse }
 using "./../formation" MethodType { RequiredProduct, NullableProduct, ProductType }
 using "./Calls.cod" { ProductReceipt, ProductMatch, Projection, Computation, ValueSlot, ValueAction, Application, ResultOwner, formal, CallInput, CheckedValue, selected_result }
@@ -102,6 +102,7 @@ export func selected_link(facts:const Computation in N, env:const Environment in
 func declare_slot(ctx:Context in N, slot:const ProductSlot in N, name:ByteSpan) -> ref const MethodType in N ∀[owner N] {
     const ref pointer = make NullableProduct in N {
         product = slot.target; role = slot.owner_name; readonly <- slot.readonly
+        label = copy_span(ctx.source, slot.owner_name.first, slot.owner_name.past) where [N -> S]
     }
     local_slot(ctx.facts, name, pointer, null in N, true)
     return pointer
@@ -217,6 +218,20 @@ export func receive_product(ctx:Context in N, env:Environment in N, check:Checki
                     case ty of {
                         NullableProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
                             if (!same_key(key, slot.target) || (readonly && !slot.readonly)) return null in N
+                            case call.destination of {
+                                null -> {}
+                                ref dest:const ResultOwner in N -> {
+                                    const ref written = dest.written.value
+                                    if (!same_word(ctx.source, written.first, written.past, slot.owner_name.first, slot.owner_name.past)) return null in N
+                                    case slot.declaration.binding of {
+                                        null -> { return null in N }
+                                        ref name:const ByteSpan in N -> { declare_slot(ctx, slot, name):void }
+                                    }
+                                    return make ProductReceipt in N {
+                                        lexical = null; slot = slot; call = call; owner_input = dest.allocator; prior = env.link
+                                    }
+                                }
+                            }
                             case result_input(call, role) of {
                                 null -> { return null in N }
                                 ref input:const CallInput in N -> {
@@ -245,17 +260,22 @@ export func return_absence(ctx:Context in N, env:Environment in N, expr:const Ex
     if (expr.kind != (PlacedNull:ExpressionKind)) return false
     case ctx.result of {
         NullableProduct { const ref role = role } -> {
-            case result_input(env.caller, role) of {
+            case expr.placement of {
                 null -> { return false }
-                ref arg:const CallInput in N -> {
-                    case expr.placement of {
-                        null -> { return false }
-                        ref site:const ByteSpan in N -> {
-                            if (!matches_owner(ctx.source, arg, site)) return false
-                            record(ctx, expr, NullLink:ValueAction, ctx.result):void
-                            return true
+                ref site:const ByteSpan in N -> {
+                    case env.caller.destination of {
+                        null -> {
+                            case result_input(env.caller, role) of {
+                                null -> { return false }
+                                ref arg:const CallInput in N -> { if (!matches_owner(ctx.source, arg, site)) return false }
+                            }
+                        }
+                        ref dest:const ResultOwner in N -> {
+                            if (!same_word(ctx.source, site.first, site.past, dest.binder.first, dest.binder.past)) return false
                         }
                     }
+                    record(ctx, expr, NullLink:ValueAction, ctx.result):void
+                    return true
                 }
             }
         }
@@ -263,10 +283,15 @@ export func return_absence(ctx:Context in N, env:Environment in N, expr:const Ex
     }
 }
 
-# A field already identifies an input here. For a call receipt,
-# follow the input selected by the producer back into this activation.
+# A field or explicit placement already has the local input.
+# Otherwise follow the producer's formal back into this activation.
 export func local_owner(link:const ProductReceipt in N) -> ptr const CallInput in N ∀[const owner N] {
-    case link.call of { null -> { return link.owner_input }; _ -> {} }
+    case link.call of {
+        null -> { return link.owner_input }
+        ref call:const Application in N -> {
+            case call.destination of { null -> {}; _ -> { return link.owner_input } }
+        }
+    }
     case link.owner_input of {
         null -> { return null in N }
         ref arg:const CallInput in N -> { return arg.forwarded }
@@ -419,6 +444,6 @@ export func rebind(ctx:Context in N, check:Checking in N, env:Environment in N, 
     }
     return case field_link(ctx, check, env, link.slot, expr) of {
         null -> false
-        ref source:const CallInput in N -> source is local_owner(link)
+        ref source:const CallInput in N -> shares_owner(ctx, local_owner(link), source)
     }
 }

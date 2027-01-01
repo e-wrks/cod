@@ -50,7 +50,7 @@ export data MethodType =
   | ParameterLoan { const ref parameter:const ByteSpan, const ref role:const ByteSpan,
         const ref type_label:const SourceBytes, const ref owner_label:const SourceBytes }
   | RequiredProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan, const ref label:const SourceBytes, readonly:bool }
-  | NullableProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan, readonly:bool }
+  | NullableProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan, const ref label:const SourceBytes, readonly:bool }
   | CheckedType { const ref exception:const DefinitionKey }
   | UnsupportedType {}
 
@@ -206,8 +206,9 @@ export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀
                 role = make ByteSpan in W { first <- site.first; past <- site.past }
             }
         }
-        NullableProduct { const ref key = product, const ref site = role, val readonly <-, } -> {
+        NullableProduct { const ref key = product, const ref site = role, const ref name = label, val readonly <-, } -> {
             return make NullableProduct in W {
+                label = copy_bytes(name) where [W -> S]
                 product = copy_identity(key) where [W -> W]; readonly <- readonly
                 role = make ByteSpan in W { first <- site.first; past <- site.past }
             }
@@ -557,7 +558,10 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
                     if (nullable) {
                         case target of {
                             ProductType { const ref key = product } -> {
-                                const ref link = make NullableProduct in W { product = key; role = binder; readonly <- readonly }
+                                const ref link = make NullableProduct in W {
+                                    product = key; role = binder; readonly <- readonly
+                                    label = copy_span(source, role.name.first, role.name.past) where [W -> S]
+                                }
                                 input(header, label, link, readonly, allocates, binder)
                                 return true
                             }
@@ -580,6 +584,7 @@ func used_owner(header:const MethodHeader in W, binder:ByteSpan) -> bool ∀[con
             return ty_site.first == binder.first || site.first == binder.first
         }
         RequiredProduct { const ref name = role } -> { if (name.first == binder.first) return true }
+        NullableProduct { const ref name = role } -> { if (name.first == binder.first) return true }
         ArrayReference { const ref name = role } -> { if (name.first == binder.first) return true }
         ArrayPointer { const ref name = role } -> { if (name.first == binder.first) return true }
         _ -> {}
@@ -610,12 +615,6 @@ func used_owner(header:const MethodHeader in W, binder:ByteSpan) -> bool ∀[con
                     ref site:const ByteSpan in W -> {
                         if (site.first == binder.first) {
                             if (!slot.requires_allocation || !slot.readonly) return true
-                            # A returned target can qualify this owner even
-                            # when every input target in it is readonly.
-                            case header.result of {
-                                NullableProduct { const ref name = role } -> { if (name.first == binder.first) return true }
-                                _ -> {}
-                            }
                         }
                     }
                 }
@@ -666,7 +665,10 @@ func reference_result(mode:ByteSpan, routine:const Routine in N, source:const So
                                 }
                             }
                             if (!named(source, mode.first, mode.past, "ptr")) return null in W
-                            return make NullableProduct in W { product = key; role = copy_role(binder.name) where [W -> W]; readonly <- readonly }
+                            return make NullableProduct in W {
+                                product = key; role = copy_role(binder.name) where [W -> W]; readonly <- readonly
+                                label = copy_span(source, binder.name.first, binder.name.past) where [W -> S]
+                            }
                         }
                         ArrayType { const ref vector = shape } -> {
                             if (!readonly || binder.kind != (Owner:BinderKind)) return null in W

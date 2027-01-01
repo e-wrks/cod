@@ -13,6 +13,45 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Share a written arm separator
+
+In `case x of { A -> a; B -> b } ;` the [first arm’s terminator](Syntax.cod#L143)
+and the next prefix point to the same [18,19) span. With `;;` the prefix
+points to [19,20). With `; x; B` the misplaced statement interrupts
+the pair and B has no prefix. A separate 76-source seed client confirmed
+these results through the original parser.
+
+At [f4ddcab6](https://github.com/e-wrks/cod/tree/f4ddcab611d0181eadabdc3e9658a0d5988f7508)
+both calls to [arm_separator](Parser.cod#L2474) use the document
+grant. [Check the written placement](checking/Entries.cod#L583)
+against the selected result’s binder and [receive the offset](checking/Links.cod#L218)
+under the caller’s owner. Absence returns zero. For a written separator,
+`take` advances first. A failed reservation keeps that advance and
+prevents delivery. See CoD v0.13.1 [owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#owner-qualified-construction).
+
+The [nested match](Parser.cod#L2446) can finish a Boolean function.
+The next [pattern boundary](Parser.cod#L2483) uses a wildcard on
+`prior.body`. [Check both terminal arms](checking/Sequence.cod#L578)
+and [retain their returns](ValueEmission.cod#L818) even without a
+binding. Dropping that fact reached an assertion during emission.
+See [matching and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#matching-and-control).
+
+A private 128-source observer kept [case_item](Parser.cod#L2744)
+and both ends of [read_arm](Parser.cod#L2596). With a name, a token
+and a free expression in between, 16,384 checks included renaming
+the callee role, exchanging list and draft, and changing only the
+misplacement test. Another 13,984 restored pattern names, signed
+digits and parentheses, with and without integer annotation handling.
+These kept a required arrow and a direct expression. Packaged
+`-O0` and `-O2` covered both matching owner widths, moving storage
+and each failed reservation. The full arm still stopped at 203 on
+the receiver annotation. Intact collect stopped at 184.
+
+The [verified seed](../translator/README.md#share-launch-state-on-each-thread)
+built cfe `8945824c` and cod `40ffb307` at packaged `-O2`. They read
+137 sources each including 24 pcl through EOF, 2,298,265 and
+2,298,247 bytes respectively. Both stopped at preparation with status 1.
+
 ### Share completed function checks
 
 The 128-source [bounded reader](#follow-the-grant-of-a-local-record)
