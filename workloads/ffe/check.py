@@ -210,6 +210,36 @@ def generics(command, path):
         prefix = prefix.replace("func ", "func a")
         check(prefix + " " + marker + "[T] { return x }", prefix + "\n    ∀[T] { return x }")
 
+    # A result mode precedes the type. A view binder follows it.
+    check("func pick(x:T)->view Box[T] forall[T,view A] {return a - b}",
+          "func pick(x:T) -> view Box[T] ∀[T, view A] { return a - b }")
+    check("func pick(x:E)->view E forall[E] of{(x)=>x}",
+          "func pick(x:E) -> view E ∀[E] of { (x) => x }")
+    take = (
+        "proc take(input:const T in O, ref i:I, past:I) -> view E\n"
+        "    ∀[E, I, T <: IndexedInput[E, I], const owner O] {\n"
+        "    if (i == input.size) {\n"
+        "        expected(input.byte_offset(input.size))\n"
+        "        behave Parsing::@reject()\n"
+        "    }\n"
+        "    view element := input[i]\n"
+        "    i <- past\n"
+        "    return element\n"
+        "}"
+    )
+    check(take.replace(" -> view E", "->view  E").replace("input[i]", "input[ i ]"), take)
+    body = b'expected label "bodyless declaration or generic routine"'
+    for source, finding in [
+        ("func pick(x:E) -> view E { return x }", body),
+        ("proc pick(x:E) -> view E { return x }", body),
+        ("func pick(x:E) -> view E of { (x) => x }", body),
+        ("const func Box.pick() -> view E", b'expected "{"'),
+        ("const func Box.pick() -> view ;", b'expected label "identifier"'),
+    ]:
+        path.write_text(source)
+        result = invoke(command, path)
+        assert result.returncode == 1 and not result.stdout and finding in result.stderr, result
+
     check("func f(x:T)->T # intro\nforall # gap\n[T] {return x}",
           "func f(x:T) -> T # intro\n    ∀ # gap\n[T] { return x }")
     check("export knowhow H[T] { func do_it(a:const T in N) -> bool forall[const owner N] }",
