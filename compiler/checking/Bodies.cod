@@ -3,7 +3,7 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
-using "./../Syntax.cod" { Expression, Statement, Routine }
+using "./../Syntax.cod" { Expression, ExpressionKind, Statement, Routine }
 using "./Definitions.cod" { declared_body, member_body, selected_file, Active, entered }
 using "./Sequence.cod" { actions, group_actions }
 using "./Views.cod" checked_installation
@@ -294,10 +294,36 @@ func same_roles(left:const ViewRole in N, right:const ViewRole in N) -> bool ∀
     }
 }
 
-# The same selected declaration can have several independent roles.
+# A nested required_expression supplies its own literal with static backing.
+# A copied span in exception_cause can come from either a slot or a call.
+func independent_input(call:const Application in N, formal:const FormalInput in N,
+    form:InputForm) -> bool ∀[const owner N] {
+    case selected_result(call) of {
+        null -> { return false }
+        ref result:const MethodType in N -> {
+            case result of { RequiredProduct -> {}; _ -> { return false } }
+        }
+    }
+    ptr cursor:const CallInput in N = call.inputs.first
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref arg:const CallInput in N -> {
+                if (arg.formal is formal) {
+                    if (arg.form != form) return false
+                    return form == (BitsInput:InputForm) || arg.expression.kind == (Text:ExpressionKind)
+                }
+                cursor = arg.next
+            }
+        }
+    }
+    return false
+}
+
 # Compare the formal sites in that declaration. Each invocation still
 # passes its own actuals, including both writable tokens in name_run.
-func same_input(left:const FormalInput in N, right:const FormalInput in N)
+func same_input(left:const FormalInput in N, right:const FormalInput in N,
+    parent:const Application in N, call:const Application in N)
     -> bool ∀[const owner N] {
     if (left.readonly != right.readonly || left.requires_allocation != right.requires_allocation) return false
     case left.binder of {
@@ -311,6 +337,15 @@ func same_input(left:const FormalInput in N, right:const FormalInput in N)
                         _ -> false
                     }
                 }
+                ProductType { const ref a = product } -> {
+                    case right.target of {
+                        ProductType { const ref b = product } -> {
+                            return same_key(a, b) && independent_input(parent, left, BitsInput:InputForm) &&
+                                independent_input(call, right, BitsInput:InputForm)
+                        }
+                        _ -> { return false }
+                    }
+                }
                 _ -> { return same_scalar(left.target, right.target) }
             }
         }
@@ -322,6 +357,11 @@ func same_input(left:const FormalInput in N, right:const FormalInput in N)
         }
     }
     case left.target of {
+        StringType -> {
+            case right.target of { StringType -> {}; _ -> { return false } }
+            return left.readonly && !left.requires_allocation && independent_input(parent, left, ImageText:InputForm) &&
+                independent_input(call, right, ImageText:InputForm)
+        }
         NullableProduct { const ref a = product } -> {
             return case right.target of { NullableProduct { const ref b = product } -> same_key(a, b); _ -> false }
         }
@@ -335,7 +375,8 @@ func same_input(left:const FormalInput in N, right:const FormalInput in N)
     }
 }
 
-func same_inputs(ptr first:const FormalInput in N, ptr second:const FormalInput in N)
+func same_inputs(ptr first:const FormalInput in N, ptr second:const FormalInput in N,
+    parent:const Application in N, call:const Application in N)
     -> bool ∀[const owner N] {
     case first of {
         null -> { return case second of { null -> true; _ -> false } }
@@ -343,7 +384,7 @@ func same_inputs(ptr first:const FormalInput in N, ptr second:const FormalInput 
             case second of {
                 null -> { return false }
                 ref right:const FormalInput in N -> {
-                    return same_input(left, right) && same_inputs(left.next, right.next)
+                    return same_input(left, right, parent, call) && same_inputs(left.next, right.next, parent, call)
                 }
             }
         }
@@ -466,7 +507,7 @@ func reentry(parent:const Application in N, call:const Application in N)
                         }
                         _ -> { return null in N }
                     }
-                    if (!same_inputs(left.first, right.first)) return null in N
+                    if (!same_inputs(left.first, right.first, parent, call)) return null in N
                     return parent.actions
                 }
             }
