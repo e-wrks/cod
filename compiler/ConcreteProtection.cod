@@ -2,12 +2,14 @@
 default {}
 
 using "bytes" ByteOffset
-using "cod/operators" { (==), (<) }
+using "cod/operators" { (==), (<), (<=) }
 using "pcl" { ByteSpan, SourceBytes, Diagnostic, Expectation, UnexpectedKind }
 using "./Lexer.cod" TokenKind
 using "./Spelling.cod" { named, copy_span, value_transfer }
 using "./ConcreteLexical.cod" { Piece, PieceRole }
-using "./Syntax.cod" { Unit, Routine, Statement, StatementKind, Transfer, Expression, ExpressionKind }
+using "./Syntax.cod" {
+    Unit, Routine, Statement, StatementKind, TypeUse, Transfer, Expression, ExpressionKind,
+}
 
 # The fragment owns both separating gaps. A consumer must stop before
 # site.first and resume at following without emitting either gap again.
@@ -78,10 +80,36 @@ func bounded(unit:const Unit in N, first:ByteOffset, past:ByteOffset)
     return false
 }
 
+# A declaration keeps its name and optional type, but has no Transfer.
+# Only the last nontrivia occurrence before the gap can introduce its
+# missing initializer. An equals sign in a comment cannot do so.
+func reference_marker(item:const Statement in N, ptr previous:const Piece in N,
+    source:const SourceBytes in N) -> bool ∀[const owner N] {
+    case item.binding of {
+        null -> { return false }
+        ref name:const ByteSpan in N -> {
+            val past <- name.past
+            case item.target of {
+                null -> {}
+                ref target:const TypeUse in N -> { past <- target.past }
+            }
+            case previous of {
+                null -> { return false }
+                ref marker:const Piece in N -> {
+                    return marker.role == (Token:PieceRole) && marker.kind == (Symbolic:TokenKind) &&
+                        past <= marker.site.first &&
+                        named(source, marker.site.first, marker.site.past, "=")
+                }
+            }
+        }
+    }
+}
+
 func surround(unit:const Unit in N, item:const Statement in N, missing:const Expression in N,
     ptr start:const Piece in N, source:const SourceBytes in N, issue:const Diagnostic in P)
     -> ptr const ProtectedStatement in N ∀[owner N, const owner P] {
     val first <- item.first
+    ptr previous:const Piece in N = null
     ptr cursor:const Piece in N = start
     while (true) {
         case cursor of {
@@ -94,6 +122,8 @@ func surround(unit:const Unit in N, item:const Statement in N, missing:const Exp
                     if (first == item.first || part.role != (Token:PieceRole) ||
                         part.kind != (Delimiter:TokenKind) || part.site.past != item.past ||
                         !named(source, part.site.first, part.site.past, ";")) return null in N
+                    if (item.kind == (ReferenceBinding:StatementKind) &&
+                        !reference_marker(item, previous, source)) return null in N
                     case after_line(part.next, source) of {
                         null -> { return null in N }
                         ref next:const Piece in N -> {
@@ -109,6 +139,9 @@ func surround(unit:const Unit in N, item:const Statement in N, missing:const Exp
                         }
                     }
                 }
+                if (part.role != (Whitespace:PieceRole) && part.role != (Comment:PieceRole)) {
+                    previous = part
+                }
                 cursor = part.next
             }
         }
@@ -122,7 +155,7 @@ func surround(unit:const Unit in N, item:const Statement in N, missing:const Exp
 func statement_gap(item:const Statement in N, gap:const Expression in N,
     source:const SourceBytes in N, issue:const Diagnostic in P)
     -> bool ∀[const owner N, const owner P] {
-    if (item.kind == (ValueBinding:StatementKind)) {
+    if (item.kind == (ValueBinding:StatementKind) || item.kind == (ReferenceBinding:StatementKind)) {
         return gap.kind == (MissingInitializer:ExpressionKind) &&
             issue.expects_only(Label:Expectation, "initializer")
     }
