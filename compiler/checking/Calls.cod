@@ -228,7 +228,7 @@ export data ProductMatch {
 # projections retain the preceding selection, never a payload address.
 export data Projection {
     const ref product:const RootProduct,
-    ptr owner_input:const CallInput, ptr receiver:const ProductMatch, ptr matched:const FieldMatch, ptr base:const Projection,
+    ptr owner_input:const CallInput, ptr receiver:const ProductMatch, ptr matched:const FieldMatch, ptr live:const ValueSlot, ptr base:const Projection,
     const ref field:const ProductField, readonly:bool, rebindable:bool,
 }
 # The witnesses fix the owners of the borrowed view in result order.

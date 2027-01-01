@@ -6,9 +6,9 @@ using "pcl" { SourceBytes, ByteSpan }
 using "./../Spelling.cod" { named, matches, same_word }
 using "./../Syntax.cod" { Expression, ExpressionKind, TypeUse, Routine, Parameter, Statement }
 using "./../Formation.cod" { EntryNames, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
-using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { BoolType, EnumType, RegionType } }
+using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { BoolType, EnumType, RegionType, RequiredProduct } }
 using "./Definitions.cod" Active
-using "./Calls.cod" { formal, CapturedSlots, Computation, ExitUse, ResultOwner, ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
+using "./Calls.cod" { formal, CheckedValue, CapturedSlots, Computation, ExitUse, ResultOwner, ViewReceipt, BodyInvocation, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
 
 export data Environment {
     ptr outgoing:const ExitUse,
@@ -98,10 +98,20 @@ export func materialize(env:Environment in N, declaration:const Statement in N)
     }
 }
 
+# The grant belongs to the initial record. The current offset lives in
+# the writable slot and can change between supplied invocations.
+export func reference_origin(slot:const ValueSlot in N) -> ptr const RecordBuild in N ∀[const owner N] {
+    case slot.target of { RequiredProduct -> {}; _ -> { return null in N } }
+    case slot.initializer of {
+        null -> { return null in N }
+        ref value:const CheckedValue in N -> { return value.record }
+    }
+}
+
 # A mutable local lives in the supplying activation. Its initializer
 # distinguishes it from a parameter or a projection of a managed target.
-export func live_scalar(slot:const ValueSlot in N) -> bool ∀[const owner N] {
-    case slot.target of { BoolType -> {}; EnumType -> {}; _ -> { return false } }
+export func live_slot(slot:const ValueSlot in N) -> bool ∀[const owner N] {
+    case slot.target of { BoolType -> {}; EnumType -> {}; RequiredProduct -> {}; _ -> { return false } }
     return case slot.initializer of { null -> false; _ -> slot.writable }
 }
 
@@ -124,7 +134,7 @@ func available_slot(ptr slots:const ValueSlot in N, ptr supplied:const CallInput
                     case bound_slot(saved.slots, site) of {
                         null -> { return null in N }
                         ref local:const ValueSlot in N -> {
-                            if (live_scalar(local)) return local
+                            if (live_slot(local)) return local
                             return null in N
                         }
                     }
