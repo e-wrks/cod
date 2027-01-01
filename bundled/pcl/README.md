@@ -203,6 +203,27 @@ Restore the saved index on retry. Preserve an interior diagnostic byte
 independently of the recovery position. See the
 [owner and index example](https://github.com/e-wrks/cod-lang/blob/main/docs/IdiomaticCoD.md#keep-the-input-index-with-its-revision).
 
+### Peek at a readable index
+
+The [generic helper](../../design/Parsing.md#forward-the-selected-read)
+uses only indexed read. It adds no fourth member. Call it below
+`input.size`. At EOF use `input.byte_offset(input.size)` directly.
+
+```cod
+func peek(input:const T in O, i:I) -> view E
+    ∀[E, I, T <: IndexedInput[E,I], const owner O] {
+    return input[i]
+}
+```
+
+Neither a read nor this helper advances the session. Each
+specialization forwards the selected read once. In
+`view element := peek(input, i)`, a byte from `SourceBytes` remains
+independent. A borrowed scalar stays a loan just like a borrowed
+piece. Keep the actual target, owner, access and lifetime. This
+[extension](https://github.com/e-wrks/cod-lang/blob/main/design/ParserCombinatorLibSupport.md#forward-one-indexed-read)
+is unreleased. The current library has no such helper.
+
 ## Read another rule on the same input
 
 Inside `during`, a caller can select `during_input` directly from

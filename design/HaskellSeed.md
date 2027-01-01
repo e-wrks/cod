@@ -239,6 +239,33 @@ same readonly target in its actual owner. A copied record or a host
 subscript chosen without CoD selection cannot establish this. Revisit
 at the first generic reader without gating independent self-hosting.
 
+### Forward a byte or a loan
+
+For [`peek`](Parsing.md#forward-the-selected-read), preserve the result
+of the selected producer through the generic return and fresh reception.
+The following expectations separate three paths. Looking only at `E`
+would classify both scalar reads alike.
+
+| Selected read | What the caller must be able to observe |
+| --- | --- |
+| `SourceBytes` at index zero on `77` | Independent bits equal to `55:UInt8`, with no source target. |
+| The same revision's one piece | The borrowed leaf itself in its revision owner. |
+| An indexed member returning `ref const UInt8 in O` | The same scalar target in O, even if its current bits are also 55. |
+
+Compare the loan by identity. Equality of bits or byte spans would
+miss a copy. Carry the selected result through cleanup without
+evaluating the index or producer again. Check any later explicit
+scalar read separately.
+
+**Evidence at [#1389](https://github.com/e-wrks/cod/pull/1389).**
+A private concrete helper returning a stored `ref const Piece in O`
+ran with seed `bde5ba90` and preserved the target by identity.
+This bypassed member indexing. A separate `read_byte` returning
+`UInt8` from `input[i]` stopped at its call with
+`unsupported selected result`. The generic client still stopped at the capability declaration.
+The three generic outcomes above remain to be demonstrated. Keep this
+work independent of the existing byte clients and bootstrap.
+
 ## Prepare the value or the loan
 
 [CoD v0.12.1](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Calls.md#argument-binding-and-defaults)

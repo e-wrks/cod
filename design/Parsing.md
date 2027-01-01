@@ -905,7 +905,8 @@ continue without waiting for this migration.
 ### Require a view result on a bodyless read
 
 The [working result contract](https://github.com/e-wrks/cod-lang/blob/main/spec/ResultsAndCleanup.md#bodyless-view-result-requirements)
-adds `-> view E` for **bodyless declarations only**. The first
+uses `-> view E` for bodyless declarations. A [generic function
+with a body](#forward-the-selected-read) can also use this form. The first
 [required read](https://github.com/e-wrks/cod-lang/blob/main/spec/libraries/Parser.md#receiving-a-read)
 uses the [CoD v0.13.1 readonly receiver](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#short-and-explicit-instance-receivers).
 The result extension is unreleased.
@@ -942,6 +943,47 @@ The [seed comparisons](HaskellSeed.md#receive-the-selected-element-once)
 distinguish reading the requirement, selecting the concrete member
 and receiving its result. Keep the existing byte readers available
 during this migration.
+
+### Forward the selected read
+
+The unreleased [forwarding rule](https://github.com/e-wrks/cod-lang/blob/main/spec/ResultsAndCleanup.md#forwarding-a-view-result)
+lets a generic `func` forward an indexed read. The [pcl example](https://github.com/e-wrks/cod-lang/blob/main/spec/libraries/Parser.md#forwarding-an-indexed-read)
+uses the same result marker as the bodyless requirement above.
+
+```cod
+func peek(input:const T in O, i:I) -> view E
+    ∀[E, I, T <: IndexedInput[E,I], const owner O] {
+    return input[i]
+}
+```
+
+**Syntax.** Keep the written `view` and type separately. The clause
+establishing generic parameters can follow the result. Requiring a
+semicolon on seeing `view` would reject this helper. Preserve the
+chain and the actual index expression for later grouping. A procedure
+body and a nongeneric function body remain outside the extension.
+The ordinary result rules for other declarations are unchanged.
+
+**Delivery.** For each specialization infer one definite mode and
+any owner relationship from the body's independent result evidence.
+Check explicit returns and eligible value tails against that contract.
+A recursive call with an unknown result cannot establish it. A mixed
+join cannot silently read a loan into a value or create a target for
+a value. Apply the [ordinary result rules](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#establishing-a-callable-result)
+and preserve the selected result through cleanup. Reject a loan
+whose owner would retire too soon.
+
+Evaluate `input[i]` once. For a loan, forward the selected target and
+actual owner together. Resolving the target again after cleanup could
+observe a different slot. The caller's `view element := peek(input, i)`
+receives that result once and cannot choose its mode. See the
+[same scalar type with different results](HaskellSeed.md#forward-a-byte-or-a-loan).
+
+**Current limit.** At [#1389](https://github.com/e-wrks/cod/pull/1389)
+the production parser stopped at `view` at 1:39 on this exact helper.
+The separate consumer statement parsed. Neither outcome establishes
+generic dispatch. Keep syntax, result inference and delivery as
+separate observations while the self-hosting readers continue.
 
 ### Retain the written bytes first
 
