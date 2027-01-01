@@ -4,6 +4,7 @@ using "os" { argv, exit }
 using "./Methods.cod" check_methods
 using "./Lexical.cod" check_lexical
 using "./Brackets.cod" check_brackets
+using "./Initializer.cod" check_initializer
 using "./Cases.cod" check_cases
 using "./Generics.cod" check_generics
 using "./Contracts.cod" check_contracts
@@ -116,6 +117,7 @@ proc probe(path:const String in T) -> Int32 ∀[const owner T] {
 check_methods()
 check_lexical()
 check_brackets()
+check_initializer()
 check_cases()
 check_generics()
 check_contracts()

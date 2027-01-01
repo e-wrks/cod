@@ -1,0 +1,132 @@
+"""Locate the unfinished statement and its neighbors after a damaged read."""
+default {}
+
+using "bytes" { ByteOffset, ByteLength, (+), (-) }
+using "cod/operators" { (==), (<) }
+using "std:text-storage" utf8_size
+using "string/Builder.cod" StringBuilder
+using "pcl" { ByteSpan, SourceBytes }
+using "compiler/Concrete.cod" {
+    RevisionId, ConcreteRead { Complete, MisplacedItems, Damaged }, ConcreteTree, PartialTree,
+    read_concrete, replay_bytes, lexical, Lexical, PieceRole, TokenKind,
+}
+using "compiler/Syntax.cod" {
+    Unit, Routine, Statement, StatementKind, Transfer, Expression, ExpressionKind,
+}
+using "compiler/Spelling.cod" { named, text_bytes, same }
+using "./Lexical.cod" expect
+
+func neighbors(unit:const Unit in N, later:ByteOffset, bytes:const SourceBytes in N)
+    -> void ∀[const owner N] {
+    case unit.first of {
+        null -> { assert false }
+        ref left:const Routine in N -> {
+            assert left.first == 0:ByteOffset && left.past == 36:ByteOffset
+            assert named(bytes, left.name.first, left.name.past, "first")
+            case left.next of {
+                null -> { assert false }
+                ref right:const Routine in N -> {
+                    assert right.first == later && right.past == later + 39:ByteLength
+                    assert named(bytes, right.name.first, right.name.past, "later")
+                    case right.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+        }
+    }
+}
+
+func middle(unit:const Unit in N, bytes:const SourceBytes in N, first:ByteOffset,
+    semi:ByteOffset, expected:ExpressionKind) -> void ∀[const owner N] {
+    case unit.statements of {
+        null -> { assert false }
+        ref item:const Statement in N -> {
+            assert item.first == first && item.past == semi + 1:ByteLength
+            case item.next of { null -> {}; _ -> { assert false } }
+            if (expected == (MissingSource:ExpressionKind)) {
+                assert item.kind == (ReferenceAssignment:StatementKind)
+                case item.transfer of {
+                    null -> { assert false }
+                    ref write:const Transfer in N -> {
+                        assert named(bytes, write.marker.first, write.marker.past, "=")
+                    }
+                }
+            } else {
+                assert item.kind == (ValueBinding:StatementKind)
+                case item.binding of {
+                    null -> { assert false }
+                    ref name:const ByteSpan in N -> {
+                        assert named(bytes, name.first, name.past, "count")
+                    }
+                }
+            }
+            case item.value of {
+                null -> { assert false }
+                ref value:const Expression in N -> {
+                    assert value.kind == expected && value.past == semi
+                    if (expected == (Integer:ExpressionKind)) {
+                        assert named(bytes, value.first, value.past, "7")
+                    } else { assert value.first == semi }
+                }
+            }
+        }
+    }
+}
+
+proc compare(line:const String in L, expected:ExpressionKind, ending:const String in E,
+    long:bool) -> void ∀[const owner L, const owner E] {
+    const ref source = make StringBuilder()
+    source.append("proc  first( ) -> UInt64 {return  1}")
+    source.append(ending)
+    source.append(line)
+    source.append(" # still working")
+    if (long) {
+        for (i in 0:UInt64 .. 120:UInt64) { source.append("x") }
+    }
+    source.append(ending)
+    source.append("proc  later(  ) -> UInt64 { return  7 }")
+    source.append(ending)
+    const ref text = make String(source)
+    const ref input = text_bytes(text) where [here -> W]
+    const ref errors = make StringBuilder()
+    const ref read = read_concrete(input, 61:RevisionId, errors)
+    val width <- utf8_size(ending):ByteLength
+    val first <- 36:ByteOffset + width
+    val past <- first + utf8_size(line):ByteLength
+    val semi <- past - 1:ByteLength
+    val comment_end <- past + 16:ByteLength
+    if (long) { comment_end <- comment_end + 120:ByteLength }
+    val later <- comment_end + width
+    case read of {
+        Damaged { const ref parsed = partial } -> {
+            assert expected != (Integer:ExpressionKind)
+            neighbors(parsed.syntax, later, input)
+            middle(parsed.syntax, input, first, semi, expected)
+        }
+        Complete { const ref parsed = tree } -> {
+            assert expected == (Integer:ExpressionKind)
+            neighbors(parsed.syntax, later, input)
+            middle(parsed.syntax, input, first, semi, expected)
+        }
+        MisplacedItems {} -> { assert false }
+    }
+    const ref view_sites = lexical(read)
+    assert view_sites.revision == 61:RevisionId
+    expect(view_sites, Whitespace:PieceRole, End:TokenKind, 36:ByteOffset, first)
+    if (expected == (MissingInitializer:ExpressionKind)) {
+        expect(view_sites, Whitespace:PieceRole, End:TokenKind, semi - 3:ByteLength, semi)
+    }
+    expect(view_sites, Token:PieceRole, Delimiter:TokenKind, semi, past)
+    expect(view_sites, Whitespace:PieceRole, End:TokenKind, past, past + 1:ByteLength)
+    expect(view_sites, Comment:PieceRole, End:TokenKind, past + 1:ByteLength, comment_end)
+    expect(view_sites, Whitespace:PieceRole, End:TokenKind, comment_end, later)
+    const ref copy = replay_bytes(read) where [here -> R]
+    assert same(input, copy)
+}
+
+export proc check_initializer() -> void {
+    compare("val count   <-   ;", MissingInitializer:ExpressionKind, "\n", false)
+    compare("val count   <-   ;", MissingInitializer:ExpressionKind, "\r\n", false)
+    compare("val count   <-   ;", MissingInitializer:ExpressionKind, "\r\n", true)
+    compare("val count <- 7;", Integer:ExpressionKind, "\r\n", false)
+    compare("count = ;", MissingSource:ExpressionKind, "\r\n", false)
+}
