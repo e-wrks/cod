@@ -206,8 +206,9 @@ In `({{ ...; dst }}) <- ({{ ...; src }})` the two full scopes can contain
 identical local installations. Keep both occurrences and the written
 marker between them, including `=` for assignment. Checking determines
 whether the destination is admissible. An indexed destination such as
-`table[{{ ...; 1 }}]` remains an ungrouped chain and can still lack a
-marker on the inner contract.
+`table[{{ ...; 1 }}]` remains an ungrouped chain. Its [postfix
+list](#keep-the-arguments-with-their-brackets) supplies the block
+for contract marking.
 
 For a [parameter default](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults),
 follow `Parameter.default_value` to `FormalDefault.value`. In
@@ -340,8 +341,8 @@ group in the inner array [shares its surrounding scope](https://github.com/e-wrk
 In `table[...]` the brackets have a head. Keep the [closing site](#retain-each-postfix-bracket-close)
 on its postfix step, including a trailing `[0]` on an array literal.
 In `[{{ ... }}][0]` the array is the leading operand. Its nested
-installation gets a marker. A block inside a postfix list such as
-`table[{{ ... }}]` can still lack one.
+installation gets a marker. In `table[{{ ... }}]` the postfix
+list supplies the block to the same argument traversal.
 
 For [construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#nominal-declarations-and-construction),
 visit `Positional.arguments` in `make Box({{ ... }}, 7)` and
@@ -649,7 +650,8 @@ passes the close returned by `value_brackets` to [append_brackets](../compiler/G
 Only these postfix steps retain the link. Preserve the step extent
 and `Arguments.label`, which grouping can copy to an expression.
 
-[brackets(read)](../compiler/Concrete.cod) exposes the opening offset
+[brackets(read)](../compiler/Concrete.cod) exposes the opening offset,
+the [original arguments](#keep-the-arguments-with-their-brackets)
 and a required reference to its own close on each committed suffix.
 Match the opener by occurrence in this revision. The list has no source
 order guarantee. It includes a recovered close on a committed chain in
@@ -1213,9 +1215,31 @@ take call arguments only from the call site. These are written roles.
 [Fixity](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#user-defined-infix-fixity)
 and overload selection stay out of the [recursive writer](#format-by-visiting-the-cst).
 
+### Keep the arguments with their brackets
+
 In `table[(init t(-> )) + 1]` the inner chain supplies the group.
-In `table[init t(-> )]` only the postfix list can supply the
-initialization. That [list remains outside the walk](../workloads/README.md#format-a-file).
+In `table[init t(-> )]` only the postfix list supplies the
+initialization. With the label report muted, [#1373](https://github.com/e-wrks/cod/pull/1373)
+withheld the first replacement but rewrote the second to `table[init t(->)]`.
+
+[append_brackets](../compiler/Grouping.cod) keeps the opening, closing
+site and suffix on one selected step. Retain the step's actual first
+argument with [its own close](#retain-each-postfix-bracket-close) even
+on a damaged read. In `table[][ , 7,]` the first list has no argument.
+The second begins with a `MissingArgument` at byte 9 followed by 7.
+The [last comma](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#comma-separated-lists)
+supplies no further item. The [slice](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Iteration.md#range-and-slice-values)
+in `table[2..]` still has a legitimate omitted stop.
+
+**Transitional projection.** [Concrete](../compiler/Concrete.cod)
+checks the closing sites before entering the contract walk. It then
+visits the existing bracket index to pass each original list to
+[argument_contracts](../compiler/ConcreteContracts.cod). Both examples
+above now withhold output even without the report. A valid nested
+callback receives its usual head spacing and contract marker. Keep
+the [comparison](../workloads/README.md#format-a-file) when the
+recursive CST traversal takes over. Retire this separate list walk
+as the traversal reaches each suffix through its owner.
 
 **Remaining gates.** A malformed piece, unclassified tail, missing
 postfix bracket close or retained missing routine input close already

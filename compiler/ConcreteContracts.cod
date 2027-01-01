@@ -161,7 +161,7 @@ func incomplete_argument(item:const Argument in N) -> bool ∀[const owner N] {
     }
 }
 
-func argument_contracts(here incomplete(ref item:const Argument in N) -> void,
+export func argument_contracts(here incomplete(ref item:const Argument in N) -> void,
     parts:ContractParts in N, ptr first:const Argument in N)
     -> void ∀[owner N] {
     ptr cursor:const Argument in N = first

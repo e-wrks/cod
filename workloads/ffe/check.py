@@ -289,6 +289,8 @@ def contracts(command, path):
                      "outer((init t() (x) => {{ LOCAL }}) + 7)",
                      "val op <- 7 + (init t() (x) => {{ LOCAL }})",
                      "val a <- [{{ LOCAL }}][0]",
+                     "val a <- table[{{ LOCAL }}]",
+                     "val a <- table[init t() (x) => {{ LOCAL }}]",
                      "val b <- make B { x <- {{ LOCAL }}, 7 }",
                      "return ((init t() (x) => {{ LOCAL }}))",
                      "val op <- ((x) => {{ LOCAL }})",
@@ -322,6 +324,12 @@ def contracts(command, path):
                      "visit() { {{ LOCAL }} }", "visit() {{{ LOCAL }}}",
                      "visit() { {{ LOCAL }}; work() }", "visit() {{{ LOCAL }; work() }}"):
             check(call.replace("LOCAL", local), call.replace("LOCAL", marked))
+
+        # The initialization owns the callback even inside a group on a
+        # chain. Count the inserted marker and the closing bracket.
+        for name, ending in (("tab", " 1]"), ("table", "\n    1]")):
+            prefix = "val a <- " + name + "[(init t() (x) => {{ "
+            check(prefix + local + " }}) + 1]", prefix + marked + " }}) +" + ending)
 
         # Adjacent openings select the caller. The separated form keeps
         # the second opening with the expression in the definition.
@@ -442,7 +450,7 @@ def contracts(command, path):
           "proc f(" + canonical + ") -> B ∀[view A, view B] {}\nval y <- f(k) where [UInt64 -> A]")
     for source in ["wrap(((name))) (y) => {{ 7 }}", "wrap(((name)))()",
                    "wrap(((name + x))) (y) => {{ 7 }}", "wrap(((cb -> state)) -> arena)",
-                   "val a <- [{{ " + marked + " }}][0]", "val a <- table[{{ " + marked + " }}]",
+                   "val a <- table[]", "val a <- table[2..]", "val a <- table[7,]",
                    "val a <- make Box {}", "val a <- make Box { field <- 7, }",
                    "effect init @slot();", "effect init Grammar::@slot();",
                    "effect init @slot(7,);", "effect init @slot(7, -> y);",
