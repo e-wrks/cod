@@ -197,11 +197,10 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
     case value.child of {
         null -> { if (value.kind != (NamedReturn:ExpressionKind)) return stop(names, value.first, value.past) }
         ref child:const Expression in N -> {
-            # A component can supply a receiver for either an accessor
-            # or a call. Retain this interpretation at the selection.
+            # A named loan or component may supply a receiver for
+            # either an accessor or a call. Keep this scope's rows.
             if (value.kind == (Field:ExpressionKind) &&
-                (child.kind == (Field:ExpressionKind) ||
-                    (child.kind == (Name:ExpressionKind) && named(source, child.first, child.past, "self")))) {
+                (child.kind == (Field:ExpressionKind) || child.kind == (Name:ExpressionKind))) {
                 retain_receivers(names, scope)
             }
             if (!operand(names, scope, source, locals, child)) return false

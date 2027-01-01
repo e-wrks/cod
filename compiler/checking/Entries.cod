@@ -14,7 +14,7 @@ using "./Substitution.cod" specialize
 using "./Views.cod" view_input
 using "./Locals.cod" { Environment, anchor, local_input, self_argument }
 using "./Launch.cod" { LaunchCount, LaunchPosition, CountTest, LaunchRead }
-using "./Calls.cod" { Initializers, RecordBuild, ViewSelection, ViewLoan, Application, ViewReceipt, InstalledHandle, HandleBorrow, covered, application, member_application, OwnerArgument, ResultOwner, permits_owner, selected_result, CapturedSlots, CallInputs, MemberCall, Workspace, MemberUse, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, append_input, supply }
+using "./Calls.cod" { RequiredLoan, Initializers, RecordBuild, ViewSelection, ViewLoan, Application, ViewReceipt, InstalledHandle, HandleBorrow, covered, application, member_application, OwnerArgument, ResultOwner, permits_owner, selected_result, CapturedSlots, CallInputs, MemberCall, Workspace, MemberUse, select_member, CallForm, CallCheck, CallInput, InputForm, select_call, departure, append_input, supply }
 
 export data EntryChecks {
     ptr first_member:MemberCall, ptr last_member:MemberCall,
@@ -428,6 +428,20 @@ func receiver_members(check:const Checking in N, names:const EntryNames in N,
     loan:const CallInput in N) -> ptr const ReceiverMethods in N ∀[const owner N] {
     case loan.forwarded of {
         null -> {
+            case loan.loan of {
+                null -> {}
+                ref fixed:const RequiredLoan in N -> {
+                    case selected_result(fixed.source) of {
+                        null -> { return null in N }
+                        ref result:const MethodType in N -> {
+                            case result of {
+                                RequiredProduct { const ref key = product } -> { return inferred_members(names, key) }
+                                _ -> { return null in N }
+                            }
+                        }
+                    }
+                }
+            }
             case loan.record of {
                 null -> {}
                 ref build:const RecordBuild in N -> { return inferred_members(names, build.fields.product.key) }

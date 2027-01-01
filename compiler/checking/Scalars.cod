@@ -8,7 +8,7 @@ using "./../Spelling.cod" { named, matches }
 using "./../Entry.cod" { grouped_write, binding_for }
 using "./Runes.cod" { scalar_literal, decode_inputs, append_inputs }
 using "./../Syntax.cod" { Expression, ExpressionKind, CaseItems, CaseArm, Alternatives, Operation, Argument, Statement, StatementKind, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
-using "./../Formation.cod" { same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
+using "./../Formation.cod" { inferred_members, same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
 using "./../formation" { ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { WordReference, NullableProduct, RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
@@ -487,7 +487,7 @@ export func argument(ctx:Context in N, inputs:CallInputs in N, value:const Check
                         copy.computed = value
                         return true
                     }
-                    if (source.field.declaration.mode != (Nullable:FieldMode)) return false
+                    if (source.field.declaration.mode != (Nullable:FieldMode) && source.field.declaration.mode != (Required:FieldMode)) return false
                     const ref arg = supply(inputs, value.expression, LinkInput:InputForm)
                     arg.computed = value
                     case scope(ctx) of {
@@ -1205,6 +1205,15 @@ func read_accessor(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
 
 func receiver_rows(ctx:const Context in N, param:const ValueSlot in N)
     -> ptr const ReceiverMethods in N ∀[const owner N] {
+    case param.matched_field of {
+        null -> {}
+        ref match:const FieldMatch in N -> {
+            case scope(ctx) of {
+                null -> { return null in N }
+                ref env:const Environment in N -> { return inferred_members(env.names, match.binding.target) }
+            }
+        }
+    }
     case param.component of {
         null -> {}
         ref part:const ViewLoan in N -> {
@@ -1355,7 +1364,7 @@ func product_read(ctx:Context in N, expr:const Expression in N, base:const Expre
             }
             while (true) {
                 case cursor of {
-                    null -> { return member_value(ctx, expr, label, product, arg, readonly, null in N, null in N, null in N) }
+                    null -> { return member_value(ctx, expr, label, product, arg, readonly, null in N, null in N, slot.matched_field) }
                     ref method:const MemberMethod in N -> {
                         if (method.accessor && matches(method.spelling, ctx.source, label.first, label.past)) return null in N
                         cursor = method.next
@@ -1494,8 +1503,7 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
                     case slot.matched_field of {
                         null -> {}
                         ref match:const FieldMatch in N -> {
-                            return projected(ctx, expr, label, slot.target, match.owner_input,
-                                match.binding.readonly, null in N, null in N, match)
+                            return product_read(ctx, expr, base, label, slot, match.owner_input, match.binding.readonly, null in N)
                         }
                     }
                     return null in N
