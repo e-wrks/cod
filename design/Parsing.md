@@ -1132,12 +1132,39 @@ its enclosing bytes can be protected. A positional argument without
 a label has no label site. See CoD v0.13.1 [argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults)
 and [comma-separated lists](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#comma-separated-lists).
 
-The walk excludes `where` clauses and other lists. In particular,
-`init target(-> )` stores its arguments on the initialization
-expression. Suppressing the same registration can still change that
-spelling to `init target(->)`. In `init target()(-> )` the second
-list belongs to a call suffix and already withholds the edit.
-See the [nested comparison](../workloads/README.md#format-a-file).
+The call walk excludes `where` clauses and other lists. In
+`init target()(-> )` the second list belongs to the call suffix.
+The first belongs to the [initialization](#inspect-direct-constructor-inputs).
+
+### Inspect direct constructor inputs
+
+At [#1367](https://github.com/e-wrks/cod/pull/1367) suppressing the
+argument reports still let ffe change `init target(-> )` to
+`init target(->)`. The [parser](../compiler/Parser.cod) uses
+`constructor_inputs` in four places. None needs a call suffix.
+
+| Written statement | Where the argument list survives |
+| --- | --- |
+| `init target(-> )` | The `Initialization` expression keeps its arguments. |
+| `effect init @slot(-> )` | The installation keeps `InstallationInputs.first` and the parentheses. A block installation has no input list. |
+| `throw E(, 7)` or `rethrow E(, 7) from (e)` | The `PositionalException` expression owns the arguments. The statement retains any cause. |
+| `val x <- make exception E(, 7)` | The `PositionalException` expression owns the arguments. Its factory site retains any cause. |
+
+On the existing [statement walk](../compiler/Concrete.cod) pass the
+actual value or installation list to the same `argument_gap` check as
+a call. Keep the braced fields, block and optional cause separate.
+See CoD v0.13.1 [initializing a bits symbol](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#initializing-a-bits-symbol)
+and [exception construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#exception-construction-and-propagation).
+
+A direct statement inside an `if` group is reached through the
+block's statements. In `outer(init target(-> ))` the outer argument
+holds a nested initialization. At this step the direct check does
+not descend into that value. Under suppression the inner label can
+still lose its gap. A parenthesized expression, an ungrouped chain
+or an installation in a callback body can also hide the list.
+Keep these [controls](../workloads/README.md#format-a-file) separate
+from the direct cases. All supported copies still use the
+[same recursive writer](#format-by-visiting-the-cst).
 
 **Remaining gates.** A malformed piece, unclassified tail, missing
 postfix bracket close or retained missing routine input close already
