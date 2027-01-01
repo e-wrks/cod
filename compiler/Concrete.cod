@@ -16,15 +16,15 @@ using "./Spelling.cod" { named, copy_bytes }
 using "./TokenReader.cod" new_lexeme
 using "./Parser.cod" { collect_sites, new_unit, CaseSite }
 using "pcl/Diagnostics.cod" diagnostic_scratch
-using "./ConcreteContracts.cod" { ContractPart, ContractParts, mark_contracts, installations }
+using "./ConcreteContracts.cod" { ContractPart, ContractParts, mark_contracts, callback_contracts }
 using "./ConcreteCases.cod" {
     CasePart, Parts, Boundaries, KeptEnds, CaseIndex, mark,
 }
 using "./grammar" with_progress
 using "./grammar/heads" quantifier
 using "./Syntax.cod" {
-    Unit, Request, Statement, Block, CallbackLiteral, CallbackHead, Argument, CallClause,
-    TypeDeclaration, Variant, Expression, ExpressionKind,
+    Unit, Request, Statement, CallbackLiteral, Argument, CallClause,
+    TypeDeclaration, Variant,
 }
 using "./Grouping.cod" { Chain, Arguments, visit_calls }
 
@@ -38,7 +38,6 @@ export enum Form:UInt8 { Token, Comment, Open, Close }
 
 export enum SumPart:UInt8 { Ordinary, Head, Marker, Name, Payload, LastPayload }
 
-array CallbackHeads[ByteOffset]:UInt8
 data Snapshot {
     const ref bytes:const SourceBytes, const ref lines:const SourceLines,
     ptr chains:const Chain,
@@ -201,7 +200,7 @@ export func reconstruct(tree:const ConcreteTree in N, out:StringBuilder in R)
 }
 
 data Cursor {
-    at:ByteOffset, const ref snapshot:const Snapshot, const ref heads:const CallbackHeads,
+    at:ByteOffset, const ref snapshot:const Snapshot,
     const ref cases:const CaseIndex, const ref contracts:const ContractParts,
 }
 
@@ -255,7 +254,8 @@ func occurrence(cursor:Cursor in N, token:Lexeme in L)
         declaration_marker <- declaration; contract <- cursor.contracts[first]
         direct <- direct; preserved = preserved
         needs_terminator <- cursor.cases.boundaries[boundary] == 1
-        supplied_head <- cursor.heads[first] == 1; sum <- Ordinary:SumPart
+        supplied_head <- cursor.contracts[first] == (SuppliedHead:ContractPart)
+        sum <- Ordinary:SumPart
         site <- make ByteSpan { first <- first; past <- past }
         gap <- gap; form <- form; kind <- kind; snapshot = cursor.snapshot
         before <- make ByteSpan { first <- cursor.at; past <- first }
@@ -338,8 +338,7 @@ func mark_sums(unit:const Unit in N, ptr start:Occurrence in N) -> void ∀[owne
     }
 }
 
-func remember(calls:Calls in N, heads:CallbackHeads in N,
-    args:const Arguments in N, past:ByteOffset)
+func remember(calls:Calls in N, args:const Arguments in N, past:ByteOffset)
     -> void ∀[owner N] {
     case args.label of {
         null -> { assert false }
@@ -350,40 +349,6 @@ func remember(calls:Calls in N, heads:CallbackHeads in N,
                 trailing = args.trailing; next = calls.first
             }
             calls.first = call
-            case args.trailing of {
-                null -> {}
-                ref literal:const CallbackLiteral in N -> {
-                    case literal.head of {
-                        null -> {}
-                        ref head:const CallbackHead in N -> {
-                            heads[head.parameters.first] <- 1
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-# Initialization and block values can also carry a literal. Visit only
-# a callback supplied directly as this argument, without grouping a chain.
-func inline_contracts(parts:ContractParts in N, ptr first:const Argument in N)
-    -> void ∀[owner N] {
-    ptr cursor:const Argument in N = first
-    while (true) {
-        case cursor of {
-            null -> { return }
-            ref arg:const Argument in N -> {
-                if (arg.value.kind == (Callback:ExpressionKind)) {
-                    case arg.value.literal of {
-                        null -> { assert false }
-                        ref literal:const CallbackLiteral in N -> {
-                            installations(parts, literal.body.body)
-                        }
-                    }
-                }
-                cursor = arg.next
-            }
         }
     }
 }
@@ -397,13 +362,7 @@ func call_contracts(parts:ContractParts in N, ptr first:const CallSite in N)
         case cursor of {
             null -> { return }
             ref call:const CallSite in N -> {
-                inline_contracts(parts, call.arguments)
-                case call.trailing of {
-                    null -> {}
-                    ref literal:const CallbackLiteral in N -> {
-                        installations(parts, literal.body.body)
-                    }
-                }
+                callback_contracts(parts, call.arguments, call.trailing)
                 cursor = call.next
             }
         }
@@ -464,10 +423,9 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
     const ref contracts = make ContractParts(source.size, Ordinary:ContractPart) in N
     const ref reports = read_syntax(unit, snapshot, cases, parts, boundaries, kept,
         contracts, run.session, run.issue)
-    # Join callback heads by position. The visitor's order is immaterial.
+    # Retain committed calls on damaged reads too. Layout joins them by position later.
     const ref calls = make Calls in N { first = null }
-    const ref heads = make CallbackHeads(source.size, 0) in N
-    visit_calls((args, past) => { remember(calls, heads, args, past) }, snapshot.chains)
+    visit_calls((args, past) => { remember(calls, args, past) }, snapshot.chains)
     if (reports.size != 0) {
         reports.visit() (issue) => {
             val rendered <- render_diagnostic(errors, issue, source, lines)
@@ -484,7 +442,7 @@ export proc read_concrete(input:const SourceBytes in N, revision:RevisionId,
     call_contracts(contracts, calls.first)
     const ref cursor = make Cursor in N {
         contracts = contracts
-        at <- 0:ByteOffset; snapshot = snapshot; heads = heads; cases = cases
+        at <- 0:ByteOffset; snapshot = snapshot; cases = cases
     }
     const ref token = new_lexeme() where [here -> L]
     scan(source, cursor.at, source.size, token)

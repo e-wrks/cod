@@ -144,13 +144,20 @@ to write or omit the markers in three local signatures. Also check an
 argument label, the trailing comma, a misplaced call with an inline
 argument and a missing type in the second callback.
 
+For a direct `init target(...)`, check that the expression retains its own
+inline argument, integer and typed trailing body on both revisions.
+The example has no call suffix. Compare all four marker combinations.
+Check spacing before a trailing head after `)`, a `where` clause or a
+comment. Keep `init target()(x)` and `unit(k,)()` adjacent even when the
+second call itself supplies a callback.
+
 The [layout checks](../design/Parsing.md#format-an-argument-contract)
 place the parameter name at columns 100 and 101 and include comments
 before, inside and after the list. Read each observer with the production
 parser too. The trusted seed accepted a local named `action` in the case
 observer that the production parser correctly rejected.
 
-At [22469b86](https://github.com/e-wrks/cod/tree/22469b86cb66c97c8be467bcbcf018d1ede187f3)
+At [a50b6a59](https://github.com/e-wrks/cod/tree/a50b6a59b86ef778ce9f3eb1b2b4eb5a1af69c8f)
 the focused checks passed with the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
 (`bde5ba90`). Of 116 compiler, 69 bundled and six formatter sources,
 181 reparsed and formatted identically on the second pass. Ten contained

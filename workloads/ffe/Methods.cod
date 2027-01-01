@@ -13,11 +13,11 @@ using "compiler/Spelling.cod" { named, text_bytes, same }
 using "compiler/Syntax.cod" {
     Unit, Routine, MethodArms, MethodArm, ArmBody { BracedMethod, BareMethod },
     MethodPattern, TypeAnnotation, TypeUse, Expression, Block, BlockForm,
-    CallbackLiteral, CallbackHead, CallbackParameter, Argument, ExpressionKind,
+    CallbackLiteral, CallbackHead, CallbackParameter, Argument, ExpressionKind, Statement,
 }
 using "ffe/Format.cod" { FormatResult { Replacement, Preview, TooWide }, format }
 
-enum Example:UInt8 { Two, One, Scope, Nested, Constructor, Mixed }
+enum Example:UInt8 { Two, One, Scope, Nested, Constructor, Mixed, InPlace }
 
 func annotation(ptr declared:const TypeAnnotation in N, bytes:const SourceBytes in N,
     missing:bool) -> void ∀[const owner N] {
@@ -33,16 +33,16 @@ func annotation(ptr declared:const TypeAnnotation in N, bytes:const SourceBytes 
     }
 }
 
-func supplied(call:const CallSite in N, bytes:const SourceBytes in N, missing:bool,
-    form:BlockForm) -> void ∀[const owner N] {
-    case call.trailing of {
+func trailing(ptr body:const CallbackLiteral in N, close:ByteOffset, past:ByteOffset,
+    bytes:const SourceBytes in N, missing:bool, form:BlockForm) -> void ∀[const owner N] {
+    case body of {
         null -> { assert false }
         ref literal:const CallbackLiteral in N -> {
-            assert literal.body.form == form && call.past == literal.body.past
+            assert literal.body.form == form && past == literal.body.past
             case literal.head of {
                 null -> { assert false }
                 ref head:const CallbackHead in N -> {
-                    assert call.parentheses.past < head.parameters.first
+                    assert close < head.parameters.first
                     assert named(bytes, head.arrow.first, head.arrow.past, "=>")
                     case head.first of {
                         null -> { assert false }
@@ -55,6 +55,11 @@ func supplied(call:const CallSite in N, bytes:const SourceBytes in N, missing:bo
             }
         }
     }
+}
+
+func supplied(call:const CallSite in N, bytes:const SourceBytes in N, missing:bool,
+    form:BlockForm) -> void ∀[const owner N] {
+    trailing(call.trailing, call.parentheses.past, call.past, bytes, missing, form)
 }
 
 func nested(outer:const CallSite in N, inner:const CallSite in N, bytes:const SourceBytes in N)
@@ -109,6 +114,27 @@ func mixed(call:const CallSite in N, bytes:const SourceBytes in N) -> void ∀[c
         }
     }
     supplied(call, bytes, false, FullScope:BlockForm)
+}
+
+# The inline argument and trailing body belong to the initialization
+# itself. Neither parenthesized list is a call suffix.
+func in_place(expr:const Expression in N, bytes:const SourceBytes in N) -> void ∀[const owner N] {
+    assert expr.kind == (Initialization:ExpressionKind)
+    case expr.label of {
+        null -> { assert false }
+        ref inputs:const ByteSpan in N -> {
+            val bounds <- inputs
+            case inline_argument(expr.arguments, bytes, "(y)", bounds) of {
+                null -> { assert false }
+                ref last:const Argument in N -> {
+                    assert last.value.kind == (Integer:ExpressionKind)
+                    assert named(bytes, last.value.first, last.value.past, "7")
+                    case last.next of { null -> {}; _ -> { assert false } }
+                }
+            }
+            trailing(expr.literal, inputs.past, expr.past, bytes, false, FullScope:BlockForm)
+        }
+    }
 }
 
 func compare(list:const MethodArms in N, call:const CallSite in N, bytes:const SourceBytes in N,
@@ -184,6 +210,19 @@ func inspect(tree:const ConcreteTree in N, bytes:const SourceBytes in N, example
     const ref text = make String(out)
     const ref restored = text_bytes(text) where [here -> W]
     assert same(bytes, restored)
+    if (example == (InPlace:Example)) {
+        case tree.calls of { null -> {}; _ -> { assert false } }
+        case tree.syntax.statements of {
+            null -> { assert false }
+            ref stmt:const Statement in N -> {
+                case stmt.value of {
+                    null -> { assert false }
+                    ref expr:const Expression in N -> { in_place(expr, bytes) }
+                }
+            }
+        }
+        return
+    }
     case tree.syntax.first of {
         null -> { assert false }
         ref routine:const Routine in N -> {
@@ -230,9 +269,10 @@ proc replacement(bytes:const SourceBytes in N, example:Example, rev:RevisionId)
 
 proc round_trip(body:const String in T, example:Example) -> void ∀[const owner T] {
     const ref source = make StringBuilder()
-    if (example != (Constructor:Example)) { source.append("func rate(n:UInt64) -> UInt64 of { ") }
+    val arm <- example != (Constructor:Example) && example != (InPlace:Example)
+    if (arm) { source.append("func rate(n:UInt64) -> UInt64 of { ") }
     source.append(body)
-    if (example != (Constructor:Example)) { source.append(" }") }
+    if (arm) { source.append(" }") }
     const ref text = make String(source)
     const ref input = text_bytes(text) where [here -> W]
     const ref first = replacement(input, example, 1:RevisionId)
@@ -262,6 +302,12 @@ export proc check_methods() -> void {
     actuals.append(" -> D {} }}) (x:UInt64) => {{ return x }} }")
     const ref mixed_body = make String(actuals)
     round_trip(mixed_body, Mixed:Example)
+    const ref init_text = make StringBuilder()
+    init_text.append("init target((y) => {{ effect @g([arg P, A -> P] action k:[P -> B] in G)")
+    init_text.append(" -> B {} }}, 7) (x:UInt64) => {{ effect @h(")
+    init_text.append("[arg P, C -> P] action z:[P -> D] in G) -> D {} }}")
+    const ref initialization = make String(init_text)
+    round_trip(initialization, InPlace:Example)
     round_trip("(_) => finish(apply(n) (x:UInt64) => { x + 1:UInt64 })", Nested:Example)
     # The semicolon or callback-bearing call ends exactly at column 100.
     round_trip(
