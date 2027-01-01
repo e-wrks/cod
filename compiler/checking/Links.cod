@@ -204,11 +204,9 @@ export func receive_product(ctx:Context in N, env:Environment in N, check:Checki
         case slot_source(ctx, check, env, slot, expr) of {
             null -> { return null in N }
             ref owner_input:const CallInput in N -> {
-                if (expr.kind == (Name:ExpressionKind)) {
-                    case slot.declaration.binding of {
-                        null -> { return null in N }
-                        ref name:const ByteSpan in N -> { declare_slot(ctx, slot, name):void }
-                    }
+                case slot.declaration.binding of {
+                    null -> { return null in N }
+                    ref name:const ByteSpan in N -> { declare_slot(ctx, slot, name):void }
                 }
                 return make ProductReceipt in N { lexical = null; slot = slot; call = null; owner_input = owner_input; prior = env.link }
             }
