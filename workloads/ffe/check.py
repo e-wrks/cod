@@ -258,6 +258,19 @@ def generics(command, path):
     check("action rule in g=readCopy<|>readRoute", "action rule in g = readCopy <|> readRoute")
     check("action rule=read", "action rule = read")
     check("action rule:[->view E] with Parsing in G=read", "action rule:[-> view E] with Parsing in G = read")
+    # CoD v0.13.1 ActionReceiverConstraints, scoreAndScale.
+    scoring = """using "monad" { Monad, (>>=) }
+
+proc scoreAndScale(action read:[-> Hit[G]] with M in G,
+                   action score:[view const Hit[G] -> UInt64] with M in G,
+                   action scale:[UInt64 -> UInt64] with M in G)
+    -> action[-> UInt64] with M in G
+    ∀[cap M, Monad[M], owner G] {
+    return (read >>= score) >>= scale
+}"""
+    check(scoring, scoring.replace("                   action", "    action"))
+    check("proc run(∃[arg P,A->P] action k:[P->B] in G)->void{}",
+          "proc run(∃[arg P, A -> P] action k:[P -> B] in G) -> void {}")
     check("cap C { export here @quit() -> ⊥ }", "cap C { export here @quit() -> ⊥ }")
     body = b'expected label "bodyless declaration or generic routine"'
     for source, finding in [
@@ -273,6 +286,9 @@ def generics(command, path):
         ("action book:[-> view ] in G = read", b'expected label "identifier"'),
         ("M::action x:[A -> B] in G = y", b'unexpected "::"'),
         ("proc wrap() -> action[-> E] in G", b'expected "{"'),
+        ("proc run(action score:[view const -> UInt64] with M in G) -> void {}", b'unexpected "->"'),
+        ("proc run(action score:[view const , T -> UInt64] with M in G) -> void {}", b'unexpected ","'),
+        ("cap C { export proc @run(view item:const Hit[G]) }", b'plain named cap procedure inputs'),
         ("cap C { export here @quit() -> view E }", 'expected "⊥"'.encode()),
         ("cap C { export proc @quit(here p() -> view E) }", b'plain named cap procedure inputs'),
         ("const func Box.pick() -> view ;", b'expected label "identifier"'),
