@@ -15,7 +15,7 @@ using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_f
 using "./Effects.cod" { effect_read, installing_scope, needs_value }
 using "./Views.cod" { view_input, formal_component }
 using "./Locals.cod" { Environment, bound_value, matches_local_role, link_at, local_owner, matches_binding, reference_origin, visible_slot, field_owner, local_input, root_input, fixed_input, relay }
-using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, remember_call, magnitude, command_text, annotation_at }
+using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, propagates, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
@@ -570,11 +570,22 @@ func text_byte(inputs:const CallInputs in N) -> bool ∀[const owner N] {
 # Their statements are a separate demand from the use of the result.
 func sequence_result(ctx:Context in N, call:Application in N, header:const MethodHeader in N)
     -> ptr const CheckedValue in N ∀[owner N] {
-    case header.departure of { null -> {}; _ -> { return null in N } }
     case header.result of { RequiredProduct -> {}; NullableProduct -> {}; VoidType -> {}; BoolType -> {}; EnumType -> {}; ProductType -> {}; SumType -> {}; _ -> { if (!word(header.result)) return null in N } }
     case ctx.sequence_check of {
         null -> { return null in N }
         ref check:Checking in N -> {
+            # A Boolean probe can propagate the selected departure
+            # through its own procedure. A supplier's catch cannot cover it.
+            case header.departure of {
+                null -> {}
+                _ -> {
+                    if (!header.procedure) return null in N
+                    case header.result of { BoolType -> {}; _ -> { return null in N } }
+                    case check.handler of { null -> {}; _ -> { return null in N } }
+                    case ctx.facts.supply of { null -> {}; _ -> { return null in N } }
+                    if (!propagates(check, call)) return null in N
+                }
+            }
             const ref value = record(ctx, call.expression, PendingCall:ValueAction, header.result)
             case header.result of {
                 SumType { const ref key = domain } -> {
