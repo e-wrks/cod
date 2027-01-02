@@ -3303,6 +3303,11 @@ func scalar_edge(inputs:const CallInputs in N, edge:ByteLength) -> ByteLength âˆ
         case cursor of {
             null -> { more <- false }
             ref input:const CallInput in N -> {
+                # A fixed array already has a controller and saved
+                # offset. Keep both through later argument evaluation.
+                if (input.form == (ArrayInput:InputForm)) {
+                    case input.bytes of { null -> {}; _ -> { width <- edge } }
+                }
                 case input.formal of {
                     null -> {}
                     ref formal:const FormalInput in N -> {
@@ -4439,8 +4444,17 @@ func loan_input(graph:Functions in G, facts:const Computation in N, arg:const Ca
     case arg.bytes of {
         null -> { return null in G }
         ref bytes:const ArrayLoan in N -> {
-            if (arg.form != (ArrayInput:InputForm)) return null in G
-            return fixed_read(graph, bytes.declaration)
+            if (arg.form == (ArrayInput:InputForm)) return fixed_read(graph, bytes.declaration)
+            if (arg.form != (ArraySize:InputForm)) return null in G
+            case fixed_read(graph, bytes.declaration) of {
+                null -> { return null in G }
+                ref read:Term in G -> {
+                    const ref count = operation(graph, ElementCount:ValueAction)
+                    read.counted <- true
+                    count.first = read
+                    return count
+                }
+            }
         }
     }
 }
