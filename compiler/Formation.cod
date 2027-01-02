@@ -600,11 +600,15 @@ export func handle_key(scope:const Bindings in W, source:const SourceBytes in N,
     }
 }
 
-func plain_product(item:const Binding in W) -> bool ∀[const owner W] {
-    if (item.kind != (Nominal:Head) || item.shape != (Plain:ProductShape)) return false
+func plain_nominal(item:const Binding in W) -> bool ∀[const owner W] {
+    if (item.kind != (Nominal:Head)) return false
     case item.declaring of { null -> {}; _ -> { return false } }
     case item.argument of { null -> {}; _ -> { return false } }
     return true
+}
+
+func plain_product(item:const Binding in W) -> bool ∀[const owner W] {
+    return item.shape == (Plain:ProductShape) && plain_nominal(item)
 }
 
 # A reference arm may receive a product or a complete byte array.
@@ -668,6 +672,9 @@ func field_type(scope:const Bindings in W, source:const SourceBytes in N, name:B
                     ref vector:const ArrayShape in W -> {
                         return make ArrayType in N { shape = copy_array(vector) where [N -> W] }
                     }
+                }
+                if (mode == (Nullable:FieldMode) && head.nominal_form == (PlainSum:NominalForm) && plain_nominal(head)) {
+                    return make SumType in N { domain = retained_key(head) where [N -> D] }
                 }
                 if (!plain_product(head)) return null in N
                 return make ProductType in N { product = retained_key(head) where [N -> D] }
@@ -7914,9 +7921,7 @@ func method_type(scope:Bindings in W, aliases:Synonyms in W, source:const Source
             if (named(source, site.first, site.past, "CString")) return make CStringType in W {}
         }
         ref item:const Binding in W -> {
-            if (item.kind != (Nominal:Head)) return make UnsupportedType in W {}
-            case item.argument of { null -> {}; _ -> { return make UnsupportedType in W {} } }
-            case item.declaring of { null -> {}; _ -> { return make UnsupportedType in W {} } }
+            if (!plain_nominal(item)) return make UnsupportedType in W {}
             if (item.nominal_form == (ViewFamily:NominalForm)) {
                 case item.type_slots of {
                     null -> { return make ViewHead in W { schema = identity(item) } }
