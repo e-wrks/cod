@@ -16,9 +16,12 @@ the seed translator and the production compiler each build and run?
 ### Copy a counted label from a stored sum
 
 The [three arms of copy_type](formation/Methods.cod#L217-L234)
-receive a required readonly label. A zero byte can be part of
-the name. Copying through the destination owner at the source
-offset can even find a different, well-formed label.
+receive a required readonly label. [Formation](formation/Methods.cod#L821-L840)
+copies the binder's original UTF-8 span. Under CoD v0.14.0
+[Unicode names and operator characters](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Source.md#unicode-names-and-operator-characters)
+an identifier cannot be empty or contain U+0000. Reading at
+the source offset in the destination owner could select a
+different, well-formed label.
 CoD v0.14.0 [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Source.md#matching-and-control)
 and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#stored-fields)
 keep the selected target with its owner.
@@ -43,9 +46,10 @@ interruptions per level. `ArrayReference` and `ArrayPointer`
 each passed 240 and 2,880 with a branded axis and byte element.
 The checks used shared moving storage or separate owners with
 different data at equal offsets, eight starting alignments,
-three binder spans and five names including empty, interior zero
-and multibyte text. After the donor retired the copy supplied a
-second copy. Failure reserving the label preserved the completed
+three binder spans and five byte arrays. The observer included
+synthetic empty and interior-zero arrays to check the byte count,
+including across multibyte text. After the donor retired the copy
+supplied a second copy. Failure reserving the label preserved the completed
 key or shape and both binder offsets.
 
 Renaming the receipt, forwarding the label through a second
