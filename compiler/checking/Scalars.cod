@@ -5,7 +5,7 @@ using "cod/operators" { (==), (>) }
 using "bytes" { ByteOffset, ByteLength, (+) }
 using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, matches }
-using "./../Entry.cod" { grouped_write, binding_for }
+using "./../Entry.cod" { grouped_write, binding_for, identity_operator }
 using "./Runes.cod" { scalar_literal, decode_inputs, append_inputs }
 using "./../Syntax.cod" { Expression, ExpressionKind, CaseItems, CaseArm, Alternatives, Operation, Argument, Statement, StatementKind, PlaceAliasSite, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
 using "./../Formation.cod" { ArraySlot, EffectRead, links_to, CaseCandidate, selected_pattern, inferred_members, same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
@@ -14,7 +14,7 @@ using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Effects.cod" { effect_read, installing_scope, needs_value }
 using "./Views.cod" { view_input, formal_component }
-using "./Locals.cod" { bound_by, Environment, bound_value, matches_local_role, link_at, local_owner, matches_binding, reference_origin, visible_slot, field_owner, local_input, root_input, fixed_input, relay }
+using "./Locals.cod" { bound_by, Environment, same_formal_owner, bound_value, matches_local_role, link_at, local_owner, matches_binding, reference_origin, visible_slot, field_owner, local_input, root_input, fixed_input, relay }
 using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, selected_member, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
@@ -374,8 +374,73 @@ func leading_number(ctx:Context in N, expr:const Expression in N, op:const Opera
     }
 }
 
+# A match on a stored link saves a whole target offset. A formal
+# can receive that same kind of loan through successive calls.
+func stored_owner(ptr slot:const ValueSlot in N) -> ptr const CallInput in N ∀[const owner N] {
+    case slot of {
+        null -> { return null in N }
+        ref item:const ValueSlot in N -> {
+            case item.matched_field of {
+                null -> { return null in N }
+                ref match:const FieldMatch in N -> {
+                    case match.subject.projection of { null -> { return null in N }; _ -> { return match.owner_input } }
+                }
+            }
+        }
+    }
+}
+
+func identity_owner(value:const CheckedValue in N) -> ptr const CallInput in N ∀[const owner N] {
+    if (value.operation_kind != (ReadSlot:ValueAction)) return null in N
+    case value.slot of {
+        null -> { return null in N }
+        ref slot:const ValueSlot in N -> {
+            case slot.input of {
+                null -> { return stored_owner(slot) }
+                ref arg:const CallInput in N -> {
+                    if (arg.form != (PresentLoan:InputForm)) return null in N
+                    case stored_owner(arg.slot) of { null -> { return null in N }; _ -> { return arg } }
+                }
+            }
+        }
+    }
+}
+
+# The same declared, nonempty product occupies a distinct range
+# per instance. Its saved offset identifies it within one owner.
+func comparable_targets(ctx:const Context in N, left:const CheckedValue in N, right:const CheckedValue in N)
+    -> bool ∀[const owner N] {
+    case product_type(ctx.entry, left.target) of {
+        null -> { return false }
+        ref product:const RootProduct in N -> {
+            case product.first of { null -> { return false }; _ -> {} }
+            if (product is not product_type(ctx.entry, right.target)) return false
+        }
+    }
+    case identity_owner(left) of {
+        null -> { return false }
+        ref a:const CallInput in N -> {
+            return case identity_owner(right) of {
+                null -> false
+                ref b:const CallInput in N -> same_formal_owner(ctx.facts, ctx.source, a, b)
+            }
+        }
+    }
+}
+
 func operation(ctx:Context in N, expr:const Expression in N, op:const Operation in N, left:const CheckedValue in N)
     -> ptr const CheckedValue in N ∀[owner N] {
+    if (identity_operator(ctx.source, op)) {
+        case operand(ctx, op.right) of {
+            null -> { return null in N }
+            ref right:const CheckedValue in N -> {
+                if (!comparable_targets(ctx, left, right)) return null in N
+                val kind <- case op.negation of { null -> Equal:ValueAction; _ -> Unequal:ValueAction }
+                return record(ctx, expr, kind, make BoolType in N {})
+            }
+        }
+    }
+    case op.negation of { null -> {}; _ -> { return null in N } }
     val both <- named(ctx.source, op.first, op.past, "&&") || named(ctx.source, op.first, op.past, "and")
     if (both || named(ctx.source, op.first, op.past, "||") || named(ctx.source, op.first, op.past, "or")) {
         case left.target of { BoolType -> {}; _ -> { return null in N } }
@@ -1967,8 +2032,10 @@ func operand(ctx:Context in N, expr:const Expression in N) -> ptr const CheckedV
             case expr.operation of {
                 null -> { return null in N }
                 ref op:const Operation in N -> {
-                    case op.negation of { null -> {}; _ -> { return null in N } }
-                    if (op.left.kind == (Integer:ExpressionKind)) return leading_number(ctx, expr, op)
+                    if (op.left.kind == (Integer:ExpressionKind)) {
+                        case op.negation of { null -> {}; _ -> { return null in N } }
+                        return leading_number(ctx, expr, op)
+                    }
                     case operand(ctx, op.left) of {
                         null -> { return null in N }
                         ref left:const CheckedValue in N -> { return operation(ctx, expr, op, left) }
