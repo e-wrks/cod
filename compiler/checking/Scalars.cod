@@ -146,7 +146,7 @@ export func record(ctx:Context in N, expr:const Expression in N, operation_kind:
     return checked
 }
 
-func word(target:const MethodType in N) -> bool ∀[const owner N] {
+export func word(target:const MethodType in N) -> bool ∀[const owner N] {
     return case target of { UInt64Brand -> true; UInt64Type -> true; _ -> false }
 }
 
@@ -1292,7 +1292,8 @@ func indexed(ctx:Context in N, expr:const Expression in N, child:const Expressio
         case fresh_buffer(ctx, child) of {
             null -> {}
             ref buffer:const ArrayAllocation in N -> {
-                if (buffer.site.declaration.kind != (FixedReference:StatementKind) || !byte_cells(buffer.site.shape)) return null in N
+                if (buffer.site.declaration.kind != (FixedReference:StatementKind) ||
+                    (!byte_cells(buffer.site.shape) && !word(buffer.site.shape.element))) return null in N
                 case subscript(ctx, expr, buffer.site.shape, true) of {
                     null -> { return null in N }
                     ref place:CheckedValue in N -> { place.buffer = buffer return place }

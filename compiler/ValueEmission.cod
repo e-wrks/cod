@@ -44,7 +44,7 @@ func select_element(out:StringBuilder in O, array:const Term in G, index:const T
     -> void ∀[owner O, const owner G] {
     val id <- array.id
     tag(out, "  %offset", id)
-    if (array.operation_kind == (FixedBytePlace:ValueAction)) {
+    if (array.operation_kind == (FixedBytePlace:ValueAction) || array.operation_kind == (FixedWordPlace:ValueAction)) {
         numbered(out, " = add i64 0, %ref", array.binder)
     } else {
         numbered(out, " = load i64, ptr %slot", array.binder)
@@ -1018,7 +1018,7 @@ func assign(out:StringBuilder in O, dest:const Term in G, value:const Term in G)
                 return
             }
             if (dest.operation_kind == (ElementPlace:ValueAction) || dest.operation_kind == (BytePlace:ValueAction) ||
-                dest.operation_kind == (FixedBytePlace:ValueAction)) {
+                dest.operation_kind == (FixedBytePlace:ValueAction) || dest.operation_kind == (FixedWordPlace:ValueAction)) {
                 write_element(out, dest, receiver, value)
                 return
             }

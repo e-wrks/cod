@@ -13,6 +13,57 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Copy both arrays of a lexical view
+
+The [Line](../workloads/projects/writers/Line.cod) declaration
+uses S then B but both symbols bind B then S. Parameter position
+zero therefore selects owner one. The role map is `[1,0]` for
+both. Restrictions in owner order are `[0,1]` for `@line` and
+`[1,1]` for `@preview`. The latter also restricts the record.
+[Counting](../workloads/projects/writers/Counting.cod) has
+`[0,1]` and `[1,0]` for `@ctx`. See CoD v0.14.0
+[Symbol declarations and installations](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Calls.md#symbol-declarations-and-installations)
+and [Array size and index type](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/libraries/Collections.md#array-size-and-index-type).
+
+At [41142ee1](https://github.com/e-wrks/cod/commit/41142ee17fb3a81a941812840f3d5047e8c159e2)
+[copy_view](Formation.cod#L5576-L5598) copies the original
+spelling, Roles and Restrictions in order before making the
+record. Each loop has one fixed buffer in the selected destination.
+Roles takes a ParameterIndex and stores a full OwnerIndex.
+Restrictions takes an OwnerIndex and stores a byte.
+[FixedWordPlace](ValueEmission.cod#L43-L61) selects the fixed
+reference, evaluates the index once and checks the destination
+before the right operand. The [store](ValueEmission.cod#L965-L985)
+loads the current backing again. The [required field](checking/Initialization.cod#L112-L128)
+checks the selected allocator and exact declared word array.
+Byte receipts still use the existing byte check.
+
+The shortened binding copy now uses all six named Contract arms.
+At each of `-O0` and `-O2` constructed descriptions of the three
+views passed 48 copies and 432 interrupted reservations. Empty,
+single and 257-owner permutations passed another 48 and 432.
+The long map puts 256 first. Checks covered shared movement,
+different data at equal offsets in separate owners and copying
+again after the donor retired. Reading or writing at size each
+gave 80 departures before attachment and 16 empty successes.
+A different result declaration with the same axis and cells
+withheld the image. So did the wrong loop axis, which changes
+the range and both index uses. These comparisons exercise copying
+supplied descriptions. View acceptance and invocation are separate.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `c3853e06` and cod `1a62e110` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF,
+2,656,287 and 2,656,269 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor.
+Both launch suites passed. The 44 project and 32 transfer
+comparisons matched #1503. Seven of eleven shortened variants
+saved. On those seven inputs #1503 saved only the earlier
+five-arm reduction. Each shortened entry passed 2,247 diagnostic
+and 96 delivery checks. Cycle and failed child runs passed 201
+and 410 interruptions per level. The direct layer control saves.
+Copying an entire ceiling still stops during preparation.
+
 ### Copy a symbol signature in order
 
 In [Quotes.cod](../workloads/projects/writers/Quotes.cod),
@@ -20,23 +71,23 @@ In [Quotes.cod](../workloads/projects/writers/Quotes.cod),
 spelling in the stored signature. Only the second is a HereExit.
 The written `void` on `@flush` must survive as a spelling.
 A [niladic exit](../workloads/projects/writers/Exits.cod) uses
-EmptyExit. See [cap requirements](Formation.cod#L6300-L6337)
+EmptyExit. See [cap requirements](Formation.cod#L6312-L6349)
 and CoD v0.14.0 [Symbol declarations and installations](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Calls.md#symbol-declarations-and-installations).
 
 At [863bb95b](https://github.com/e-wrks/cod/commit/863bb95bcd98ead893277d2f1551d3da9e7605b1)
-[copy_signature](Formation.cod#L5609-L5628) creates the receiving
+[copy_signature](Formation.cod#L5621-L5640) creates the receiving
 signature with its kind, copies the result when present and walks
-inputs in order. Like [record_input](Formation.cod#L6130-L6138),
-[copy_input](Formation.cod#L5599-L5607) names the type spelling
-before calling [add_input](Formation.cod#L5588-L5597). Formation
+inputs in order. Like [record_input](Formation.cod#L6142-L6150),
+[copy_input](Formation.cod#L5611-L5619) names the type spelling
+before calling [add_input](Formation.cod#L5600-L5609). Formation
 takes a range of the source. Transfer copies the whole stored name.
 A label comes last. If its copy departs, the new last input is
 already linked with a null label. The incomplete signature has
 not reached the outer requirement.
 
-[copy_contract](Formation.cod#L5637-L5672) and its signature
+[copy_contract](Formation.cod#L5649-L5684) and its signature
 copy receive W explicitly. The signature supplies W to the
-input copy. [copy_member](Formation.cod#L5674-L5680) still
+input copy. [copy_member](Formation.cod#L5686-L5692) still
 receives the destination table as its allocation witness.
 Removing that argument or nesting the placed type copy inside
 `add_input` still withheld the shortened reader in separate probes.
