@@ -13,6 +13,51 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Retain both diagnostic lists
+
+[Each loop](../bundled/pcl/DiagnosticStorage.cod#L50-L110)
+matches a source item in P and then the destination tail in N.
+The inner `last.next = copy` links a new node in N. The following
+`current = item.next` still reads the source in P. Reading the
+new tail instead could stop the walk after one item. See CoD
+v0.13.1 §§ [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#matching-and-control)
+and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+[Checking](checking/Sequence.cod#L857-L880) keeps the enclosing
+receiver through the absent arm and restores it on leaving the
+present arm, including an unsuccessful check. The completed match
+belongs to the statement just checked. [Preparation](Values.cod#L1794-L1851)
+follows the corresponding subject read and [the arm](ValueEmission.cod#L854-L878)
+binds its offset under its own controller.
+
+At [9b468d62](https://github.com/e-wrks/cod/tree/9b468d62ff9cade48a901d31b08f273ba6828cbf)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `28e11b5d` and cod `66b49867`.
+Each read 137 sources including 24 pcl through EOF, respectively
+2,549,483 and 2,549,465 bytes. Both stopped in preparation
+with status 1, empty stdout and no successor.
+
+In the [shortened reader](#initialize-nullable-links-from-placed-calls)
+with 32-bit owners, [keep_finding](Project.cod#L295-L310)
+used a null declaration note and skipped rendering. It called
+the unchanged `retain_diagnostic`. At packaged `-O0` and `-O2`
+the observer ran the emitted finding constructor 23,520 times,
+moving storage on every successful reservation. For each pair
+of list lengths from zero through six, it checked both an empty
+and an existing finding chain at all eight alignment residues.
+On 1,568 successes it released the parse owner before comparing
+the span, list order, kinds, lengths and bytes across 9,408
+retained nodes. All 21,952 interruptions preserved the chain,
+including 9,408 failures in the second list.
+
+Before and after, both commands matched eleven project cases
+in 44 runs. Each new command saved six variants and passed
+414 runs. Separately, 12,800 calls compared both list producers
+with direct and named byte copies under shared and separate
+owners. The baseline refused even the nested match with empty
+arms. Restoring the [declaration note](Project.cod#L270-L303)
+or [rendering](Project.cod#L102-L110) still withheld the program.
+
 ### Copy bytes from a matched item into its node
 
 In [both list builders](../bundled/pcl/DiagnosticStorage.cod#L50-L95)
