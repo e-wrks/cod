@@ -13,6 +13,73 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Render the complete diagnostic in the visitor
+
+The [rank function](../bundled/pcl/Diagnostics.cod#L76-L88) matches
+an Expectation but returns a UInt64. Token and label can carry
+identical bytes and must still print separately. If a pattern is missing, the last named arm
+cannot safely handle every remaining value. See CoD v0.14.0
+[Typed enum domains](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Source.md#typed-enum-domains)
+and [Establishing a callable result](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/ResultsAndCleanup.md#establishing-a-callable-result).
+
+At [36f0366a](https://github.com/e-wrks/cod/commit/36f0366a07cbae34471384a400fd594222f2ff25)
+[formation](Formation.cod#L657-L676) counts the complete member
+table only for an implicit UInt8 enum. Zero means unknown.
+A copied table can reverse order while preserving every member
+and code. The [pattern candidate](Formation.cod#L991-L1013) keeps
+the size separately from the code. [Checking](checking/Scalars.cod#L1291-L1407)
+selects each named pattern against the subject's defining key and
+requires matching scalar answers. A final wildcard supplies its
+own fallback. For a named last arm a separate walk checks the
+distinct codes against the domain size. This keeps coverage out
+of result checking and permits the [last answer](Values.cod#L1031-L1057)
+to run after all earlier tests fail. At least two arms keep the
+subject evaluation in the graph. This check does not establish coverage for explicit codes or enum
+aliases and requires matching answer types.
+
+The [separator](../bundled/pcl/Diagnostics.cod#L140-L146) selects
+between two literal spans. At [9d5e7548](https://github.com/e-wrks/cod/commit/9d5e7548494e0768ad619c029cd308ec307abb53)
+the [conditional](checking/Scalars.cod#L1485-L1495) supplies counted
+text to the selected String append. The [existing join](ValueEmission.cod#L400-L416)
+takes pointer and byte length from the same predecessor. Replacing
+the prefix with 短 and the separator with ` longer! ` also passed.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `f17fda0a` and cod `bdaa4722` at packaged `-O2`. Both read
+138 inputs including 24 pcl files through EOF, 2,592,920 and 2,592,902
+bytes respectively. Both stopped at program preparation with status
+1, empty stdout and no successor. The two commands here and at
+4305be1d matched eleven projects in 44 runs. The shortened entries
+passed 1,926 runs apiece including failed output. All six observer
+images matched cfe.
+
+The 32-bit [visitor comparison](#render-distinct-custom-messages)
+now keeps Diagnostics.cod and DiagnosticStorage.cod intact. The
+original, reordered declarations, reordered arms, both reorderings,
+a final wildcard and the changed separator each passed 512 visits
+per level at `-O0` and `-O2`. Checks included duplicate tokens and
+labels with the same spelling, custom messages taking precedence,
+the partial prefix and retained links on a middle refusal, and
+re-rendering after parse retirement. Missing, repeated and foreign
+patterns, an extra enum member, an explicit code, different answer
+types and a lone wildcard all withheld the image. After separating
+two overlapping edits in the disposable comparison, the duplicate
+and extra-member cases each withheld the image on their own. All
+twelve variants changed only their intended sources.
+
+For each version except the altered separator, 56 direct deliveries
+and 672 forced append failures per level checked the [two newline sites](https://github.com/e-wrks/cod-lang/blob/39f9d21647fad5e74953b6b1ad98fd92ec3a8dc8/ir/Core.md#which-lf-ends-the-expected-list).
+Exhausting the distinct spellings early or reaching the full count
+appended one newline. A cleared head appended nothing. Refusal
+inside `value` kept the prefix ending in `label "va` and skipped
+the rest. The emitted comparison uses the production append calls
+with allocation refused at each position in turn.
+
+The shortened reader still limits parsing to requests, substitutes
+a revision for the full formation work and stops [read_project](Project.cod#L135-L155)
+after load. Document publication, linked requests, conflict
+rendering and independent self-hosting remain open.
+
 ### Render distinct custom messages
 
 The [custom renderer](../bundled/pcl/Diagnostics.cod#L153-L201)
@@ -58,7 +125,7 @@ selected issue. Re-rendering after parse retirement and the middle
 refusal prefix both matched. A separate 512 visits per level
 checked the expected-item count, including duplicates.
 
-The full renderer still withholds the image. In the [expected list](../bundled/pcl/Diagnostics.cod#L76-L151)
+At 4305be1d the full renderer still withheld the image. In the [expected list](../bundled/pcl/Diagnostics.cod#L76-L151)
 the enum subject of `item_rank` has a UInt64 answer. Changing
 the case to equivalent comparisons and replacing the conditional
 separator with one literal isolates two remaining operations.

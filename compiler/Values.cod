@@ -863,7 +863,7 @@ func ordered_operands(result:Term in G, graph:Functions in G, entry:const Reache
                 if (arg.form == (SelectedFunction:InputForm)) {
                     case arg.function of { null -> { return null in G }; _ -> {} }
                 } else {
-                    # Only the selected append consumes a slice here.
+                    # Only the selected append consumes a slice or chosen literal here.
                     if (arg.form == (CountedText:InputForm) && result.operation_kind != (SliceText:ValueAction) &&
                         result.operation_kind != (AppendString:ValueAction)) return null in G
                     case actual_term(graph, entry, source, facts, arg, edge, captured) of {

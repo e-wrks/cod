@@ -365,8 +365,9 @@ export data ExitInstallation {
     const ref statement:const Statement, const ref capability:const DefinitionKey,
     const ref symbol:const SourceBytes, declaration:ByteSpan,
 }
+export type EnumSize =: UInt64
 export data CaseCandidate {
-    code:UInt64,
+    code:UInt64, size:EnumSize,
     site:ByteSpan, const ref domain:const DefinitionKey,
     ptr next:const CaseCandidate,
 }
@@ -654,6 +655,26 @@ export func links_to(field:const ProductField in N, key:const DefinitionKey in N
     }
 }
 
+# The implicit byte table keeps every member across selection and
+# re-export, even if the list reverses. Explicit codes and aliases
+# still need a canonical value table. Zero means unknown.
+func enum_size(head:const Binding in W) -> EnumSize ∀[const owner W] {
+    if (!head.enumeration) return 0:EnumSize
+    val size <- 0:EnumSize
+    ptr cursor:const NestedName in W = head.nested_names
+    while (true) {
+        case cursor of {
+            null -> { return size }
+            ref item:const NestedName in W -> {
+                if (!item.implicit_byte) return 0:EnumSize
+                size <- size + 1:EnumSize
+                cursor = item.next
+            }
+        }
+    }
+    return size
+}
+
 func field_type(scope:const Bindings in W, source:const SourceBytes in N, name:ByteSpan, mode:FieldMode)
     -> ptr const MethodType in N ∀[owner N, const owner W] {
     case lookup(scope, source, name.first, name.past) of {
@@ -681,19 +702,8 @@ func field_type(scope:const Bindings in W, source:const SourceBytes in N, name:B
             }
             if (mode != (Plain:FieldMode)) return null in N
             if (head.enumeration) {
-                # The stored scalar layout currently admits implicit
-                # UInt8 domains. Copying a family can reverse the list.
-                ptr members:const NestedName in W = head.nested_names
-                case members of { null -> { return null in N }; _ -> {} }
-                while (true) {
-                    case members of {
-                        null -> { return make EnumType in N { domain = retained_key(head) where [N -> D] } }
-                        ref item:const NestedName in W -> {
-                            if (!item.implicit_byte) return null in N
-                            members = item.next
-                        }
-                    }
-                }
+                if (enum_size(head) == 0:EnumSize) return null in N
+                return make EnumType in N { domain = retained_key(head) where [N -> D] }
             }
             if (plain_product(head)) return make ProductType in N { product = retained_key(head) where [N -> D] }
             if (head.kind != (Nominal:Head) || head.nominal_form != (UnsignedForm:NominalForm)) return null in N
@@ -992,7 +1002,7 @@ func candidates(names:EntryNames in N, scope:const Bindings in W,
                             found <- true
                             names.candidates = make CaseCandidate in N {
                                 site <- site; domain = retained_key(head) where [N -> D]
-                                code <- member.code; next = names.candidates
+                                code <- member.code; size <- enum_size(head); next = names.candidates
                             }
                         }
                     }
