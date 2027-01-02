@@ -2320,6 +2320,15 @@ export func checked_operand(ctx:Context in N, check:Checking in N, env:Environme
     return value
 }
 
+func procedure(call:const Application in N) -> bool ∀[const owner N] {
+    case call.method of {
+        null -> { return false }
+        ref method:const FreeMethod in N -> {
+            return case method.header of { null -> false; ref header:const MethodHeader in N -> header.procedure }
+        }
+    }
+}
+
 # Record a scalar delivered on the normal edge of an ordinary invocation.
 export func bind_call(ctx:Context in N, env:Environment in N, item:const Statement in N,
     call:const Application in N) -> bool ∀[owner N] {
@@ -2327,7 +2336,24 @@ export func bind_call(ctx:Context in N, env:Environment in N, item:const Stateme
         null -> { return false }
         ref result:const MethodType in N -> {
             case result of { BoolType -> {}; UInt64Type -> {}; _ -> { return false } }
-            const ref value = record(ctx, call.expression, Invoke:ValueAction, result)
+            val kind <- Invoke:ValueAction
+            # Entries queued the procedure in the present arm. Use
+            # that application when its ordinary body is ready.
+            case env.matched of {
+                null -> {}
+                _ -> {
+                    if (item.kind == (Return:StatementKind)) {
+                        if (procedure(call)) {
+                            if (!env.routine.procedure) return false
+                            case result of { BoolType -> {}; _ -> { return false } }
+                            case call.handler of { null -> {}; _ -> { return false } }
+                            case ctx.facts.supply of { null -> {}; _ -> { return false } }
+                            kind <- PendingCall:ValueAction
+                        }
+                    }
+                }
+            }
+            const ref value = record(ctx, call.expression, kind, result)
             value.call = call
             if (item.kind == (Return:StatementKind)) return same_scalar(result, ctx.result)
             case item.binding of {
