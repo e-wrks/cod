@@ -13,6 +13,49 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Initialize the finding with the selected method
+
+[The written initializer](Project.cod#L295-L310) reserves a finding
+before calling `error.retain_diagnostic() where [S -> N]`.
+The method can move the finding. The [named comparison](#place-a-diagnostic-returned-by-a-method)
+used the opposite allocation order. See CoD v0.13.1 §
+[Member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#member-selection-and-receiver-access)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Regions.md#graph-edges-and-backing-movement).
+
+[A field callee](checking/Scalars.cod#L704-L742) uses the existing
+[receiver and argument walk](checking/Scalars.cod#L1825-L1848)
+with the member binding rule. Both forms now read the
+[member activation](checking/Entries.cod#L553-L560) after successful
+selection. Reading the last free call could select a different
+producer. The [destination check](checking/Links.cod#L427-L446)
+and [target and access checks](checking/Initialization.cod#L236-L247)
+still precede preparation. The [store](ValueEmission.cod#L505-L518)
+reads the current base after the method returns.
+
+At [2cceb25d](https://github.com/e-wrks/cod/tree/2cceb25d6c857f37d3d8172a990d28a15c0d4beb)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `d545072e` and cod `4b8954ad`.
+They read all 137 sources including 24 pcl through EOF at 2,541,252
+and 2,541,234 bytes respectively. Both stopped in preparation
+with status 1, empty stdout and no successor. Protected saves passed.
+Both commands before and after matched the eleven project cases
+in 44 executions.
+
+In the same shortened reader nine saves per command passed 621 runs
+each and another 648 file checks across both. All 42,888 generated
+calls matched their signatures. Eight inline programs at packaged
+`-O0` and `-O2` passed 9,244 checks including 7,756 refused
+allocations. They varied initializer order, member name, owner roles
+and formal order, included an earlier copy and used either null
+lists or named pointers from two calls returning null.
+All 2,552 linked findings kept their own client and the chosen
+copy after movement between reservation and publication.
+The 96 failed finding reservations and 108 interrupted method calls
+left the list unchanged, 102 times with an earlier finding.
+A missing, lexical or mismatched grant still withheld the finding.
+The two inline nullable calls, their full list bodies, the declaration
+note and rendering remain separate.
+
 ### Place a diagnostic returned by a method
 
 [The project visitor](Project.cod#L99-L111) receives a diagnostic in
@@ -24,11 +67,11 @@ Using the receiver as the destination would leave a dangling link.
 See CoD v0.13.1 § [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#declaration-and-call-clauses)
 and [Member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#member-selection-and-receiver-access).
 
-For a [named loan](checking/Sequence.cod#L466-L481), the checker now
+For a [named loan](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L466-L481), the checker now
 [admits the clause](checking/Entries.cod#L519-L549) on a member binding
-without a callback literal. It checks the [selected application](checking/Entries.cod#L553-L595)
+without a callback literal. It checks the [selected application](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Entries.cod#L553-L595)
 before recording the member. Only a [required product](checking/Calls.cod#L1782-L1786)
-takes this route. The [existing placement check](checking/Entries.cod#L639-L683)
+takes this route. The [existing placement check](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Entries.cod#L639-L683)
 matches the result binder and checks the actual allocator. A lexical
 `here` placement cannot supply the document grant.
 
@@ -111,9 +154,9 @@ the diagnostic.
 
 [Analysis](Project.cod#L81-L98) calls `read_module` with a writable
 document. Its revision can still be null at call entry. Reading that
-field before the call would miss a publication. The [sequence check](checking/Sequence.cod#L1857-L1881)
+field before the call would miss a publication. The [sequence check](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L1857-L1881)
 now proceeds to a match after the fixed loan introduced by that
-statement. The [ordinary match](checking/Sequence.cod#L1703-L1723)
+statement. The [ordinary match](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L1703-L1723)
 checks the subject and arms. It leaves any unfinished work pending.
 The real absent arm asserts and the following `return false` remains
 in the caller. A match with two returning arms was checked separately.
@@ -218,7 +261,7 @@ and released acquired storage.
 bytes to analysis. Reading a cached address after that notification
 could use retired storage. The [selected call](https://github.com/e-wrks/cod/blob/b85b9d8e6c8c5d7cbbe8d477b9be946d5a01e247/compiler/checking/Entries.cod#L708-L746)
 already has a body demand. For a procedure returning a Boolean in
-the present arm, [checking](checking/Scalars.cod#L2323-L2358)
+the present arm, [checking](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Scalars.cod#L2323-L2358)
 keeps that application for ordinary preparation. This preserves its
 checked departure and the caller's result type. The native binding
 path is unchanged.
@@ -261,7 +304,7 @@ a fresh run before testing the length. It did not recurse.
 ### Receive a nested file before notifying discovery
 
 The [loader](Project.cod#L112-L131) must distinguish a missing file
-from a readable file of length zero. The [checked match](checking/Sequence.cod#L774-L799)
+from a readable file of length zero. The [checked match](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L774-L799)
 identifies the receipt and allocator. [Preparation](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/Values.cod#L3083-L3094)
 reserves separate slots for the nullable offset and the present binding.
 The [read](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/Values.cod#L1932-L1971) takes the local filename snapshot
@@ -757,7 +800,7 @@ supplier must see the new head after success and keep the old one
 on failure. See CoD v0.13.1 § [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
 and [Reference assignment and swap](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#reference-assignment-and-swap).
 
-After [selecting the declaration](checking/Sequence.cod#L1331-L1351),
+After [selecting the declaration](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L1331-L1351),
 [expose its slot](checking/Links.cod#L108-L149) before checking
 the left operand of a [captured pointer assignment](checking/Initialization.cod#L546-L558)
 from an explicit make. The [construction](checking/Initialization.cod#L517-L539)
@@ -845,9 +888,9 @@ A hit reaches `ConflictingProviders` without reading either body.
 An interrupted call must enter neither arm. See CoD v0.13.1
 § [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#matching-and-control).
 
-[Check the call once](checking/Sequence.cod#L612-L647).
+[Check the call once](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L612-L647).
 For a nullable product from a pending call, check the same
-[`null` and wildcard arms](checking/Sequence.cod#L846-L862)
+[`null` and wildcard arms](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L846-L862)
 as for a slot or field. [Entry](Entry.cod#L661-L671) already
 restricts the second arm and excludes guards on this path.
 The wildcard introduces no loan. A sum keeps its
@@ -895,7 +938,7 @@ and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1
 [Bind the destination](https://github.com/e-wrks/cod/blob/fa5feb39d0835952f669bb766d18da03e2f0ae1e/compiler/checking/Sequence.cod#L1306-L1321) before
 checking the right operand. A [local call](checking/Locals.cod#L36-L50)
 still goes through the supplied producer. For a pointer initialized
-by a call, [check the new application](checking/Sequence.cod#L422-L461)
+by a call, [check the new application](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L422-L461)
 against the slot’s target and access. For an ordinary nullable
 result follow the [selected argument](checking/Calls.cod#L1196-L1219)
 to its forwarded input and compare it with the
@@ -4063,7 +4106,7 @@ and [Backtracking at choice](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spe
 
 Consume the [captured destination](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1231-L1241)
 before selecting the [bound invocation](https://github.com/e-wrks/cod/blob/25579387a4d3a1ad3c2c5e25f3ba0a8896fb2037/compiler/checking/Installations.cod#L271-L296).
-Check the [specialized result](checking/Sequence.cod#L384-L409)
+Check the [specialized result](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L384-L409)
 against the slot's product key, access and local owner. The two
 spellings of O belong to choose. The caller binds N to O through
 its own [clause](grammar/Selections.cod#L84-L106). Keep the invocation
@@ -4774,7 +4817,7 @@ passed at both widths.
 ### Publish the unresolved request selector
 
 In [after_path](Parser.cod#L4790-L4807) the candidate name gives
-both ends of a span. [Pass the pair by value](checking/Sequence.cod#L101-L137)
+both ends of a span. [Pass the pair by value](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L101-L137)
 through the ordinary argument path. [Build its fields](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L698-L730)
 in written order. An explicit placement still needs its own offset.
 The [matched request](Parser.cod#L4814-L4821) can supply the
@@ -5273,8 +5316,8 @@ would lose the link. Treating the producer as void would lose its
 result contract and could select the wrong method.
 
 At [dc7459dc](https://github.com/e-wrks/cod/commit/dc7459dcab49564b2840b975d45e3cc277b96155)
-[checking](checking/Sequence.cod#L228-L256) selects the ordinary call
-before testing for explicit discard and [its result owner](checking/Sequence.cod#L332).
+[checking](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L228-L256) selects the ordinary call
+before testing for explicit discard and [its result owner](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L332).
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L3572) uses the [same result path](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L3766)
 as a used reference in an input owner. It keeps the provider,
 executes the call once and ignores the offset only on normal delivery.
@@ -5452,7 +5495,7 @@ across that call would write through stale storage after growth.
 
 At [21152b57](https://github.com/e-wrks/cod/commit/21152b572dfb7eecc1fe563095382078b9d31d62)
 [check the destination](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L345) once.
-For an [ordinary call](checking/Sequence.cod#L358), check its required
+For an [ordinary call](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L358), check its required
 result against the field's product and access. The grant established
 through `draft` must agree with the field owner. Explicit placement
 still checks the written destination. The [store](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L462)
@@ -5670,7 +5713,7 @@ and [Payload transfer and place selection](https://github.com/e-wrks/cod-lang/bl
 
 The [block result](Parser.cod#L1819) can start a chain with a required
 loan as the initial nullable value. Check its key, access and owner.
-For the assignment to `initial`, follow the [selected body argument](checking/Sequence.cod#L316)
+For the assignment to `initial`, follow the [selected body argument](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L316)
 back to its grant. The [match arm](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L741) keeps
 the selected value independently of the pointer. The [supplied rule](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L252)
 borrows that live slot and receives its controller even if the granting
@@ -5913,7 +5956,7 @@ v0.13.1 [matching a stored step](https://github.com/e-wrks/cod-lang/blob/v0.13.1
 This exercises parsing. Matching a runtime slice remains separate.
 
 At [04fc6236](https://github.com/e-wrks/cod/tree/04fc6236b0b1a18ac23d8e053653f9846beab58e)
-[select the slot](checking/Sequence.cod#L325) before checking the
+[select the slot](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L325) before checking the
 call. The first argument to [slice_pattern](Parser.cod#L2574)
 supplies the owner even with offset zero. Only successful delivery
 replaces the slot. [Clearing](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Scalars.cod#L1884) writes
@@ -6225,7 +6268,7 @@ In `f(x[y[界]]) ;` it ends at 12 with no findings.
 activation and declaration. Preserve the enum domain at the
 [ordinary argument](checking/Locals.cod#L265) and use the same
 [slot position](GroupCalls.cod#L91) on receipt. The explicit discard
-of [bracket_suffix](Parser.cod#L682) still runs the [selected call](checking/Sequence.cod#L228)
+of [bracket_suffix](Parser.cod#L682) still runs the [selected call](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L228)
 through [pair delivery](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L3387), including append on success
 and propagation of a failed reservation or rejection. See CoD v0.13.1
 [direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
@@ -6265,7 +6308,7 @@ takes over before rejection. No gaps are registered. The error covers
 arrow spans [7,9) and the cursor stays at 17.
 
 [Check the local values](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Sequence.cod#L1372) after registration,
-the list cursor in its arm and the ordinary [binary argument](checking/Sequence.cod#L165)
+the list cursor in its arm and the ordinary [binary argument](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L165)
 for the one-byte error. The parentheses and destination can have
 [different parameters for the same owner](https://github.com/e-wrks/cod/blob/1b54ad53c8921556d4d490baad99ad62411672f1/compiler/checking/Initialization.cod#L502).
 Store the new span's offset on the selected list. See CoD v0.13.1
@@ -6651,7 +6694,7 @@ only on successful delivery. The new Argument reads that slot when
 evaluating its mode field.
 
 A make inside a call uses the [ordinary product walk](Entry.cod#L115).
-The [positional check](checking/Sequence.cod#L100) records the selected
+The [positional check](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L100) records the selected
 grant and ordered initializers at that operand. The [argument](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L3069)
 uses the existing [reservation and stores](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L498).
 Only then does [append](Grouping.cod#L23) receive the controller
@@ -7603,7 +7646,7 @@ The [copy](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c2
 and the existing counted append, including for zero bytes. This
 allows later writes without changing the borrowed immutable input.
 Both buffers stay live until the call drains. The current bound is
-one outer builder and one outer copy. The [member call](checking/Sequence.cod#L187)
+one outer builder and one outer copy. The [member call](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L187)
 selects the receiver before explicit arguments. The component’s
 type determines the [effective methods](Formation.cod#L1124)
 visible here. The selected loan keeps its own access and allocation
