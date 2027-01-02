@@ -13,6 +13,67 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Recognize the command in a module read
+
+A clean project command needs [entry resolution](Revision.cod#L151-L161).
+A child at `A.cod` and a command with a damaged import must both
+leave the entry absent. Only the child in that comparison needs
+the [filename test](Discovery.cod#L183-L202). See CoD v0.14.0
+[Project roots and entry files](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Modules.md#project-roots-and-entry-files)
+and [Array size and index type](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/libraries/Collections.md#array-size-and-index-type).
+
+At [e304c5a5](https://github.com/e-wrks/cod/commit/e304c5a5fa715ae6661c177b2948eda325f6bee2)
+a [Boolean call taking text](checking/Scalars.cod#L951-L995)
+in an ordinary statement context can own its lexical byte copy.
+The separate [launch predicate](#select-the-entry-predicate)
+continues to consume its checked inputs. Both paths use the
+[fixed array declaration and receiver site](checking/Locals.cod#L828-L874)
+for `source.size`. The array's axis gives the size its ByteOffset
+type. Passing a second array or a ByteLength there withheld output.
+
+[Ordinary preparation](Values.cod#L3295-L3326) keeps the controller
+and offset of the fixed array through later argument evaluation.
+The [size operand](Values.cod#L4444-L4461) reads the count from
+[current storage](ValueEmission.cod#L712-L727). At each of
+`-O0` and `-O2`, 1,570 counted inputs to the emitted predicate
+gave 43 command paths. These included multibyte directories,
+embedded zeros and bytes outside the supplied extent. Renaming
+the local preserved the results. Asking for ordinary files instead
+gave 129 matches. Both lexical allocation failures for every input
+left no live storage.
+
+The [shortened project](#copy-denial-sites-before-retention)
+tests usability before finishing diagnostics, then the finished
+bundle size, file role and filename. It uses `empty_names` as
+an observable marker for the selected entry. Body, type and
+entry resolution, binding formation and publication remain
+substitutes. In a cycle the command and both children made
+lexical copies and only the command retained a marker. A damaged
+command made no copy. Moving the test before the guard added two
+allocation points for the damaged command without publishing a
+marker. The guarded version passed 48 root reads and 184
+interruptions per level. The cycle passed at four starting
+positions and all 201 allocation interruptions.
+
+With a damaged B and requests for A, B, A where A also requests B,
+the guards prevented all three copies. Omitting dependency reporting
+left the root read true with no entry. Restoring [local registration
+and propagation](Revision.cod#L144-L148) before finishing the bundle
+made the root read false. [Route selection](Discovery.cod#L256-L288)
+preferred the direct B request to the earlier route through A.
+After temporary storage retired, replay gave B's original error,
+A's note through B and the root note through B in that order.
+This version passed all 410 interrupted allocations per level.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `5ddacd6f` and cod `53c4f729` at packaged `-O2`.
+Both launch suites passed. Each read 137 files including 24 pcl
+sources through EOF, 2,594,350 and 2,594,332 bytes respectively.
+Both stopped at preparation with status 1, empty stdout and no
+successor. Both commands here and at #1475 matched eleven projects
+in 44 runs. Across twelve shortened versions nine observed images
+matched cfe. Each entry passed 2,568 diagnostic and 96 delivery checks.
+
 ### Copy denial sites before retention
 
 [Reading a module](Revision.cod#L139-L165) selects bindings in
