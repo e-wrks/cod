@@ -778,13 +778,15 @@ func case_fields(scope:const Bindings in W, source:const SourceBytes in N, arm:c
         case cursor of {
             null -> { return part }
             ref member:const Member in N -> {
-                if (member.mode != (Plain:FieldMode)) return null in N
+                if (member.mode != (Plain:FieldMode) && member.mode != (Required:FieldMode)) return null in N
                 case member.owner_name of { null -> {}; _ -> { return null in N } }
                 case member.type_arguments of { null -> {}; _ -> { return null in N } }
                 case resolved_field(scope, source, member) of {
                     null -> { return null in N }
                     ref field:ProductField in N -> {
-                        case field.target of { RuneType -> {}; UInt64Brand -> {}; _ -> { return null in N } }
+                        if (member.mode == (Plain:FieldMode)) {
+                            case field.target of { RuneType -> {}; UInt64Brand -> {}; BoolType -> {}; _ -> { return null in N } }
+                        }
                         case last of {
                             null -> { part.first = field }
                             ref prior:ProductField in N -> { prior.next = field }
@@ -983,7 +985,7 @@ export func case_candidates(names:EntryNames in N, scope:const Bindings in W,
     return candidates(names, scope, source, site, false)
 }
 
-export func enum_candidates(names:EntryNames in N, scope:const Bindings in W,
+export func direct_candidates(names:EntryNames in N, scope:const Bindings in W,
     source:const SourceBytes in N, site:ByteSpan) -> bool ∀[owner N, const owner W] {
     case lookup(scope, source, site.first, site.past) of { null -> {}; _ -> { return false } }
     return candidates(names, scope, source, site, true)
@@ -991,14 +993,14 @@ export func enum_candidates(names:EntryNames in N, scope:const Bindings in W,
 
 # The checked subject selects its own parent after this world retires.
 func candidates(names:EntryNames in N, scope:const Bindings in W,
-    source:const SourceBytes in N, site:ByteSpan, enumeration:bool) -> bool ∀[owner N, const owner W] {
+    source:const SourceBytes in N, site:ByteSpan, include_enums:bool) -> bool ∀[owner N, const owner W] {
     val found <- false
     ptr cursor:const Binding in W = scope.first
     while (true) {
         case cursor of {
             null -> { return found }
             ref head:const Binding in W -> {
-                val eligible <- if (enumeration) { head.enumeration } else { head.nominal_form == (PlainSum:NominalForm) }
+                val eligible <- (include_enums && head.enumeration) || head.nominal_form == (PlainSum:NominalForm)
                 if (eligible) {
                     case pattern_member(head, source, site) of {
                         null -> {}
@@ -1027,6 +1029,22 @@ export func selected_pattern(names:const EntryNames in N, site:ByteSpan, domain:
             ref item:const CaseCandidate in N -> {
                 if (site.first == item.site.first && site.past == item.site.past && same_key(domain, item.domain)) return item
                 cursor = item.next
+            }
+        }
+    }
+    return null in N
+}
+
+export func selected_case(source:const SourceBytes in N, names:const EntryNames in N, schema:const SumSchema in N, name:ByteSpan)
+    -> ptr const SumCase in N ∀[const owner N] {
+    case selected_pattern(names, name, schema.key) of { null -> { return null in N }; _ -> {} }
+    ptr cursor:const SumCase in N = schema.first
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref part:const SumCase in N -> {
+                if (matches(part.name, source, name.first, name.past)) return part
+                cursor = part.next
             }
         }
     }

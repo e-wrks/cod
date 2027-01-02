@@ -1,7 +1,7 @@
 """Declared positions in checked results and their receiving patterns."""
 default {}
 
-using "cod/operators" (+)
+using "cod/operators" { (+), (==) }
 using "./Formation.cod" { ViewSchema, ProductField, SumCase, SumSchema }
 
 export type AlternativeIndex =: UInt64
@@ -44,6 +44,23 @@ export func variant_index(schema:const SumSchema in N, selected:const SumCase in
         }
     }
     return index
+}
+
+# The stored tag is a byte, including when only one case is visible.
+export func byte_tags(schema:const SumSchema in N) -> bool ∀[const owner N] {
+    ptr cursor:const SumCase in N = schema.first
+    val index <- 0:AlternativeIndex
+    while (true) {
+        case cursor of {
+            null -> { return index != 0:AlternativeIndex }
+            ref part:const SumCase in N -> {
+                if (index == 256:AlternativeIndex) return false
+                index <- index + 1:AlternativeIndex
+                cursor = part.next
+            }
+        }
+    }
+    return false
 }
 
 export type ComponentIndex =: UInt64

@@ -13,6 +13,65 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Read the stored element tag
+
+[octets](formation/Methods.cod#L21-L27) asks whether the element
+of an array is `UInt8Type`. The axis and element are both required
+links to `MethodType`. Under CoD v0.14.0
+[Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Source.md#matching-and-control)
+the subject is evaluated once. The constructor belongs to the
+selected sum. An alternative on a second head can have the same
+spelling with a different ordinal.
+
+At [1719eee7](https://github.com/e-wrks/cod/commit/1719eee790928d7807baa6813fc8eeceafb995b4)
+[direct arms](Entry.cod#L492-L518) retain visible enum and sum
+candidates after checking shadowing. The [required projection](checking/Scalars.cod#L1623-L1635)
+keeps the sum schema. [Pattern selection](Formation.cod#L1023-L1053)
+uses its defining key and the written site. The comparison uses
+the [ordinal in the complete declaration](ResultSlots.cod#L30-L65).
+The checked answer stays Boolean. This path needs at least two
+arms and a final wildcard.
+
+Production uses the [seed translator’s byte tag at offset zero](../translator/src/CoD/Layout.hs#L24-L40).
+Check that the whole declaration fits before selecting even its
+first alternative. [Preparation](Values.cod#L1031-L1051) reads
+the link at its declared position, then loads the tag at that
+offset from the current backing of the same owner. The existing
+scalar choice reuses the word. A separate [immediate result check](checking/Definitions.cod#L129-L165)
+keeps every payload of the earlier result path within its Rune
+and branded word subset. It visits even the unmentioned arms.
+
+At each of `-O0` and `-O2` the emitted predicate passed 1,800
+raw tag comparisons per variant. Each comparison varied both tags
+independently at two sets of offsets. In the 30-arm declaration the selected
+tag was 0, 2 or 29. Moving the element before the axis, selecting
+the axis instead and adding a second head with the same spelling
+also gave the expected 60 hits each. With 256 alternatives the
+first and last tags each gave 512 hits in 131,072 comparisons.
+All eight inputs had withheld output at #1487. This tests the
+tag read alone. It supplies no evidence for payload construction.
+
+A 257th alternative, a missing wildcard, a name found only on
+another head and both local and scope shadowing withheld output.
+Adding an unused Boolean or required link payload to
+[RuneRead](../bundled/pcl/RuneDecode.cod#L6-L15) also withheld
+output. Adding an empty arm or one with a `ByteOffset` instead
+passed another 642 diagnostic checks per shortened entry.
+The [method table](#return-the-selected-method-table) comparison
+still passed through its explicit stop at `copy_header`. The
+complete array transfer and wider continuation remain open.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `99710fef` and cod `a0be943a` at packaged `-O2`.
+Both launch suites passed. Each read 137 sources including 24 pcl files through EOF,
+2,614,223 and 2,614,205 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor.
+The 44 project and 32 transfer comparisons agreed with #1487.
+Nine observed images matched cfe in nineteen shortened variants.
+Each shortened entry passed 2,889 diagnostic and 96 delivery checks.
+Two additional controls with an unused empty or ByteOffset arm
+in RuneRead passed 642 diagnostic checks per shortened entry.
+
 ### Return the selected method table
 
 [copy_methods](formation/Methods.cod#L343-L352) takes a nullable
@@ -117,8 +176,8 @@ respectively. At #1485 the method and header matches alone saved,
 but reading these later fields and copying the array key withheld
 output. The observations replace the body of `copy_methods`.
 The [final match](#return-the-selected-method-table) followed at
-the next step. Still open are matching the array element in
-`octets` and copying either `MethodType`
+the next step. [Reading the element tag](#read-the-stored-element-tag)
+followed separately. Still open is copying either `MethodType`
 value in [copy_array](formation/Methods.cod#L126-L132).
 
 The [verified seed](../translator/README.md#replay-symbolic-bindings)

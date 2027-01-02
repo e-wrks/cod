@@ -3,32 +3,16 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
-using "./../Spelling.cod" { named, matches }
+using "./../Spelling.cod" named
 using "./../Syntax.cod" { CaseItems, CaseArm, Receipt, Receiver, Statement, Expression, ExpressionKind, Argument }
-using "./../Formation.cod" { SumSchema, SumCase, ProductField, EntryNames, selected_pattern, same_key }
-using "./Definitions.cod" declared_sum
+using "./../Formation.cod" { SumSchema, SumCase, ProductField, EntryNames, selected_case, same_key }
+using "./Definitions.cod" immediate_sum
 using "./../formation" MethodType { SumType }
 using "./Calls.cod" { Computation, ValueAction, SumBuild, FieldWrite, same_scalar, SumMatch, ArmPattern, ReceivedField, CheckedValue }
 using "./Construction.cod" { named_field, plain, marked, written, all_written }
 using "./Entries.cod" Checking
 using "./Locals.cod" Environment
 using "./Scalars.cod" { Context, checked_operand, record }
-
-func selected(source:const SourceBytes in N, names:const EntryNames in N, schema:const SumSchema in N, name:ByteSpan)
-    -> ptr const SumCase in N ∀[const owner N] {
-    case selected_pattern(names, name, schema.key) of { null -> { return null in N }; _ -> {} }
-    ptr cursor:const SumCase in N = schema.first
-    while (true) {
-        case cursor of {
-            null -> { return null in N }
-            ref part:const SumCase in N -> {
-                if (matches(part.name, source, name.first, name.past)) return part
-                cursor = part.next
-            }
-        }
-    }
-    return null in N
-}
 
 # In val next <- past the binder is next. Only an omitted label
 # takes its spelling from the new binder.
@@ -85,7 +69,7 @@ func pattern_at(source:const SourceBytes in N, names:const EntryNames in N, sche
     if (named(source, arm.head.first, arm.head.past, "_")) {
         case arm.receipt of { null -> { return pattern }; _ -> { return null in N } }
     }
-    case selected(source, names, schema, arm.head) of {
+    case selected_case(source, names, schema, arm.head) of {
         null -> { return null in N }
         ref part:const SumCase in N -> {
             pattern.selected = part
@@ -201,7 +185,7 @@ export func sum_return(ctx:Context in N, check:Checking in N, env:Environment in
     case expr.options of { null -> {}; _ -> { return false } }
     case ctx.result of {
         SumType { const ref key = domain } -> {
-            case declared_sum(ctx.entry, key) of {
+            case immediate_sum(ctx.entry, key) of {
                 null -> { return false }
                 ref schema:const SumSchema in N -> { return build_result(ctx, check, env, schema, expr) }
             }
@@ -215,7 +199,7 @@ func build_result(ctx:Context in N, check:Checking in N, env:Environment in N,
     case expr.label of {
         null -> { return false }
         ref name:const ByteSpan in N -> {
-            case selected(ctx.source, env.names, schema, name) of {
+            case selected_case(ctx.source, env.names, schema, name) of {
                 null -> { return false }
                 ref part:const SumCase in N -> {
                     const ref build = make SumBuild in N { selected = part; first = null }
