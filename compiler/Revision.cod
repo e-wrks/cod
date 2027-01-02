@@ -180,6 +180,18 @@ export proc read_revision(input:const array[UInt8, UInt64] in B, dest:Document i
     return bundle
 }
 
+# Record progress and say whether to withhold the selected names.
+# A conflict has no failed child. Its report belongs to this module.
+proc withhold_names(outcome:RequestOutcome) -> bool {
+    if (outcome == (Available:RequestOutcome)) return false
+    if (outcome == (FailedProvider:RequestOutcome)) {
+        note_dependency_failure()
+        return true
+    }
+    note_local()
+    return outcome == (ConflictingProviders:RequestOutcome)
+}
+
 proc parse_source(here request_file(ref query:const FileRequest in N) -> void, bodies:Bodies in N,
     unit:Unit in N, source:const SourceBytes in I, lines:const SourceLines in I,
     run:ParseSession in P, issue:Diagnostic in P, scratch:Diagnostic in P,
@@ -187,24 +199,16 @@ proc parse_source(here request_file(ref query:const FileRequest in N) -> void, b
     -> ref const Bindings in W ∀[owner W, owner N, const owner I, owner P, owner D, const owner T] {
     const ref file = text_bytes(path) where [W -> W]
     ptr failed:const FailedRequest in N = null
-    ptr cursor:Chain in N = collect((request) => {
+    ptr cursor:Chain in N = collect((request) => {{
         case discover(request_file, pending, sources, file, role, source, request) of {
             null -> {};
             ref route:const FileRoute in D -> {
-                case route.outcome of {
-                    Available -> {}
-                    FailedProvider -> { note_dependency_failure() }
-                    _ -> { note_local() }
-                }
-                # A conflict also withholds the written names, but has
-                # no failed child and contributes no dependency path.
-                if (route.outcome == (FailedProvider:RequestOutcome) ||
-                    route.outcome == (ConflictingProviders:RequestOutcome)) {
+                if (withhold_names(route.outcome)) {
                     failed = make FailedRequest in N { request = request; prior = failed }
                 }
             }
         }
-    }, (entry) => {{
+    }}, (entry) => {{
         scratch.custom_failure(entry.first, "A direct case item must be an arm. Move this statement into an arm.")
         run.register_diagnostic(scratch)
         note_local()
