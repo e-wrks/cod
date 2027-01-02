@@ -13,6 +13,56 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the original name and filename separate
+
+[copy_binding](Formation.cod#L1588-L1592) receives the selected
+spelling from its caller. It copies the original name first and
+the filename second. The [record](Formation.cod#L1658-L1668) uses
+the spelling, then the filename, then the original. Selecting the
+last receipt for both fields would lose the original even if the
+bytes happened to agree. See CoD v0.14.0 [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#stored-fields)
+and [Declaration identities](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Modules.md#declaration-identities).
+
+At [dc2770c6](https://github.com/e-wrks/cod/commit/dc2770c694ba08b8a8f6507599557ed2585a3188)
+each [fixed array receipt](checking/Sequence.cod#L515-L533)
+can link to the [earlier receipt](checking/Regions.cod#L664-L684)
+in this scope when both have explicit destinations. The
+[initializer](checking/Initialization.cod#L154-L201) consumes only
+the resolved use of the matching declaration. A mismatched allocator
+or array shape ends that check. An unconsumed formal still needs
+[its own owner](checking/Initialization.cod#L39-L56).
+[Preparation](Values.cod#L4228-L4254) follows the declaration of
+each statement to its producer. This leaves the single lexical copy,
+nullable array receipt and earlier limits on passing, measuring or
+capturing prior fixed arrays unchanged.
+
+The [shortened insertion](#copy-the-selected-spelling-into-each-table)
+now fills all three byte fields. Reversing the two calls reversed
+their allocation order. Reversing the fields or renaming both locals
+kept each result at its declared field. Exchanging the values
+exchanged the links. Adding another writable role with the same
+actual table preserved the result. Placing the first copy in that
+other role withheld output, as did a lexical placement.
+
+At each of `-O0` and `-O2`, each of those six successful versions
+passed 1,024 calls and 3,056 interrupted allocations with separate
+moving owners and again with one shared owner. Identical bytes
+still occupied distinct offsets. All earlier insertions survived
+each interruption. The separate destination remained readable
+after the source owner retired. Auxiliary links remain empty in
+this comparison. Next retain [operator fixity](Formation.cod#L1592-L1602)
+including the [rank of a transfer alias](Formation.cod#L1433-L1443).
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `fdf4d5e7` and cod `18b2e20c` at packaged `-O2`.
+Both launch suites passed. Each read 137 files including 24 pcl
+sources through EOF, 2,598,884 and 2,598,866 bytes respectively.
+Both stopped at preparation with status 1, empty stdout and no
+successor. Eleven projects matched across both commands here and
+at #1479 in 44 runs. Across eleven shortened variants seven
+observed images matched cfe. Each entry passed 1,926 diagnostic
+and 96 delivery checks.
+
 ### Copy the selected spelling into each table
 
 [Public entries](Formation.cod#L1935-L1938) and [private parent

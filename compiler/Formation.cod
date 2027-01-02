@@ -1587,8 +1587,8 @@ func copy_key(dest:Bindings in W, key:const DefinitionKey in O) -> ref const Def
 
 func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W, origin:const Binding in O,
     published:bool, extend:bool) -> ref Binding in W ∀[owner W, const owner O] {
-    const ref original = copy(dest, origin.original, 0:ByteOffset, origin.original.size)
-    const ref filename = copy(dest, origin.filename, 0:ByteOffset, origin.filename.size)
+    const ref original = copy_bytes(origin.original) where [W -> S]
+    const ref filename = copy_bytes(origin.filename) where [W -> S]
     ptr fixity:const Operator in W = null
     # Every executable world already supplies the fixed spelling.
     # An alias gets that rank only with the selected transfer family.

@@ -234,7 +234,9 @@ export data RequiredLoan {
     # Absent only for a result in the activation selected by source.placement.
     ptr owner_input:const CallInput,
 }
-export data ArrayLoan { const ref declaration:const Statement, const ref source:const Application }
+export data ArrayLoan {
+    const ref declaration:const Statement, const ref source:const Application, ptr prior:const ArrayLoan,
+}
 # Statement and expression links in the selected body determine order.
 # A present continuation is the first statement still to check.
 # A checked fill creates a writable target in the selected result owner.
