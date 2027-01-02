@@ -17,27 +17,33 @@ import qualified Data.Map.Strict as Map
 import Data.Maybe (catMaybes)
 import qualified Data.Set as Set
 
--- The only inter-unit work is a request for an already selected body.
--- Visit dependents first so that every caller has contributed its requests
--- before the defining unit closes. Prefixes run in the opposite order.
+-- Visit dependents first, then initialize in the opposite order.
+-- A capture can add a demand for a visible sibling. Keep all previous
+-- selections and request just the missing bodies in the same worlds.
 translate :: Closure -> Either String C.Program
 translate files = do
   units <- formClosure signature files
-  let finish extra = do
-        (remaining, output) <- foldM lower (extra, []) (reverse units)
+  let finish previous extra = do
+        (remaining, output) <- foldM (lower previous) (extra, []) (reverse units)
         unless (Set.null remaining) (Left "unresolved object link")
         plan <- prepare output
-        either (finish . Set.union extra) pure plan
-  finish Set.empty
+        case plan of
+          Left more -> finish (Map.fromList [(src,row) | row@(C.Unit src _ _ _ _) <- output]) more
+          Right program -> pure program
+  finish Map.empty Set.empty
   where
-    lower (requests', done) unit = withBodies unit $ \source scope items pending -> do
-      let fields = [C.Binding source name | Binding (Written _ name) _ <- items]
-          here (C.ObjectCode file _) = file == source
+    lower previous (requests', done) unit = withBodies unit $ \source scope items pending -> do
+      let here (C.ObjectCode file _) = file == source
           (local, rest) = Set.partition here requests'
-      slots <- concat <$> traverse (supplies scope) [def | Define (Declaration _ _ def) <- items]
-      prefix <- first ((physical "" source ++ ": ") ++)
-        (catMaybes <$> traverse (execute source scope) items)
-      (methods, more) <- demand source pending Map.empty (calls prefix ++ Set.toList local)
+      (fields, slots, prefix, known, roots) <- case Map.lookup source previous of
+        Just (C.Unit _ fields slots methods prefix) -> pure (fields, slots, prefix, Map.fromList methods, [])
+        Nothing -> do
+          let fields = [C.Binding source name | Binding (Written _ name) _ <- items]
+          slots <- concat <$> traverse (supplies scope) [def | Define (Declaration _ _ def) <- items]
+          prefix <- first ((physical "" source ++ ": ") ++)
+            (catMaybes <$> traverse (execute source scope) items)
+          pure (fields, slots, prefix, Map.empty, calls prefix)
+      (methods, more) <- demand source pending known (roots ++ Set.toList local)
       -- Fully detach the emitted tree before leaving the local borrow.
       let result = force (C.Unit source fields slots (Map.toList methods) prefix)
       result `seq` pure (Set.union rest more, result : done)

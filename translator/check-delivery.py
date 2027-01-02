@@ -657,7 +657,7 @@ proc check_placement(request:Request in N) -> void ∀[owner N] {
     with_stderr() { send(query.path) }""" + original[end:]
     probe = original.index("    const ref sources", original.index("proc read_project("))
     stop = original.index("\n}", probe)
-    reports = original.index("    val rendered", original.index("proc analyze("))
+    reports = original.index("    case dest.revision of", original.index("proc analyze("))
     after = original.index("\n}", reports)
     link = original.index("    case dest.revision of", probe)
     reader = original[:reports] + '''    assert lines.size == 3

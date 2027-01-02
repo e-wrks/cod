@@ -42,7 +42,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
 -- Cleanup can admit an ordinary invocation only with positive evidence
 -- from its selected declaration. Supplied inputs need separate control checks.
 data Failure = NoCheckedFailure | MayFail deriving (Generic, NFData)
-data Target = Direct Link (Either String [Link]) | Handler Binding Bool Link
+data Target = Direct Link (Either String [Link]) | Handler Binding Bool
   deriving (Generic, NFData)
 data Invocation = Invoke Target Failure [(Passing, Value)]
   deriving (Generic, NFData)
@@ -114,7 +114,7 @@ prepend stmt rest = case stmt of
 leaves :: [Statement] -> Bool
 leaves = within (\case Leave -> True; _ -> False)
 
-type Program = (Map.Map Binding Link, Map.Map Link [Binding], [Unit])
+type Program = (Map.Map Binding (Output, [Passing]), Map.Map Link [Binding], [Unit])
 
 render :: Program -> [(FilePath, String)]
 render (handlers, requirements, units) = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : map emitUnit units
@@ -140,8 +140,7 @@ render (handlers, requirements, units) = ("launch.hpp", unlines header) : ("laun
       , "}"
       , "struct Builder { std::string bytes; };"
       , "using RunePredicate = bool (*)(std::uint32_t);"
-      ] ++ [prototype (method link) body ++ ";" | Unit _ _ _ bodies _ <- units, (link,body) <- bodies]
-        ++ [ "struct Context {"
+      , "struct Context {"
       , "  std::uint64_t argc;"
       , "  char** argv;"
       , "  std::string_view argument(std::uint64_t i) const {"
@@ -155,9 +154,10 @@ render (handlers, requirements, units) = ("launch.hpp", unlines header) : ("laun
         ++ [member "const Location*" i | Unit _ _ slots _ _ <- units, ReferenceSlot i <- slots]
         ++ [member ("Bits<" ++ show n ++ ", " ++ show a ++ ">") i
            | Unit _ _ slots _ _ <- units, BitsSlot i n a <- slots]
-        ++ [member ("const Handler<decltype(&" ++ method m ++ ")>*") i
-           | (i,m) <- Map.toList handlers]
+        ++ [member ("const Handler<" ++ result out ++ " (*)(" ++ intercalate ", " (map passing args) ++ ")>*") i
+           | (i,(out,args)) <- Map.toList handlers]
         ++ ["};", "extern thread_local constinit Context ctx;"]
+        ++ [prototype (method link) body ++ ";" | Unit _ _ _ bodies _ <- units, (link,body) <- bodies]
         ++ ["void " ++ initName src ++ "();" | src <- initialized]
     initialized = [src | Unit src _ _ _ (_:_) <- units]
     include = "#include \"launch.hpp\""
@@ -309,9 +309,7 @@ render (handlers, requirements, units) = ("launch.hpp", unlines header) : ("laun
         application indent inv (\rhs -> [local n ++ " = activation.keep(" ++ rhs ++ ").get();"])
       -- Save the selected descriptor before evaluating the RHS. The
       -- current binding and backing can change during a nested call.
-      Update dest@Installed{} write -> [indent ++ "{ auto& selected = " ++ value dest ++ "; "
-                                      ++ writeAt "selected" write ++ " }"]
-      Update dest write -> [indent ++ "{ Location selected = " ++ value dest ++ "; "
+      Update dest write -> [indent ++ "{ auto selected = " ++ value dest ++ "; "
                             ++ writeAt "selected" write ++ " }"]
       Select dest Nothing -> [indent ++ value dest ++ ".reset();"]
       Select dest (Just rhs) -> [indent ++ value dest ++ ".emplace(" ++ value rhs ++ ");"]
@@ -336,7 +334,7 @@ render (handlers, requirements, units) = ("launch.hpp", unlines header) : ("laun
       BindBits n writes ->
         let dest = "ctx." ++ slot n
         in [indent ++ "{ decltype(" ++ dest ++ ".payload) ready{}; "
-            ++ unwords (map (writeAt "ready") writes)
+            ++ unwords (map (writeAt "ready.fields()") writes)
             ++ " activation.bind(" ++ dest ++ ", ready); }"]
       BindReference n source -> [indent ++ "activation.borrow(ctx." ++ slot n ++ ", &activation.keep("
                                  ++ value source ++ "));"]
@@ -463,7 +461,7 @@ render (handlers, requirements, units) = ("launch.hpp", unlines header) : ("laun
       let (bindings, names) = arguments "a" args
           (prepare, enter, callee) = case target of
             Direct m _ -> ([], [], method m)
-            Handler n replay _ -> (["const auto* active = ctx." ++ slot n ++ ".read();"],
+            Handler n replay -> (["const auto* active = ctx." ++ slot n ++ ".read();"],
                                  ["Replay restore(*active);" | replay], "active->method")
           rhs = callee ++ "(" ++ intercalate ", " names ++ ")"
           call = prepare ++ bindings ++ enter ++ finish rhs
@@ -491,7 +489,7 @@ render (handlers, requirements, units) = ("launch.hpp", unlines header) : ("laun
     access SignedCell = ".get<std::int32_t>"
     access WordCell = ".get<std::uint64_t>"
     writeAt base (EmbedWords pos fields source) =
-      "{ const auto words = " ++ value source ++ "; const Location dest = " ++ base
+      "{ const auto words = " ++ value source ++ "; const auto dest = " ++ base
       ++ ".part(" ++ measure pos ++ "); "
       ++ unwords ["dest.put<std::uint64_t>(" ++ measure offset ++ ", words[" ++ show i ++ "]);"
                  | (i,offset) <- zip [0::Int ..] fields] ++ " }"
@@ -513,7 +511,7 @@ render (handlers, requirements, units) = ("launch.hpp", unlines header) : ("laun
     value (Read Logical pos base) = "(" ++ value base ++ access Logical ++ "(" ++ measure pos ++ ") != 0)"
     value (Read cell pos base) = value base ++ access cell ++ "(" ++ measure pos ++ ")"
     value (CopyWords positions src) =
-      "([&]() -> " ++ passing (FixedWords (length positions)) ++ " { const Location source = "
+      "([&]() -> " ++ passing (FixedWords (length positions)) ++ " { const auto source = "
       ++ value src ++ "; return {" ++ intercalate ", "
            ["source" ++ access WordCell ++ "(" ++ measure pos ++ ")" | pos <- positions]
       ++ "}; }())"
@@ -544,7 +542,7 @@ render (handlers, requirements, units) = ("launch.hpp", unlines header) : ("laun
     value (Payload i) = local i ++ ".get()"
     value (ActiveView i) = "ctx." ++ slot i ++ ".read()"
     value (Borrowed i) = "(*ctx." ++ slot i ++ ".read())"
-    value (Installed i) = "ctx." ++ slot i ++ ".read()"
+    value (Installed i) = "ctx." ++ slot i ++ ".read().fields()"
     value (Current i) = "ctx." ++ slot i ++ ".read()"
     value (ReadHere reader []) = value reader ++ "()"
     value (ReadHere reader inputs) =

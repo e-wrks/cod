@@ -57,16 +57,25 @@ template<class T> struct Slot {
     }
 };
 
-template<std::size_t Size, std::size_t Alignment> struct alignas(Alignment) Bits {
-    std::byte bytes[Size]{};
+// A transient projection into fixed storage. Only the inline bytes
+// belong to TLS. The layout check excludes width-dependent offsets.
+struct FieldsAt {
+    std::byte *bytes;
+    FieldsAt part(Measure at) const { return {bytes + at.narrow}; }
     template<class T> T get(Measure at) const {
         T value;
         std::memcpy(&value, bytes + at.narrow, sizeof value);
         return value;
     }
-    template<class T> void put(Measure at, T value) {
+    template<class T> void put(Measure at, T value) const {
         std::memcpy(bytes + at.narrow, &value, sizeof value);
     }
+};
+
+template<std::size_t Size, std::size_t Alignment> struct alignas(Alignment) Bits {
+    static_assert(Size % Alignment == 0);
+    std::byte bytes[Size]{};
+    FieldsAt fields() { return {bytes}; }
 };
 
 // Each range addresses fixed TLS in this thread. Pointers *in* a slot

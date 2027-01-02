@@ -1198,7 +1198,9 @@ loan scope _ (Supply name) = do
     [SymbolBits target]
       | Just (cell,_) <- bitsCell target ->
           pure (scalar (storedScalar target cell) (C.Read cell (C.Measure 0 0) (C.Installed slot)))
-      | otherwise -> pure (Loan (ProductLoan target WritableTarget BorrowOnly) (Installation h) (C.Installed slot))
+      | otherwise -> do
+          (fields,value) <- copyWords scope name target (C.Installed slot)
+          pure (scalar (WordProduct target fields) value)
     [SymbolRef target] -> pure (Loan (ProductLoan target WritableTarget BorrowOnly) (Installation h) (C.Borrowed slot))
     _ -> do
       (sym, _, target) <- handleSlot scope name
@@ -1208,7 +1210,7 @@ loan _ locals (Local name@(Written _ key)) =
 loan _ _ (Numeral n Nothing) = literalValue SignedValue n
 loan _ _ (Numeral n _) = at n "unsupported invocation input"
 loan scope locals (Field source name@(Written site label)) = do
-  receiver@(Loan kind owner value) <- loan scope locals source
+  receiver@(Loan kind owner value) <- fieldReceiver scope locals source
   let property = "@" <> label
       accessor methods = do
         (inv,result') <- apply scope locals (Written site property) (Written site []) [receiver] methods Nothing
@@ -1239,7 +1241,11 @@ loan scope locals (Field source name@(Written site label)) = do
       L.Field _ slot storage pos <- fieldAt members name
       case storage of
         L.Embedded{} | Inline h <- slot ->
-          pure (Loan (ProductLoan h access authority) owner (C.Part value pos))
+          case value of
+            C.Installed{} -> do
+              (fields,saved) <- copyWords scope name h (C.Part value pos)
+              pure (scalar (WordProduct h fields) saved)
+            _ -> pure (Loan (ProductLoan h access authority) owner (C.Part value pos))
         L.Embedded{} -> at name "expected an inline product"
         L.Direct cell -> do
           let readValue = C.Read cell pos value
@@ -1272,6 +1278,17 @@ loan _ _ Negate{} = Left "unsupported prefix loan"
 loan scope locals method@Dotted{} = operand scope locals method
 loan scope locals call@Call{} = operand scope locals call
 loan scope locals call@Dispatch{} = operand scope locals call
+
+-- A field of an installed bits value is accessible in place. Do not
+-- offer that transient place as a regional argument or retained loan.
+fieldReceiver :: Scope w -> Parameters w -> Expr -> Either String (Loan w)
+fieldReceiver scope locals source@(Supply name) = do
+  (h,slot) <- symbolAt scope name
+  case contributions scope h of
+    [SymbolBits target] -> pure (Loan (ProductLoan target WritableTarget BorrowOnly)
+                                    (Installation h) (C.Installed slot))
+    _ -> loan scope locals source
+fieldReceiver scope locals source = loan scope locals source
 
 bounded :: forall a. (Bounded a, Integral a) => Written Integer -> Either String a
 bounded literal@(Written _ n)
@@ -2163,14 +2180,18 @@ procedureAt :: Scope w -> Name -> Either String (C.Binding, C.Link)
 procedureAt scope name = do
   h <- lookupName scope name
   case (procedureBinding h, contributions scope h) of
-    (Just slot, [Free m]) -> (slot,) <$> linkAt name scope m
+    (Just slot, [Free m]) -> do
+      (_,result) <- selectedMethod scope m
+      case result of
+        Copied{} -> (slot,) <$> linkAt name scope m
+        _ -> at name "expected a copied symbolic result"
     _ -> at name "expected a single symbolic procedure"
 
 dispatch :: Scope w -> Name -> Bool -> C.Invocation -> Either String C.Invocation
 dispatch scope name replay (C.Invoke (C.Direct chosen _) failure args) = do
   (slot,declared) <- procedureAt scope name
   unless (declared == chosen) (at name "unsupported symbolic target")
-  pure (C.Invoke (C.Handler slot replay chosen) failure args)
+  pure (C.Invoke (C.Handler slot replay) failure args)
 dispatch _ name _ _ = at name "expected a named procedure"
 
 bindBits :: Scope w -> Parameters w -> Name -> Expr -> Either String C.Statement
@@ -2591,7 +2612,7 @@ newRecord scope locals owner storage target ty fields = do
 
 setField :: Scope w -> Parameters w -> Expr -> Initial -> Either String C.Statement
 setField scope locals expr field@(Initial dest transfer rhs) = do
-  Loan kind owner base <- loan scope locals expr
+  Loan kind owner base <- fieldReceiver scope locals expr
   case kind of
     WordProduct _ fields
       | AssignValue <- transfer, Local{} <- expr, Written _ label <- dest

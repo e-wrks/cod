@@ -608,12 +608,9 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
   Symbol _ name (Written _ bytes)
     | Just ty <- parseMaybe ordinary bytes -> do
         key <- localHead state name
-        (_,slot) <- resolveField (B.empty, Inline, ty)
-        target <- case slot of
-          Inline h -> pure h
-          _ -> at ty "expected an inline value"
+        target <- fieldHead ty
         pure (add state key True (SymbolBits target))
-    | Just ty <- parseMaybe (ordinary <* word "in" <* ordinary <* quantifier <* punct "[" <* optional (word "const") <* word "owner" <* ordinary <* punct "]") bytes
+    | Just ty <- parseMaybe referenceTarget bytes
     , Right target <- localHead state ty -> do
         key <- localHead state name
         pure (add state key True (SymbolRef target))
@@ -691,6 +688,8 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
         (fail "unsupported view symbol roles")
       pure (LocalView member ty [(r,grant) | r <- names', Just grant <- [lookup r roles]])
     privateValue = (,) <$> (word "val" *> symbol) <*> (punct ":" *> ordinary)
+    referenceTarget = ordinary <* word "in" <* ordinary <* quantifier
+      <* punct "[" <* optional (word "const") <* word "owner" <* ordinary <* punct "]"
     fieldType = do
       kind <- optional (PointerSlot <$ word "ptr"
                         <|> RefSlot Fixed <$ (word "const" *> word "ref")
@@ -700,17 +699,18 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
         Nothing -> pure Inline
         Just link -> link <$> (ReadonlyTarget <$ word "const" <|> pure WritableTarget)
       (label, slot,) <$> ordinary
-    resolveField (label, slot, ty@(Written _ "Rune"))
-      | builtinType local ty = pure (label, slot (Builtin RuneType))
-    resolveField (label, slot, ty@(Written _ "bool"))
-      | builtinType local ty = pure (label, slot (Builtin BooleanType))
-    resolveField (label, slot, ty@(Written _ "UInt8"))
-      | builtinType local ty = pure (label, slot (Builtin UInt8))
-    resolveField (label, slot, ty@(Written _ "Int32"))
-      | builtinType local ty = pure (label, slot (Builtin Int32Type))
-    resolveField (label, slot, ty@(Written _ "UInt64"))
-      | builtinType local ty = pure (label, slot (Builtin UInt64))
-    resolveField (label, slot, ty) = (label,) . slot <$> localHead state ty
+    resolveField (label, slot, ty) = (label,) . slot <$> fieldHead ty
+    fieldHead ty@(Written _ "Rune")
+      | builtinType local ty = pure (Builtin RuneType)
+    fieldHead ty@(Written _ "bool")
+      | builtinType local ty = pure (Builtin BooleanType)
+    fieldHead ty@(Written _ "UInt8")
+      | builtinType local ty = pure (Builtin UInt8)
+    fieldHead ty@(Written _ "Int32")
+      | builtinType local ty = pure (Builtin Int32Type)
+    fieldHead ty@(Written _ "UInt64")
+      | builtinType local ty = pure (Builtin UInt64)
+    fieldHead ty = localHead state ty
     root = (,) <$> (word "ref" *> ordinary) <*> (punct ":" *> ordinary)
     intrinsic name@(Written _ spelling) key
       | Map.member spelling (names state) = pure state
