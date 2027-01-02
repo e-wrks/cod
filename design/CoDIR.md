@@ -459,7 +459,8 @@ requires the selected function for a closed predicate argument.
 When another function shape needs this path, let the formal refer to
 its nested signature and use the shared compatibility check. Compare
 each selected method and slot through preparation, including a relay
-and two identical selections, before retiring the tag. The earlier
+and two identical selections. Keep the closed representation wherever
+the resolved contract justifies it. The earlier
 [production observer](../compiler/Inventory.md#follow-the-selected-rune-predicates)
 checked slot identity at its own revision.
 
@@ -487,7 +488,8 @@ own storage. No Lean build, proof or upfront migration gates
 
 ### Follow a function type through preparation
 
-Start with the two [`rune_end` arguments](../compiler/Lexer.cod#L160-L178).
+The [first joint review](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#first-joint-review-of-callable-signatures)
+starts with the two [`rune_end` arguments](../compiler/Lexer.cod#L160-L178).
 The outer declaration names `head` and `tail`. Each nested
 `func(Rune) -> bool` has one unnamed formal whose type site is the
 written `Rune`. The name `r` in an implementation belongs to that
@@ -495,20 +497,16 @@ implementation alone. Follow each use through migration.
 
 | Where is the contract used? | What must survive? |
 | --- | --- |
-| [Function types](../compiler/grammar/types/Summaries.cod), fields, symbols and cap members | Replace the optional input span with a positional `Parameter` and the optional `FunctionOutput` detail with a required `ResultContract`. Keep the original parentheses, arrow, output extent and departures. Leave the symbol receiver outside the result. |
+| [Function types](../compiler/grammar/types/Summaries.cod), fields, symbols and cap members | The [function type reader](Parsing.md#retain-the-functions-positional-input) now stores each positional input as a `Parameter` and every result as a `ResultContract`. It retains the parentheses, arrow, output extent and departures. The symbol receiver stays outside the result. |
 | [Formation](../compiler/Formation.cod) and [method headers](../compiler/formation/Methods.cod) | `complete_function` and `function_contract` validate and copy the supported symbol spelling. The symbol's `FunctionValue` describes its contract. For a method input, resolve the nested targets in the receiving world. Derive `RunePredicate` only for the supported closed form. Preserve the outer label on each `FormalInput`. |
 | [Call checking](../compiler/checking/Calls.cod) and [invocation](../compiler/checking/Scalars.cod) | Keep each written argument, its ordered formal link and its selected `FunctionValue` with the use and method. Follow the holder on a relay. The same selected method in both slots still leaves two links. |
 | [Preparation](../compiler/Values.cod) | Consume each established selection. A closed argument can omit a runtime slot. Never look up a predicate again by name or reuse a body specialized for a different selection. |
 
-Keep the current zero or one input boundary in the first change.
-`()` has no parameter. In `(,)` retain the empty target at the comma.
-Neither a missing type nor a missing name at a colon is a positional
-Rune. Share construction below the grammar rules so the reader for
-function types need not call the reader for named targets that already
-calls it. Check applied and owning symbol results, missing results before
-`throwing` or `in`, and the declaration, project, outline and formatter
-observers. Do not generalize the closed optimization to a marked,
-incomplete, nested or throwing signature.
+In [the first migration](https://github.com/e-wrks/cod/commit/60c880f7a809e64daf92301aa5deb57368b427b0),
+`typed_input` checks the positional role and resolves the one plain
+input and plain result before recording `RunePredicate`. A missing
+type, marked result, nested signature or departure cannot qualify.
+The two outer `FormalInput` links keep their separate labels.
 
 Use the [Spelling predicates](../workloads/predicates/Spelling.cod)
 for the [same comparison as CoD¹](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-predicate-gets-the-first-rune).
@@ -519,6 +517,15 @@ slots and selections as well as the ends. Swapping two links to the
 same method can leave the end unchanged. Keep these expectations
 separate from the lexer's character classes and from verified
 production execution.
+
+At `60c880f7` a private assertion client with the fixture's two predicate
+bodies and `text_bytes` gave all three ends under seed `bde5ba90`.
+The original [driver](../workloads/predicates/__main__.cod) stops in
+the seed at `7:8` on `@print`. Replacing the print with an exit still
+stops at `6:7` in the named reception. The direct comparison bypasses
+both operations. The [reference graph](https://github.com/e-wrks/cod-lang/blob/main/ir/Coverage.md#which-predicate-gets-the-first-rune)
+and the production selection and preparation checks each require
+their own evidence.
 
 Next compare ordinary method and synchronous `here` signatures.
 `copy_header` walks the list, but `copy_type` for `HereType` uses

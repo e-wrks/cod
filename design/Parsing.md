@@ -1363,10 +1363,35 @@ and formats its result identically on the next pass. The
   owns each delimiter.
 
 Reading both binds does not establish [passability](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#passability-at-an-action-parameter)
-or execute the job. The [single-input function type](../compiler/grammar/types/Summaries.cod)
-and earlier routine and callback result forms still need migration.
-Replace each projection with its consumer. This work adds no language
-form or prerequisite for [independent self-hosting](Bootstrap.md#what-each-build-establishes).
+or execute the job. Earlier routine and callback result forms still
+need migration. Replace each projection with its consumer. This work
+adds no language form or prerequisite for [independent self-hosting](Bootstrap.md#what-each-build-establishes).
+
+### Retain the function's positional input
+
+In [`rune_end`](../bundled/pcl/RuneInput.cod#L10-L23) each outer formal
+has a name. In each `func(Rune) -> bool`, the nested `Parameter` has an
+empty name site at its own written type. The [function type reader](../compiler/grammar/types/Summaries.cod)
+still reads zero or one plain input. It keeps `()` empty, accepts a
+trailing comma in `(Rune,)` and retains an empty type at the comma
+in `(,)`. Only the second example has a complete positional input.
+
+The same [constructors](../compiler/grammar/types/Applications.cod)
+serve action and function signatures. The positional `here` path also
+uses the parameter constructor. The [targets entry](../compiler/grammar/targets/__modu__.cod)
+continues to expose `plain_type_use`. Defining it in the types module
+lets the function type rule build a target without importing the
+named type reader that calls it.
+
+A required `ResultContract` replaces the optional `FunctionOutput`.
+Keep the full output extent for copying. For a [function variable](../workloads/projects/README.md#keep-the-result-on-a-function-variable)
+the marker spans `exception :`, the target carries its qualifier and
+type arguments, and the receiver owns the following `in O`. A missing
+result before `in` or `throwing` leaves that token for the enclosing
+rule. The [syntax observer](../workloads/ffe/Generics.cod) checks the
+two predicate sites and an empty list, including recovery before
+`throwing`. Follow the [resolved signature](CoDIR.md#follow-a-function-type-through-preparation)
+separately through formation, checking and preparation.
 
 ### Retain the written bytes first
 
