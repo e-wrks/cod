@@ -13,6 +13,63 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Lend the local source position and past offset
+
+[Rendering a diagnostic](../bundled/pcl/Diagnostics.cod#L212-L223)
+keeps a new point in a fixed binding. The callee can write both
+fields and the separate `past` slot. Copying the point, treating it
+as readonly or lending a temporary integer would lose those writes.
+See CoD v0.13.1 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement)
+and [Nominal and opaque brands](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#nominal-and-opaque-brands).
+
+At [e5c9a6fc](https://github.com/e-wrks/cod/tree/e5c9a6fc202a2e168d6f20e280c95f06e08b57b1)
+[local construction](checking/Initialization.cod#L377-L401)
+admits an unplaced fixed reference to a product of inline words.
+A written placement still needs its allocator. [Preparation](Values.cod#L4148-L4185)
+uses the checked creation in this body, even if the declaring arm
+has ended. A captured binding cannot request a fresh allocation.
+[Emission](ValueEmission.cod#L1186-L1195) binds the controller
+before reservation. The activation's existing lexical storage
+retains the offset through movement and drains after saving the
+result or on interruption.
+
+At [f93f41cc](https://github.com/e-wrks/cod/tree/f93f41cc620ea4b1881cf7c94f364c81581ec42e)
+the [formal](formation/Methods.cod#L577-L635) can take a writable
+`ref` to a UInt64 brand under a const owner. The [slot selection](checking/Calls.cod#L1343-L1370)
+still requires the [same defining key](checking/Calls.cod#L1180-L1195).
+Replacing `ByteOffset` with `ByteLength` or `UInt64`, making the
+actual fixed or the formal nullable, omitting `ref`, requiring an
+allocating owner or writing an unresolved placement withheld output.
+
+With the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2`, cfe `16b3028b` and cod `920141a6` each read
+137 sources including 24 pcl to EOF, 2,563,740 and 2,563,722
+bytes respectively. Both stopped in preparation with status 1,
+empty stdout and no successor. Both commands before and after
+matched eleven project cases in 44 runs. On
+[af9a3b1f](https://github.com/e-wrks/cod/tree/af9a3b1f595a9b9f8b11405df53cdd1a8d6bfe46)
+the [shortened reader](#append-a-client-request) saved through
+the diagnostic range check and stopped at the point construction.
+At f93f41cc each entry saved eleven 32-bit variants and passed
+759 runs.
+
+Six variants kept the [mixed call](../bundled/pcl/Diagnostics.cod#L218)
+with a bounded lookup body. An out-of-range offset returned false
+before writes. An empty index returned false after writing the
+point but before changing `past`. Success also wrote the offset,
+directly or through a forwarded reference. Each variant at packaged
+`-O0` and `-O2` passed 17,152 direct comparisons and 12,480
+successes and 4,672 refusals through the caller. Interrupting each
+allocation added 33,280 calls per level with one point, 49,920
+with two and 45,760 with the second created only after success.
+Moving the backing for a second point preserved the first.
+Each acquired backing was released once.
+
+The shortened body supplied known coordinates. The [real lookup](../bundled/pcl/IndexedSource.cod#L20-L34)
+still needs a word read from `SourceLines` in its first guard.
+[try_line_past](../bundled/pcl/IndexedSource.cod#L37-L41) and
+[the provider location](Project.cod#L260-L267) also remain open.
+
 ### Append a client request
 
 [An existing row](Project.cod#L355-L387) already identifies the
