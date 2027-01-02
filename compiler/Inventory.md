@@ -13,6 +13,59 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Find the provider in the reached list
+
+[The denial](Project.cod#L270-L293) identifies a file by package
+and path. A project file and a bundled file can have the same
+relative path. [The lookup](Project.cod#L175-L196) starts at
+`reached.first`, whose owner is S even when its offset is zero.
+It must return the selected text in S. The path used for comparison
+can belong to a different owner. See CoD v0.13.1 §§
+[Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#stored-fields)
+and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+[Checking](checking/Scalars.cod#L1201-L1219) and
+[preparation](Values.cod#L1135-L1156) follow the selected
+result role through [the argument](checking/Locals.cod#L291-L345)
+to the activation supplying the owner. The result still supplies
+its own offset. Using the offset of the owner argument would
+mistake the list head for the selected provider.
+[The cursor](Values.cod#L3264-L3286) starts with the current
+offset of the checked parameter, just as it can start with a
+field read.
+
+At [b34fe409](https://github.com/e-wrks/cod/tree/b34fe40953b77923a369eaad97adbfeb7c579727)
+even a null answer from `declared_in` stopped preparation.
+At [e8449188](https://github.com/e-wrks/cod/tree/e8449188587b86b847f916a7ef0517e6e0854e52)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `20bbc988` and cod `307d3479`.
+Both read all 137 inputs including 24 pcl through EOF,
+2,557,023 and 2,557,005 bytes respectively, then stopped in
+preparation with status 1, empty stdout and no successor.
+Both commands before and after matched eleven project cases
+in 44 runs. The [shortened reader](#identify-the-registered-diagnostic)
+with 32-bit owners saved eight variants per entry, each set
+passing 552 runs.
+
+In this reader the present provider arm ended the search.
+A missing provider for a registered denial still interrupted
+the call. At each of packaged `-O0` and `-O2` the observer
+checked the exact returned offsets for 61,740 hits and 79,380
+misses. It permuted lists of zero through fourteen nodes with
+fixed target offsets, the same path in two packages, all seven bundled
+roles, prefixes, case differences and UTF-8 paths. It repeated
+the lookup with distinct owner storage for the denial and a
+different path at the corresponding offset in S. A separate
+282,240 calls per level through `reported` distinguished the
+registered diagnostic from an equal one. The arm also passed
+with assertions reading the selected provider's package and path.
+Changing the provider binding to P withheld output.
+
+The bounded arm returns no note. [Recording the conflict](Project.cod#L341-L388),
+constructing the note and rendering the finding remain ahead.
+A separate local pointer initialized from the lookup call still
+stops where the direct match now saves.
+
 ### Identify the registered diagnostic
 
 [The declaration note](Project.cod#L237-L258) belongs to the

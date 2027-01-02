@@ -14,12 +14,12 @@ using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Effects.cod" { effect_read, installing_scope, needs_value }
 using "./Views.cod" { view_input, formal_component }
-using "./Locals.cod" { bound_by, Environment, same_formal_owner, bound_value, matches_local_role, link_at, local_owner, matches_binding, reference_origin, visible_slot, field_owner, local_input, root_input, fixed_input, relay }
+using "./Locals.cod" { bound_by, Environment, result_anchor, same_formal_owner, bound_value, matches_local_role, link_at, local_owner, matches_binding, reference_origin, visible_slot, field_owner, local_input, root_input, fixed_input, relay }
 using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, selected_member, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { ArrayAllocation, text_input, covered, InstalledValue, Actions, result_source, ScalarArm, fact, BodyInvocation, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { ArrayAllocation, text_input, covered, InstalledValue, Actions, ScalarArm, fact, BodyInvocation, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     ptr sequence_check:Checking, ptr current:const Statement, ptr first_site:BodyInvocation, ptr last_site:BodyInvocation,
@@ -1196,12 +1196,12 @@ func nullable_owner(ctx:const Context in N, value:const CheckedValue in N, bindi
             }
         }
     }
-    return nullable_call(value, binding.target, binding.readonly)
+    return nullable_call(ctx.facts, value, binding.target, binding.readonly)
 }
 
 # A result role belongs to the selected routine. Its actual argument
 # identifies the corresponding owner in the scope of the arm.
-export func nullable_call(value:const CheckedValue in N, target:const DefinitionKey in N, limited:bool)
+export func nullable_call(facts:const Computation in N, value:const CheckedValue in N, target:const DefinitionKey in N, limited:bool)
     -> ptr const CallInput in N ∀[const owner N] {
     case value.call of {
         null -> { return null in N }
@@ -1209,10 +1209,7 @@ export func nullable_call(value:const CheckedValue in N, target:const Definition
             case value.target of {
                 NullableProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
                     if (!same_key(key, target) || (readonly && !limited)) return null in N
-                    case result_input(call, role) of {
-                        null -> { return null in N }
-                        ref arg:const CallInput in N -> { return result_source(arg) }
-                    }
+                    return result_anchor(facts, call, role)
                 }
                 _ -> { return null in N }
             }
