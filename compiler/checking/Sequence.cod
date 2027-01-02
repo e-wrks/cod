@@ -716,7 +716,7 @@ func arm_body(ctx:Context in N, check:Checking in N, env:Environment in N, names
                                 }
                                 ProductType -> { return bits_return(ctx, check, env, expr) }
                                 NullableProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
-                                    if (expr.kind == (Name:ExpressionKind)) return nullable_name(ctx, check, env, expr, key, role, readonly)
+                                    if (expr.kind == (Name:ExpressionKind)) return return_record(ctx, check, env, expr, key, role, readonly)
                                     if (expr.kind == (PlacedNull:ExpressionKind)) return return_absence(ctx, env, expr)
                                     return forwarded_return(ctx, check, env, expr)
                                 }
@@ -1107,33 +1107,6 @@ func forwarded_return(ctx:Context in N, check:Checking in N, env:Environment in 
     }
 }
 
-# Inside a match a fresh table can supply the same result as a
-# top-level binding. A captured record still belongs to its supplier.
-func nullable_name(ctx:Context in N, check:Checking in N, env:Environment in N, expr:const Expression in N,
-    key:const DefinitionKey in N, role:const ByteSpan in N, readonly:bool) -> bool ∀[owner N] {
-    case env.current of {
-        null -> {}
-        ref use:const LocalUse in N -> {
-            case fixed_at(env.loan, use.binder) of {
-                null -> {}
-                _ -> { return return_record(ctx, check, env, expr, key, role, readonly) }
-            }
-            case record_at(env.records, use.binder) of {
-                null -> {}
-                ref build:const RecordBuild in N -> {
-                    if (!local_record(ctx.facts, build)) return false
-                    return return_record(ctx, check, env, expr, key, role, readonly)
-                }
-            }
-        }
-    }
-    # Resolve the written name even when a later tail shares its owner.
-    case returned_link(ctx, env) of {
-        null -> { return false }
-        ref link:const ProductReceipt in N -> { return return_link(ctx, env, expr, link) }
-    }
-}
-
 # The target of a fixed binding can come from a make or a call.
 # Resolve its declaration before checking the selected result role.
 func return_record(ctx:Context in N, check:Checking in N, env:Environment in N, expr:const Expression in N,
@@ -1162,6 +1135,12 @@ func return_record(ctx:Context in N, check:Checking in N, env:Environment in N, 
             case record_at(env.records, use.binder) of {
                 null -> { return forwarded_return(ctx, check, env, expr) }
                 ref build:const RecordBuild in N -> {
+                    # A nullable return can name a fresh record inside a
+                    # match. A captured creation belongs to its supplier.
+                    case ctx.result of {
+                        NullableProduct -> { if (!local_record(ctx.facts, build)) return false }
+                        _ -> {}
+                    }
                     if (!same_key(build.fields.product.key, key) || !bound_value(env, build.declaration, expr)) return false
                     case build.anchor of {
                         null -> { return false }
@@ -1442,7 +1421,24 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                 }
                 NullableProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
                     if (expr.kind == (Name:ExpressionKind)) {
-                        return nullable_name(ctx, check, env, expr, key, role, readonly)
+                        case env.current of {
+                            null -> {}
+                            ref use:const LocalUse in N -> {
+                                case fixed_at(env.loan, use.binder) of {
+                                    null -> {}
+                                    _ -> { return return_record(ctx, check, env, expr, key, role, readonly) }
+                                }
+                                case record_at(env.records, use.binder) of {
+                                    null -> {}
+                                    _ -> { return return_record(ctx, check, env, expr, key, role, readonly) }
+                                }
+                            }
+                        }
+                        # Resolve the written name even when a later tail shares its owner.
+                        case returned_link(ctx, env) of {
+                            null -> { return false }
+                            ref link:const ProductReceipt in N -> { return return_link(ctx, env, expr, link) }
+                        }
                     }
                     if (expr.kind == (PlacedNull:ExpressionKind)) return return_absence(ctx, env, expr)
                     if (expr.kind == (Call:ExpressionKind) || expr.kind == (Field:ExpressionKind)) {
