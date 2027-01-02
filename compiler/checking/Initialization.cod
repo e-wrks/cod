@@ -6,19 +6,104 @@ using "pcl" { ByteSpan, SourceBytes }
 using "./../Spelling.cod" { named, copy_span }
 using "./../Syntax.cod" { Expression, ExpressionKind, Alternatives, Argument, Statement, StatementKind, Member, FieldMode }
 using "./../Formation.cod" { DefinitionKey, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, EntryNames, LocalUse, links_to, same_key }
-using "./../formation" { FormalInput, ArrayShape, octets, MethodType { ArrayReference, ArrayType, NullableProduct, RequiredProduct, ProductType } }
+using "./../formation" { FormalInput, ArrayShape, octets, MethodType { ArrayReference, ArrayPointer, ArrayType, NullableProduct, RequiredProduct, ProductType } }
 using "./Calls.cod" { copied_product, Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, FieldMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild, ResultBuild }
-using "./Locals.cod" { Environment, local_owner, reference_origin, loan_anchor, field_owner, bound_value, fixed_at, fixed_input, record_at }
+using "./Locals.cod" { Environment, bound_slot, local_owner, reference_origin, loan_anchor, field_owner, bound_value, fixed_at, fixed_input, record_at }
 using "./Entries.cod" { Checking, allocator }
 using "./Scalars.cod" { Context, nullable_call, checked_operand, boolean_test, choice, pair_source, record, save_value, word_product, word_pair, cell_literal }
 using "./Definitions.cod" selected_product
 using "./Construction.cod" field_writes
 using "./Links.cod" { selected_link, expose_link, assign_source, shares_owner, placed_link, read_slot }
 
+func array_declaration(names:const EntryNames in N, item:const Statement in N)
+    -> ptr const ArraySlot in N ∀[const owner N] {
+    ptr cursor:const ArraySlot in N = names.optional_arrays
+    while (true) {
+        case cursor of {
+            null -> { return null in N }
+            ref site:const ArraySlot in N -> {
+                if (site.declaration is item) return site
+                cursor = site.prior
+            }
+        }
+    }
+    return null in N
+}
+
+# The writable slot holds an offset. Its array remains readonly and
+# absence requires no allocation in the selected owner.
+export func empty_array_link(ctx:Context in N, env:Environment in N, names:const EntryNames in N,
+    item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
+    case array_declaration(names, item) of {
+        null -> { return false }
+        ref site:const ArraySlot in N -> {
+            const ref role = site.owner_name
+            case allocator(ctx.source, env.caller, role) of { null -> { return false }; _ -> {} }
+            case item.binding of {
+                null -> { return false }
+                ref name:const ByteSpan in N -> {
+                    const ref target = make ArrayPointer in N {
+                        shape = site.shape; role = role; label = copy_span(ctx.source, role.first, role.past) where [N -> S]
+                    }
+                    const ref empty = record(ctx, expr, NullLink:ValueAction, target)
+                    save_value(ctx, name, empty, true)
+                    env.slots = ctx.facts.slots
+                    return true
+                }
+            }
+        }
+    }
+}
+
+# Resolve the local role in this activation. A grant can itself be
+# forwarded from another source, whose binder offsets do not apply here.
+func local_array_owner(ctx:const Context in N, env:const Environment in N, slot:const ValueSlot in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    if (!slot.writable || slot is not bound_slot(ctx.facts.slots, slot.binder)) return null in N
+    case slot.target of {
+        ArrayPointer { const ref role = role } -> { return allocator(ctx.source, env.caller, role) }
+        _ -> { return null in N }
+    }
+}
+
+func nullable_array(ctx:Context in N, check:Checking in N, env:Environment in N,
+    owner_input:const CallInput in N, expr:const Expression in N, expected:const ArrayShape in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    if (expr.kind != (Name:ExpressionKind)) return null in N
+    case checked_operand(ctx, check, env, expr) of {
+        null -> { return null in N }
+        ref read:const CheckedValue in N -> {
+            case read.slot of {
+                null -> { return null in N }
+                ref slot:const ValueSlot in N -> {
+                    if (!shares_owner(ctx, local_array_owner(ctx, env, slot), owner_input)) return null in N
+                }
+            }
+            case read.target of {
+                ArrayPointer { const ref shape = shape } -> { if (same_array(shape, expected)) return read }
+                _ -> {}
+            }
+        }
+    }
+    return null in N
+}
+
 func byte_result(output:const MethodType in N, expected:const ArrayShape in N) -> bool ∀[const owner N] {
     return case output of {
         ArrayReference { const ref array = shape } -> octets(array) && same_array(array, expected)
         _ -> false
+    }
+}
+
+func placed_array(ctx:Context in N, check:Checking in N, env:Environment in N,
+    owner_input:const CallInput in N, expr:const Expression in N, expected:const ArrayShape in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    case placed_link(ctx, check, env, owner_input, expr) of {
+        null -> { return null in N }
+        ref placed:const CheckedValue in N -> {
+            if (!byte_result(placed.target, expected)) return null in N
+            return placed
+        }
     }
 }
 
@@ -151,14 +236,15 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
     }
     case write.field.target of {
         ArrayType { const ref expected = shape } -> {
-            if (write.field.declaration.mode != (Required:FieldMode)) return false
             case write.field.declaration.readonly of { null -> { return false }; _ -> {} }
+            if (write.field.declaration.mode == (Nullable:FieldMode)) {
+                write.value = nullable_array(ctx, check, env, owner_input, expr, expected)
+                return case write.value of { null -> false; _ -> true }
+            }
+            if (write.field.declaration.mode != (Required:FieldMode)) return false
             if (expr.kind == (Call:ExpressionKind)) {
-                write.value = placed_link(ctx, check, env, owner_input, expr)
-                return case write.value of {
-                    null -> false
-                    ref placed:const CheckedValue in N -> byte_result(placed.target, expected)
-                }
+                write.value = placed_array(ctx, check, env, owner_input, expr, expected)
+                return case write.value of { null -> false; _ -> true }
             }
             if (expr.kind != (Name:ExpressionKind)) return false
             case env.buffer of {
@@ -509,15 +595,32 @@ func replaces(ctx:const Context in N, slot:const ValueSlot in N, build:const Rec
     }
 }
 
+func rebind_array(ctx:Context in N, check:Checking in N, env:Environment in N,
+    slot:const ValueSlot in N, expr:const Expression in N) -> bool ∀[owner N] {
+    case local_array_owner(ctx, env, slot) of {
+        null -> { return false }
+        ref grant:const CallInput in N -> {
+            case slot.target of {
+                ArrayPointer { const ref shape = shape } -> {
+                    return case placed_array(ctx, check, env, grant, expr, shape) of { null -> false; _ -> true }
+                }
+                _ -> { return false }
+            }
+        }
+    }
+}
+
 export func rebind_reference(ctx:Context in N, check:Checking in N, env:Environment in N,
     left:const Expression in N, expr:const Expression in N) -> bool ∀[owner N] {
-    if (left.kind != (Name:ExpressionKind) || expr.kind != (Name:ExpressionKind)) return false
+    if (left.kind != (Name:ExpressionKind)) return false
     case checked_operand(ctx, check, env, left) of {
         null -> { return false }
         ref place:const CheckedValue in N -> {
             case place.slot of {
                 null -> { return false }
                 ref slot:const ValueSlot in N -> {
+                    if (expr.kind == (Call:ExpressionKind)) return rebind_array(ctx, check, env, slot, expr)
+                    if (expr.kind != (Name:ExpressionKind)) return false
                     case fixed_build(env) of {
                         null -> { return false }
                         ref build:const RecordBuild in N -> {
