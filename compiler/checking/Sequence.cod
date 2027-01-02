@@ -166,7 +166,8 @@ func ordinary_inputs(ctx:Context in N, check:Checking in N, env:Environment in N
         }
         # Ordinary nested results participate by their selected type.
         # The process exit facility retains its own status input.
-        val computed <- value.kind == (Call:ExpressionKind) || value.kind == (Binary:ExpressionKind)
+        val computed <- value.kind == (Call:ExpressionKind) || value.kind == (Binary:ExpressionKind) ||
+            value.kind == (Brackets:ExpressionKind)
         if ((facility == (Ordinary:Facility) && computed) || scalar_input(ctx, env, value)) {
             case checked_operand(ctx, check, env, value) of {
                 null -> { return false }
