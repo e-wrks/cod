@@ -1742,6 +1742,12 @@ func transfer(step:Step in G, graph:Functions in G, entry:const ReachedText in N
                                                         return case step.value of { null -> false; _ -> true }
                                                     }
                                                 }
+                                                # A placed array call returns the offset directly.
+                                                if (rhs.operation_kind == (PendingCall:ValueAction)) {
+                                                    case rhs.target of { ArrayReference -> {}; _ -> { return false } }
+                                                    step.value = term(graph, entry, source, facts, edge, right)
+                                                    return case step.value of { null -> false; _ -> true }
+                                                }
                                                 if (rhs.operation_kind != (ReadField:ValueAction)) return false
                                                 step.value = term(graph, entry, source, facts, edge, right)
                                                 return case step.value of {

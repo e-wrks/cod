@@ -1801,25 +1801,32 @@ func read_accessor(ctx:Context in N, expr:const Expression in N, label:ByteSpan,
     }
 }
 
+func local_members(ctx:const Context in N, key:const DefinitionKey in N)
+    -> ptr const ReceiverMethods in N ∀[const owner N] {
+    case scope(ctx) of {
+        null -> { return null in N }
+        ref env:const Environment in N -> { return inferred_members(env.names, key) }
+    }
+}
+
 func receiver_rows(ctx:const Context in N, param:const ValueSlot in N)
     -> ptr const ReceiverMethods in N ∀[const owner N] {
     case reference_origin(param) of {
         null -> {}
-        ref build:const RecordBuild in N -> {
-            case scope(ctx) of {
-                null -> { return null in N }
-                ref env:const Environment in N -> { return inferred_members(env.names, build.fields.product.key) }
+        ref build:const RecordBuild in N -> { return local_members(ctx, build.fields.product.key) }
+    }
+    case param.payload_owner of {
+        null -> {}
+        _ -> {
+            case param.target of {
+                ProductType { const ref key = product } -> { return local_members(ctx, key) }
+                _ -> { return null in N }
             }
         }
     }
     case param.matched_field of {
         null -> {}
-        ref match:const FieldMatch in N -> {
-            case scope(ctx) of {
-                null -> { return null in N }
-                ref env:const Environment in N -> { return inferred_members(env.names, match.binding.target) }
-            }
-        }
+        ref match:const FieldMatch in N -> { return local_members(ctx, match.binding.target) }
     }
     case param.component of {
         null -> {}
@@ -2005,6 +2012,7 @@ func product_read(ctx:Context in N, expr:const Expression in N, base:const Expre
         ref product:const RootProduct in N -> {
             case product_member(ctx.source, product, label) of {
                 null -> {
+                    case slot.payload_owner of { null -> {}; _ -> { return null in N } }
                     case read of {
                         null -> { return parameter_member(ctx, expr, base, label, slot) }
                         ref component:const CheckedValue in N -> { return read_accessor(ctx, expr, label, slot, component) }
@@ -2013,7 +2021,10 @@ func product_read(ctx:Context in N, expr:const Expression in N, base:const Expre
                 _ -> {}
             }
             if (!uncontested(ctx, slot, label)) return null in N
-            return member_value(ctx, expr, label, product, arg, readonly, null in N, null in N, slot.matched_field, null in N)
+            # The sum input supplies the owner. The arm saved the product offset.
+            ptr live:const ValueSlot in N = null
+            case slot.payload_owner of { null -> {}; _ -> { live = slot } }
+            return member_value(ctx, expr, label, product, arg, readonly, null in N, null in N, slot.matched_field, live)
         }
     }
 }
@@ -2184,6 +2195,12 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
                             if (!uncontested(ctx, slot, label)) return null in N
                             return member_value(ctx, expr, label, build.fields.product, build.anchor, false,
                                 null in N, null in N, null in N, slot)
+                        }
+                    }
+                    case slot.payload_owner of {
+                        null -> {}
+                        ref owner_input:const CallInput in N -> {
+                            return product_read(ctx, expr, base, label, slot, owner_input, true, null in N)
                         }
                     }
                     case slot.matched_field of {
