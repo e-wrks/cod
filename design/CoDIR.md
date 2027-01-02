@@ -709,8 +709,9 @@ keeps both intact. It reaches the error heading, reuses the retained
 findings after P retires and observes the refusal prefix inside the
 visitor. The [source-line comparison](../compiler/Inventory.md#pass-the-selected-line-start-to-the-renderer)
 continues through the visible bytes and newline. The [list comparison](../compiler/Inventory.md#render-distinct-custom-messages)
-also renders the custom messages. Expected items and complete command
-delivery remain open.
+also renders the custom messages. The [complete diagnostic](../compiler/Inventory.md#render-the-complete-diagnostic-in-the-visitor)
+keeps the original expected-item walk and both newline sites. Project
+publication and complete command delivery remain open.
 The [joint design](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#share-semantic-callable-signatures)
 and any reference proofs add no bootstrap prerequisite.
 
