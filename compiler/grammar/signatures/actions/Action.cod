@@ -6,46 +6,63 @@ default {}
 using "cod/operators" (==)
 using "pcl" { ByteSpan, Expectation }
 using "pcl/Parsing.cod" FirstItem
-using "./../../../Lexer.cod" { scan, spells }
-using "./../../../TokenReader.cod" { new_lexeme, reject }
-using "./../../../Syntax.cod" { ActionInput, ActionContract, ResultContract, ContractSet, Binder }
+using "./../../../TokenReader.cod" reject
+using "./../../../Syntax.cod" { Parameter, ActionContract, ResultContract, ContractSet, Binder }
 using "./../../heads" owner_clause_start
 using "./../../binders" { BinderSite, binder_list }
 using "./../../reader" { Reader, saved }
 using "./../../types" { ClauseSite, contract_set, owner_boundary }
 using "./../../targets" { TypeSite, named_type, plain_type_use }
 
-data ActionInputs { ptr first:ActionInput, ptr last:ActionInput }
+data ActionInputs { ptr first:Parameter, ptr last:Parameter }
+
+# A named formal supplies the colon. Inside an action the input
+# starts at the first written token and has no label or colon.
+proc input_tail(view r:Reader[I,P,L], item:Parameter in N, site:ClauseSite, invocation:bool)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    if (invocation) {
+        item.contract = action_contract(r, site) where [N -> N]
+        return
+    }
+    val named <- site == (ActionFormal:ClauseSite)
+    val target <- if (named) { FormalType:TypeSite } else { PossibleContract:TypeSite }
+    const ref ty = named_type(r, target) where [N -> N]
+    item.target = ty
+    if (!named) {
+        case item.mode of { null -> {}; _ -> { return } }
+        # family_name keeps the inner operator, after any leading trivia.
+        if (ty.operator_name) {
+            case ty.readonly of {
+                null -> { item.name <- make ByteSpan { first <- ty.type_name.first; past <- ty.type_name.first } }
+                _ -> {}
+            }
+        }
+    }
+    if (r.at("...")) { item.ellipsis = saved(r.take()) where [N -> N] }
+}
 
 proc signature_input(view r:Reader[I,P,L])
-    -> ref ActionInput in N ∀[owner N, const owner I, owner P, const owner L] {
-    const ref item = make ActionInput in N {
-        mode = null; target = null; contract = null; ellipsis = null; next = null
+    -> ref Parameter in N ∀[owner N, const owner I, owner P, const owner L] {
+    val first <- r.token.first
+    const ref item = make Parameter in N {
+        place = null; raw = null; demand = null; ellipsis = null; mode = null; default_value = null
+        name <- make ByteSpan { first <- first; past <- first }
+        target = null; callback = null; contract = null; next = null
     }
     if (r.at(",")) {
         item.target = plain_type_use(r.missing("action input")) where [N -> N]
         return item
     }
-    if (r.at("action")) {
-        const ref next = new_lexeme() where [here -> L]
-        scan(r.source, r.token.past, r.source.size, next)
-        if (spells(r.source, next, "[")) {
-            item.mode = saved(r.take()) where [N -> N]
-            item.contract = action_contract(r, NestedInput:ClauseSite) where [N -> N]
-            return item
-        }
-    }
-    val borrowed <- r.at("ref")
-    if (borrowed) { item.mode = saved(r.take()) where [N -> N] }
-    item.target = named_type(r, PossibleContract:TypeSite) where [N -> N]
-    if (!borrowed && r.at("...")) { item.ellipsis = saved(r.take()) where [N -> N] }
+    val invocation <- r.at("action")
+    if (invocation || r.at("ref") || r.at("view")) { item.mode = saved(r.take()) where [N -> N] }
+    input_tail(r, item, NestedInput:ClauseSite, invocation)
     return item
 }
 
 func ends_in_pack(inputs:const ActionInputs in N) -> bool ∀[const owner N] {
     case inputs.last of {
         null -> { return false };
-        ref last:const ActionInput in N -> {
+        ref last:const Parameter in N -> {
             case last.ellipsis of { null -> { return false }; _ -> { return true } }
         }
     }
@@ -57,7 +74,7 @@ proc action_input(view r:Reader[I,P,L], inputs:ActionInputs in N)
     const ref item = signature_input(r) where [N -> N]
     case inputs.last of {
         null -> { inputs.first = item };
-        ref previous:ActionInput in N -> { previous.next = item }
+        ref previous:Parameter in N -> { previous.next = item }
     }
     inputs.last = item
 }
@@ -67,15 +84,18 @@ proc action_input(view r:Reader[I,P,L], inputs:ActionInputs in N)
 proc result_contract(view r:Reader[I,P,L], site:ClauseSite)
     -> ref const ResultContract in N ∀[owner N, const owner I, owner P, const owner L] {
     if (r.at("action")) {
-        val keyword <- r.take()
+        const ref keyword = saved(r.take()) where [N -> N]
         const ref nested = action_contract(r, site) where [N -> N]
-        return make ResultContract in N { name <- keyword; mode = null; invocation = nested }
+        return make ResultContract in N { marker = keyword; target = null; invocation = nested }
     }
     ptr mode:const ByteSpan in N = null
     if (r.at("view")) { mode = saved(r.take()) where [N -> N] }
-    val gap <- (site == (NestedOutput:ClauseSite) && r.at("]")) || owner_clause_start(r.source, r.token)
-    val name <- if (gap) { r.missing("identifier") } else { r.name() }
-    return make ResultContract in N { name <- name; mode = mode; invocation = null }
+    if ((site == (NestedOutput:ClauseSite) && r.at("]")) || owner_clause_start(r.source, r.token)) {
+        const ref gap = plain_type_use(r.missing("identifier")) where [N -> N]
+        return make ResultContract in N { marker = mode; target = gap; invocation = null }
+    }
+    const ref ty = named_type(r, DirectResult:TypeSite) where [N -> N]
+    return make ResultContract in N { marker = mode; target = ty; invocation = null }
 }
 
 proc action_contract(view r:Reader[I,P,L], site:ClauseSite)

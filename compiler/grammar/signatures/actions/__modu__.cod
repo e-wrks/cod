@@ -1,6 +1,7 @@
 """Read the action contract at a known enclosing site."""
 default {}
 
-using "./Action.cod" { action_contract, result_contract }
+using "./Action.cod" { action_contract, result_contract, input_tail }
 export result_contract
 export action_contract
+export input_tail

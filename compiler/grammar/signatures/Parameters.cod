@@ -8,12 +8,12 @@ using "cod/operators" (==)
 using "pcl" { ByteSpan, SourceBytes, ParseSession, Diagnostic, Expectation }
 using "./../../Lexer.cod" { Lexeme, TokenKind, scan }
 using "./../../TokenReader.cod" { new_lexeme, identifier, reject }
-using "./../../Syntax.cod" { Parameter, ArgumentDemand, InitialPlace, HereInput, HereReference, ThrowsClause, ActionContract, TypeUse, SymbolHead }
+using "./../../Syntax.cod" { Parameter, ArgumentDemand, InitialPlace, HereInput, HereReference, ThrowsClause, SymbolHead }
 using "./../reader" { Reader, saved }
 using "./../heads" { named_head, place_mode, parameter_mark, followed_by_name, formal_delimiter }
 using "./../types" ClauseSite
-using "./../targets" { TypeSite, named_type, plain_type_use }
-using "./actions" action_contract
+using "./../targets" plain_type_use
+using "./actions" input_tail
 
 data Parameters { ptr first:Parameter, ptr last:Parameter }
 
@@ -156,7 +156,6 @@ proc parameter(view r:Reader[I,P,L], list:Parameters in N)
     if (!initial && named_head(r.source, r.token, "raw", "ptr")) {
         raw = saved(r.take()) where [N -> N]
     }
-    ptr ellipsis:const ByteSpan in N = null
     val maybe_here <- !initial && r.at("here")
     val action_input <- !initial && r.at("action") && followed_by_name(r.source, r.token)
     val marked <- !initial && parameter_mark(r.source, r.token) && followed_by_name(r.source, r.token)
@@ -167,9 +166,7 @@ proc parameter(view r:Reader[I,P,L], list:Parameters in N)
         else { if (marked) { r.take() } else { r.name() } }
     }
     if (marked) { reference = saved(label) where [N -> N]; label <- r.name() }
-    ptr ty:const TypeUse in N = null
     ptr callback:const HereInput in N = null
-    ptr contract:const ActionContract in N = null
     val unnamed_here <- maybe_here && r.at("(")
     val here_input <- unnamed_here || (maybe_here && identifier(r.source, r.token))
     if (here_input) {
@@ -178,20 +175,13 @@ proc parameter(view r:Reader[I,P,L], list:Parameters in N)
             else { r.name() }
         callback = here_signature(r, keyword) where [N -> N]
     }
+    const ref current = make Parameter in N {
+        place = place; raw = raw; ellipsis = null; demand = demand; mode = reference; name <- label
+        target = null; callback = callback; contract = null; default_value = null; next = null
+    }
     if (!missing && !here_input) {
         r.expect(":")
-        if (action_input) {
-            contract = action_contract(r, ActionFormal:ClauseSite) where [N -> N]
-        } else {
-            ty = named_type(r, FormalType:TypeSite) where [N -> N]
-            if (r.at("...")) {
-                ellipsis = saved(r.take()) where [N -> N]
-            }
-        }
-    }
-    const ref current = make Parameter in N {
-        place = place; raw = raw; ellipsis = ellipsis; demand = demand; mode = reference; name <- label
-        target = ty; callback = callback; contract = contract; default_value = null; next = null
+        input_tail(r, current, ActionFormal:ClauseSite, action_input)
     }
     append_parameter(list, current)
     return current

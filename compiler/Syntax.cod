@@ -268,19 +268,14 @@ export data TypeUse {
 
 export data ContractSet { keyword:ByteSpan, first:ByteSpan, ptr bar:const ByteSpan, ptr second:const ByteSpan }
 
-export data ActionInput {
-    ptr mode:const ByteSpan, ptr target:const TypeUse, ptr contract:const ActionContract,
-    ptr ellipsis:const ByteSpan, ptr next:ActionInput,
-}
-
-# The arrow belongs to the signature. A missing name keeps its empty site.
-# A returned action owns the next invocation, including its own result.
+# The arrow belongs to the signature. An action marker introduces an
+# invocation. Otherwise keep the complete type, even at a missing name.
 export data ResultContract {
-    name:ByteSpan, ptr mode:const ByteSpan, ptr invocation:const ActionContract,
+    ptr marker:const ByteSpan, ptr target:const TypeUse, ptr invocation:const ActionContract,
 }
 
 export data ActionContract {
-    signature:ByteSpan, ptr inputs:ActionInput, arrow:ByteSpan, const ref result:const ResultContract,
+    signature:ByteSpan, ptr inputs:Parameter, arrow:ByteSpan, const ref result:const ResultContract,
     # Only a clause inside the brackets binds owners at invocation.
     ptr clause:const ByteSpan, ptr binders:const Binder,
     ptr capability:const ByteSpan, ptr exits:const ContractSet, ptr incoming:const ContractSet, owner_name:ByteSpan,
@@ -315,16 +310,32 @@ export data Parameter {
     ptr target:const TypeUse, ptr callback:const HereInput, ptr contract:const ActionContract, ptr next:Parameter,
 }
 
-# A missing label in :T is at the colon. A positional T has no
-# label token and its empty site coincides with the type itself.
+# A missing label in :T is at the colon. A positional input starts
+# at its mode, qualifier or type. A wholly missing type is no input.
 export func positional_input(item:const Parameter in N) -> bool ∀[const owner N] {
     if (item.name.first != item.name.past) return false
+    val first <- item.name.first
     case item.target of {
-        null -> { return false };
+        null -> {
+            case item.contract of {
+                null -> { return false }
+                ref nested:const ActionContract in N -> { first <- nested.signature.first }
+            }
+        }
         ref ty:const TypeUse in N -> {
-            return item.name.first == ty.type_name.first && ty.type_name.first < ty.type_name.past
+            if (ty.type_name.first == ty.type_name.past) return false
+            first <- ty.type_name.first
+            case ty.readonly of {
+                null -> {}
+                ref qualifier:const ByteSpan in N -> { first <- qualifier.first }
+            }
         }
     }
+    case item.mode of {
+        null -> {}
+        ref mode:const ByteSpan in N -> { first <- mode.first }
+    }
+    return item.name.first == first
 }
 
 # HereInput.result is the target name. These additional sites are

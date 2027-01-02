@@ -57,6 +57,9 @@ proc type_head(view r:Reader[I,P,L], site:TypeSite)
     if (arm_boundary(r, site)) return r.missing("receiver type")
     if (site == (PayloadType:TypeSite) && (r.at(",") || r.at("}"))) return r.missing("payload type")
     if (site == (FieldResult:TypeSite) && (r.at(",") || r.at("}"))) return r.missing("result field type")
+    # After an action input's mode or qualifier the comma or arrow
+    # still belongs to the signature. Leave the empty type at that site.
+    if (site == (PossibleContract:TypeSite) && (r.at(",") || r.at("->"))) return r.missing("identifier")
     if (site == (FormalType:TypeSite) && formal_delimiter(r.source, r.token)) return r.missing("parameter type")
     if (site == (CatchTarget:TypeSite) && r.at(")")) return r.missing("catch type")
     if (site == (AliasTarget:TypeSite) && r.at("->")) return r.missing("alias target type")
