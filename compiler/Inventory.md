@@ -13,6 +13,52 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Match a nullable provider probe without a binding
+
+The [second probe](Discovery.cod#L314-L335) needs only presence.
+With a project candidate, a bundled miss leads to `ReadProject`.
+A hit reaches `ConflictingProviders` without reading either body.
+An interrupted call must enter neither arm. See CoD v0.13.1
+§ [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#matching-and-control).
+
+[Check the call once](checking/Sequence.cod#L612-L647).
+For a nullable product from a pending call, check the same
+[`null` and wildcard arms](checking/Sequence.cod#L846-L862)
+as for a slot or field. [Entry](Entry.cod#L661-L671) already
+restricts the second arm and excludes guards on this path.
+The wildcard introduces no loan. A sum keeps its
+[constructor patterns](checking/Patterns.cod#L126-L144)
+on the checked subject. The typed project arm still binds the
+publication. [Preparation](Values.cod#L2219-L2238) uses the
+delivered offset for the two branches.
+
+At [adadc9a5](https://github.com/e-wrks/cod/tree/adadc9a5d2f1ede0a466d78a97449ad606dcb522)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `70c7248b` and cod `a7a6d5a3`.
+Both read 137 sources including 24 pcl to EOF (2,517,126 and
+2,517,108 bytes), stopped in preparation with status 1 and
+wrote no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
+
+The [shortened reader](#supply-the-filename-array-to-discovery)
+saved thirteen variants per entry, with 897 executions each.
+The probe comparison kept `resolve_file` except for storing
+`project.origin.path`. Restoring that write withheld output.
+The private service supplied publication outcomes through
+[notification](Discovery.cod#L68-L91). The shortened `discover`
+left both arms of its resolver call empty.
+
+Across packaged `-O0` and `-O2`, 4,872 checks on 32-bit owners
+observed the query, demands, returned offset and route outcome
+with movement and refused allocations. A project miss led to
+`ReadBundled` and either a publication or absence. A relative
+project request went straight to `ReadProject`. Both project-hit
+outcomes also held with reordered formals and with a typed
+bundled arm. The [rune match](Lexer.cod#L36-L44) in a separate
+direct-demand control retained byte-identical LLVM and executable
+output against #1421. Valid UTF-8 including a CRLF comment
+returned 37 and three damaged inputs returned 1. The
+[actual file service](Project.cod#L35-L53) remains separate.
+
 ### Refresh the publication after requesting a file
 
 [The second lookup](Discovery.cod#L226-L247) runs after
@@ -22,7 +68,7 @@ Keep the local pointer and evaluate the new call at the assignment.
 See CoD v0.13.1 § [Reference assignment and swap](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#reference-assignment-and-swap)
 and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
 
-[Bind the destination](checking/Sequence.cod#L1306-L1321) before
+[Bind the destination](https://github.com/e-wrks/cod/blob/fa5feb39d0835952f669bb766d18da03e2f0ae1e/compiler/checking/Sequence.cod#L1306-L1321) before
 checking the right operand. A [local call](checking/Locals.cod#L36-L50)
 still goes through the supplied producer. For a pointer initialized
 by a call, [check the new application](checking/Sequence.cod#L422-L461)

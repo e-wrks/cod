@@ -609,10 +609,28 @@ func receive_fields(ctx:Context in N, pattern:const ArmPattern in N) -> void ∀
     }
 }
 
-func match_call(ctx:Context in N, check:Checking in N, env:Environment in N, item:const Statement in N)
-    -> bool ∀[owner N] {
-    if (!match_subject(ctx, check, env, item)) return false
-    case ctx.facts.decisions of {
+# Select the call once. A nullable product can be tested without
+# binding its target. Only a sum needs constructor patterns.
+func match_call(ctx:Context in N, check:Checking in N, env:Environment in N,
+    item:const Statement in N, expr:const Expression in N) -> bool ∀[owner N] {
+    case checked_operand(ctx, check, env, expr) of {
+        null -> { return false }
+        ref value:const CheckedValue in N -> {
+            case value.target of {
+                NullableProduct -> {
+                    if (value.operation_kind != (PendingCall:ValueAction)) return false
+                    return presence_arms(ctx, check, env, env.names, item, false)
+                }
+                _ -> {}
+            }
+            return match_sum(ctx, check, env, item, value)
+        }
+    }
+}
+
+func match_sum(ctx:Context in N, check:Checking in N, env:Environment in N,
+    item:const Statement in N, value:const CheckedValue in N) -> bool ∀[owner N] {
+    case match_subject(ctx, env.names, item, value) of {
         null -> { return false }
         ref decision:const SumMatch in N -> {
             env.pending = item
@@ -822,6 +840,11 @@ func test_link(ctx:Context in N, check:Checking in N, env:Environment in N, name
             }
         }
     }
+    return presence_arms(ctx, check, env, names, item, terminal)
+}
+
+func presence_arms(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
+    item:const Statement in N, terminal:bool) -> bool ∀[owner N] {
     case first_arm(item) of {
         null -> { return false }
         ref absent:const CaseArm in N -> {
@@ -1240,7 +1263,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             val terminal <- outer && returns_from_match(ctx, names, item, expr)
             case binding_at(env.bindings, item) of {
                 null -> {
-                    if (expr.kind == (Call:ExpressionKind)) return match_call(ctx, check, env, item)
+                    if (expr.kind == (Call:ExpressionKind)) return match_call(ctx, check, env, item, expr)
                     return test_link(ctx, check, env, names, item, expr, terminal)
                 }
                 ref binding:const PresenceBinding in N -> {
