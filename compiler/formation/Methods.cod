@@ -7,7 +7,7 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./Paths.cod" { Package, DefinitionKey }
 using "./../Spelling.cod" { named, starts_with, same, same_word, text_bytes, copy_bytes, copy_span }
-using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Routine, FunctionType, ResultContract, Parameter, positional_input, HereInput, NativeHead, Binder, BinderKind, TypeUse, ResultMarker, ThrowsClause }
+using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Routine, ResultField, FunctionType, ResultContract, Parameter, positional_input, HereInput, NativeHead, Binder, BinderKind, TypeUse, ResultMarker, ThrowsClause }
 
 # Required roots stay in declaration order even when initialized in
 # another order. Their names select the targets of the loans.
@@ -30,11 +30,15 @@ export func octets(shape:const ArrayShape in N) -> bool ∀[const owner N] {
 # selected routine. Positions belong to the view declaration.
 data ViewRole { requires_allocation:bool, const ref binder:const ByteSpan, ptr next:const ViewRole }
 
+# Structural results have declared field order but no nominal identity.
+data ResultPart { const ref label:const SourceBytes, const ref target:const MethodType, ptr next:ResultPart }
+
 # The definition travels through aliases, including namespace exports.
 export data MethodType =
     UInt8Type {} | UInt32Type {} | RuneType {} | RunePredicate {}
   | WordReference { const ref scalar:const MethodType }
   | UInt64Type {} | Int32Type {} | BoolType {} | VoidType {} | BottomType {} | HereType { const ref signature:const BodySignature } | StringType {} | CStringType {}
+  | NamedResult { const ref first:const ResultPart }
   | SumType { const ref domain:const DefinitionKey }
   | EnumType { const ref domain:const DefinitionKey }
   | UInt64Brand { const ref brand:const DefinitionKey }
@@ -153,12 +157,25 @@ func copy_roles(first:const ViewRole in N) -> ref const ViewRole in W ∀[const 
     return result
 }
 
+func copy_part(part:const ResultPart in N) -> ref ResultPart in W ∀[const owner N, owner W] {
+    const ref saved = make ResultPart in W {
+        label = copy_bytes(part.label) where [W -> S]
+        target = copy_type(part.target) where [W -> W]; next = null
+    }
+    case part.next of {
+        null -> {}
+        ref tail:const ResultPart in N -> { saved.next = copy_part(tail) where [W -> W] }
+    }
+    return saved
+}
+
 export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀[const owner N, owner W] {
     case ty of {
         UInt8Type -> { return make UInt8Type in W {} }
         UInt32Type -> { return make UInt32Type in W {} }
         RuneType -> { return make RuneType in W {} }
         RunePredicate -> { return make RunePredicate in W {} }
+        NamedResult { const ref part = first } -> { return make NamedResult in W { first = copy_part(part) where [W -> W] } }
         WordReference { const ref scalar = scalar } -> { return make WordReference in W { scalar = copy_type(scalar) where [W -> W] } }
         SumType { const ref key = domain } -> { return make SumType in W { domain = copy_identity(key) where [W -> W] } }
         UInt64Type -> { return make UInt64Type in W {} }
@@ -815,9 +832,43 @@ func view_roles(routine:const Routine in N, source:const SourceBytes in I, arg:c
     }
 }
 
+# The current immediate result can carry at most two independent words.
+func word_part(here resolve(name:ByteSpan) -> ref const MethodType in W, source:const SourceBytes in I,
+    field:const ResultField in N) -> ptr ResultPart in W ∀[const owner N, const owner I, owner W] {
+    const ref ty = field.target
+    if (field.label.first == field.label.past || ty.symbolic_owner || !plain_operand(ty)) return null in W
+    const ref target = resolve(ty.type_name)
+    case target of { UInt64Type -> {}; _ -> { return null in W } }
+    return make ResultPart in W {
+        label = copy_span(source, field.label.first, field.label.past) where [W -> S]
+        target = target; next = null
+    }
+}
+
 func result_type(here resolve(name:ByteSpan) -> ref const MethodType in W,
     routine:const Routine in N, source:const SourceBytes in I)
     -> ptr const MethodType in W ∀[const owner N, const owner I, owner W] {
+    case routine.fields of {
+        null -> {}
+        ref field:const ResultField in N -> {
+            case routine.result_mode of { null -> {}; _ -> { return null in W } }
+            case word_part(resolve, source, field) where [W -> W] of {
+                null -> { return null in W }
+                ref first:ResultPart in W -> {
+                    case field.next of {
+                        null -> {}
+                        ref second:const ResultField in N -> {
+                            case second.next of { null -> {}; _ -> { return null in W } }
+                            if (same_word(source, field.label.first, field.label.past, second.label.first, second.label.past)) return null in W
+                            first.next = word_part(resolve, source, second) where [W -> W]
+                            case first.next of { null -> { return null in W }; _ -> {} }
+                        }
+                    }
+                    return make NamedResult in W { first = first }
+                }
+            }
+        }
+    }
     case routine.result_type of {
         null -> { return null in W }
         ref result:const TypeUse in N -> {

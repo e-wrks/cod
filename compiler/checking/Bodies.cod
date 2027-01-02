@@ -15,7 +15,7 @@ using "./Append.cod" append_effect
 using "./Resources.cod" check_provider
 using "./RegionResults.cod" check_construction
 using "./../Formation.cod" { SuppliedGroup, MethodBody, EntryNames, ByteCopy, same_key, FreeUse, DefinitionKey }
-using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, RegionField, ViewRole, MethodType { BottomType, SumType, UInt64Brand, UInt64Type, UInt8Type, RuneType, EnumType, ViewResult, RequiredProduct, NullableProduct, ArrayType, ProductType, VoidType, BoolType, RegionType, ArrayReference, StringType }, FormalInput }
+using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, RegionField, ViewRole, MethodType { BottomType, NamedResult, SumType, UInt64Brand, UInt64Type, UInt8Type, RuneType, EnumType, ViewResult, RequiredProduct, NullableProduct, ArrayType, ProductType, VoidType, BoolType, RegionType, ArrayReference, StringType }, FormalInput }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
@@ -1155,7 +1155,7 @@ func ordinary_slots(header:const MethodHeader in N, member:bool) -> bool ∀[con
     # input, as for find in Discovery. Keep those results local.
     case header.result of {
         BottomType -> {}; VoidType -> {}; BoolType -> {}; UInt64Brand -> {}; UInt64Type -> {}; RuneType -> {}
-        EnumType -> {}; SumType -> {}; ProductType -> {}
+        EnumType -> {}; NamedResult -> {}; SumType -> {}; ProductType -> {}
         _ -> { return false }
     }
     case header.departure of { null -> {}; _ -> { return false } }

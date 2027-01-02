@@ -724,6 +724,42 @@ func write_names(names:EntryNames in N, scope:const Bindings in W, source:const 
     return named(source, write.first, write.past, "<-") && operand(names, scope, source, locals, write.right)
 }
 
+func receive(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    ptr locals:const Local in N, item:const Statement in N) -> bool ∀[owner N, const owner W] {
+    case item.receipt of {
+        null -> { return stop(names, item.first, item.past) }
+        ref list:const Receipt in N -> {
+            case list.outer of { null -> {}; _ -> { return stop(names, list.first, list.past) } }
+            # Resolve every old destination in the incoming scope.
+            # Only the following statements see the new names.
+            ptr pending:const Local in N = locals
+            ptr fields:const Receiver in N = list.items
+            val scanning <- true
+            while (scanning) {
+                case fields of {
+                    null -> { scanning <- false }
+                    ref field:const Receiver in N -> {
+                        case field.mode of {
+                            null -> {
+                                if (!local_use(names, source, locals, field.name)) return stop(names, field.first, field.past)
+                            }
+                            _ -> { pending = make Local in N { receiver <- false; name <- field.name; previous = pending } }
+                        }
+                        fields = field.next
+                    }
+                }
+            }
+            case item.value of {
+                null -> { return stop(names, item.first, item.past) }
+                ref producer:const Expression in N -> {
+                    if (!operand(names, scope, source, locals, producer)) return false
+                }
+            }
+            return statements(names, scope, source, pending, true, item.next)
+        }
+    }
+}
+
 func statements(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr outer:const Local in N, body_scope:bool, ptr first:const Statement in N) -> bool ∀[owner N, const owner W] {
     ptr locals:const Local in N = outer
@@ -756,6 +792,9 @@ func statements(names:EntryNames in N, scope:const Bindings in W, source:const S
                 if (body_scope && item.kind == (Try:StatementKind)) {
                     return protected_block(names, scope, source, locals, item) &&
                         statements(names, scope, source, locals, true, item.next)
+                }
+                if (body_scope && item.kind == (Reception:StatementKind)) {
+                    return receive(names, scope, source, locals, item)
                 }
                 if (body_scope && item.kind == (Match:StatementKind)) {
                     return match_names(names, scope, source, locals, item) &&
