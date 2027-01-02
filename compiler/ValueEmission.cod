@@ -1125,7 +1125,8 @@ func receive(out:StringBuilder in O, answer:ValueId, ptr cursor:const ReceiptSlo
 }
 
 func dispatch(out:StringBuilder in O, id:ValueId, answer:ValueId, ptr cursor:const ChoiceArm in G, hold:bool)
-    -> void ∀[owner O, const owner G] {
+    -> bool ∀[owner O, const owner G] {
+    val terminal <- true
     val more <- true
     while (more) {
         case cursor of {
@@ -1143,15 +1144,19 @@ func dispatch(out:StringBuilder in O, id:ValueId, answer:ValueId, ptr cursor:con
                     out.append(":\n")
                 }
                 receive(out, answer, arm.first)
-                if (!steps(out, arm.body, hold)) { tag(out, "  br label %after", id) out.append("\n") }
+                if (!steps(out, arm.body, hold)) {
+                    terminal <- false
+                    tag(out, "  br label %after", id)
+                    out.append("\n")
+                }
                 if (arm.fallback) { more <- false }
                 else { tag(out, "next", arm.id) out.append(":\n") }
                 cursor = arm.next
             }
         }
     }
-    tag(out, "after", id)
-    out.append(":\n")
+    if (!terminal) { tag(out, "after", id) out.append(":\n") }
+    return terminal
 }
 
 # A named component returns the live controller and selected offset.
@@ -1291,7 +1296,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                             Match -> {
                                 case step.arms of {
                                     null -> { if (branch(out, step, value.id, hold)) return true }
-                                    ref cases:const ChoiceArm in G -> { dispatch(out, step.id, value.id, cases, hold) }
+                                    ref cases:const ChoiceArm in G -> { if (dispatch(out, step.id, value.id, cases, hold)) return true }
                                 }
                             }
                             PointerBinding -> {

@@ -630,13 +630,13 @@ func match_call(ctx:Context in N, check:Checking in N, env:Environment in N,
                 }
                 _ -> {}
             }
-            return match_sum(ctx, check, env, item, value)
+            return match_sum(ctx, check, env, item, value, false)
         }
     }
 }
 
 func match_sum(ctx:Context in N, check:Checking in N, env:Environment in N,
-    item:const Statement in N, value:const CheckedValue in N) -> bool ∀[owner N] {
+    item:const Statement in N, value:const CheckedValue in N, terminal:bool) -> bool ∀[owner N] {
     case match_subject(ctx, env.names, item, value) of {
         null -> { return false }
         ref decision:const SumMatch in N -> {
@@ -649,9 +649,17 @@ func match_sum(ctx:Context in N, check:Checking in N, env:Environment in N,
                 case cursor of {
                     null -> { return true }
                     ref pattern:const ArmPattern in N -> {
+                        if (terminal) {
+                            case pattern.arm.receipt of { null -> {}; _ -> { return false } }
+                            # Until complete coverage is established, the final
+                            # arm must cover every remaining alternative.
+                            val final_arm <- case pattern.next of { null -> true; _ -> false }
+                            val fallback <- case pattern.selected of { null -> true; _ -> false }
+                            if (final_arm != fallback) return false
+                        }
                         receive_fields(ctx, pattern)
                         env.slots = ctx.facts.slots
-                        if (!arm(ctx, check, env, env.names, pattern.arm.body, false)) {
+                        if (!arm(ctx, check, env, env.names, pattern.arm.body, terminal)) {
                             env.pending = item
                             return true
                         }
@@ -1170,23 +1178,41 @@ func product_slot(env:const Environment in N, item:const Statement in N)
     return null in N
 }
 
-# A nullable formal has an input slot even if this invocation
-# received null. Local pointers and array receipts have their own paths.
-func nullable_parameter(ctx:const Context in N, env:const Environment in N, expr:const Expression in N)
-    -> bool ∀[const owner N] {
-    if (expr.kind != (Name:ExpressionKind)) return false
+# The exact use selects its incoming formal before reading the
+# subject. Local pointers and array receipts have their own paths.
+func parameter_target(ctx:const Context in N, env:const Environment in N, expr:const Expression in N)
+    -> ptr const MethodType in N ∀[const owner N] {
+    if (expr.kind != (Name:ExpressionKind)) return null in N
     case env.current of {
-        null -> { return false }
+        null -> { return null in N }
         ref use:const LocalUse in N -> {
-            if (use.site.first != expr.first || use.site.past != expr.past) return false
+            if (use.site.first != expr.first || use.site.past != expr.past) return null in N
             case bound_slot(ctx.facts.slots, use.binder) of {
-                null -> { return false }
+                null -> { return null in N }
                 ref slot:const ValueSlot in N -> {
-                    case slot.input of { null -> { return false }; _ -> {} }
-                    return case slot.target of { NullableProduct -> true; _ -> false }
+                    case slot.input of { null -> { return null in N }; _ -> {} }
+                    return slot.target
                 }
             }
         }
+    }
+}
+
+func nullable_parameter(ctx:const Context in N, env:const Environment in N, expr:const Expression in N)
+    -> bool ∀[const owner N] {
+    return case parameter_target(ctx, env, expr) of {
+        null -> false
+        ref target:const MethodType in N -> case target of { NullableProduct -> true; _ -> false }
+    }
+}
+
+func terminal_sum(ctx:const Context in N, env:const Environment in N, item:const Statement in N,
+    expr:const Expression in N) -> bool ∀[const owner N] {
+    case item.next of { null -> {}; _ -> { return false } }
+    case ctx.result of { SumReference -> {}; _ -> { return false } }
+    return case parameter_target(ctx, env, expr) of {
+        null -> false
+        ref target:const MethodType in N -> case target of { SumType -> true; _ -> false }
     }
 }
 
@@ -1752,12 +1778,23 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                     case item.value of {
                         null -> { return null in N }
                         ref subject:const Expression in N -> {
+                            val stored <- terminal_sum(ctx, env, item, subject)
                             if (!incomplete_match(names, item) &&
-                                (subject.kind == (Call:ExpressionKind) || subject.kind == (Field:ExpressionKind) ||
+                                (stored || subject.kind == (Call:ExpressionKind) || subject.kind == (Field:ExpressionKind) ||
                                     nullable_parameter(ctx, env, subject))) {
                                 # Remember the terminal match before step consumes its subject.
-                                if (returns_from_match(ctx, env, names, item, subject)) { returned = item }
-                                if (!step(ctx, check, env, names, item, subject, true)) return null in N
+                                if (stored) {
+                                    returned = item
+                                    case checked_operand(ctx, check, env, subject) of {
+                                        null -> { return null in N }
+                                        ref read:const CheckedValue in N -> {
+                                            if (!match_sum(ctx, check, env, item, read, true)) return null in N
+                                        }
+                                    }
+                                } else {
+                                    if (returns_from_match(ctx, env, names, item, subject)) { returned = item }
+                                    if (!step(ctx, check, env, names, item, subject, true)) return null in N
+                                }
                                 case env.pending of {
                                     null -> { cursor = item.next }
                                     ref pending:const Statement in N -> { cursor = pending; more <- false }
