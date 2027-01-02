@@ -215,6 +215,30 @@ func inline_value(ctx:Context in N, check:Checking in N, env:Environment in N,
     }
 }
 
+# Products and sum alternatives both store one edge to a placed
+# sum. The receiving field determines the required domain.
+export func placed_sum_link(ctx:Context in N, check:Checking in N, env:Environment in N,
+    owner_input:const CallInput in N, field:const ProductField in N, expr:const Expression in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    if (field.declaration.mode != (Required:FieldMode) || expr.kind != (Call:ExpressionKind)) return null in N
+    case field.declaration.readonly of { null -> { return null in N }; _ -> {} }
+    case field.target of {
+        SumType { const ref expected = domain } -> {
+            case placed_link(ctx, check, env, owner_input, expr) of {
+                null -> { return null in N }
+                ref placed:const CheckedValue in N -> {
+                    case placed.target of {
+                        SumReference { const ref actual = domain } -> { if (same_key(actual, expected)) return placed }
+                        _ -> {}
+                    }
+                }
+            }
+        }
+        _ -> {}
+    }
+    return null in N
+}
+
 func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
     owner_input:const CallInput in N, write:FieldWrite in N) -> bool ∀[owner N] {
     const ref expr = write.input.value
@@ -235,17 +259,9 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
         }
     }
     case write.field.target of {
-        SumType { const ref expected = domain } -> {
-            if (write.field.declaration.mode != (Required:FieldMode) || expr.kind != (Call:ExpressionKind)) return false
-            case write.field.declaration.readonly of { null -> { return false }; _ -> {} }
-            write.value = placed_link(ctx, check, env, owner_input, expr)
-            return case write.value of {
-                null -> false
-                ref placed:const CheckedValue in N -> case placed.target of {
-                    SumReference { const ref actual = domain } -> same_key(actual, expected)
-                    _ -> false
-                }
-            }
+        SumType -> {
+            write.value = placed_sum_link(ctx, check, env, owner_input, write.field, expr)
+            return case write.value of { null -> false; _ -> true }
         }
         ArrayType { const ref expected = shape } -> {
             case write.field.declaration.readonly of { null -> { return false }; _ -> {} }
