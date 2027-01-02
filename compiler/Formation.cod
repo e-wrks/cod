@@ -1575,16 +1575,6 @@ func copy_parents(dest:Bindings in W, target:Binding in W, origin:const Binding 
     }
 }
 
-func copy_key(dest:Bindings in W, key:const DefinitionKey in O) -> ref const DefinitionKey in W
-    ∀[owner W, const owner O] {
-    const ref result = make DefinitionKey in W {
-        package <- key.package
-        filename = copy(dest, key.filename, 0:ByteOffset, key.filename.size)
-        original = copy(dest, key.original, 0:ByteOffset, key.original.size)
-    }
-    return result
-}
-
 func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W, origin:const Binding in O,
     published:bool, extend:bool) -> ref Binding in W ∀[owner W, const owner O] {
     const ref original = copy_bytes(origin.original) where [W -> S]
@@ -1603,17 +1593,17 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
     ptr argument:const DefinitionKey in W = null
     case origin.argument of {
         null -> {};
-        ref actual:const DefinitionKey in O -> { argument = copy_key(dest, actual) }
+        ref actual:const DefinitionKey in O -> { argument = copy_identity(actual) where [W -> W] }
     }
     ptr rule_cap:const DefinitionKey in W = null
     case origin.rule_cap of {
         null -> {};
-        ref capability:const DefinitionKey in O -> { rule_cap = copy_key(dest, capability) }
+        ref capability:const DefinitionKey in O -> { rule_cap = copy_identity(capability) where [W -> W] }
     }
     ptr prerequisite:const DefinitionKey in W = null
     case origin.prerequisite of {
         null -> {};
-        ref right:const DefinitionKey in O -> { prerequisite = copy_key(dest, right) }
+        ref right:const DefinitionKey in O -> { prerequisite = copy_identity(right) where [W -> W] }
     }
     ptr reduction:const Reduction in W = null
     case origin.reduction of {
@@ -1625,7 +1615,9 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
                 ref parent_name:const SourceBytes in O -> { parent = copy(dest, parent_name, 0:ByteOffset, parent_name.size) }
             }
             const ref relation = make Reduction in W {
-                head = copy_key(dest, rule.head); family = copy_key(dest, rule.family); declaring = parent
+                head = copy_identity(rule.head) where [W -> W]
+                family = copy_identity(rule.family) where [W -> W]
+                declaring = parent
                 operator_name <- rule.operator_name
             }
             reduction = relation
@@ -1639,7 +1631,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
     ptr resource:const DefinitionKey in W = null
     case origin.owned_handle of {
         null -> {}
-        ref target:const DefinitionKey in O -> { resource = copy_key(dest, target) }
+        ref target:const DefinitionKey in O -> { resource = copy_identity(target) where [W -> W] }
     }
     # A handle type can travel. The constructor belongs only to the
     # declaring scope. Only ordinary families publish their methods.
@@ -5651,7 +5643,8 @@ func add_member(dest:Bindings in W, target:CapLayer in W, member:const Requireme
 func copy_layer(dest:Bindings in W, origin:const CapLayer in O)
     -> ref CapLayer in W ∀[owner W, const owner O] {
     const ref target = make CapLayer in W {
-        key = copy_key(dest, origin.key); members = null; direct = null; following = null; visit = null; included = null; defaults = null
+        key = copy_identity(origin.key) where [W -> W]
+        members = null; direct = null; following = null; visit = null; included = null; defaults = null
     }
     ptr cursor:const Requirement in O = origin.members
     val more <- true
