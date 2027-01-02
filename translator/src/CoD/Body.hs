@@ -31,6 +31,7 @@ data Statement = ReceiveWords (Written [Name]) Name (Written [Expr]) | Invoke Na
                | Delay (Written [Statement]) | LocalBlock (Written [Statement])
                | Protect [Statement] Name Name [Statement]
                | Let Name Expr | Assign Name Expr (Maybe Name) | Augment Name Name Expr | Assert Expr
+               | Touch Name | BindProcedure Name | BindBits Name Expr | BindReference Name Expr
                | SetInstalled Name Name Name Expr
                | Initialize Name Name (Written [Expr])
                | Behave Name Name (Written [Expr]) | InstallHere Name Name [Statement]
@@ -52,7 +53,7 @@ data Expr = Numeral (Written Integer) (Maybe Name)
           | Call Name (Written [Expr]) | Dotted Name Name (Written [Expr])
           | Index Expr (Written [Expr])
           | Installed Name Name Name
-          | Supply Name
+          | Dispatch Bool Name (Written [Expr]) | Supply Name
           | Local Name
           | Branch (Written Expr) [(CasePattern, Expr)] | Field Expr Name | Absent Name (Maybe Name) | Fieldless Name | Make Name (Maybe Name) [Initial]
           | Annotate Expr Name
@@ -128,16 +129,22 @@ statement =
     rhs <- expr
     Let key <$> withTrailingBody rhs
   <|> Assert <$> (word "assert" *> expr)
+  <|> Touch <$> (word "touch" *> symbol)
+  <|> SetField <$> (Supply <$> symbol <* punct ".") <*> (Initial <$> ordinary <*> pure AssignValue <* punct "<-" <*> expr) <*> pure Nothing
   <|> Behave <$> (word "behave" *> ordinary <* punct "::") <*> symbol <*> arguments
   <|> word "effect" *> choice
-    [ Initialize <$> (word "init" *> ordinary <* punct "::") <*> symbol <*> arguments
+    [ BindProcedure <$> (word "proc" *> symbol)
+    , Initialize <$> (word "init" *> ordinary <* punct "::") <*> symbol <*> arguments
     , do
         cap <- ordinary <* punct "::"
         member <- symbol <* punct "="
         BorrowView cap member <$> try ordinary
           <|> InstallHere cap member <$> (punct "(" *> punct ")" *> punct "=>" *> block)
-    , Install <$> (symbol <* punct "<-")
-              <*> (word "make" *> word "own" *> word "handle" *> ordinary) <*> arguments
+    , do
+        name <- symbol
+        BindReference name <$> (punct "=" *> expr)
+          <|> punct "<-" *> (Install name <$> (try (word "make" *> word "own") *> word "handle" *> ordinary) <*> arguments
+                             <|> BindBits name <$> expr)
     ]
   <|> word "own" *> choice
     [ Acquire <$> (word "region" *> ordinary) <*> (punct ":" *> ordinary)
@@ -241,6 +248,7 @@ returning = do
 -- explicit slot, leaving the receiver and all ordinary inputs intact.
 withTrailingBody :: Expr -> Parser Expr
 withTrailingBody expr' = case expr' of
+  Dispatch saved name args -> Dispatch saved name <$> attach args
   Call name args -> Call name <$> attach args
   Dotted receiver name args -> Dotted receiver name <$> attach args
   _ -> pure expr'
@@ -363,7 +371,12 @@ expr = chain ["||"] (chain ["&&"] infixes)
     valueBranch = between (punct "{") (punct "}") (expr >>= withTrailingBody)
     atom = recordMake <|> cases Branch expr <|> conditional <|> numeral <|> Flag True <$ word "true" <|> Flag False <$ word "false"
        <|> Absent <$> word "null" <*> optional (word "in" *> ordinary)
-       <|> Supply <$> symbol <|> Literal <$> slice quoted
+       <|> Dispatch <$> (True <$ word "perform" <|> False <$ word "behave") <*> symbol <*> arguments
+       <|> do
+          name <- symbol
+          Call name <$> arguments <|> Field (Supply name) <$> (punct "." *> ordinary)
+            <|> pure (Supply name)
+       <|> Literal <$> slice quoted
        <|> between (punct "(") (punct ")") expr <|> named
     named = do
       name <- ordinary

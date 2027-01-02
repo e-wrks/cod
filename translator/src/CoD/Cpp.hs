@@ -8,6 +8,7 @@ import GHC.Generics (Generic)
 import Data.ByteString (ByteString)
 import qualified Data.ByteString as B
 import Data.List (intercalate)
+import qualified Data.Map.Strict as Map
 import Data.Word (Word8, Word64)
 import System.FilePath ((</>))
 import Numeric (showHex)
@@ -30,7 +31,7 @@ data Value = New (Maybe Value) Measure Measure [Write]
            | Argument Word64 | Image ByteString | Parameter Int | Local Int | Slot Int
            | EnumCode Word8 | Choose Value Value Value
            | Number Width Word64 | Widen Width Value | ToInt32 Value | FromInt32 Value | Root Value Int | Part Value Measure | RegionStorage
-           | Destination | UpdateOwner | LexicalBacking | RegionBacking Value | BackingOf Value | Payload Int | Current Binding | Installed Binding | ActiveView Binding | Callback [(Passing,Int)] [Statement]
+           | Destination | UpdateOwner | LexicalBacking | RegionBacking Value | BackingOf Value | Payload Int | Current Binding | Installed Binding | Borrowed Binding | ActiveView Binding | Callback [(Passing,Int)] [Statement]
            | FullScope Output [(Passing,Int)] [Statement] | ReadHere Value [(Passing,Value)] | CaseResult Output Statement | Unselected | OptionalTarget Value | OrAbsent Value
            | PredicateOf Link | TestRune Value Value
            | AppendSpan Value Value Value Value
@@ -41,7 +42,9 @@ data Value = New (Maybe Value) Measure Measure [Write]
 -- Cleanup can admit an ordinary invocation only with positive evidence
 -- from its selected declaration. Supplied inputs need separate control checks.
 data Failure = NoCheckedFailure | MayFail deriving (Generic, NFData)
-data Invocation = Invoke Link Failure [(Passing, Value)]
+data Target = Direct Link (Either String [Link]) | Handler Binding Bool Link
+  deriving (Generic, NFData)
+data Invocation = Invoke Target Failure [(Passing, Value)]
   deriving (Generic, NFData)
 data Discriminator = EnumCodeValue | SumTag | StoredTag deriving (Generic, NFData)
 data Fields = Loans | Numbers | Tagged Int deriving (Generic, NFData)
@@ -58,6 +61,7 @@ data Statement = Set Binding Value | If Value [Statement] [Statement]
                | Held Int Passing Value | Deferred [Int] [Statement]
                | ScalarLocal Int Passing Value | Let Int Value | Change Value Value | Assert Value | ReturnValue Value
                | Loop Int Value Value [Statement] | StoreElement Value Value Value
+               | Touch Binding | InstallHandler Binding Link | BindBits Binding [Write] | BindReference Binding Value
                | InstallExit Binding Bool | Behave Binding
                | BorrowView Binding Value | HoldView Int Invocation
                | ReturnFields Fields [(Int,Value)] | ReturnLoan Value | OwnHandle Int Link | Install Binding Link | Initialize Binding Invocation | Deliver Value
@@ -69,7 +73,7 @@ data Native = Open Bool | Unary | WithBytes | FillBytes | TestBytes | MeasureByt
   deriving (Generic, NFData)
 data Procedure = Procedure Output [Passing] [Statement] | External String Native
   deriving (Generic, NFData)
-data Supply = HandleSlot Binding | BitsSlot Binding | ViewSlot Binding | ExitSlot Binding deriving (Generic, NFData)
+data Supply = HandleSlot Binding | BitsSlot Binding Integer Integer | ReferenceSlot Binding | ViewSlot Binding | ExitSlot Binding deriving (Generic, NFData)
 data Unit = Unit Source [Binding] [Supply] [(Link, Procedure)] [Statement]
   deriving (Generic, NFData)
 
@@ -110,8 +114,10 @@ prepend stmt rest = case stmt of
 leaves :: [Statement] -> Bool
 leaves = within (\case Leave -> True; _ -> False)
 
-render :: [Unit] -> [(FilePath, String)]
-render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : map emitUnit units
+type Program = (Map.Map Binding Link, Map.Map Link [Binding], [Unit])
+
+render :: Program -> [(FilePath, String)]
+render (handlers, requirements, units) = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : map emitUnit units
   where
     header =
       [ "#pragma once"
@@ -133,7 +139,9 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       , "  return static_cast<std::int32_t>(n);"
       , "}"
       , "struct Builder { std::string bytes; };"
-      , "struct Context {"
+      , "using RunePredicate = bool (*)(std::uint32_t);"
+      ] ++ [prototype (method link) body ++ ";" | Unit _ _ _ bodies _ <- units, (link,body) <- bodies]
+        ++ [ "struct Context {"
       , "  std::uint64_t argc;"
       , "  char** argv;"
       , "  std::string_view argument(std::uint64_t i) const {"
@@ -141,12 +149,15 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       , "    return argv[i];"
       , "  }"
       ] ++ ["  bool " ++ field f ++ "{};" | Unit _ fields _ _ _ <- units, f <- fields]
-        ++ ["  void* " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, HandleSlot i <- slots]
-        ++ ["  BoolReturn " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, ExitSlot i <- slots]
-        ++ ["  const Location* " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, ViewSlot i <- slots]
-        ++ ["  Location* " ++ slot i ++ "{};" | Unit _ _ slots _ _ <- units, BitsSlot i <- slots]
-        ++ ["};", "extern thread_local constinit Context ctx;", "using RunePredicate = bool (*)(std::uint32_t);"]
-        ++ [prototype (method link) body ++ ";" | Unit _ _ _ bodies _ <- units, (link,body) <- bodies]
+        ++ [member "void*" i | Unit _ _ slots _ _ <- units, HandleSlot i <- slots]
+        ++ [member "BoolReturn" i | Unit _ _ slots _ _ <- units, ExitSlot i <- slots]
+        ++ [member "const Location*" i | Unit _ _ slots _ _ <- units, ViewSlot i <- slots]
+        ++ [member "const Location*" i | Unit _ _ slots _ _ <- units, ReferenceSlot i <- slots]
+        ++ [member ("Bits<" ++ show n ++ ", " ++ show a ++ ">") i
+           | Unit _ _ slots _ _ <- units, BitsSlot i n a <- slots]
+        ++ [member ("const Handler<decltype(&" ++ method m ++ ")>*") i
+           | (i,m) <- Map.toList handlers]
+        ++ ["};", "extern thread_local constinit Context ctx;"]
         ++ ["void " ++ initName src ++ "();" | src <- initialized]
     initialized = [src | Unit src _ _ _ (_:_) <- units]
     include = "#include \"launch.hpp\""
@@ -175,7 +186,11 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     field (Binding src name) = "v_" ++ unitName src ++ "n_" ++ escaped (B.unpack name)
     slot (Binding src name) = "s_" ++ unitName src ++ "n_" ++ escaped (B.unpack name)
     method (ObjectCode src n) = "p_" ++ unitName src ++ show n
+    member ty i = "  Slot<" ++ ty ++ "> " ++ slot i ++ "{};"
     owns = within $ \stmt -> case stmt of
+      InstallHandler{} -> True
+      BindReference{} -> True
+      BindBits{} -> True
       InstallExit{} -> True
       BorrowView{} -> True
       HoldView{} -> True
@@ -294,6 +309,8 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         application indent inv (\rhs -> [local n ++ " = activation.keep(" ++ rhs ++ ").get();"])
       -- Save the selected descriptor before evaluating the RHS. The
       -- current binding and backing can change during a nested call.
+      Update dest@Installed{} write -> [indent ++ "{ auto& selected = " ++ value dest ++ "; "
+                                      ++ writeAt "selected" write ++ " }"]
       Update dest write -> [indent ++ "{ Location selected = " ++ value dest ++ "; "
                             ++ writeAt "selected" write ++ " }"]
       Select dest Nothing -> [indent ++ value dest ++ ".reset();"]
@@ -311,7 +328,19 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
       OwnHandle n m -> [indent ++ "[[maybe_unused]] Resource& " ++ local n ++ " = activation.keep(" ++ method m ++ "());"]
       HoldView n call -> [indent ++ "[[maybe_unused]] const Location* const " ++ local n ++
                           " = activation.hold(" ++ value (Called call) ++ ");"]
-      Behave n -> [indent ++ "behave(ctx." ++ slot n ++ ");"]
+      Touch _ -> []
+      InstallHandler n m ->
+        let captured = ["ctx." ++ slot k | k <- requirements Map.! m]
+        in [indent ++ "activation.install(ctx." ++ slot n ++ ", &" ++ method m ++ ", {"
+            ++ intercalate ", " captured ++ "});"]
+      BindBits n writes ->
+        let dest = "ctx." ++ slot n
+        in [indent ++ "{ decltype(" ++ dest ++ ".payload) ready{}; "
+            ++ unwords (map (writeAt "ready") writes)
+            ++ " activation.bind(" ++ dest ++ ", ready); }"]
+      BindReference n source -> [indent ++ "activation.borrow(ctx." ++ slot n ++ ", &activation.keep("
+                                 ++ value source ++ "));"]
+      Behave n -> [indent ++ "behave(ctx." ++ slot n ++ ".read());"]
       InstallExit n answer -> [indent ++ "activation.supply(ctx." ++ slot n ++ ", " ++ value (Truth answer) ++ ");"]
       BorrowView n src -> [indent ++ "activation.borrow(ctx." ++ slot n ++ ", " ++ value src ++ ");"]
       Install n m -> [indent ++ "activation.install(ctx." ++ slot n ++ ", " ++ method m ++ "());"]
@@ -430,10 +459,14 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
         bind i (mode, arg) =
           let name = prefix ++ show i
           in (passing mode ++ " " ++ name ++ " = " ++ value arg ++ ";", name)
-    application indent (Invoke m _ args) finish =
+    application indent (Invoke target _ args) finish =
       let (bindings, names) = arguments "a" args
-          rhs = method m ++ "(" ++ intercalate ", " names ++ ")"
-          call = bindings ++ finish rhs
+          (prepare, enter, callee) = case target of
+            Direct m _ -> ([], [], method m)
+            Handler n replay _ -> (["const auto* active = ctx." ++ slot n ++ ".read();"],
+                                 ["Replay restore(*active);" | replay], "active->method")
+          rhs = callee ++ "(" ++ intercalate ", " names ++ ")"
+          call = prepare ++ bindings ++ enter ++ finish rhs
           -- The receiver's own IO failures remain ordinary. A supplied
           -- group can cross other originating calls on its way out.
           -- A method has a receiver before the explicit inputs.
@@ -509,9 +542,10 @@ render units = ("launch.hpp", unlines header) : ("launch.cpp", unlines start) : 
     value (RegionBacking region) = value region ++ "->backing()"
     value (BackingOf operand) = value operand ++ ".owner"
     value (Payload i) = local i ++ ".get()"
-    value (ActiveView i) = "active_view(ctx." ++ slot i ++ ")"
-    value (Installed i) = "installed(ctx." ++ slot i ++ ")"
-    value (Current i) = "current(ctx." ++ slot i ++ ")"
+    value (ActiveView i) = "ctx." ++ slot i ++ ".read()"
+    value (Borrowed i) = "(*ctx." ++ slot i ++ ".read())"
+    value (Installed i) = "ctx." ++ slot i ++ ".read()"
+    value (Current i) = "ctx." ++ slot i ++ ".read()"
     value (ReadHere reader []) = value reader ++ "()"
     value (ReadHere reader inputs) =
       let (bindings,names) = arguments "arg" inputs

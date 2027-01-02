@@ -1,6 +1,7 @@
 module CoD.Resolve (translate) where
 
 import CoD.Body
+import CoD.Requirements (calls, prepare)
 import CoD.Contract
 import CoD.Calls
 import qualified CoD.Cpp as C
@@ -19,21 +20,21 @@ import qualified Data.Set as Set
 -- The only inter-unit work is a request for an already selected body.
 -- Visit dependents first so that every caller has contributed its requests
 -- before the defining unit closes. Prefixes run in the opposite order.
-translate :: Closure -> Either String [C.Unit]
+translate :: Closure -> Either String C.Program
 translate files = do
   units <- formClosure signature files
-  (remaining, output) <- foldM lower (Set.empty, []) (reverse units)
-  unless (Set.null remaining) (Left "unresolved object link")
-  pure output
+  let finish extra = do
+        (remaining, output) <- foldM lower (extra, []) (reverse units)
+        unless (Set.null remaining) (Left "unresolved object link")
+        plan <- prepare output
+        either (finish . Set.union extra) pure plan
+  finish Set.empty
   where
     lower (requests', done) unit = withBodies unit $ \source scope items pending -> do
       let fields = [C.Binding source name | Binding (Written _ name) _ <- items]
-          slots = [C.HandleSlot (C.Binding source name)
-                  | Define (Declaration _ _ (Symbol _ (Written _ name) _)) <- items] ++
-                  [slot | Define (Declaration _ _ (Nominal _ name Capability{})) <- items
-                                   , slot <- capBindings scope name]
           here (C.ObjectCode file _) = file == source
           (local, rest) = Set.partition here requests'
+      slots <- concat <$> traverse (supplies scope) [def | Define (Declaration _ _ def) <- items]
       prefix <- first ((physical "" source ++ ": ") ++)
         (catMaybes <$> traverse (execute source scope) items)
       (methods, more) <- demand source pending Map.empty (calls prefix ++ Set.toList local)
@@ -47,86 +48,6 @@ translate files = do
       when (installs [action]) (Left "unsupported module installation")
       pure (Just action)
     execute _ _ (Define _) = Right Nothing
-
--- Only selected calls create work. Include both guards and status producers.
-calls :: [C.Statement] -> [C.Link]
-calls = concatMap $ \stmt -> case stmt of
-  C.Set _ value -> uses value
-  C.ReturnValue value -> uses value
-  C.ScalarLocal _ _ value -> uses value
-  C.Held _ _ value -> uses value
-  C.Deferred _ block -> calls block
-  C.HoldView _ inv -> targets inv
-  C.BorrowView _ _ -> []
-  C.InstallExit{} -> []
-  C.Behave{} -> []
-  C.Let _ value -> uses value
-  C.Assert value -> uses value
-  C.Change dest value -> uses dest ++ uses value
-  C.Builder{} -> []
-  C.BuildRegion bits roots -> uses bits ++ concatMap (uses . snd) roots
-  C.Acquire _ inv -> targets inv
-  C.OwnHandle _ m -> [m]
-  C.Install _ m -> [m]
-  C.Initialize _ inv -> targets inv
-  C.Deliver call -> uses call
-  C.Protect body handler -> calls body ++ calls handler
-  C.Inspect _ value arms other -> uses value ++ concatMap (calls . snd) arms ++ maybe [] calls other
-  C.Match subject _ absent present -> uses subject ++ calls absent ++ calls present
-  C.ReturnNull -> []
-  C.Allocate _ storeAt size fill -> uses storeAt ++ uses size ++ case fill of
-    C.FillOctets value -> uses value
-    C.FillWords value -> uses value
-    C.FillRows _ fields -> concatMap (\(_,_,v) -> uses v) fields
-  C.Loop _ lower upper body -> uses lower ++ uses upper ++ calls body
-  C.StoreElement target i value -> uses target ++ uses i ++ uses value
-  C.ReturnFields _ fields -> concatMap (uses . snd) fields
-  C.ReturnLoan value -> uses value
-  C.Append{} -> []
-  C.Snapshot{} -> []
-  C.Exit value -> uses value
-  C.Call inv -> targets inv
-  C.If test yes no -> uses test ++ calls yes ++ calls no
-  C.Leave -> []
-  C.Select dest rhs -> uses dest ++ maybe [] uses rhs
-  C.Rebind dest rhs -> uses dest ++ maybe [] uses rhs
-  C.Update dest write -> uses dest ++ written write
-  C.While test body -> uses test ++ calls body
-  where
-    targets (C.Invoke m _ args) = m : concatMap (uses . snd) args
-    written (C.Write _ _ rhs) = uses rhs
-    written (C.EmbedWords _ _ source) = uses source
-    written (C.Embed _ writes) = concatMap written writes
-    uses value = case value of
-      C.New _ _ _ writes -> concatMap written writes
-      C.SlotAt target _ -> uses target
-      C.AsArray _ target -> uses target
-      C.Read _ _ target -> uses target
-      C.CopyWords _ target -> uses target
-      C.FullScope _ _ body -> calls body
-      C.ReadHere reader args -> uses reader ++ concatMap (uses . snd) args
-      C.Callback _ body -> calls body
-      C.WordFields writes -> concatMap (uses . snd) writes
-      C.Called inv -> targets inv
-      C.Choose test yes no -> uses test ++ uses yes ++ uses no
-      C.Widen _ value' -> uses value'
-      C.ToInt32 value' -> uses value'
-      C.FromInt32 value' -> uses value'
-      C.CaseResult _ match -> calls [match]
-      C.Not test -> uses test
-      C.Binary _ x y -> uses x ++ uses y
-      C.RowAt base i _ -> uses base ++ uses i
-      C.ElementAt base i -> uses base ++ uses i
-      C.TextSlice source start past -> uses source ++ uses start ++ uses past
-      C.ByteAt base i -> uses base ++ uses i
-      C.PredicateOf link -> [link]
-      C.TestRune predicate input -> uses predicate ++ uses input
-      C.AppendSpan dest src start end -> uses dest ++ uses src ++ uses start ++ uses end
-      C.Decode _ start limit source -> uses start ++ uses limit ++ uses source
-      C.Count base -> uses base
-      C.Part base _ -> uses base
-      C.Root base _ -> uses base
-      _ -> []
 
 type Methods = Map C.Link C.Procedure
 
@@ -236,7 +157,7 @@ statement scope locals output (ReturnScope name clause body) = do
   (link, resultType) <- scopeReader scope locals output 1 name clause
   unless (resultType == output) (at name "wrong scoped result type or owner")
   supplied <- fullLoanAt scope locals name resultType body
-  pure (C.ReturnLoan (C.Called (C.Invoke link C.MayFail [(C.HereReader, supplied)])))
+  pure (C.ReturnLoan (C.Called (C.Invoke (C.Direct link (Right [link])) C.MayFail [(C.HereReader, supplied)])))
 -- Only a fresh result may initialize the caller's slots. Compare the
 -- selected result after substituting its input owners in this scope.
 statement scope locals output@Delivered{} (Return (Call name inputs)) = do
@@ -359,6 +280,14 @@ statement scope locals output (Protect body failure@(Written _ key) ty handler) 
     _ -> at failure "unsupported catch body"
   where
     run = sequenceBody scope locals output
+statement scope _ _ (Touch name) = do
+  h <- lookupName scope name
+  case symbolBinding h of
+    Just slot -> pure (C.Touch slot)
+    Nothing -> at name "expected a symbolic variable"
+statement scope _ _ (BindProcedure name) = uncurry C.InstallHandler <$> procedureAt scope name
+statement scope locals _ (BindBits name expr) = bindBits scope locals name expr
+statement scope locals _ (BindReference name expr) = bindReference scope locals name expr
 statement scope locals _ (SetInstalled cap member field rhs) =
   updateInstalled scope locals cap member field rhs
 statement scope locals _ (Initialize cap member inputs) = initialize scope locals cap member inputs
@@ -425,6 +354,9 @@ forwardInline scope locals output receiver name inputs = do
 installs :: [C.Statement] -> Bool
 installs = C.within isInstall
   where
+    isInstall C.InstallHandler{} = True
+    isInstall C.BindBits{} = True
+    isInstall C.BindReference{} = True
     isInstall C.InstallExit{} = True
     isInstall C.BorrowView{} = True
     isInstall C.Install{} = True
