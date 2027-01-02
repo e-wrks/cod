@@ -374,16 +374,17 @@ func leading_number(ctx:Context in N, expr:const Expression in N, op:const Opera
     }
 }
 
-# A match on a stored link saves a whole target offset. A formal
-# can receive that same kind of loan through successive calls.
-func stored_owner(ptr slot:const ValueSlot in N) -> ptr const CallInput in N ∀[const owner N] {
+# Matching a stored link or a nullable result saves a whole
+# target offset. A formal can receive that loan through later calls.
+func matched_owner(ptr slot:const ValueSlot in N) -> ptr const CallInput in N ∀[const owner N] {
     case slot of {
         null -> { return null in N }
         ref item:const ValueSlot in N -> {
             case item.matched_field of {
                 null -> { return null in N }
                 ref match:const FieldMatch in N -> {
-                    case match.subject.projection of { null -> { return null in N }; _ -> { return match.owner_input } }
+                    case match.subject.projection of { null -> {}; _ -> { return match.owner_input } }
+                    case match.subject.call of { null -> { return null in N }; _ -> { return match.owner_input } }
                 }
             }
         }
@@ -391,15 +392,26 @@ func stored_owner(ptr slot:const ValueSlot in N) -> ptr const CallInput in N ∀
 }
 
 func identity_owner(value:const CheckedValue in N) -> ptr const CallInput in N ∀[const owner N] {
+    # A required link names its target, independently of the row
+    # containing the field. An inline field cannot supply this offset.
+    if (value.operation_kind == (ReadField:ValueAction)) {
+        case value.projection of {
+            null -> { return null in N }
+            ref link:const Projection in N -> {
+                if (link.field.declaration.mode != (Required:FieldMode)) return null in N
+                return link.owner_input
+            }
+        }
+    }
     if (value.operation_kind != (ReadSlot:ValueAction)) return null in N
     case value.slot of {
         null -> { return null in N }
         ref slot:const ValueSlot in N -> {
             case slot.input of {
-                null -> { return stored_owner(slot) }
+                null -> { return matched_owner(slot) }
                 ref arg:const CallInput in N -> {
                     if (arg.form != (PresentLoan:InputForm)) return null in N
-                    case stored_owner(arg.slot) of { null -> { return null in N }; _ -> { return arg } }
+                    case matched_owner(arg.slot) of { null -> { return null in N }; _ -> { return arg } }
                 }
             }
         }
