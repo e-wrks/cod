@@ -313,6 +313,9 @@ export func argument_anchor(facts:const Computation in N, input:const CallInput 
         }
     }
     case input.forwarded of { null -> {}; _ -> { return input.forwarded } }
+    # The selected field of an acquired region supplies its own
+    # controller. A forwarded formal above still limits the grant.
+    if (input.form == (RootLoan:InputForm)) return input
     # A fixed local can supply the result role through its own
     # producer. Follow that declaration, even across several calls.
     case input.loan of {
