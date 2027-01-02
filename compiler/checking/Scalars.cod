@@ -11,13 +11,12 @@ using "./../Syntax.cod" { Expression, ExpressionKind, CaseItems, CaseArm, Altern
 using "./../Formation.cod" { ArraySlot, EffectRead, links_to, EnumSize, CaseCandidate, selected_pattern, inferred_members, same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
 using "./../formation" { BodySignature, DefinitionKey, ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { WordReference, NullableProduct, RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, NamedResult, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
-using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
+using "./Definitions.cod" { declared_product, declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Effects.cod" { effect_read, installing_scope, needs_value }
 using "./Views.cod" { view_input, formal_component }
 using "./Locals.cod" { bound_by, Environment, result_anchor, same_formal_owner, bound_value, matches_local_role, link_at, local_owner, matches_binding, reference_origin, visible_slot, field_owner, local_input, root_input, fixed_input, relay }
 using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, selected_member, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
-using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
 using "./Calls.cod" { ArrayAllocation, text_input, covered, InstalledValue, Actions, ScalarArm, fact, BodyInvocation, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 

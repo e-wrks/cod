@@ -191,7 +191,7 @@ export data Application {
     const ref expression:const Expression, ptr callee:const FreeUse, ptr member:const MemberMethod,
     form:CallForm, ptr method:const FreeMethod, ptr body:const MethodBody, ptr handler:const CatchBinding,
     const ref inputs:CallInputs,
-    ptr destination:const ResultOwner, ptr actions:const Actions, ptr prefix:const CallPrefix, ptr computation:const Computation, ptr predicate:const PredicateBody, ptr placement:const OwnerArgument, ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr byte_copy:const ByteCopy, ptr next:Application,
+    ptr destination:const ResultOwner, ptr actions:const Actions, ptr computation:const Computation, ptr predicate:const PredicateBody, ptr placement:const OwnerArgument, ptr status_body:StatusBody, ptr construction:const RegionBuild, ptr byte_copy:const ByteCopy, ptr next:Application,
 }
 export func application(value:const Expression in N, use:const FreeUse in N)
     -> ref Application in N ∀[owner N] {
@@ -208,7 +208,7 @@ func activation(value:const Expression in N, inputs:CallInputs in N, ptr use:con
     ptr member:const MemberMethod in N, form:CallForm) -> ref Application in N ∀[owner N] {
     return make Application in N {
         reentry = null; function_slot = null; substitution = null; expression = value; callee = use; member = member; form <- form
-        method = null; body = null; handler = null; destination = null; actions = null; prefix = null; computation = null; predicate = null; placement = null; status_body = null; construction = null; byte_copy = null; inputs = inputs; next = null
+        method = null; body = null; handler = null; destination = null; actions = null; computation = null; predicate = null; placement = null; status_body = null; construction = null; byte_copy = null; inputs = inputs; next = null
     }
 }
 
@@ -378,12 +378,6 @@ export data RecordBuild {
     const ref declaration:const Statement, const ref fields:const Initializers,
     const ref activation:const Application, ptr anchor:const CallInput, ptr previous:const RecordBuild,
 }
-# A direct return of this receipt closes the prefix only when it is the final statement.
-export data CallPrefix {
-    const ref records:const RecordBuild, const ref binding:const Statement, const ref call:const Application,
-    ptr returned:const Statement,
-}
-
 # The initializer produces this owner only on normal delivery. One
 # acquisition is in scope here. Every departure from its extent releases it.
 export data Acquisition {
