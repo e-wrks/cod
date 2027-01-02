@@ -125,11 +125,11 @@ export func input_operation(out:StringBuilder in O) -> void ∀[owner O] {
 }
 
 # The protected caller observes only the departure class. A failed
-# probe never publishes a Boolean, including on failure to finish.
-export func presence_operation(out:StringBuilder in O) -> void ∀[owner O] {
-    out.append("define internal %Scalar @file_present(ptr %status, ptr %text, i64 %n) {\n")
+# finish publishes neither presence nor the allocated contents.
+export func checked_input_operation(out:StringBuilder in O) -> void ∀[owner O] {
+    out.append("define internal %Scalar @checked_input(ptr %status, i1 %contents, ptr %owner, i64 %limit, ptr %text, i64 %n) {\n")
     out.append("  %result = alloca i64\n")
-    out.append("  %code = call i32 @file_input(i1 false, ptr null, i64 0, ptr %text, i64 %n, ptr %result)\n")
+    out.append("  %code = call i32 @file_input(i1 %contents, ptr %owner, i64 %limit, ptr %text, i64 %n, ptr %result)\n")
     out.append("  %ok = icmp eq i32 %code, 0\n  br i1 %ok, label %received, label %failure\n")
     out.append("failure:\n  store i32 %code, ptr %status\n  ret %Scalar zeroinitializer\n")
     out.append("received:\n  %value = load i64, ptr %result\n")
