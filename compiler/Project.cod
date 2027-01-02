@@ -213,7 +213,7 @@ func link_texts(reached:Reached in S, sources:Sources in D) -> void ∀[owner S,
 func link_requests(client:ReachedText in S, reached:const Reached in S, sources:Sources in D)
     -> void ∀[owner S, const owner D] {
     ptr last:FileUse in S = null
-    file_requests((route) => {
+    file_requests((route) => {{
         const ref use = make FileUse in S {
             site <- route.site; outcome <- route.outcome; provider = null; next = null
         }
@@ -229,7 +229,7 @@ func link_requests(client:ReachedText in S, reached:const Reached in S, sources:
             ref prior:FileUse in S -> { prior.next = use }
         }
         last = use
-    }, sources, client.path, client.role)
+    }}, sources, client.path, client.role)
 }
 
 # The run still holds the history selected by read_module. A terminal

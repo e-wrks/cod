@@ -167,7 +167,7 @@ func ordinary_inputs(ctx:Context in N, check:Checking in N, env:Environment in N
             case value.clause of {
                 null -> {}
                 _ -> {
-                    case product_call(ctx, check, env, value) of {
+                    case product_call(ctx, check, env, value, false) of {
                         null -> { return false }
                         ref call:const Application in N -> {
                             case call.destination of { null -> { return false }; _ -> {} }
@@ -232,14 +232,16 @@ func positional_call(ctx:Context in N, check:Checking in N, env:Environment in N
     }}, check, expr)
 }
 
-# A required result can supply an argument or field directly.
-func product_call(ctx:Context in N, check:Checking in N, env:Environment in N, expr:const Expression in N)
+# The nested argument requires a product. A field can receive
+# absence only when its declaration permits a null edge.
+func product_call(ctx:Context in N, check:Checking in N, env:Environment in N,
+    expr:const Expression in N, allow_absence:bool)
     -> ptr const Application in N ∀[owner N] {
     if (!ordinary_call(ctx, check, env, expr)) return null in N
     case check.last_call of {
         null -> { return null in N }
         ref call:const Application in N -> {
-            case product_result(ctx, call, false) of { null -> { return null in N }; _ -> { return call } }
+            case product_result(ctx, call, allow_absence) of { null -> { return null in N }; _ -> { return call } }
         }
     }
 }
@@ -364,7 +366,7 @@ func assign_call(ctx:Context in N, check:Checking in N, env:Environment in N,
     case field_owner(env, dest.owner_input) of {
         null -> { return false }
         ref grant:const CallInput in N -> {
-            case product_call(ctx, check, env, expr) of {
+            case product_call(ctx, check, env, expr, dest.field.declaration.mode == (Nullable:FieldMode)) of {
                 null -> { return false }
                 ref call:const Application in N -> {
                     case selected_result(call) of {
@@ -373,6 +375,7 @@ func assign_call(ctx:Context in N, check:Checking in N, env:Environment in N,
                             if (!admits_loan(dest.field, result)) return false
                             return case result of {
                                 RequiredProduct { const ref role = role } -> shares_owner(ctx, assigned_owner(ctx, call, role), grant)
+                                NullableProduct { const ref role = role } -> shares_owner(ctx, assigned_owner(ctx, call, role), grant)
                                 _ -> false
                             }
                         }
@@ -1350,8 +1353,13 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                                 }
                                 return assign_result(ctx, check, env, dest, expr)
                             }
+                            # A selected pointer receives the named offset even
+                            # at the top level of a supplied body.
+                            if (expr.kind == (Name:ExpressionKind) && dest.lexical is not ctx.facts) {
+                                return assign_local(ctx, check, env, dest, write.destination, expr)
+                            }
                             if (!outer) {
-                                if (dest.lexical is ctx.facts || expr.kind == (Name:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind) ||
+                                if (dest.lexical is ctx.facts || expr.kind == (FieldWrites:ExpressionKind) ||
                                     expr.kind == (Construction:ExpressionKind)) return assign_local(ctx, check, env, dest, write.destination, expr)
                                 return rebind(ctx, check, env, dest, write.destination, expr)
                             }
@@ -1872,6 +1880,9 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                         Branch -> true
                                         ValueTransfer -> true
                                         ReferenceAssignment -> true
+                                        # The ordinary match checks both arms
+                                        # with the current slots and captures.
+                                        Match -> true
                                         _ -> item.kind == (ValueBinding:StatementKind) ||
                                             (next.kind == (Return:StatementKind) && case ctx.result of { BoolType -> true; RequiredProduct -> true; _ -> false })
                                     }
