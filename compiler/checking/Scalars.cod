@@ -35,6 +35,13 @@ export func slot(facts:Computation in N, binder:ByteSpan, target:const MethodTyp
 export func matched_slot(facts:Computation in N, binding:const PresenceBinding in N,
     value:const CheckedValue in N, owner_input:const CallInput in N) -> void ∀[owner N] {
     const ref match = make FieldMatch in N { subject = value; binding = binding; owner_input = owner_input }
+    case value.target of {
+        ArrayType -> {
+            bind_slot(facts, binding.name, value.target, null in N, false, null in N, null in N, match)
+            return
+        }
+        _ -> {}
+    }
     const ref target = make ProductType in N { product = binding.target }
     bind_slot(facts, binding.name, target, null in N, false, null in N, null in N, match)
 }

@@ -13,6 +13,56 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Match a stored declaring name
+
+[Forwarded publication](Formation.cod#L1904-L1925) can encounter
+the same visible spelling twice. [same_head](Formation.cod#L1536-L1559)
+first compares kind, package, filename and original name. A member
+then needs the same declaring name. Two absent names leave the type
+argument to compare. CoD v0.14.0 [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Source.md#matching-and-control)
+evaluates the subject once. A zero byte count is possible on the
+present arm. Only a zero offset selects absence.
+
+At [48415554](https://github.com/e-wrks/cod/commit/48415554d938a6017f1b0ee5ae70cd00ec019569)
+a [stored array](checking/Links.cod#L16-L43) keeps the projection
+and its enclosing loan. A [call receipt](checking/Sequence.cod#L778-L803)
+keeps its own placement and returning arms. Both check the
+[declared array head, octets, axis and readonly binding](checking/Calls.cod#L1055-L1073).
+The [field match](checking/Scalars.cod#L35-L48) retains the array
+type. Preparation [tests the offset](Values.cod#L2489-L2497) before
+any count read and [passes the selected target](Values.cod#L4396-L4415)
+from the arm or the receiving formal. Relaying the argument preserves
+the intervening grant.
+
+The [shortened reader](#copy-definition-keys-into-the-receiving-world)
+reached the complete `same_head` with an explicit stop at `merge_view`.
+At each of `-O0` and `-O2`, 5,760 calls to the emitted comparison
+gave 132 matches. Of these calls 640 kept both arguments absent,
+including equal and unequal names, empty and absent links, multibyte
+names and differing suffixes after zero. In 1,000 calls neither
+binding combined a declaring name and a type argument. The remaining
+combinations only exercised control flow. Formation puts a declaring
+name on the member and an argument on the head. The member comparison
+returns before inspecting the argument.
+
+An isolated present arm copied the selected bytes into the receiving
+owner and left the binding field null. It passed 320 calls and 3,296
+interruptions per level. Empty arms passed 320 and 3,040. Both the
+forwarded path and the copy arm had withheld images at #1483 on
+identical inputs. Changing the nominal array or owner, requesting
+writable access or matching a required field withheld output.
+[Rebinding both nullable pointers](Formation.cod#L1608-L1630),
+merging the view and completing publication remain open.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `1ad43633` and cod `f07f63d3` at packaged `-O2`.
+Both launch suites passed. Both read 137 files including 24 pcl
+sources through EOF, 2,600,976 and 2,600,958 bytes respectively,
+then stopped at preparation with status 1, empty stdout and no
+successor. The 44 project and 32 transfer reads matched #1483.
+Of twelve shortened variants, five saved images matching cfe.
+Each entry passed 1,284 diagnostic and 96 delivery checks.
+
 ### Copy definition keys into the receiving world
 
 The [binding copy](Formation.cod#L1593-L1635) can carry a type

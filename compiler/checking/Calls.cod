@@ -1052,6 +1052,25 @@ export func same_array(a:const ArrayShape in N, b:const ArrayShape in N) -> bool
     return same_key(a.head, b.head) && same_scalar(a.axis, b.axis) && same_scalar(a.element, b.element)
 }
 
+# Each arm receives the complete byte array selected by the subject.
+# Reuse the declared axis even for a zero-length target.
+export func array_arm(binding:const PresenceBinding in N, shape:const ArrayShape in N) -> bool ∀[const owner N] {
+    if (!binding.readonly || !octets(shape) || !same_key(binding.target, shape.head)) return false
+    return case binding.axis of {
+        null -> false
+        ref axis:const MethodType in N -> same_scalar(axis, shape.axis)
+    }
+}
+
+func matched_array(arg:const CallInput in N, expected:const ArrayShape in N, slot:const FormalInput in N,
+    binding:const PresenceBinding in N, owner_input:const CallInput in N) -> bool ∀[const owner N] {
+    if (!slot.readonly || !array_arm(binding, expected) || !grants(owner_input, slot)) return false
+    return case arg.forwarded of {
+        null -> true
+        ref prior:const CallInput in N -> grants(prior, slot)
+    }
+}
+
 func array_input(arg:const CallInput in N, expected:const ArrayShape in N, slot:const FormalInput in N) -> bool ∀[const owner N] {
     case arg.component of {
         null -> {}
@@ -1067,20 +1086,20 @@ func array_input(arg:const CallInput in N, expected:const ArrayShape in N, slot:
             }
         }
     }
-    case arg.matched of {
-        null -> {}
-        ref match:const ArrayMatch in N -> {
-            if (!slot.readonly || !octets(expected) || !same_key(match.binding.target, expected.head)) return false
-            if (!grants(match.owner_input, slot)) return false
-            case arg.forwarded of {
-                null -> {}
-                ref prior:const CallInput in N -> { if (!grants(prior, slot)) return false }
-            }
-            case match.binding.axis of {
-                null -> { return false }
-                ref axis:const MethodType in N -> { return same_scalar(axis, expected.axis) }
+    if (arg.form == (PresentLoan:InputForm)) {
+        case arg.slot of {
+            null -> { return false }
+            ref local:const ValueSlot in N -> {
+                return case local.matched_field of {
+                    null -> false
+                    ref field:const FieldMatch in N -> matched_array(arg, expected, slot, field.binding, field.owner_input)
+                }
             }
         }
+    }
+    case arg.matched of {
+        null -> {}
+        ref match:const ArrayMatch in N -> { return matched_array(arg, expected, slot, match.binding, match.owner_input) }
     }
     if (slot.requires_allocation) {
         case witness(arg) of {

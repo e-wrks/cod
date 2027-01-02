@@ -17,7 +17,7 @@ using "./Installations.cod" { initialize_value, invocation_site, received_loan, 
 using "./Results.cod" { named_return, receive_words }
 using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { placement as record_owner, initialized, plain_value, read_loan, bind_reference, rebind_reference, construct_local, field_destination, assign_record, admits_loan, assign_local, builds_value, local_bits, bits_return }
-using "./Calls.cod" { local_record, InstalledValue, FieldMatch, copied_product, Projection, InputForm, supply, ValueAction, MemberUse, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, TextCopy, Application, OwnerArgument, ResultOwner, selected_result, same_array, same_scalar }
+using "./Calls.cod" { local_record, InstalledValue, FieldMatch, copied_product, Projection, InputForm, supply, ValueAction, MemberUse, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, TextCopy, Application, OwnerArgument, ResultOwner, selected_result, array_arm, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, annotation_at, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation, selected_member }
 using "./Substitution.cod" { local_sites, group_result }
 using "./Locals.cod" { Environment, local_call, local_owner, matches_binding, borrow_owner, destination_input, clause_owner, matches_local_role, actual, bound_slot, visible_slot, fixed_at, loan_anchor, argument_anchor, result_anchor, field_owner, record_at, anchor, environment, materialize, bound_value }
@@ -780,16 +780,12 @@ func arm_body(ctx:Context in N, check:Checking in N, env:Environment in N, names
 func match_bytes(ctx:Context in N, check:Checking in N, env:Environment in N,
     names:const EntryNames in N, subject:const ArrayLoan in N, expr:const Expression in N,
     binding:const PresenceBinding in N) -> bool ∀[owner N] {
-    if (!binding.readonly || !bound_value(env, subject.declaration, expr)) return false
+    if (!bound_value(env, subject.declaration, expr)) return false
     case binding.next of { null -> {}; _ -> { return false } }
     case names.pointer of {
         null -> { return false }
         ref slot:const ArraySlot in N -> {
-            if (slot.declaration is not subject.declaration || !same_key(slot.shape.head, binding.target)) return false
-            case binding.axis of {
-                null -> { return false }
-                ref axis:const MethodType in N -> { if (!same_scalar(slot.shape.axis, axis)) return false }
-            }
+            if (slot.declaration is not subject.declaration || !array_arm(binding, slot.shape)) return false
             if (!same_word(ctx.source, slot.owner_name.first, slot.owner_name.past,
                 binding.owner_name.first, binding.owner_name.past)) return false
         }
