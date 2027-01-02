@@ -112,11 +112,20 @@ func patterns(source:const SourceBytes in N, names:const EntryNames in N, schema
 # No receipt enters the scope containing the match.
 export func match_subject(ctx:Context in N, names:const EntryNames in N, item:const Statement in N,
     value:const CheckedValue in N) -> ptr const SumMatch in N ∀[owner N] {
-    const ref decision = make SumMatch in N { previous = ctx.facts.decisions; statement = item; subject = value; first = null }
+    const ref decision = make SumMatch in N { previous = ctx.facts.decisions; statement = item; subject = value; schema = value.alternatives; first = null }
     ctx.facts.decisions = decision
-    case value.alternatives of {
+    # A stored formal supplies an offset. Only an immediate
+    # producer carries the schema with its delivered payload.
+    if (value.operation_kind == (ReadSlot:ValueAction)) {
+        case value.target of {
+            SumType { const ref key = domain } -> { decision.schema = declared_sum(ctx.entry, key) }
+            _ -> { return null in N }
+        }
+    }
+    case decision.schema of {
         null -> {}
         ref schema:const SumSchema in N -> {
+            if (value.operation_kind == (ReadSlot:ValueAction) && !byte_tags(schema)) return null in N
             case item.arms of {
                 null -> { return null in N }
                 ref arms:const CaseItems in N -> {

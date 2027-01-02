@@ -489,6 +489,12 @@ export func first_arm(item:const Statement in N) -> ptr const CaseArm in N ∀[c
     case item.arms of { null -> { return null in N }; ref arms:const CaseItems in N -> { return arms.first } }
 }
 
+func direct_head(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
+    ptr locals:const Local in N, site:ByteSpan) -> bool ∀[owner N, const owner W] {
+    case local_binding(source, locals, site) of { null -> {}; _ -> { return false } }
+    return direct_candidates(names, scope, source, site)
+}
+
 # The subject supplies the domain later. Keep every named answer
 # for checking, with a wildcard allowed only in final position.
 func direct_arms(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
@@ -508,8 +514,7 @@ func direct_arms(names:EntryNames in N, scope:const Bindings in W, source:const 
                 if (named(source, arm.head.first, arm.head.past, "_")) {
                     return case arm.next of { null -> true; _ -> false }
                 }
-                case local_binding(source, locals, arm.head) of { null -> {}; _ -> { return false } }
-                if (!direct_candidates(names, scope, source, arm.head)) return false
+                if (!direct_head(names, scope, source, locals, arm.head)) return false
                 cursor = arm.next
             }
         }
@@ -641,10 +646,12 @@ func case_body(names:EntryNames in N, scope:const Bindings in W, source:const So
 
 func match_names(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr locals:const Local in N, item:const Statement in N) -> bool ∀[owner N, const owner W] {
+    val by_name <- false
     case item.value of {
         null -> { return stop(names, item.first, item.past) }
         ref subject:const Expression in N -> {
-            if (subject.kind != (Name:ExpressionKind) && subject.kind != (Field:ExpressionKind) && subject.kind != (Call:ExpressionKind)) return stop(names, subject.first, subject.past)
+            by_name <- subject.kind == (Name:ExpressionKind)
+            if (!by_name && subject.kind != (Field:ExpressionKind) && subject.kind != (Call:ExpressionKind)) return stop(names, subject.first, subject.past)
             if (!operand(names, scope, source, locals, subject)) return false
         }
     }
@@ -660,8 +667,13 @@ func match_names(names:EntryNames in N, scope:const Bindings in W, source:const 
                             case cursor of {
                                 null -> { return true }
                                 ref arm:const CaseArm in N -> {
-                                    if (!named(source, arm.head.first, arm.head.past, "_") &&
-                                        !case_candidates(names, scope, source, arm.head)) return stop(names, arm.head.first, arm.head.past)
+                                    if (!named(source, arm.head.first, arm.head.past, "_")) {
+                                        if (by_name) {
+                                            if (!direct_head(names, scope, source, locals, arm.head)) return stop(names, arm.head.first, arm.head.past)
+                                        } else {
+                                            if (!case_candidates(names, scope, source, arm.head)) return stop(names, arm.head.first, arm.head.past)
+                                        }
+                                    }
                                     if (!case_body(names, scope, source, locals, arm)) return false
                                     cursor = arm.next
                                 }

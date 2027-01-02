@@ -317,7 +317,7 @@ export data ArmPattern {
     const ref arm:const CaseArm, ptr selected:const SumCase, ptr first:ReceivedField, ptr next:ArmPattern,
 }
 export data SumMatch {
-    ptr previous:const SumMatch,
+    ptr previous:const SumMatch, ptr schema:const SumSchema,
     const ref statement:const Statement, const ref subject:const CheckedValue, ptr first:ArmPattern,
 }
 

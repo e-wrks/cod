@@ -1597,25 +1597,46 @@ func receive_words(step:Step in G, graph:Functions in G, entry:const ReachedText
     return false
 }
 
-func match_call(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
-    source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N,
-    fn:Function in G, item:const Statement in N, subject:const CheckedValue in N, schema:const SumSchema in N)
-    -> bool ∀[owner G, const owner N] {
-    if (!immediate_call(step, graph, entry, source, facts, edge, subject)) return false
+func sum_decision(facts:const Computation in N, item:const Statement in N, subject:const CheckedValue in N)
+    -> ptr const SumMatch in N ∀[const owner N] {
     ptr cursor:const SumMatch in N = facts.decisions
     while (true) {
         case cursor of {
-            null -> { return false }
+            null -> { return null in N }
             ref decision:const SumMatch in N -> {
                 if (decision.statement is item) {
-                    if (decision.subject is not subject) return false
-                    return alternatives(step, graph, entry, source, facts, edge, routine, fn, schema, decision.first)
+                    if (decision.subject is not subject) return null in N
+                    return decision
                 }
                 cursor = decision.previous
             }
         }
     }
-    return false
+    return null in N
+}
+
+func match_sum(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
+    source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N,
+    fn:Function in G, item:const Statement in N, subject:const CheckedValue in N)
+    -> bool ∀[owner G, const owner N] {
+    if (subject.operation_kind == (ReadSlot:ValueAction)) {
+        case term(graph, entry, source, facts, edge, subject.expression) of {
+            null -> { return false }
+            ref base:Term in G -> {
+                step.value = discriminant(graph, facts, subject.expression, base)
+                case step.value of { null -> { return false }; _ -> {} }
+            }
+        }
+    } else { if (!immediate_call(step, graph, entry, source, facts, edge, subject)) return false }
+    case sum_decision(facts, item, subject) of {
+        null -> { return false }
+        ref decision:const SumMatch in N -> {
+            return case decision.schema of {
+                null -> false
+                ref schema:const SumSchema in N -> alternatives(step, graph, entry, source, facts, edge, routine, fn, schema, decision.first)
+            }
+        }
+    }
 }
 
 func increment_value(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
@@ -2481,11 +2502,9 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                 case fact(facts, expr) of {
                     null -> { if (!received_bytes(step, graph, routine, item)) return false }
                     ref value:const CheckedValue in N -> {
-                        case value.alternatives of {
-                            null -> {}
-                            ref schema:const SumSchema in N -> {
-                                return match_call(step, graph, entry, source, facts, edge, routine, fn, item, value, schema)
-                            }
+                        case value.target of {
+                            SumType -> { return match_sum(step, graph, entry, source, facts, edge, routine, fn, item, value) }
+                            _ -> {}
                         }
                         if (!match_binding(step, graph, facts, value)) return false
                     }
@@ -4067,6 +4086,27 @@ func placed_arm(actions:const Actions in N, arm:const CaseArm in N) -> bool ∀[
     }
 }
 
+func placed_cases(actions:const Actions in N, item:const Statement in N, subject:const CheckedValue in N)
+    -> bool ∀[const owner N] {
+    case sum_decision(actions.facts, item, subject) of {
+        null -> { return false }
+        ref decision:const SumMatch in N -> {
+            ptr cursor:const ArmPattern in N = decision.first
+            while (true) {
+                case cursor of {
+                    null -> { return false }
+                    ref pattern:const ArmPattern in N -> {
+                        if (!placed_arm(actions, pattern.arm)) return false
+                        case pattern.selected of { null -> { return true }; _ -> {} }
+                        cursor = pattern.next
+                    }
+                }
+            }
+            return false
+        }
+    }
+}
+
 func placed_receipt(actions:const Actions in N) -> bool ∀[const owner N] {
     case actions.returned of {
         null -> { return false }
@@ -4083,7 +4123,12 @@ func placed_receipt(actions:const Actions in N) -> bool ∀[const owner N] {
                                 # return the selected target or reread the slot.
                                 case slot.input of {
                                     null -> { return placed_pointer(actions, subject) }
-                                    ref input:const CallInput in N -> { return placed_formal(actions, subject, input) }
+                                    ref input:const CallInput in N -> {
+                                        case subject.target of {
+                                            SumType -> { return placed_cases(actions, last, subject) }
+                                            _ -> { return placed_formal(actions, subject, input) }
+                                        }
+                                    }
                                 }
                             }
                         }
