@@ -19,7 +19,7 @@ using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHea
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
-using "./Calls.cod" { Application, Computation, ViewLoan, ViewAccess { InstalledView }, ValueSlot, ExitUse, ExitHandler, BodyInvocation, CallInput, CallInputs, InputForm, Actions, CallPrefix, PredicateBody, selected_result, same_array, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
+using "./Calls.cod" { Application, Computation, ViewLoan, ViewAccess { InstalledView }, ValueSlot, ExitUse, ExitHandler, BodyInvocation, CallInput, CallInputs, InputForm, Actions, CallPrefix, PredicateBody, covered, departure, selected_result, same_array, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
 
 # A placed result alone says nothing about the bytes. Retain a copy
@@ -241,7 +241,21 @@ func different_rule(ptr first:const CallInput in N, ptr second:const CallInput i
     }
 }
 
-func repeated(ptr path:const Active in N, body:const MethodBody in N, call:const Application in N, element:bool)
+# The entry load and a child's load are different applications.
+# Stop on the same written call, even through another installed scope.
+func throwing_predicate(call:const Application in N) -> bool ∀[const owner N] {
+    case call.handler of { null -> {}; _ -> { return false } }
+    case ordinary_header(call) of {
+        null -> { return false }
+        ref header:const MethodHeader in N -> {
+            if (!header.procedure) return false
+            case header.departure of { null -> { return false }; _ -> {} }
+            return case header.result of { BoolType -> true; _ -> false }
+        }
+    }
+}
+
+func repeated(ptr path:const Active in N, body:const MethodBody in N, call:const Application in N, by_site:bool)
     -> bool ∀[const owner N] {
     ptr cursor:const Active in N = path
     while (true) {
@@ -252,7 +266,7 @@ func repeated(ptr path:const Active in N, body:const MethodBody in N, call:const
                     case frame.caller of {
                         null -> { return true }
                         ref prior:const Application in N -> {
-                            if ((!element || prior.expression is call.expression) &&
+                            if ((!by_site || prior.expression is call.expression) &&
                                 !different_rule(prior.inputs.first, call.inputs.first)) return true
                         }
                     }
@@ -395,7 +409,11 @@ func same_input(left:const FormalInput in N, right:const FormalInput in N,
     case left.target of {
         StringType -> {
             case right.target of { StringType -> {}; _ -> { return false } }
-            return left.readonly && !left.requires_allocation && independent_input(parent, left, ImageText:InputForm) &&
+            if (!left.readonly || left.requires_allocation) return false
+            # Both calls selected ordinary counted strings. A child's
+            # filename snapshot remains live until its request returns.
+            if (throwing_predicate(call)) return true
+            return independent_input(parent, left, ImageText:InputForm) &&
                 independent_input(call, right, ImageText:InputForm)
         }
         NullableProduct { const ref a = product } -> {
@@ -509,7 +527,15 @@ func reentry(parent:const Application in N, call:const Application in N)
     case free_header(parent) of {
         null -> { return null in N }
         ref left:const MethodHeader in N -> {
-            case left.departure of { null -> {}; _ -> { return null in N } }
+            case left.departure of {
+                null -> { case departure(call) of { null -> {}; _ -> { return null in N } } }
+                _ -> {
+                    # Preparation also takes the nearest active definition.
+                    # Withhold if only a more distant site matched.
+                    if (parent.expression is not call.expression || !throwing_predicate(parent) ||
+                        !throwing_predicate(call) || !covered(parent, call)) return null in N
+                }
+            }
             # A recursive action contract supplies the destination
             # anew. The active body must take the same kind of grant.
             case parent.destination of {
@@ -523,7 +549,6 @@ func reentry(parent:const Application in N, call:const Application in N)
                 null -> { return null in N }
                 ref right:const MethodHeader in N -> {
                     if (left.procedure != right.procedure) return null in N
-                    case right.departure of { null -> {}; _ -> { return null in N } }
                     case left.result of {
                         BoolType -> { if (!same_scalar(left.result, right.result)) return null in N }
                         UInt64Brand -> { if (!same_scalar(left.result, right.result)) return null in N }
@@ -618,10 +643,17 @@ func recursive_target(ptr trail:Trail in N, call:const Application in N, body:co
                         case frame.call of {
                             null -> {}
                             ref prior:const Application in N -> {
+                                if (throwing_predicate(call)) {
+                                    case prior.handler of { null -> {}; _ -> { return null in N } }
+                                }
                                 if (prior.body is body) {
                                     case reentry(prior, call) of {
                                         null -> { return null in N }
                                         ref target:const Actions in N -> {
+                                            # Do not share the interrupted parser's
+                                            # providers. Preparation checks the complete
+                                            # target for any incoming demand.
+                                            if (throwing_predicate(call)) return target
                                             case retain_path(start, frame) of { null -> { return null in N }; _ -> {} }
                                             return target
                                         }
@@ -696,7 +728,7 @@ func check_actions(entry:const ReachedText in N, ptr first:Application in N,
                 case call.body of {
                     null -> {}
                     ref body:const MethodBody in N -> {
-                        if (!repeated(parent, body, call, element_call(trail, call))) {
+                        if (!repeated(parent, body, call, element_call(trail, call) || throwing_predicate(call))) {
                             call.actions = completed(trail, body, call)
                             case call.actions of {
                                 null -> { call.actions = earlier_call(first, body, call) }
