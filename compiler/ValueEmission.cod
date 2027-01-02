@@ -618,8 +618,9 @@ func new_array(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O
                 ref fill:const Term in G -> {
                     evaluate(out, fill)
                     tag(out, "  %v", expr.id)
-                    if (expr.operation_kind == (NewWords:ValueAction)) { out.append(" = call i64 @words(ptr %destination") }
-                    else { numbered(out, " = call i64 @array(ptr %data", expr.binder) }
+                    if (expr.operation_kind == (NewWords:ValueAction)) { out.append(" = call i64 @words(") }
+                    else { out.append(" = call i64 @array(") }
+                    controller(out, expr)
                     limit(out, expr.edge)
                     tag(out, ", i64 %v", count.id)
                     tag(out, ", i64 %v", fill.id)
