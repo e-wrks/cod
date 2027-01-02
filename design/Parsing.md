@@ -1306,7 +1306,8 @@ on their own input. An invocation's owner binders scope its contract.
 The receiver placement outside the brackets has a separate role.
 Sharing syntax leaves the checking of function and procedure effects,
 `here` control destinations, action storage and cap requirements with
-the corresponding callable.
+the corresponding callable. Resolve these roles into [semantic signatures](CoDIR.md#share-semantic-callable-signatures)
+in the receiving world.
 
 The two positions in the CoD v0.13.1 [scoreAndScale example](https://github.com/e-wrks/cod-lang/blob/v0.13.1/design/ActionReceiverConstraints.md#L397-L405)
 exercise both directions. The method names its input `view item:const Hit[G]`.
