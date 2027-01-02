@@ -487,9 +487,10 @@ the shared reader now expects `[` at `]`.
 | `[action[-> ] in O -> A]` | The inner finding leaves both arrows, both closes and A intact |
 
 `owner_boundary` examines the follower of the **written** `in`. For a
-field allow comma or `}`, for a formal comma or `)`, for a nested input
-comma or exact `->`, and for a nested output the outer close or a
-complete binder introducer. An operation or ordinary factory may
+field allow comma or `}` and for a formal comma or `)`. A
+[typed local](Parsing.md#bind-a-local-action) leaves the initializer's
+`=` for the binding. A nested input stops at comma or exact `->`.
+A nested output stops at the outer close or a complete binder introducer. An operation or ordinary factory may
 also start its own binders there. A routine body or terminator stays
 with the routine. In `in forallOwner ∀[owner forallOwner]` the name
 is complete. In `in forall[owner G]` the owner is missing. The

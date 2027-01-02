@@ -1244,15 +1244,92 @@ the unsupported header in either order. Syntax alone cannot select
 an overload or deliver a job.
 
 On the standalone eight-line shipment procedure the #1443 reader
-stopped at the return action at 3:8. The shared rule reads the header.
-The next stop at 5:5 is the typed local `action book:[Quote -> BookingOutcome]`.
-Keep that binding's colon and initializer around the same invocation
-grammar. The complete procedure has yet to run. Other ordinary typed
-and field results, [here_signature](../compiler/grammar/signatures/Parameters.cod)
+stopped at the return action at 3:8. [#1446](https://github.com/e-wrks/cod/pull/1446)
+read the header and reached the typed local at 5:5. The [next read](#bind-a-local-action)
+covers the whole procedure. Checking and execution remain separate.
+Other ordinary typed and field results, [here_signature](../compiler/grammar/signatures/Parameters.cod)
 and [function_type](../compiler/grammar/types/Summaries.cod) still use
-their earlier structures. Move their distinct forms to this rule and
-retire the old fields as each consumer moves. A simple name, a view
-name and a returned action do not cover every type or owner bound.
+their earlier structures. Move their distinct forms to the shared
+rule and retire old fields as each consumer moves.
+
+### Bind a local action
+
+```cod
+Shipping::action ask = request
+action book:[Quote -> BookingOutcome] with Shipping in O = limit
+Shipping::action file = report
+return ask >>= book >>= file
+```
+
+At [815943a4](https://github.com/e-wrks/cod/commit/815943a435fb20cbaf68e46c9b1f16454d93645b)
+the [binding reader](../compiler/Parser.cod) hands the bracket to the
+[same invocation rule](GrammarRules.md#an-action-signature) used by
+the returned action. `TypedPlacement` keeps the colon and one link to
+that contract. The receiver owner O belongs to the contract. The
+distinct `ExplicitPlacement` keeps the two sites in `action rule in g = readCopy <|> readRoute`.
+Both alternatives lend saved spans in the syntax owner. This lets the
+[seed layout](../translator/src/CoD/Layout.hs) represent the sum with
+reference fields. Inline span products in its arms stopped translation
+of the nullable placement at [Calls.hs](../translator/src/CoD/Calls.hs).
+
+Plain `action x = e` and [cap-qualified local actions](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#cap-qualified-local-actions)
+have no placement link. Only the plain head can follow `M::`. Each
+qualified neighbor above keeps its own cap assertion. See CoD v0.13.1
+[Asserting and forwarding a cap](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#asserting-and-forwarding-a-cap).
+
+Delete O from the local signature. The [observer](../workloads/ffe/Generics.cod)
+finds the empty owner at `=`, the initializer `limit` and both
+neighbors on the damaged revision. The [formatter comparison](../workloads/ffe/check.py)
+retains the two binds in the complete procedure. This establishes
+syntax and stable formatting only.
+
+### Share callable signatures
+
+The [callable signature decision](https://github.com/e-wrks/cod-lang/issues/110#issuecomment-8301171593)
+extends the result rule. Use [one recursive signature grammar](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#share-callable-signatures)
+for inputs and results of ordinary functions and procedures, synchronous
+`here` formals, action invocations, knowhow operations and function types.
+An input or result that describes another callable enters the same
+grammar. Each enclosing form determines its delimiters, allowed
+omissions, binder scope, clause attachment and local recovery stops.
+Keep one committed child per written contract. Typed access and
+[source-order traversal](#use-piece-as-the-written-leaf) must reach
+that child and its original spellings, including comments, gaps and
+rejected or missing syntax. Discard unselected alternatives.
+
+In `∃[arg P, A -> P] action k:[P -> B]` the first arrow checks
+passability. The second separates the positional input from the
+invocation result. Preserve the distinction between an input that
+needs no name and a named formal missing its identifier. Keep the
+mode, qualifications, type, owner, ellipsis and any permitted default
+on their own input. An invocation's owner binders scope its contract.
+The receiver placement outside the brackets has a separate role.
+Sharing syntax leaves the checking of function and procedure effects,
+`here` control destinations, action storage and cap requirements with
+the corresponding callable.
+
+The two positions in the CoD v0.13.1 [scoreAndScale example](https://github.com/e-wrks/cod-lang/blob/v0.13.1/design/ActionReceiverConstraints.md#L397-L405)
+exercise both directions. The method names its input `view item:const Hit[G]`.
+The same delivery requirement occurs positionally in `score`.
+
+```cod
+action read:[-> Hit[G]] with M in G
+action score:[view const Hit[G] -> UInt64] with M in G
+```
+
+At `815943a4` the nine lines starting with `using` stop at 3:39, the
+opening bracket in the first result. Replacing just that result by
+`Hit` exposes the next stop at 4:34, the positional `view`. Removing
+`view const` in that control lets the reader reach EOF with the applied
+input `Hit[G]`. Neither simplification is a substitute for the example.
+
+Reuse the [named formal](../compiler/grammar/signatures/Parameters.cod)
+and [type](../compiler/grammar/targets/Targets.cod) rules for common
+parts. Migrate the separate [ActionInput list](../compiler/grammar/signatures/actions/Action.cod)
+and [single-input function type](../compiler/grammar/types/Summaries.cod)
+with their consumers. Replace each earlier projection when its caller
+can use the shared structure. This work adds no language form or
+prerequisite for [independent self-hosting](Bootstrap.md#what-each-build-establishes).
 
 ### Retain the written bytes first
 
