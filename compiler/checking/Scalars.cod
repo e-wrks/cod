@@ -551,6 +551,14 @@ func relay_slot(ptr caller:const Application in N, inputs:CallInputs in N, value
             case slot.payload_owner of {
                 null -> {}
                 ref origin:const CallInput in N -> {
+                    case slot.target of {
+                        ArrayType -> {
+                            const ref loan = supply(inputs, value.expression, PresentLoan:InputForm)
+                            loan.slot = slot
+                            return true
+                        }
+                        _ -> {}
+                    }
                     const ref arg = supply(inputs, value.expression, LinkInput:InputForm)
                     arg.computed = value
                     arg.link_owner = origin

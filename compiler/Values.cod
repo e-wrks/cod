@@ -22,7 +22,7 @@ using "./checking/Definitions.cod" { selected_file, declared_product, definition
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
 using "./checking/Locals.cod" { link_at, result_anchor, local_owner, loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_slot, borrowed_word, reference_origin }
-using "./checking/Calls.cod" { NamedValue, WordReceipt, Destination, same_array, local_record, InstalledValue, Acquisition, result_source, Substitution, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, ArrayMatch, departure, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { arm_owner, NamedValue, WordReceipt, Destination, same_array, local_record, InstalledValue, Acquisition, result_source, Substitution, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, ArrayMatch, departure, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -1219,8 +1219,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                         if (value.operation_kind != (ReadBits:ValueAction)) return null in G
                         return result
                     }
-                    case slot.matched_field of { null -> {}; _ -> { result.managed <- true } }
-                    case slot.payload_owner of { null -> {}; _ -> { result.managed <- true } }
+                    case arm_owner(slot) of { null -> {}; _ -> { result.managed <- true } }
                     case slot.input of { null -> {}; _ -> { result.managed <- managed(slot.target, edge) } }
                     # Binding a component already selected its slot. The
                     # record name under the field has no separate value.
@@ -4630,7 +4629,7 @@ func loan_input(graph:Functions in G, facts:const Computation in N, arg:const Ca
             case arg.forwarded of {
                 null -> {
                     const ref read = slot_read(graph, slot.binder.first)
-                    case slot.matched_field of { null -> {}; _ -> { read.managed <- true; read.counted <- counted(slot.target) } }
+                    case arm_owner(slot) of { null -> {}; _ -> { read.managed <- true; read.counted <- counted(slot.target) } }
                     return read
                 }
                 _ -> {}

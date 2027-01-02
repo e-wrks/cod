@@ -95,7 +95,7 @@ func byte_result(output:const MethodType in N, expected:const ArrayShape in N) -
     }
 }
 
-func placed_array(ctx:Context in N, check:Checking in N, env:Environment in N,
+export func placed_array(ctx:Context in N, check:Checking in N, env:Environment in N,
     owner_input:const CallInput in N, expr:const Expression in N, expected:const ArrayShape in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     case placed_link(ctx, check, env, owner_input, expr) of {
