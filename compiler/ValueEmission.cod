@@ -6,6 +6,7 @@ default {}
 using "cod/operators" { (==), (+) }
 using "bytes" { ByteOffset, ByteLength }
 using "./ProductStorage.cod" FieldLocation
+using "./InputEmission.cod" presence_operation
 using "pcl" { SourceBytes, ByteSpan }
 using "string/Builder.cod" StringBuilder
 using "./Tree.cod" TreeLayout
@@ -196,6 +197,7 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
     else { tag(out, "  %answer", id) }
     case expr.operation_kind of {
         AppendString -> { out.append(" = call i1 @append(") }
+        ProbeFile -> { out.append(" = call %Scalar @file_present(ptr %input_status, ") }
         AppendRange -> { out.append(" = call %Scalar @append_span(") }
         DecodeRune -> {
             numbered(out, " = call %Scalar @decode(ptr %slot", expr.binder)
@@ -235,6 +237,11 @@ func invoke(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, c
                     if (fn.transfer && !owns_transfer(fn)) {
                         if (comma) { out.append(", ") }
                         out.append("ptr %transfer")
+                        comma <- true
+                    }
+                    if (fn.protected_input) {
+                        if (comma) { out.append(", ") }
+                        out.append("ptr %input_status")
                         comma <- true
                     }
                     if (comma) { case expr.first of { null -> {}; _ -> { out.append(", ") } } }
@@ -657,7 +664,7 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
         out.append(" = getelementptr %Owner, ptr %snapshot, i32 0, i32 1\n")
         return
     }
-    if (kind == (Invoke:ValueAction) || kind == (DecodeRune:ValueAction) ||
+    if (kind == (Invoke:ValueAction) || kind == (ProbeFile:ValueAction) || kind == (DecodeRune:ValueAction) ||
         kind == (AppendString:ValueAction) || kind == (AppendRange:ValueAction)) {
         invoke(out, expr)
         return
@@ -1327,6 +1334,11 @@ func parameters(out:StringBuilder in O, fn:const Function in G, header:bool) -> 
         out.append("ptr %transfer")
         comma <- true
     }
+    if (header && fn.protected_input) {
+        if (comma) { out.append(", ") }
+        out.append("ptr %input_status")
+        comma <- true
+    }
     if (!header) {
         case fn.captures of {
             null -> {}
@@ -1481,11 +1493,13 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
     literals(out, graph)
     val emitted <- false
     val span <- false
+    val probe <- false
     while (true) {
         case cursor of {
             null -> { return }
             ref fn:const Function in G -> {
                 if (fn.storage == (LexicalStorage:StorageUse) && !emitted) { open_scratch(out) emitted <- true }
+                if (!probe && fn.protected_input) { presence_operation(out) probe <- true }
                 if (!span && uses_builder(fn)) { span_append(out) span <- true }
                 val plain <- fn.result == (ImmediateResult:ResultForm)
                 if (plain) { tag(out, "define internal %Plain @fn", fn.id) }

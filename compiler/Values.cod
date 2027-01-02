@@ -6,6 +6,7 @@ using "bytes" { ByteOffset, ByteLength }
 using "pcl" { ByteSpan, SourceBytes }
 using "string/Builder.cod" StringBuilder
 using "./Message.cod" literal
+using "./InputOperation.cod" presence_input
 using "./GroupCalls.cod" { product_role, record_role, captures_result, supplier_roles, discarded_call, uses_receipt, call_width, captured_layout, initial_handler, invoked_site, supply_position, array_position, region_position, view_position, uses_local, saved_link, shares_supply, shared_pointer }
 using "./ResultSlots.cod" { ComponentIndex, component_index, AlternativeIndex, Part, position, variant_index }
 using "./Spelling.cod" { text_bytes, copy_bytes, same }
@@ -54,7 +55,7 @@ export data Function {
     storage_edge:ByteLength, ptr result_binder:const ByteSpan,
     ptr closed:const ClosedBody,
     id:ValueId, package:Package, const ref file:const SourceBytes, site:ByteSpan,
-    result:ResultForm, storage:StorageUse, owns_region:bool, transfer:bool, installed:bool, value_supply:ValueSupply, ptr cleanup:const Step, ptr handler:const Handler, ptr captures:LoanSlot, ptr slots:const Slot, ptr body:Step, ptr next:const Function,
+    result:ResultForm, storage:StorageUse, owns_region:bool, protected_input:bool, transfer:bool, installed:bool, value_supply:ValueSupply, ptr cleanup:const Step, ptr handler:const Handler, ptr captures:LoanSlot, ptr slots:const Slot, ptr body:Step, ptr next:const Function,
 }
 # Immediate results have a separate tag and at most two scalar
 # components. Keep the terms in evaluation order, recording the
@@ -93,7 +94,7 @@ export data Term {
     edge:ByteLength, ptr writes:Store, ptr called:const Function, ptr first:Term, ptr next:Term,
 }
 export data LiteralData { id:ValueId, const ref bytes:const SourceBytes, ptr next:const LiteralData }
-export data Functions { captured_edge:ByteLength, ptr current:const Function, ptr literals:const LiteralData, failed:bool, last:ValueId, ptr first:const Function }
+export data Functions { protected_input:bool, captured_edge:ByteLength, ptr current:const Function, ptr literals:const LiteralData, failed:bool, last:ValueId, ptr first:const Function }
 
 export func fresh(graph:Functions in G) -> ValueId ∀[const owner G] {
     graph.last <- graph.last + 1:ValueId
@@ -1104,6 +1105,24 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                                 return anchored_call(graph, entry, source, facts, call, grant.allocator, edge)
                             }
                         }
+                        # Keep the checked lexical copy tied to this activation.
+                        # Only the protected read has an I/O destination.
+                        if (graph.protected_input) {
+                            case presence_input(call) of {
+                                null -> {}
+                                ref arg:const CallInput in N -> {
+                                    case arg.forwarded of { null -> {}; _ -> { return null in G } }
+                                    case arg.text of {
+                                        null -> { return null in G }
+                                        ref copy:const TextCopy in N -> {
+                                            const ref probe = operation(graph, ProbeFile:ValueAction)
+                                            probe.first = snapshot_read(graph, facts, copy)
+                                            case probe.first of { null -> { return null in G }; _ -> { return probe } }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         const ref invoke = operation(graph, Invoke:ValueAction)
                         case value.target of {
                             RequiredProduct { val readonly <-, } -> {
@@ -1853,7 +1872,7 @@ func ancestor_target(graph:const Functions in G, call:const Application in N,
                 case cursor of {
                     null -> { return null in G }
                     ref fn:const Function in G -> {
-                        if (fn.storage_edge != edge) return null in G
+                        if (fn.storage_edge != edge || fn.protected_input != graph.protected_input) return null in G
                         case fn.result_binder of { null -> {}; _ -> { return null in G } }
                         if (fn.site.first == method.name.first && fn.site.past == method.name.past &&
                             fn.package == method.package && same(fn.file, method.filename)) {
@@ -1886,7 +1905,7 @@ func self_target(graph:const Functions in G, actions:const Actions in N,
         null -> { return null in G }
         ref fn:const Function in G -> {
             case fn.result_binder of { null -> {}; _ -> { return null in G } }
-            if (fn.installed || fn.result != result) return null in G
+            if (fn.installed || fn.result != result || fn.protected_input != graph.protected_input) return null in G
             return fn
         }
     }
@@ -2512,6 +2531,20 @@ func supplied_function(graph:Functions in G, entry:const ReachedText in N, site:
     }
 }
 
+# A projected word such as original.offset has no incoming loan.
+# Only the checked link argument in full_group passes its controller.
+func field_argument(facts:const Computation in N, value:Term in G) -> bool ∀[const owner N, const owner G] {
+    case facts.parameter of {
+        null -> { return false }
+        ref param:const ValueSlot in N -> {
+            return case param.input of {
+                null -> !value.managed && !value.counted
+                ref input:const CallInput in N -> input.form == (LinkInput:InputForm) && managed_offset(value)
+            }
+        }
+    }
+}
+
 func invoke_body(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N, facts:const Computation in N, site:const BodyInvocation in N,
     ptr target:const Handler in G, edge:ByteLength, ptr provider:const Actions in N) -> ptr Term in G ∀[owner G, const owner N] {
     case site.scope of {
@@ -2545,7 +2578,8 @@ func invoke_body(graph:Functions in G, entry:const ReachedText in N, source:cons
                             case invoke.first of {
                                 null -> { return null in G }
                                 ref term_value:Term in G -> {
-                                    if (actual.operation_kind == (ReadField:ValueAction) && !managed_offset(term_value)) return null in G
+                                    if (actual.operation_kind == (ReadField:ValueAction) &&
+                                        !field_argument(scope.facts, term_value)) return null in G
                                 }
                             }
                         }
@@ -2927,6 +2961,31 @@ func closed_bodies(graph:const Functions in G) -> ptr const ClosedBody in G ∀[
     }
 }
 
+# A deferred report could fail while a file error is already in
+# flight. Only a single store, checked by restoration at activation,
+# can carry that error through a registered cleanup.
+func passes_input(ptr routine:const Actions in N) -> bool ∀[const owner N] {
+    case routine of {
+        null -> { return true }
+        ref actions:const Actions in N -> {
+            case actions.delayed of {
+                null -> { return true }
+                ref registration:const Statement in N -> {
+                    case registration.group of {
+                        null -> { return false }
+                        ref group:const Block in N -> {
+                            return case group.body of {
+                                null -> false
+                                ref item:const Statement in N -> item.kind == (ValueTransfer:StatementKind)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func body(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, edge:ByteLength, storage_edge:ByteLength, ptr routine:const Actions in N, package:Package, filename:const SourceBytes in N,
     site:ByteSpan, block:const Block in N, result:ResultForm, ptr provider:const Actions in N, ptr layout:const ByteSpan in G)
@@ -2934,7 +2993,7 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     const ref fn = make Function in G {
         id <- fresh(graph); package <- package; file = copy_bytes(filename) where [G -> S]
         site <- site; result <- result
-        storage_edge <- storage_edge; result_binder = layout; closed = null; storage <- NoStorage:StorageUse; owns_region <- false; transfer <- false; installed <- false; value_supply <- NoBinding:ValueSupply; cleanup = null; handler = null; captures = null; slots = null; body = null; next = null
+        storage_edge <- storage_edge; result_binder = layout; closed = null; storage <- NoStorage:StorageUse; owns_region <- false; protected_input <- graph.protected_input; transfer <- false; installed <- false; value_supply <- NoBinding:ValueSupply; cleanup = null; handler = null; captures = null; slots = null; body = null; next = null
     }
     case routine of {
         null -> {}
@@ -3014,7 +3073,9 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     graph.current = null
     if (edge == storage_edge) { graph.current = fn }
     case layout of { null -> {}; _ -> { graph.current = fn } }
+    graph.protected_input <- fn.protected_input && passes_input(routine)
     fn.body = steps(graph, entry, source, facts, edge, routine, fn, block)
+    graph.protected_input <- fn.protected_input
     graph.current = fn.next
     if (graph.failed) { graph.first = completed; return null in G }
     case routine of {
@@ -3286,7 +3347,7 @@ func previous_function(graph:const Functions in G, package:Package, filename:con
             ref key:const ClosedBody in G -> {
                 const ref fn = key.target
                 if (key.ordinal == ordinal && key.edge == edge && key.sequence == sequence &&
-                    fn.result == result && fn.package == package && same(fn.file, filename)) return fn
+                    fn.result == result && fn.protected_input == graph.protected_input && fn.package == package && same(fn.file, filename)) return fn
                 cursor = key.next
             }
         }
@@ -3397,7 +3458,7 @@ export func decision(graph:Functions in G, entry:const ReachedText in N, call:co
                             const ref fn = make Function in G {
                                 id <- fresh(graph); package <- method.package; file = copy_bytes(method.filename) where [G -> S]
                                 result <- ScalarResult:ResultForm; site <- make ByteSpan { first <- expr.first; past <- expr.past }
-                                storage_edge <- 0:ByteLength; result_binder = null; closed = null; storage <- NoStorage:StorageUse; owns_region <- false; transfer <- false; installed <- false; value_supply <- NoBinding:ValueSupply; cleanup = null; handler = null; captures = null; slots = make Slot in G { passing <- OrdinarySlot:Passing; pair <- false; binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
+                                storage_edge <- 0:ByteLength; result_binder = null; closed = null; storage <- NoStorage:StorageUse; owns_region <- false; protected_input <- graph.protected_input; transfer <- false; installed <- false; value_supply <- NoBinding:ValueSupply; cleanup = null; handler = null; captures = null; slots = make Slot in G { passing <- OrdinarySlot:Passing; pair <- false; binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
                                 body = make Step in G {
                                     layout = null; match_owner = null; loans = null; arms = null; answer = null; kind <- Return:StatementKind; id <- fresh(graph); binder <- 0:ByteOffset; value = value
                                     limit = null; destination = null; group = null; alternative = null; next = null

@@ -366,13 +366,16 @@ func evaluated(graph:Functions in G, entry:const ReachedText in N, ptr sent:cons
     # This ordinary analysis has already matched the document and
     # lexical widths. Its supplied bodies share the document layout.
     val previous <- graph.captured_edge
+    val protected <- graph.protected_input
+    graph.protected_input <- true
     graph.captured_edge <- edge
     ptr prepared:const Function in G = active_result(graph, entry, call, edge, null in N)
+    graph.protected_input <- protected
     graph.captured_edge <- previous
     case prepared of {
         null -> { return null in G }
         ref fn:const Function in G -> {
-            if (fn.installed || fn.transfer || fn.value_supply != (NoBinding:ValueSupply)) return null in G
+            if (!fn.protected_input || fn.installed || fn.transfer || fn.value_supply != (NoBinding:ValueSupply)) return null in G
             ptr first:const ArgumentValue in G = null
             ptr last:ArgumentValue in G = null
             ptr formal:const Slot in G = fn.slots

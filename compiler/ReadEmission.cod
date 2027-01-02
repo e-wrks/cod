@@ -149,7 +149,7 @@ func invoke(out:StringBuilder in O, fn:const Function in G, first:const Argument
         }
     }
     tag(out, "  %evaluated = call %Scalar @fn", fn.id)
-    out.append("(")
+    out.append("(ptr %input_status, ")
     cursor = first
     more <- true
     while (more) {
@@ -194,12 +194,13 @@ func answer_bit(out:StringBuilder in O, arm:const Response in G) -> void ∀[own
 # The joined filename remains immutable through load. The command's
 # separate messages workspace survives until rejection has reported it.
 export func read_input(out:StringBuilder in O, read:const ProjectInput in G) -> void ∀[owner O, const owner G] {
+    out.append("  %input_status = alloca i32\n  store i32 0, ptr %input_status\n")
     out.append("  %messages = alloca %Owner\n  store %Owner zeroinitializer, ptr %messages\n")
     records(out, read)
     path(out, read.name)
     out.append("  %data = load ptr, ptr %builder\n  %end = getelementptr %Owner, ptr %builder, i32 0, i32 1\n")
     out.append("  %count = load i64, ptr %end\n  %received = alloca i64\n")
-    out.append("  %read = call i32 @read_bytes(ptr %doc, i64 ")
+    out.append("  %read = call i32 @file_input(i1 true, ptr %doc, i64 ")
     if (read.reached.edge == 4:ByteLength) { out.append("4294967296") }
     else { out.append("9223372036854775807") }
     out.append(", ptr %data, i64 %count, ptr %received)\n")
@@ -209,7 +210,11 @@ export func read_input(out:StringBuilder in O, read:const ProjectInput in G) -> 
     out.append("escape:\n  %failure = insertvalue %Result zeroinitializer, i32 %read, 0\n  ret %Result %failure\n")
     out.append("failed_join:\n  %partial = load ptr, ptr %builder\n  call void @free(ptr %partial)\n")
     out.append("  br label %failed_load\nfailed_load:\n  %book = load ptr, ptr %sources\n")
-    out.append("  call void @free(ptr %book)\n  %discard = load ptr, ptr %messages\n  call void @free(ptr %discard)\n  ret %Result { i32 2, i32 0 }\n")
+    out.append("  call void @free(ptr %book)\n  %discard = load ptr, ptr %messages\n  call void @free(ptr %discard)\n")
+    out.append("  %nested = load i32, ptr %input_status\n  %io_failed = icmp eq i32 %nested, 1\n")
+    out.append("  br i1 %io_failed, label %io_error, label %failed_input\nfailed_input:\n")
+    out.append("  %ordinary = icmp eq i32 %nested, 0\n  %code = select i1 %ordinary, i32 2, i32 %nested\n")
+    out.append("  %failed_result = insertvalue %Result zeroinitializer, i32 %code, 0\n  ret %Result %failed_result\n")
     out.append("normal:\n  %offset = load i64, ptr %received\n  %present = icmp ne i64 %offset, 0\n")
     out.append("  br i1 %present, label %found, label %not_found\nfound:\n")
     notify(out, read.present, read.sources)

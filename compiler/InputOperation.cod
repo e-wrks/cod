@@ -1,4 +1,4 @@
-"""Recognize a complete, checked read of a file into its caller's owner."""
+"""Recognize checked presence and read operations on a regular file."""
 default {}
 
 using "bytes" ByteOffset
@@ -7,11 +7,12 @@ using "pcl" { SourceBytes, ByteSpan }
 using "./Spelling.cod" named
 using "./Syntax.cod" { Routine, Statement, StatementKind, Block, Expression, ExpressionKind }
 using "./Formation.cod" { MethodBody, FreeUse, DefinitionKey, Package, ArraySlot }
-using "./formation" { FormalInput, MethodType { UInt64Type } }
-using "./checking/Calls.cod" { Application, Actions, CallInputs, CallInput, ArrayLoan, LocalHandle,
+using "./formation" { FormalInput, MethodType { BoolType, UInt64Type } }
+using "./checking/Calls.cod" { fact, Application, Actions, CallInputs, CallInput, ArrayLoan, LocalHandle,
     ArrayAllocation, HandleBorrow, array_loan_input, departure, ValueSlot, ValueAction, CheckedValue, Computation, selected_result }
 using "./NativeTarget.cod" { native_target, copied_text }
-using "./Values.cod" fact
+
+enum FileOperation:UInt8 { Presence, Contents }
 
 export func first_statement(call:const Application in N) -> ptr const Statement in N ∀[const owner N] {
     case call.body of {
@@ -67,7 +68,16 @@ func unary(facts:const Computation in N, value:const CheckedValue in N, op:Value
     }
 }
 
-func absent(facts:const Computation in N, guard:const Statement in N, opened:const Statement in N)
+func answer(facts:const Computation in N, expr:const Expression in N, expected:bool) -> bool ∀[const owner N] {
+    case fact(facts, expr) of {
+        null -> { return false }
+        ref value:const CheckedValue in N -> {
+            return value.operation_kind == (Truth:ValueAction) && (value.magnitude != 0) == expected
+        }
+    }
+}
+
+func absent(facts:const Computation in N, guard:const Statement in N, opened:const Statement in N, operation:FileOperation)
     -> bool ∀[const owner N] {
     if (guard.kind != (Branch:StatementKind)) return false
     case guard.alternative of { null -> {}; _ -> { return false } }
@@ -92,7 +102,10 @@ func absent(facts:const Computation in N, guard:const Statement in N, opened:con
                     case item.next of { null -> {}; _ -> { return false } }
                     case item.value of {
                         null -> { return false }
-                        ref result:const Expression in N -> { return result.kind == (PlacedNull:ExpressionKind) }
+                        ref result:const Expression in N -> {
+                            if (operation == (Presence:FileOperation)) return answer(facts, result, false)
+                            return result.kind == (PlacedNull:ExpressionKind)
+                        }
                     }
                 }
             }
@@ -100,17 +113,21 @@ func absent(facts:const Computation in N, guard:const Statement in N, opened:con
     }
 }
 
-func io(call:const Application in N, name:const String in T, file:const LocalHandle in N)
-    -> bool ∀[const owner N, const owner T] {
-    if (!native_target(call, "os/file/Input.cod", name, false)) return false
+func throws_io(call:const Application in N) -> bool ∀[const owner N] {
     case departure(call) of {
         null -> { return false }
         ref error:const DefinitionKey in N -> {
-            if (error.package != (Builtin:Package) ||
-                !named(error.filename, 0:ByteOffset, error.filename.size, "std:exceptions") ||
-                !named(error.original, 0:ByteOffset, error.original.size, "IOException")) return false
+            return error.package == (Builtin:Package) &&
+                named(error.filename, 0:ByteOffset, error.filename.size, "std:exceptions") &&
+                named(error.original, 0:ByteOffset, error.original.size, "IOException")
         }
     }
+}
+
+func io(call:const Application in N, name:const String in T, file:const LocalHandle in N)
+    -> bool ∀[const owner N, const owner T] {
+    if (!native_target(call, "os/file/Input.cod", name, false)) return false
+    if (!throws_io(call)) return false
     case call.inputs.first of {
         null -> { return false }
         ref input:const CallInput in N -> {
@@ -157,6 +174,25 @@ func fills(read:const Application in N, file:const LocalHandle in N, buffer:cons
     }
 }
 
+func finished(prior:const Application in N, file:const LocalHandle in N,
+    item:const Statement in N, returned:const Statement in N) -> bool ∀[const owner N] {
+    case prior.next of {
+        null -> { return false }
+        ref finish:const Application in N -> {
+            if (!io(finish, "input_finish", file)) return false
+            case finish.next of { null -> {}; _ -> { return false } }
+            case second(finish) of { null -> {}; _ -> { return false } }
+            case item.next of {
+                null -> { return false }
+                ref close:const Statement in N -> {
+                    return close.kind == (ExpressionStatement:StatementKind) &&
+                        invokes(close, finish) && follows(returned, close)
+                }
+            }
+        }
+    }
+}
+
 # These are adjacent top-level statements. A conditional finish has
 # the same static calls but does not implement this operation.
 func transfer(buffer:const ArrayAllocation in N, file:const LocalHandle in N, size:const Application in N,
@@ -169,21 +205,7 @@ func transfer(buffer:const ArrayAllocation in N, file:const LocalHandle in N, si
                 null -> { return false }
                 ref item:const Statement in N -> {
                     if (item.kind != (ExpressionStatement:StatementKind) || !invokes(item, read)) return false
-                    case read.next of {
-                        null -> { return false }
-                        ref finish:const Application in N -> {
-                            if (!io(finish, "input_finish", file)) return false
-                            case finish.next of { null -> {}; _ -> { return false } }
-                            case second(finish) of { null -> {}; _ -> { return false } }
-                            case item.next of {
-                                null -> { return false }
-                                ref close:const Statement in N -> {
-                                    return close.kind == (ExpressionStatement:StatementKind) &&
-                                        invokes(close, finish) && follows(returned, close)
-                                }
-                            }
-                        }
-                    }
+                    return finished(read, file, item, returned)
                 }
             }
         }
@@ -191,13 +213,25 @@ func transfer(buffer:const ArrayAllocation in N, file:const LocalHandle in N, si
 }
 
 func measured(steps:const Actions in N, file:const LocalHandle in N, size:const Application in N,
-    item:const Statement in N) -> bool ∀[const owner N] {
+    item:const Statement in N, operation:FileOperation) -> bool ∀[const owner N] {
     if (item.kind != (ValueBinding:StatementKind) || !invokes(item, size)) return false
     if (!io(size, "input_size", file)) return false
     case second(size) of { null -> {}; _ -> { return false } }
     case selected_result(size) of {
         null -> { return false }
         ref result:const MethodType in N -> { case result of { UInt64Type -> {}; _ -> { return false } } }
+    }
+    if (operation == (Presence:FileOperation)) {
+        case steps.returned of {
+            null -> { return false }
+            ref returned:const Statement in N -> {
+                if (returned.kind != (Return:StatementKind) || !finished(size, file, item, returned)) return false
+                case returned.value of {
+                    null -> { return false }
+                    ref result:const Expression in N -> { return answer(steps.facts, result, true) }
+                }
+            }
+        }
     }
     case steps.buffer of {
         null -> { return false }
@@ -216,18 +250,18 @@ func measured(steps:const Actions in N, file:const LocalHandle in N, size:const 
 }
 
 func opened(steps:const Actions in N, file:const LocalHandle in N, open:const Application in N,
-    item:const Statement in N) -> bool ∀[const owner N] {
+    item:const Statement in N, operation:FileOperation) -> bool ∀[const owner N] {
     if (item.kind != (ValueBinding:StatementKind) || !invokes(item, open)) return false
     case item.next of {
         null -> { return false }
         ref guard:const Statement in N -> {
-            if (!absent(steps.facts, guard, item)) return false
+            if (!absent(steps.facts, guard, item, operation)) return false
             case guard.next of {
                 null -> { return false }
                 ref next:const Statement in N -> {
                     case open.next of {
                         null -> { return false }
-                        ref size:const Application in N -> { return measured(steps, file, size, next) }
+                        ref size:const Application in N -> { return measured(steps, file, size, next, operation) }
                     }
                 }
             }
@@ -235,7 +269,7 @@ func opened(steps:const Actions in N, file:const LocalHandle in N, open:const Ap
     }
 }
 
-func provider(call:const Application in N, steps:const Actions in N, path:const ArrayLoan in N)
+func provider(call:const Application in N, steps:const Actions in N, path:const ArrayLoan in N, operation:FileOperation)
     -> bool ∀[const owner N] {
     case steps.handle of {
         null -> { return false }
@@ -249,7 +283,7 @@ func provider(call:const Application in N, steps:const Actions in N, path:const 
                     if (!open_file(open, file, path)) return false
                     case file.declaration.next of {
                         null -> { return false }
-                        ref item:const Statement in N -> { return opened(steps, file, open, item) }
+                        ref item:const Statement in N -> { return opened(steps, file, open, item, operation) }
                     }
                 }
             }
@@ -267,7 +301,7 @@ func forwards(call:const Application in N, path:const ArrayLoan in N,
     }
     case receipt.source.actions of {
         null -> { return false }
-        ref steps:const Actions in N -> { return provider(receipt.source, steps, path) }
+        ref steps:const Actions in N -> { return provider(receipt.source, steps, path, Contents:FileOperation) }
     }
 }
 
@@ -290,6 +324,54 @@ export func file_input(call:const Application in N) -> ptr const CallInput in N 
                                     return copied_text(call, path.source)
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# The caller copies its sole text argument into a lexical array and
+# returns the selected provider's answer without changing it.
+func probes(call:const Application in N, path:const ArrayLoan in N,
+    returned:const Statement in N) -> bool ∀[const owner N] {
+    if (!begins(call, path.declaration) || !follows(returned, path.declaration) ||
+        returned.kind != (Return:StatementKind)) return false
+    case path.source.next of {
+        null -> { return false }
+        ref test:const Application in N -> {
+            if (!invokes(returned, test) || !throws_io(test)) return false
+            case second(test) of { null -> {}; _ -> { return false } }
+            case test.next of { null -> {}; _ -> { return false } }
+            case test.actions of {
+                null -> { return false }
+                ref body:const Actions in N -> {
+                    case body.continuation of { null -> {}; _ -> { return false } }
+                    return provider(test, body, path, Presence:FileOperation)
+                }
+            }
+        }
+    }
+}
+
+export func presence_input(call:const Application in N) -> ptr const CallInput in N ∀[const owner N] {
+    case call.actions of {
+        null -> { return null in N }
+        ref steps:const Actions in N -> {
+            case steps.continuation of { null -> {}; _ -> { return null in N } }
+            case steps.path of {
+                null -> { return null in N }
+                ref path:const ArrayLoan in N -> {
+                    case steps.returned of {
+                        null -> { return null in N }
+                        ref returned:const Statement in N -> {
+                            if (!probes(call, path, returned) || !throws_io(call)) return null in N
+                            case selected_result(call) of {
+                                null -> { return null in N }
+                                ref result:const MethodType in N -> { case result of { BoolType -> {}; _ -> { return null in N } } }
+                            }
+                            return copied_text(call, path.source)
                         }
                     }
                 }

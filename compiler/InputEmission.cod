@@ -1,4 +1,4 @@
-"""Lower the checked whole-file read. Its owner may move before the output loan."""
+"""Lower a checked regular-file probe or a complete read into a movable owner."""
 default {}
 
 using "string/Builder.cod" StringBuilder
@@ -76,7 +76,7 @@ func append_operation(out:StringBuilder in O) -> void ∀[owner O] {
 
 # The path is an immutable snapshot, disjoint from the output owner.
 # The call returns a departure code. Only normal completion writes the
-# selected offset to the result slot, including zero on absence.
+# selected offset or presence bit, including zero on absence.
 export func input_operation(out:StringBuilder in O) -> void ∀[owner O] {
     reserve(out)
     words(out)
@@ -87,7 +87,7 @@ export func input_operation(out:StringBuilder in O) -> void ∀[owner O] {
     out.append("declare i32 @cod_input_read(ptr, ptr, i64, i64)\n")
     out.append("declare i32 @cod_input_finish(ptr)\n")
     out.append("declare void @cod_dispose_InputFile(ptr)\n")
-    out.append("define internal i32 @read_bytes(ptr %owner, i64 %limit, ptr %text, i64 %n, ptr %result) {\n")
+    out.append("define internal i32 @file_input(i1 %contents, ptr %owner, i64 %limit, ptr %text, i64 %n, ptr %result) {\n")
     out.append("  %slot = alloca ptr\n  %flag = alloca i8\n  %length = alloca i64\n")
     out.append("  %fits = icmp ule i64 %n, 9223372036854775799\n")
     out.append("  br i1 %fits, label %allocate, label %fail\n")
@@ -104,20 +104,34 @@ export func input_operation(out:StringBuilder in O) -> void ∀[owner O] {
     out.append("test:\n  %answer = load i8, ptr %flag\n  %present = icmp eq i8 %answer, 1\n")
     out.append("  br i1 %present, label %measure, label %dispose\n")
     out.append("measure:\n  %s = call i32 @cod_input_size(ptr %file, ptr %length)\n")
-    out.append("  %sized = icmp eq i32 %s, 0\n  br i1 %sized, label %buffer, label %dispose\n")
+    out.append("  %sized = icmp eq i32 %s, 0\n  br i1 %sized, label %select_input, label %dispose\n")
+    out.append("select_input:\n  br i1 %contents, label %buffer, label %finish\n")
     out.append("buffer:\n  %size = load i64, ptr %length\n")
     out.append("  %offset = call i64 @array(ptr %owner, i64 %limit, i64 %size, i64 0)\n")
     out.append("  %allocated = icmp ne i64 %offset, 0\n  br i1 %allocated, label %read, label %dispose\n")
     out.append("read:\n  %first = add i64 %offset, 8\n")
     out.append("  %r = call i32 @cod_input_read(ptr %file, ptr %owner, i64 %first, i64 %size)\n")
     out.append("  %complete = icmp eq i32 %r, 0\n  br i1 %complete, label %finish, label %dispose\n")
-    out.append("finish:\n  %f = call i32 @cod_input_finish(ptr %file)\n  br label %dispose\n")
+    out.append("finish:\n  %answer_bits = phi i64 [ 1, %select_input ], [ %offset, %read ]\n")
+    out.append("  %f = call i32 @cod_input_finish(ptr %file)\n  br label %dispose\n")
     out.append("dispose:\n  %status = phi i32 [ %o, %open ], [ 0, %test ], [ %s, %measure ], [ 2, %buffer ], [ %r, %read ], [ %f, %finish ]\n")
-    out.append("  %value = phi i64 [ 0, %open ], [ 0, %test ], [ 0, %measure ], [ 0, %buffer ], [ 0, %read ], [ %offset, %finish ]\n")
+    out.append("  %value = phi i64 [ 0, %open ], [ 0, %test ], [ 0, %measure ], [ 0, %buffer ], [ 0, %read ], [ %answer_bits, %finish ]\n")
     out.append("  call void @cod_dispose_InputFile(ptr %file)\n  br label %release\n")
     out.append("release:\n  %code = phi i32 [ %a, %copy ], [ %status, %dispose ]\n")
     out.append("  %selected = phi i64 [ 0, %copy ], [ %value, %dispose ]\n")
     out.append("  call void @free(ptr %path)\n  %ok = icmp eq i32 %code, 0\n")
     out.append("  br i1 %ok, label %publish, label %done\npublish:\n  store i64 %selected, ptr %result\n")
     out.append("  br label %done\ndone:\n  ret i32 %code\n}\n")
+}
+
+# The protected caller observes only the departure class. A failed
+# probe never publishes a Boolean, including on failure to finish.
+export func presence_operation(out:StringBuilder in O) -> void ∀[owner O] {
+    out.append("define internal %Scalar @file_present(ptr %status, ptr %text, i64 %n) {\n")
+    out.append("  %result = alloca i64\n")
+    out.append("  %code = call i32 @file_input(i1 false, ptr null, i64 0, ptr %text, i64 %n, ptr %result)\n")
+    out.append("  %ok = icmp eq i32 %code, 0\n  br i1 %ok, label %received, label %failure\n")
+    out.append("failure:\n  store i32 %code, ptr %status\n  ret %Scalar zeroinitializer\n")
+    out.append("received:\n  %value = load i64, ptr %result\n")
+    out.append("  %answer = insertvalue %Scalar { i1 true, i64 0 }, i64 %value, 1\n  ret %Scalar %answer\n}\n")
 }
