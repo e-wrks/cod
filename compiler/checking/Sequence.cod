@@ -859,7 +859,7 @@ func match_product(ctx:Context in N, check:Checking in N, env:Environment in N,
     binding:const PresenceBinding in N, terminal:bool) -> bool ∀[owner N] {
     # Each subject read keeps its own binding. Only the active arm
     # supplies a receiver. A later match may read the slot again.
-    case ctx.receiver of { null -> {}; _ -> { return false } }
+    ptr enclosing:const ProductMatch in N = ctx.receiver
     if (!bound_value(env, subject.slot.declaration, expr)) return false
     if (!matches_binding(ctx.source, subject, binding)) return false
     if (!arm(ctx, check, env, names, binding.absent.body, terminal)) return false
@@ -867,13 +867,14 @@ func match_product(ctx:Context in N, check:Checking in N, env:Environment in N,
         null -> { return false }
         ref product:const RootProduct in N -> {
             if (!bind_target(ctx, subject, binding, expr)) return false
-            env.present = make ProductMatch in N { subject = subject; binding = binding; product = product }
-            ctx.receiver = env.present
+            const ref matched = make ProductMatch in N { subject = subject; binding = binding; product = product }
+            ctx.receiver = matched
             ptr previous:const ValueSlot in N = env.slots
             env.slots = ctx.facts.slots
             val accepted <- arm(ctx, check, env, names, binding.arm.body, terminal)
             env.slots = previous
-            ctx.receiver = null
+            ctx.receiver = enclosing
+            env.present = matched
             return accepted
         }
     }
