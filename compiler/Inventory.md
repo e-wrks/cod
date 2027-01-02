@@ -13,6 +13,74 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Return the selected method table
+
+[copy_methods](formation/Methods.cod#L343-L352) takes a nullable
+table in N. Absence returns null in W. Even an empty table in N
+requires a fresh table in W. On success the named table survives
+the calls that add each method. CoD v0.14.0
+[Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Source.md#matching-and-control)
+selects one arm. Its return supplies the result under the
+[declared placement](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#binding-access-and-placement).
+
+At [14a2bb50](https://github.com/e-wrks/cod/commit/14a2bb50845ce578adb178cd96572e73fbdef2c8)
+[Sequence](checking/Sequence.cod#L1173-L1211) recognizes the exact
+use of a nullable formal before consuming that use. Both arms of
+a terminal match must finish. A [named nullable return](checking/Sequence.cod#L1110-L1154)
+uses the same declaration, local creation and owner checks inside
+the arm as outside. The [placed result](Values.cod#L3990-L4062)
+uses the checked match on that input to find both returns. Applying
+the ordinary receipt check to each return keeps the input slot out
+of the result. The producer path and [local pointer check](Values.cod#L3950-L3971)
+retain their earlier limits.
+
+In the [shortened reader](#keep-both-declaring-names) the
+[merge](formation/Methods.cod#L322-L341) stopped explicitly at
+`copy_header`. At each of `-O0` and `-O2`, calling directly and
+through `copy_binding` gave 192 successes, 64 expected assertion
+exits on headers and 1,344 interrupted allocations. Both separate
+and shared owners moved. Traversal after donor retirement preserved
+package, filename, ordinal and name span. Repeated definitions
+appeared once. On interruption the private table kept its completed
+prefix. A second creation after the merge still returned the first
+table and passed 1,504 interrupted allocations.
+
+Exchanging the arms' results, returning null in both arms and
+returning a slot after a nonterminal match each passed 256 calls
+per level and 416, 384 and 608 interruptions respectively. Of these
+three inputs only the nonterminal one saved at #1486. Restoring
+`copy_header`, the complete array copy or the wider continuation
+still withheld output.
+
+A [find](Discovery.cod#L50-L65) contrast keeps the borrowed arm
+separate from a local creation. Match `sources.first` and return
+`item` in the present arm. Returning null in the absent arm or
+after the match must give the same result. Requiring a local
+receipt for every name lost both cases at [3a5675e7](https://github.com/e-wrks/cod/commit/3a5675e763ad7555a2bb3a7e935f072dd52b77c6).
+On a miss the arm still checks the forwarded loan. A failed owner
+check on an actual creation remains final. Both cases and an
+always-null control matched #1486 over 84 calls each per level
+with shared and separate owners. A nonzero offset belonged to
+the original publication.
+
+A final match on a local pointer still checks its own receipt.
+[Applying the formal test to that local](https://github.com/e-wrks/cod/commit/af1b7c7a6d50cce4c198aaf17b72ff6a975e8ebd)
+lost the return of both the slot and its bound target. Clearing
+the pointer in the present arm distinguishes the two. Returning
+`methods` reads zero. Returning `table` reads the saved offset.
+With and without the clear, all four cases passed 256 calls and
+608 interruptions each per level. The four local and three field
+cases reproduced the LLVM and binaries from #1486 byte for byte.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `a3b9080f` and cod `45e1b871` at packaged `-O2`.
+Both launch suites passed. Each read 137 sources including 24 pcl files through EOF,
+2,609,551 and 2,609,533 bytes respectively. Preparation stopped
+with status 1, empty stdout and no successor. The 44 project and
+32 transfer reads matched #1486. Seven observed images matched cfe
+across eleven shortened variants. Each shortened entry passed
+2,247 diagnostic and 96 delivery checks.
+
 ### Read past required sum links
 
 [ArrayShape](formation/Methods.cod#L19-L26) stores the array key
@@ -48,8 +116,9 @@ The two paths passed 11,232 and 11,296 allocation interruptions
 respectively. At #1485 the method and header matches alone saved,
 but reading these later fields and copying the array key withheld
 output. The observations replace the body of `copy_methods`.
-Its final match on a nullable formal remains open, as do matching
-the array element in `octets` and copying either `MethodType`
+The [final match](#return-the-selected-method-table) followed at
+the next step. Still open are matching the array element in
+`octets` and copying either `MethodType`
 value in [copy_array](formation/Methods.cod#L126-L132).
 
 The [verified seed](../translator/README.md#replay-symbolic-bindings)
