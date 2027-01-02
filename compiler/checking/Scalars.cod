@@ -9,7 +9,7 @@ using "./../Entry.cod" { grouped_write, binding_for, identity_operator }
 using "./Runes.cod" { scalar_literal, decode_inputs, append_inputs }
 using "./../Syntax.cod" { Expression, ExpressionKind, CaseItems, CaseArm, Alternatives, Operation, Argument, Statement, StatementKind, PlaceAliasSite, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
 using "./../Formation.cod" { ArraySlot, EffectRead, links_to, EnumSize, CaseCandidate, SumCase, selected_case, selected_pattern, inferred_members, same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
-using "./../formation" { BodySignature, DefinitionKey, ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { WordReference, NullableProduct, RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, NamedResult, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
+using "./../formation" { BodySignature, DefinitionKey, ArrayShape, byte_cells, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { WordReference, NullableProduct, RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, NamedResult, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../ResultSlots.cod" { variant_index, byte_tags }
 using "./Definitions.cod" { declared_product, declared_sum, immediate_sum, declared_body, member_body, selected_file, Active, entered }
@@ -1275,7 +1275,7 @@ func subscript(ctx:Context in N, expr:const Expression in N, vector:const ArrayS
                 ref value:const CheckedValue in N -> {
                     if (!same_scalar(vector.axis, value.target)) return null in N
                     val access_kind <- if (writing) { ElementPlace:ValueAction } else { LoadByte:ValueAction }
-                    if (!writing && !octets(vector)) {
+                    if (!writing && !byte_cells(vector)) {
                         if (!word(vector.element)) return null in N
                         access_kind <- LoadWord:ValueAction
                     }
@@ -1292,7 +1292,7 @@ func indexed(ctx:Context in N, expr:const Expression in N, child:const Expressio
         case fresh_buffer(ctx, child) of {
             null -> {}
             ref buffer:const ArrayAllocation in N -> {
-                if (buffer.site.declaration.kind != (FixedReference:StatementKind) || !octets(buffer.site.shape)) return null in N
+                if (buffer.site.declaration.kind != (FixedReference:StatementKind) || !byte_cells(buffer.site.shape)) return null in N
                 case subscript(ctx, expr, buffer.site.shape, true) of {
                     null -> { return null in N }
                     ref place:CheckedValue in N -> { place.buffer = buffer return place }

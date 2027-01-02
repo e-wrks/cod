@@ -26,6 +26,12 @@ export func octets(shape:const ArrayShape in N) -> bool ∀[const owner N] {
     return case shape.element of { UInt8Type -> true; _ -> false }
 }
 
+# Array formation admits an enum element only with its complete
+# implicit byte table. Its values still have the declared enum type.
+export func byte_cells(shape:const ArrayShape in N) -> bool ∀[const owner N] {
+    return case shape.element of { UInt8Type -> true; EnumType -> true; _ -> false }
+}
+
 # A nominal view result applies the head to owner binders in the
 # selected routine. Positions belong to the view declaration.
 data ViewRole { requires_allocation:bool, const ref binder:const ByteSpan, ptr next:const ViewRole }
