@@ -13,6 +13,63 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Copy a counted label from a stored sum
+
+The [three arms of copy_type](formation/Methods.cod#L217-L234)
+receive a required readonly label. A zero byte can be part of
+the name. Copying through the destination owner at the source
+offset can even find a different, well-formed label.
+CoD v0.14.0 [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Source.md#matching-and-control)
+and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#stored-fields)
+keep the selected target with its owner.
+
+At [b5d64625](https://github.com/e-wrks/cod/commit/b5d646258a4c18d45310a6a628a10e0facadbdd8)
+the [bound slot](checking/Scalars.cod#L546-L565) supplies
+the offset. The [arm](checking/Calls.cod#L639-L654) supplies
+the controller unless the loan has crossed a formal, in which
+case that formal supplies the current grant.
+[Argument checking](checking/Calls.cod#L1135-L1154) requires
+the same array shape and a readonly, nonallocating formal.
+[Preparation](Values.cod#L4622-L4642) keeps the managed
+reference and count. For the new field the [selected arm](checking/Patterns.cod#L179-L198)
+uses the same [placed array check](checking/Initialization.cod#L98-L109)
+as an ordinary product. The source loan and the allocation
+for the returned array have distinct roles.
+
+Each of the three original arms was added separately to the
+[shortened copy](#copy-the-selected-domain). At both `-O0`
+and `-O2`, `SumReference` passed 240 copies and 1,440
+interruptions per level. `ArrayReference` and `ArrayPointer`
+each passed 240 and 2,880 with a branded axis and byte element.
+The checks used shared moving storage or separate owners with
+different data at equal offsets, eight starting alignments,
+three binder spans and five names including empty, interior zero
+and multibyte text. After the donor retired the copy supplied a
+second copy. Failure reserving the label preserved the completed
+key or shape and both binder offsets.
+
+Renaming the receipt, forwarding the label through a second
+helper and introducing a distinct array with the same axis
+and element each repeated the `SumReference` counts. Changing
+only the selected source case or only the constructed case to
+use that other array withheld output. So did requesting the
+copy under the const source owner. All nine new inputs
+withheld output at #1494.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `5d3d0c94` and cod `93df6cdd` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF,
+2,643,042 and 2,643,024 bytes respectively. Preparation still
+stopped with status 1, empty stdout and no successor.
+Both launch suites passed. The 44 project and 32 transfer
+comparisons matched #1494.
+Fifteen observed images matched cfe across twenty shortened
+inputs. Each shortened command passed 4,815 diagnostic and
+96 delivery checks. Cycle and failed-child cases passed 201
+and 410 interruptions per level. Mixing Boolean fields with
+links in `ParameterLoan`, full publication and the wider
+continuation remain open.
+
 ### Read both binder offsets at the argument
 
 [copy_roles](formation/Methods.cod#L149-L160) supplies
@@ -70,8 +127,8 @@ Fifteen observed images matched cfe across twenty shortened
 inputs including the separate nominal control. Each shortened
 command passed 4,494 diagnostic and 96 delivery checks. Cycle
 and failed-child cases passed 201 and 410 interruptions per level.
-The array label in `SumReference`, full publication and wider
-continuation remain open.
+At #1494 the [array label in `SumReference`](#copy-a-counted-label-from-a-stored-sum)
+still stopped the copy.
 
 ### Copy a recursive word reference
 
