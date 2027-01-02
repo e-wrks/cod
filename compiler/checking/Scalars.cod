@@ -922,7 +922,9 @@ func needs_sequence(ctx:const Context in N, inputs:const CallInputs in N) -> boo
         case cursor of {
             null -> { return false }
             ref arg:const CallInput in N -> {
-                if (arg.form == (SelectedFunction:InputForm)) return true
+                # A writable word can be delivered without a product loan.
+                # Its callee still needs its statements and the live slot.
+                if (arg.form == (SelectedFunction:InputForm) || arg.form == (WordPlace:InputForm)) return true
                 # A predicate can place scratch for a product or call
                 # methods on its incoming view under its own formals.
                 case scope(ctx) of {
