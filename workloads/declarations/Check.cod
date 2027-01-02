@@ -11,7 +11,7 @@ using "compiler/SourcePosition.cod" source_lines
 using "compiler/Spelling.cod" { starts_with, text_bytes, named }
 using "compiler/Parser.cod" { Outline, read_outline, new_unit, collect }
 using "compiler/grammar" { with_progress, reported_here, dependency_failed }
-using "compiler/Syntax.cod" { FieldMode, RawMode, SelectionKind, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, ActionContract, ContractSet, FunctionType, EnumCode, DefaultEntry }
+using "compiler/Syntax.cod" { FieldMode, RawMode, SelectionKind, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, ActionContract, ContractSet, FunctionType, Parameter, positional_input, EnumCode, DefaultEntry }
 using "compiler/Discovery.cod" { Sources, SourceRole, note_source }
 using "compiler/Revision.cod" { Document, Revision, SyntaxTree, new_tree, read_module, parsed_cleanly }
 using "compiler/Syntax.cod" { Unit, TypeForm, TypeDeclaration, TypeUse, Quantity, TransferPolicy, TransferFieldKind, TransferField, DefaultGroup, Member, Variant, PositionalField, Binder, BinderKind, ModeChoices, ModeTail, FinalMode, TypeDefault, OwnerSchema, Argument, Expression, ExpressionKind }
@@ -128,12 +128,21 @@ func signature(out:StringBuilder in D, source:const SourceBytes in N, fn:const F
     assert source[fn.inputs.first] == 40 && source[fn.inputs.past - 1:ByteLength] == 41
     case fn.input of {
         null -> {};
-        ref ty:const ByteSpan in N -> {
-            assert fn.inputs.first < ty.first && ty.first <= ty.past && ty.past < fn.inputs.past
-            if (ty.first == ty.past) {
-                assert source[ty.first] == 44
-                out.append("?")
-            } else { append(out, source, ty.first, ty.past) }
+        ref item:const Parameter in N -> {
+            case item.next of { null -> {}; _ -> { assert false } }
+            case item.target of {
+                null -> { assert false }
+                ref arg:const TypeUse in N -> {
+                    val ty <- arg.type_name
+                    assert item.name.first == ty.first && item.name.past == ty.first
+                    assert positional_input(item) == (ty.first != ty.past)
+                    assert fn.inputs.first < ty.first && ty.first <= ty.past && ty.past < fn.inputs.past
+                    if (ty.first == ty.past) {
+                        assert source[ty.first] == 44
+                        out.append("?")
+                    } else { append(out, source, ty.first, ty.past) }
+                }
+            }
         }
     }
     out.append(")")

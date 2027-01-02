@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionContract, ResultContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseItems, CaseArm, TypeAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, Quantity, FunctionType, FunctionOutput, output_head, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement { ExplicitPlacement, TypedPlacement }, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseItems, CaseArm, TypeAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, Quantity, FunctionType, output_head, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement { ExplicitPlacement, TypedPlacement }, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "workloads/syntax/Infix.cod" { call_kind, show, show_argument_name, show_use, show_misplaced, show_arm_prefix, show_arm_suffix, show_receivers, show_types, show_quantity }
 
@@ -23,23 +23,33 @@ func function_signature(out:StringBuilder in D, text:const String in S, fn:const
     out.append("(")
     case fn.input of {
         null -> {};
-        ref ty:const ByteSpan in N -> {
-            assert fn.inputs.first < ty.first && ty.first <= ty.past && ty.past < fn.inputs.past
-            if (ty.first == ty.past) {
-                assert byte_at(text, ty.first) == 44
-                out.append("?")
-            } else { append_written(out, text, ty.first, ty.past) }
+        ref item:const Parameter in N -> {
+            case item.next of { null -> {}; _ -> { assert false } }
+            case item.target of {
+                null -> { assert false }
+                ref arg:const TypeUse in N -> {
+                    val ty <- arg.type_name
+                    assert item.name.first == ty.first && item.name.past == ty.first
+                    assert positional_input(item) == (ty.first != ty.past)
+                    assert fn.inputs.first < ty.first && ty.first <= ty.past && ty.past < fn.inputs.past
+                    if (ty.first == ty.past) {
+                        assert byte_at(text, ty.first) == 44
+                        out.append("?")
+                    } else { append_written(out, text, ty.first, ty.past) }
+                }
+            }
         }
     }
     out.append(")")
     append_written(out, text, fn.arrow.first, fn.arrow.past)
     val head <- output_head(fn)
-    case fn.result of {
-        null -> {};
-        ref detail:const FunctionOutput in N -> {
-            assert detail.target.past == fn.output.past
-            case detail.target.owner_name of { null -> {}; _ -> { assert false } }
-            case detail.mode of {
+    const ref result = fn.result
+    case result.target of {
+        null -> { assert false }
+        ref detail:const TypeUse in N -> {
+            assert detail.past == fn.output.past
+            case detail.owner_name of { null -> {}; _ -> { assert false } }
+            case result.marker of {
                 null -> { assert fn.output.first == head.first };
                 ref mode:const ByteSpan in N -> {
                     assert fn.output.first == mode.first && mode.past <= head.first
@@ -49,7 +59,7 @@ func function_signature(out:StringBuilder in D, text:const String in S, fn:const
                 }
             }
             if (head.first != head.past) {
-                target(out, text, detail.target)
+                target(out, text, detail)
                 return
             }
         }
@@ -69,7 +79,7 @@ func function_signature(out:StringBuilder in D, text:const String in S, fn:const
             ref exits:const ContractSet in N -> { assert head.first == exits.keyword.first }
         }
         out.append("?")
-    } else { append_written(out, text, head.first, head.past) }
+    }
 }
 
 func fields(out:StringBuilder in D, text:const String in S, routine:const Routine in N)

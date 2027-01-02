@@ -688,7 +688,102 @@ proc scoring(damaged:bool) -> void {
     }
 }
 
+# Both predicates name their holders, never the nested Rune argument.
+# An absent argument and one at a missing type site differ even after recovery.
+func predicate(fn:const FunctionType in N, bytes:const SourceBytes in N, gap:bool, empty:bool)
+    -> void ∀[const owner N] {
+    case fn.input of {
+        null -> { assert empty }
+        ref item:const Parameter in N -> {
+            assert !empty && positional_input(item) == !gap
+            case item.next of { null -> {}; _ -> { assert false } }
+            case item.target of {
+                null -> { assert false }
+                ref arg:const TypeUse in N -> {
+                    val site <- arg.type_name
+                    assert item.name.first == site.first && item.name.past == site.first
+                    assert fn.inputs.first < site.first && site.past < fn.inputs.past
+                    if (gap) {
+                        assert site.first == site.past && bytes[site.first] == 44
+                    } else { assert named(bytes, site.first, site.past, "Rune") }
+                }
+            }
+        }
+    }
+    const ref result = fn.result
+    case result.marker of { null -> {}; _ -> { assert false } }
+    case result.target of {
+        null -> { assert false }
+        ref ty:const TypeUse in N -> {
+            assert ty.type_name.first == fn.output.first && ty.past == fn.output.past
+            if (gap) {
+                assert ty.type_name.first == ty.type_name.past
+                case fn.exits of {
+                    null -> { assert false }
+                    ref exits:const ContractSet in N -> { assert exits.keyword.first == ty.type_name.first }
+                }
+            } else { assert named(bytes, fn.output.first, fn.output.past, "bool") }
+        }
+    }
+}
+
+func predicates(unit:const Unit in N, bytes:const SourceBytes in N, damaged:bool) -> void ∀[const owner N] {
+    case unit.first of {
+        null -> { assert false }
+        ref routine:const Routine in N -> {
+            ptr next:const Parameter in N = routine.parameters
+            for (i in 0:UInt64 .. 3:UInt64) {
+                case next of {
+                    null -> { assert false }
+                    ref input:const Parameter in N -> {
+                        assert !positional_input(input)
+                        if (i == 0) { assert named(bytes, input.name.first, input.name.past, "head") }
+                        if (i == 1) { assert named(bytes, input.name.first, input.name.past, "tail") }
+                        case input.target of {
+                            null -> { assert false }
+                            ref ty:const TypeUse in N -> {
+                                case ty.function of {
+                                    null -> { assert false }
+                                    ref fn:const FunctionType in N -> {
+                                        assert input.name.past < fn.inputs.first
+                                        predicate(fn, bytes, damaged && i == 0, i == 2)
+                                    }
+                                }
+                            }
+                        }
+                        next = input.next
+                    }
+                }
+            }
+        }
+    }
+}
+
+proc predicate_sites(damaged:bool) -> void {
+    const ref out = make StringBuilder()
+    out.append("func test(head:func(")
+    if (damaged) { out.append(",)-> throwing X in O") }
+    else { out.append("Rune)->bool") }
+    out.append(", tail:func(# )\n Rune,) -> bool, done:func()->bool) -> bool { return done() }")
+    const ref text = make String(out)
+    const ref bytes = text_bytes(text) where [here -> W]
+    const ref read = read_revision(bytes, 10:RevisionId)
+    case read of {
+        Damaged { const ref part = partial } -> {
+            assert damaged
+            predicates(part.syntax, bytes, true)
+        }
+        Complete { const ref item = tree } -> {
+            assert !damaged
+            predicates(item.syntax, bytes, false)
+        }
+        MisplacedItems {} -> { assert false }
+    }
+}
+
 export proc check_generics() -> void {
+    predicate_sites(false)
+    predicate_sites(true)
     scoring(false)
     scoring(true)
     shipment(false)
