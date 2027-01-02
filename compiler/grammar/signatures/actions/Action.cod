@@ -26,9 +26,17 @@ proc input_tail(view r:Reader[I,P,L], item:Parameter in N, site:ClauseSite, invo
     }
     val named <- site == (ActionFormal:ClauseSite)
     val target <- if (named) { FormalType:TypeSite } else { PossibleContract:TypeSite }
-    item.target = named_type(r, target) where [N -> N]
+    const ref ty = named_type(r, target) where [N -> N]
+    item.target = ty
     if (!named) {
         case item.mode of { null -> {}; _ -> { return } }
+        # family_name keeps the inner operator, after any leading trivia.
+        if (ty.operator_name) {
+            case ty.readonly of {
+                null -> { item.name <- make ByteSpan { first <- ty.type_name.first; past <- ty.type_name.first } }
+                _ -> {}
+            }
+        }
     }
     if (r.at("...")) { item.ellipsis = saved(r.take()) where [N -> N] }
 }
