@@ -1335,7 +1335,7 @@ export func nullable_field(env:const Environment in N, link:const Projection in 
 
 func nullable_owner(ctx:const Context in N, value:const CheckedValue in N, binding:const PresenceBinding in N)
     -> ptr const CallInput in N ∀[const owner N] {
-    case binding.axis of { null -> {}; _ -> { return null in N } }
+    case binding.vector of { null -> {}; _ -> { return null in N } }
     case value.projection of {
         null -> {}
         ref link:const Projection in N -> {

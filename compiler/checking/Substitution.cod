@@ -191,7 +191,7 @@ func instantiate(env:Environment in N, key:const DefinitionKey in N) -> void ∀
                     PresentSite { const ref absent = absent, const ref arm = arm, const ref name = name } -> {
                         env.bindings = make PresenceBinding in N {
                             absent = absent; arm = arm; name <- name; owner_name <- site.role; readonly <- site.readonly
-                            target = key; axis = null; next = env.bindings
+                            target = key; vector = null; next = env.bindings
                         }
                     }
                 }
