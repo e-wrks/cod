@@ -588,6 +588,113 @@ from the first. Refusal at EOF traversed both rejection transfers
 without another normal delivery. This checks the shortened reader.
 Full program preparation remains pending.
 
+### Follow a diagnostic through a visitor
+
+Two diagnostics at one byte offset can describe the same denied name.
+Only one can be the target selected by a given registration. In
+[`report_findings`](../compiler/Project.cod#L99-L110), keep that target
+live until [`reported`](../compiler/Project.cod#L235-L257) compares
+`saved is error`. The project also needs a copy that survives the
+[parse run](../compiler/Project.cod#L81-L97). Comparing the copy
+would lose the match. Keeping the original in the project would
+leave a dangling loan.
+
+#### Which parts of the signatures agree?
+
+At [#1459](https://github.com/e-wrks/cod/tree/ee8d1a6389dcb0607ddc8e87b5fb4b7019bbbab2),
+both [`collect_issue`](../bundled/pcl/DiagnosticBundles.cod#L24-L28)
+and [`visit`'s `here observe`](../bundled/pcl/DiagnosticBundles.cod#L137-L152)
+take `ref issue:const Diagnostic in P`. In the receiving world's
+[method graph](../compiler/formation/Methods.cod), compare these
+two `FormalInput` nodes.
+
+| Signature | Position of `issue` | Required target | Binder in the enclosing declaration | Allocation through this role |
+| --- | --- | --- | --- | --- |
+| Ordinary `collect_issue` | Second, after `draft` | Readonly `Diagnostic` | Its own `owner P` | Yes, for the new entry |
+| `observe` inside `visit` | First and only input of the nested body | Readonly `Diagnostic` | `visit`'s `const owner P` | No |
+
+See CoD v0.13.1 [Root access and owner roles](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Regions.md#root-access-and-owner-roles)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+The outer `MethodHeader` for `visit` takes a `HereType` named
+`observe`. Its `BodySignature` returns void. The supplied head binds
+`error` to the invocation argument. Keep all three labels in their
+own roles.
+
+Share construction of one unlinked formal from the resolved target,
+label, access, allocation requirement and local binder site. Let
+`typed_input` keep ordinary mode and native checks. Let `callback_input`
+keep its current arity and admitted reference or branded word forms.
+The enclosing callable checks results, procedure permissions and
+departures. Reuse the [required producer and nullable recovery
+comparison](#follow-a-producer-through-request-recovery).
+
+Share the copy of one formal between `copy_header` and `copy_parameter`.
+Copy the label and binder and use `copy_type` recursively for the
+target in the receiving world. Append in declaration order. The
+header walks the list today. The nested copy sets `next` to null
+and relies on unary admission. Reject a second input before copying.
+Never drop it or turn an unsupported callback into a niladic one.
+Keep the limit until a second input can be followed through copying,
+matching and delivery. [`form`](../compiler/Formation.cod#L8274)
+needs two loans in different roles. [`deliver`](../compiler/Discovery.cod)
+has a Boolean between its loans. [`group_chain`](../compiler/Grouping.cod#L694-L696)
+has two ordered offsets. Storing another method header on `HereType`
+would duplicate the signature without solving that problem.
+
+#### Which owner and target reach the call?
+
+* [Match the call](../compiler/checking/Calls.cod) before attaching
+  the winning formals. Check the supplied head's arity against the
+  selected body. For a relayed product argument, `relay_matches`
+  and `same_callback` compare the product, permissions and corresponding actual loans.
+  A repeated letter P establishes no correspondence across headers.
+* At `observe(issue)`, [`reference_argument`](../compiler/checking/Installations.cod)
+  checks the matched field's saved slot. `argument_role` checks the
+  local owner and `accepts_match` checks the target key, access and
+  allocation grant. Follow `supplied_owner` back to the supplier.
+  `received_formal` substitutes that local owner role while preserving
+  the selected formal's label, target type and permissions. The
+  [received loan](../compiler/checking/Installations.cod#L416-L444)
+  carries the actual target. Re-lending it to `keep_finding` must
+  pass `accepts_received` without gaining rights from the owner witness.
+* Preserve the live `report_findings` activation and its `session`,
+  `reached`, `client` and `messages` slots. The full callback has
+  its own return and cleanup. Only normal completion resumes the
+  visitor at the advance to `entry.next`. Preparation uses the
+  checked supply and argument for that invocation.
+
+Use the project owner's name S in `report_findings`. Its actual
+owner is N in `analyze`. Read each mapping below in the called
+declaration's own scope.
+
+| Call | Binding and delivery |
+| --- | --- |
+| [`keep_finding`](../compiler/Project.cod#L295-L310) | P holds the session and selected error. S holds the client and receives the linked finding and any declaration note. |
+| [`error.retain_diagnostic() where [S -> N]`](../bundled/pcl/DiagnosticStorage.cod#L97-L109) | The receiver borrows from P. The result binder N receives project S. Copy both detail lists and their bytes in order. Keep the source revision for the unexpected span. |
+| [`render_finding`](../compiler/Project.cod#L329-L339) calling [`render_diagnostic`](../bundled/pcl/Diagnostics.cod#L212-L240) | The renderer's P receives project S for the retained issue. Its separate S also receives project S for source and lines. O receives M for the builder. |
+
+#### What should the joint review observe?
+
+Use [two distinct issues at one offset](../compiler/Inventory.md#identify-the-registered-diagnostic).
+Check bundle order, terminal failure first on a tie, then newer
+registrations before older ones. Only the matching registration gets
+the note. After P retires, inspect the [retained lists](../compiler/Inventory.md#retain-both-diagnostic-lists)
+and [render from the document](../compiler/Project.cod#L436-L450).
+
+Separately set the middle issue's `unexpected_past` beyond the source
+size. When rendering starts, the current finding is already linked.
+Earlier output and the current filename and colon remain in the builder.
+The renderer returns false before writing the position. The callback's
+assertion stops the visit before the next entry. Observe the prefix
+at failure, independently of any command's delivery to stderr.
+
+The [six bounded lookup variants](../compiler/Inventory.md#lend-the-local-source-position-and-past-offset)
+at #1459 keep `report_findings` and `keep_finding` intact. They
+shorten `render_finding` and the lookup. Record the actual renderer
+with its full lookup and complete command delivery separately.
+The [joint design](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#share-semantic-callable-signatures)
+and any reference proofs add no bootstrap prerequisite.
+
 ## What does the call still need?
 
 At `desk.quote(load())`, name resolution identifies the family in the
