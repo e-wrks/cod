@@ -13,6 +13,67 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Link the recorded requests
+
+When a client requests A, B and A, [link_requests](Project.cod#L213-L234)
+needs three distinct uses in order. Both requests for A reach
+the same text. If B requested A during A's read, that earlier
+request still carries Cycle, even with A now available. Use
+[the recorded site and outcome](Discovery.cod#L105-L125) and look
+up only the provider by package and path.
+
+At [21058df7](https://github.com/e-wrks/cod/commit/21058df7b9f6bcbb06d6e62d540edf9d9dc9d443)
+each invocation owns its `use` binding in a full callback.
+The allocation explicitly selects S. The live `last` slot
+belongs to the supplier throughout the traversal. As in
+[collection](#record-request-outcomes-during-collection), there
+is no return to the supplier, loop transfer, installation or
+deferred action to redirect. The single-brace relay still admits
+only calls here. See CoD v0.14.0 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Calls.md#direct-lexical-access)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Regions.md#graph-edges-and-backing-movement).
+
+Continue [checking the matches](checking/Sequence.cod#L1867-L1891)
+in the supplied body. A [field assignment](checking/Sequence.cod#L347-L387)
+can receive an absent product when its field permits absence.
+Check the [target and access](checking/Initialization.cod#L198-L217)
+and follow the selected result role through its argument even
+on a miss. The [tail assignment](checking/Sequence.cod#L1336-L1368)
+uses the same [pointer write](checking/Initialization.cod#L590-L646)
+as an assignment inside an arm.
+
+At each of `-O0` and `-O2`, moving on every allocation, the
+original and a renamed tail preserved A, B, A and B's back edge
+after source retirement. With a damaged B, both requests for B
+kept FailedProvider and the finding rendered again. Each version
+passed 191 and 225 allocation interruptions respectively across
+the two reads. A failed use reservation left exactly the completed
+prefix in the private list and withheld the document links.
+
+Direct calls covered all eight client roles and both orders of
+two providers sharing a path in different packages. Two private
+variants initialized the provider with the client or list head and
+omitted the assertion following lookup. A null target skipped
+the write and kept that initial value. A present origin with no
+matching path cleared it. Each of the three versions passed 512
+calls per level and every reservation failure, 5,120 in the
+original and 6,400 in each variant. Traversal used only project
+storage after retiring the source table.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `45ea3c0c` and cod `8d177cc2` at packaged `-O2`.
+Both read 137 inputs including 24 pcl files through EOF,
+2,591,121 and 2,591,103 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor. Both
+commands here and at #1471 matched eleven projects in 44 runs.
+Across eleven variants six observed images matched cfe. A
+writable provider field for the readonly result and a different
+product both withheld output. Each shortened entry passed 963
+diagnostic and 96 delivery checks. Four versions each passed 48
+root calls per level with 179 interruptions, or 181 with a later
+append. The [shortened revision and empty table](#complete-the-selected-source-row)
+remain. [Conflict reporting](Project.cod#L390-L433) and the
+mixed-width continuation still withheld output.
+
 ### Complete the selected source row
 
 In [record_source](Discovery.cod#L129-L167), `file.entries = visible`
