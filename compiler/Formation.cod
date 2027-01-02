@@ -5596,21 +5596,22 @@ func add_input(contract:SymbolSignature in W, ty:const SourceBytes in W)
     return input
 }
 
-func copy_input(dest:Bindings in W, contract:SymbolSignature in W, input:const SymbolInput in O)
+func copy_input(contract:SymbolSignature in W, input:const SymbolInput in O)
     -> void ∀[owner W, const owner O] {
-    const ref item = add_input(contract, copy(dest, input.type_name, 0:ByteOffset, input.type_name.size))
+    const ref spelling = copy_bytes(input.type_name) where [W -> S]
+    const ref item = add_input(contract, spelling)
     case input.label of {
         null -> {};
-        ref name:const SourceBytes in O -> { item.label = copy(dest, name, 0:ByteOffset, name.size) }
+        ref name:const SourceBytes in O -> { item.label = copy_bytes(name) where [W -> S] }
     }
 }
 
-func copy_signature(dest:Bindings in W, original:const SymbolSignature in O)
+func copy_signature(original:const SymbolSignature in O)
     -> ref SymbolSignature in W ∀[owner W, const owner O] {
     const ref contract = new_signature(original.kind) where [W -> W]
     case original.result of {
         null -> {};
-        ref ty:const SourceBytes in O -> { contract.result = copy(dest, ty, 0:ByteOffset, ty.size) }
+        ref ty:const SourceBytes in O -> { contract.result = copy_bytes(ty) where [W -> S] }
     }
     ptr cursor:const SymbolInput in O = original.first
     val more <- true
@@ -5618,7 +5619,7 @@ func copy_signature(dest:Bindings in W, original:const SymbolSignature in O)
         case cursor of {
             null -> { more <- false };
             ref input:const SymbolInput in O -> {
-                copy_input(dest, contract, input)
+                copy_input(contract, input)
                 cursor = input.next
             }
         }
@@ -5633,7 +5634,7 @@ func copy_role(role:const OwnerRole in O) -> ref OwnerRole in W ∀[owner W, con
 
 # Rebuild the selected payload in the receiving world. A new alternative
 # must also say how to copy its owner-relative fields.
-func copy_contract(dest:Bindings in W, source:const Contract in O)
+func copy_contract(source:const Contract in O)
     -> ref const Contract in W ∀[owner W, const owner O] {
     case source of {
         PlainValue { const ref name = spelling } -> {
@@ -5664,7 +5665,7 @@ func copy_contract(dest:Bindings in W, source:const Contract in O)
             return make LexicalView in W { contract_view = copy_view(ty) where [W -> W] }
         };
         Callable { const ref signature = signature } -> {
-            return make Callable in W { signature = copy_signature(dest, signature) }
+            return make Callable in W { signature = copy_signature(signature) where [W -> W] }
         };
         EmptyExit -> { return make EmptyExit in W {} }
     }
@@ -5674,7 +5675,7 @@ func copy_member(dest:Bindings in W, name:const SourceBytes in W, member:const R
     -> ref Requirement in W ∀[owner W, const owner O] {
     return make Requirement in W {
         name = name; declaration <- member.declaration; published <- member.published; public_family <- member.public_family
-        contract = copy_contract(dest, member.contract) where [W -> W]; next = null
+        contract = copy_contract(member.contract) where [W -> W]; next = null
     }
 }
 
