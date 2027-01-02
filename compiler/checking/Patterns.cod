@@ -125,32 +125,22 @@ func patterns(source:const SourceBytes in N, names:const EntryNames in N, schema
 
 # A checked subject is retained even when its patterns are incomplete.
 # No receipt enters the scope containing the match.
-export func match_subject(ctx:Context in N, check:Checking in N, env:Environment in N,
-    item:const Statement in N) -> bool ∀[owner N] {
-    case item.value of {
-        null -> { return false }
-        ref expr:const Expression in N -> {
-            case checked_operand(ctx, check, env, expr) of {
-                null -> { return false }
-                ref value:const CheckedValue in N -> {
-                    const ref decision = make SumMatch in N { previous = ctx.facts.decisions; statement = item; subject = value; first = null }
-                    ctx.facts.decisions = decision
-                    case value.alternatives of {
-                        null -> { return true }
-                        ref schema:const SumSchema in N -> {
-                            case item.arms of {
-                                null -> { return false }
-                                ref arms:const CaseItems in N -> {
-                                    if (!patterns(ctx.source, env.names, schema, decision, arms)) { decision.first = null }
-                                }
-                            }
-                        }
-                    }
-                    return true
+export func match_subject(ctx:Context in N, names:const EntryNames in N, item:const Statement in N,
+    value:const CheckedValue in N) -> ptr const SumMatch in N ∀[owner N] {
+    const ref decision = make SumMatch in N { previous = ctx.facts.decisions; statement = item; subject = value; first = null }
+    ctx.facts.decisions = decision
+    case value.alternatives of {
+        null -> {}
+        ref schema:const SumSchema in N -> {
+            case item.arms of {
+                null -> { return null in N }
+                ref arms:const CaseItems in N -> {
+                    if (!patterns(ctx.source, names, schema, decision, arms)) { decision.first = null }
                 }
             }
         }
     }
+    return decision
 }
 
 func payload_field(source:const SourceBytes in N, build:const SumBuild in N, arg:const Argument in N)
