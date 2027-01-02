@@ -13,6 +13,52 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Allocate the returned byte array in its selected owner
+
+[copy_payload](../bundled/pcl/DiagnosticStorage.cod#L43-L48) takes
+the count from the input and constructs the result in the owner
+selected at the call. The input can live elsewhere. See CoD v0.13.1 §
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+[Checking the return](checking/Sequence.cod#L1427-L1437) identifies the
+local array. [Preparation](Values.cod#L5289-L5309) requires an array
+reference with the [same key, axis and element](checking/Calls.cod#L1045-L1047)
+and the selected allocator before [returning its offset](Values.cod#L2277-L2289).
+An allocation inside a function returning a message or null cannot
+supply that answer. For a [placed byte array](Values.cod#L4025-L4054),
+[allocation](ValueEmission.cod#L611-L632) and
+[binding](ValueEmission.cod#L1238-L1248) use the [same controller](ValueEmission.cod#L149-L157).
+
+At [7ec17417](https://github.com/e-wrks/cod/tree/7ec17417b829858bcfe737449140a3e7f99b27d8)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `f062c3ba` and cod `3802062a`.
+Each read 137 files including 24 pcl through EOF, respectively
+2,542,950 and 2,542,932 bytes. Both stopped in preparation with
+status 1, empty stdout and no successor. Protected saves passed.
+Both commands before and after matched eleven project cases in 44 runs.
+
+In the [shortened reader](#initialize-nullable-links-from-placed-calls)
+a private copy of the producer allocated a filled array from the
+client path before constructing the finding, or from the source
+in a separate procedure. The latter placed it with the document
+or the source registry. Earlier cfe withheld all three and saved
+the control without the call. Each new command saved ten programs
+and passed 690 executions, plus 720 file checks across both.
+All 47,684 emitted calls matched their signatures.
+
+At packaged `-O0` and `-O2`, 10,534 instrumented runs included
+8,860 forced failures. All 10,640 delivered arrays matched their
+controller, offset, count and fill after moving the backing, including
+208 empty arrays and 3,696 placed with the registry. Refusing the
+array allocation 148 times delivered no offset. The source stayed intact.
+
+Returning a named or directly constructed message containing a
+fresh buffer, or returning null after allocating it, still withheld
+output. So did a following size assertion and both constant and
+source byte writes through the fixed binding. An empty loop and
+a loop reading the source saved. The full copy and the two list
+bodies remain pending.
+
 ### Initialize nullable links from placed calls
 
 [Retaining a diagnostic](../bundled/pcl/DiagnosticStorage.cod#L97-L109)
@@ -315,7 +361,7 @@ path is unchanged.
 
 The [direct loan](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/Values.cod#L4236-L4260) must belong to the
 receiving activation and the exact match on its allocator. The
-[present arm](ValueEmission.cod#L832-L874) supplies the controller
+[present arm](https://github.com/e-wrks/cod/blob/7daadb8695d5bd03e45be03ea2e4695435ee5de7/compiler/ValueEmission.cod#L832-L874) supplies the controller
 and offset. A [forwarded loan](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/Values.cod#L4209-L4235) instead
 reads the immediate formal. The [parameter](Values.cod#L695-L736)
 determines whether to pass the managed pair or read a counted span.
