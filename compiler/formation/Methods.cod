@@ -264,13 +264,15 @@ func copy_formal(slot:const FormalInput in N) -> ref FormalInput in W ∀[const 
     return new_formal(label, target, slot.readonly, slot.requires_allocation, binder)
 }
 
-func copy_parameter(ptr original:const FormalInput in N) -> ptr const FormalInput in W ∀[const owner N, owner W] {
+# Copy the entire signature even when the receiving caller can
+# invoke only a niladic or unary body.
+func copy_parameter(ptr original:const FormalInput in N) -> ptr FormalInput in W ∀[const owner N, owner W] {
     case original of {
         null -> { return null in W }
         ref slot:const FormalInput in N -> {
-            # callback_input rejects a second parameter before publishing the header.
-            case slot.next of { null -> {}; _ -> { assert false } }
-            return copy_formal(slot) where [W -> W]
+            const ref fresh = copy_formal(slot) where [W -> W]
+            fresh.next = copy_parameter(slot.next) where [W -> W]
+            return fresh
         }
     }
 }
@@ -413,14 +415,6 @@ func parameter(here resolve(name:ByteSpan) -> ref const MethodType in W, header:
     case param.callback of {
         null -> { return false }
         ref callback:const HereInput in N -> {
-            ptr formal:const FormalInput in W = null
-            case callback.inputs of {
-                null -> {}
-                ref arg:const Parameter in N -> {
-                    formal = callback_input(resolve, routine, source, arg) where [W -> W]
-                    case formal of { null -> { return false }; _ -> {} }
-                }
-            }
             case callback.failure of { null -> {}; _ -> { return false } }
             const ref result = callback.result
             case result.target of {
@@ -431,7 +425,7 @@ func parameter(here resolve(name:ByteSpan) -> ref const MethodType in W, header:
                         ref mark:const ByteSpan in N -> {
                             # Even view bool can be a loan. Do not form a plain value header.
                             if (!named(source, mark.first, mark.past, "ref")) return false
-                            case formal of { null -> {}; _ -> { return false } }
+                            case callback.inputs of { null -> {}; _ -> { return false } }
                             case target.owner_name of {
                                 null -> { return false }
                                 ref role:const ByteSpan in N -> { return producer_input(header, label, source, target, role) }
@@ -439,35 +433,59 @@ func parameter(here resolve(name:ByteSpan) -> ref const MethodType in W, header:
                         }
                     }
                     const ref output = resolve(target.type_name)
-                    case output of {
-                        VoidType -> {
-                            case formal of {
-                                null -> {}
-                                ref received:const FormalInput in W -> { case received.target of { ProductType -> {}; _ -> { return false } } }
-                            }
-                        }
-                        BoolType -> {
-                            case formal of {
-                                null -> {}
-                                ref received:const FormalInput in W -> { case received.target of { UInt64Brand -> {}; _ -> { return false } } }
-                            }
-                        }
-                        _ -> { return false }
-                    }
-                    input(header, label, make HereType in W { signature = make BodySignature in W { first = formal; result = output } }, false, false, null in W)
-                    return true
+                    case output of { VoidType -> {}; BoolType -> {}; _ -> { return false } }
+                    return callback_parameters(resolve, header, routine, source, callback, label, output)
                 }
             }
         }
     }
 }
 
-# One reference or branded word. A reference binder belongs to
-# the enclosing declaration, even across a copied method header.
+# Publish the input only after the entire list has resolved. A later
+# unsupported slot must withhold the header, even after valid loans.
+func callback_parameters(here resolve(name:ByteSpan) -> ref const MethodType in W, header:MethodHeader in W,
+    routine:const Routine in N, source:const SourceBytes in I, callback:const HereInput in N,
+    label:const SourceBytes in W, output:const MethodType in W) -> bool ∀[owner W, const owner N, const owner I] {
+    ptr first:FormalInput in W = null
+    ptr last:FormalInput in W = null
+    ptr cursor:const Parameter in N = callback.inputs
+    while (true) {
+        case cursor of {
+            null -> {
+                const ref body = make BodySignature in W { first = first; result = output }
+                input(header, label, make HereType in W { signature = body }, false, false, null in W)
+                return true
+            }
+            ref arg:const Parameter in N -> {
+                case callback_input(resolve, routine, source, arg) where [W -> W] of {
+                    null -> { return false }
+                    ref slot:FormalInput in W -> {
+                        case output of {
+                            BoolType -> {
+                                case arg.next of { null -> {}; _ -> { return false } }
+                                case slot.target of { UInt64Brand -> {}; _ -> { return false } }
+                            }
+                            VoidType -> { case slot.target of { ProductType -> {}; BoolType -> {}; _ -> { return false } } }
+                            _ -> { return false }
+                        }
+                        case last of {
+                            null -> { first = slot }
+                            ref tail:FormalInput in W -> { tail.next = slot }
+                        }
+                        last = slot
+                    }
+                }
+                cursor = arg.next
+            }
+        }
+    }
+    return false
+}
+
+# Each reference binder belongs to the enclosing declaration.
 func callback_input(here resolve(name:ByteSpan) -> ref const MethodType in W, routine:const Routine in N,
-    source:const SourceBytes in I, arg:const Parameter in N) -> ptr const FormalInput in W
+    source:const SourceBytes in I, arg:const Parameter in N) -> ptr FormalInput in W
     ∀[owner W, const owner N, const owner I] {
-    case arg.next of { null -> {}; _ -> { return null in W } }
     case arg.demand of { null -> {}; _ -> { return null in W } }
     case arg.place of { null -> {}; _ -> { return null in W } }
     case arg.raw of { null -> {}; _ -> { return null in W } }
@@ -476,6 +494,7 @@ func callback_input(here resolve(name:ByteSpan) -> ref const MethodType in W, ro
     case arg.target of {
         null -> { return null in W }
         ref ty:const TypeUse in N -> {
+            case ty.arguments of { null -> {}; _ -> { return null in W } }
             case ty.brackets of { null -> {}; _ -> { return null in W } }
             case ty.quantity of { null -> {}; _ -> { return null in W } }
             case ty.function of { null -> {}; _ -> { return null in W } }
@@ -485,7 +504,7 @@ func callback_input(here resolve(name:ByteSpan) -> ref const MethodType in W, ro
                 null -> {
                     case ty.readonly of { null -> {}; _ -> { return null in W } }
                     case ty.owner_name of { null -> {}; _ -> { return null in W } }
-                    case target of { UInt64Brand -> {}; _ -> { return null in W } }
+                    case target of { UInt64Brand -> {}; BoolType -> {}; _ -> { return null in W } }
                     const ref label = copy_span(source, arg.name.first, arg.name.past) where [W -> S]
                     return new_formal(label, target, false, false, null in W)
                 }
@@ -501,6 +520,7 @@ func callback_input(here resolve(name:ByteSpan) -> ref const MethodType in W, ro
                             const ref label = copy_span(source, arg.name.first, arg.name.past) where [W -> S]
                             val readonly <- case ty.readonly of { null -> false; _ -> true }
                             val allocates <- role.kind == (Owner:BinderKind)
+                            if (!allocates && role.kind != (ConstOwner:BinderKind)) return null in W
                             return new_formal(label, target, readonly, allocates, copy_role(role.name) where [W -> W])
                         }
                     }

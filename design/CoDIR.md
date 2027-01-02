@@ -527,14 +527,10 @@ both operations. The [reference graph](https://github.com/e-wrks/cod-lang/blob/m
 and the production selection and preparation checks each require
 their own evidence.
 
-In the first comparison of ordinary and synchronous `here` signatures,
-keep the existing arity.
-`copy_header` walks the list, but `copy_type` for `HereType` uses
-`copy_parameter`, which sets `next` to null. Before admitting another
-callback input, copy the complete list and check the second link in the
-receiving world. Keep the supplier activation, live slots and control
-destinations through [group preparation](../compiler/GroupCalls.cod)
-and [installations](../compiler/checking/Installations.cod).
+The [first loan comparison](#follow-a-diagnostic-through-a-visitor)
+kept the existing invocation arity. The [ordered input comparison](#keep-every-input-of-a-synchronous-body)
+extends formation and copying before the checker or executable
+can bind several actuals to one supplied body.
 
 ### Follow a producer through request recovery
 
@@ -624,24 +620,19 @@ own roles.
 formal with `new_formal` from the resolved target, label, access,
 allocation requirement and local binder site. Only `append_formal`
 links slots to a header. `typed_input` keeps ordinary mode and native
-checks. `callback_input` admits one reference or branded word in
-the supported forms. The enclosing callable checks results,
-procedure permissions and departures. See the [required producer
+checks. `callback_input` resolves one slot. The signature determines
+which slots can be combined. Each callable keeps its own result,
+permission and departure checks. See the [required producer
 and nullable recovery comparison](#follow-a-producer-through-request-recovery).
 
 `copy_header` walks in declaration order. It shares `copy_formal`
 with `copy_parameter` to copy the label and binder and use `copy_type`
 recursively for the target in the receiving world. A niladic callback
-has no slot. For a written second input, admission fails before the
-header is available to copy. The unary copy asserts that invariant
-before creating its slot. Silently dropping a second input or using
-null for that failure would change the callable.
-Keep the limit until a second input can be followed through copying,
-matching and delivery. [`form`](../compiler/Formation.cod#L8274)
-needs two loans in different roles. [`deliver`](../compiler/Discovery.cod)
-has a Boolean between its loans. [`group_chain`](../compiler/Grouping.cod#L694-L696)
-has two ordered offsets. Storing another method header on `HereType`
-would duplicate the signature without solving that problem.
+has no slot. At [#1463](https://github.com/e-wrks/cod/blob/37e03f9c027a5b5bdc1b33f2917c4ed23532c270/compiler/formation/Methods.cod#L267-L276)
+a written second input withheld the header and the copy asserted
+that its single input ended the list. The two loans in
+[`form`](https://github.com/e-wrks/cod/blob/37e03f9c027a5b5bdc1b33f2917c4ed23532c270/compiler/Formation.cod#L8288)
+motivate [copying the full list](#keep-every-input-of-a-synchronous-body).
 
 For the [second joint review](https://github.com/e-wrks/cod-lang/blob/0ccbbaed157de4d016c98999d6bbdbdcfa9a100b/design/CoDIR.md#second-joint-review-of-callable-signatures),
 a disposable [f79c84b6](https://github.com/e-wrks/cod/tree/f79c84b6c832d899adff5a76c613cff706da5462)
@@ -651,7 +642,7 @@ a bounded resolver for the product names and void. It recorded
 inspected the headers after releasing the donor. Both 32 to 64
 and 64 to 32 bit transfers kept the order, labels, readonly targets,
 binder sites and different grants above. Adding a second `Diagnostic`
-input to the observed signature left the member without a header.
+input then left the member without a header.
 This exercises formation and copying. Invocation and publication of
 a retained finding require the separate checks below.
 
@@ -717,6 +708,97 @@ rows after the parse owner retires. Formation of those rows in
 the full reader and complete command delivery remain open.
 The [joint design](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#share-semantic-callable-signatures)
 and any reference proofs add no bootstrap prerequisite.
+
+### Keep every input of a synchronous body
+
+[`parse_source`](../compiler/Revision.cod#L217-L226) supplies two
+nested bodies. For a file selection,
+[`form`](../compiler/Formation.cod#L8443) calls `from_file(scope, select)`.
+[`deliver`](../compiler/Discovery.cod#L411-L435) consumes the corresponding
+resolution before it calls `found(entries, answer.parent, origin)` on
+the available path. Even an unresolved selection must consume its
+answer. Only the call to `select_group` is conditional on that selection.
+
+| Body | Input in declaration order | What the signature must retain |
+| --- | --- | --- |
+| `from_file` | `dest`, `request` | Writable loans of `Bindings` in W and `Request` in N. Each role has its own allocation grant. |
+| `found` | `entries`, `parent`, `origin` | Readonly loans of `Bindings` and `FileOrigin` under the same const owner D, with an independent Boolean value between them. |
+
+The two `Bindings` inputs use different roles and access. The two
+D loans share a binder but designate different targets. Matching by
+type or binder alone loses a distinction in each example. Preserve
+the labels of the declared inputs separately from the names at a
+literal head. See CoD v0.14.0 [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Calls.md#argument-binding-and-defaults)
+and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Calls.md#direct-lexical-access).
+
+[Formation](../compiler/formation/Methods.cod) resolves each parameter
+into a fresh unlinked formal. For a void body it accepts the supported
+product references and plain Boolean values in order. A local head and
+tail keep the list private until the last slot succeeds. An unsupported
+tail leaves the method in the family without a usable header. Only
+the empty input list denotes a niladic body. A Boolean result still
+allows at most one branded word. The required loan producer in
+[recovery](#follow-a-producer-through-request-recovery) remains niladic.
+`copy_parameter` uses `copy_formal` recursively for every slot in the
+receiving world. There is no additional method header on `HereType`.
+
+[The arity checks](https://github.com/e-wrks/cod/commit/92fe1b1b9872364cb0f7c42356afc739c6aecd46)
+precede wider formation. [Call selection](../compiler/checking/Calls.cod)
+checks both the signature and the literal head, or both signatures on
+a relay. A matching first input cannot excuse an extra tail on either
+side. [Received loans and void invocations](../compiler/checking/Installations.cod)
+and [Boolean invocations](../compiler/checking/Scalars.cod) with one
+argument require that it be the last. [Entry](../compiler/Entry.cod#L97-L127)
+and [group preparation](../compiler/GroupCalls.cod#L245-L260) already
+withhold longer lists.
+
+At [a9c5fa8b](https://github.com/e-wrks/cod/commit/a9c5fa8b25ed617d255d48a7e401a0ee282a2bde)
+a disposable seed client read both extracted headers with local type
+declarations and empty bodies. It used `read_module` to publish each
+family, retired the donor and read the imported method through the
+client's free use after the publication tables retired. All four
+combinations of 32- and 64-bit document owners preserved order,
+labels, product keys, binder spans, access and allocation grants.
+Niladic and unary controls kept their arity. Replacing `request` by
+a String or `origin` by a UInt64 left no usable header. These 24
+observations passed at both packaged optimization levels. The calls
+in the client expose name resolution only.
+
+Separate private clients exposed the existing matching operations.
+A relay used corresponding owner inputs and the same first
+`Diagnostic` loan. Adding a Boolean or another loan to either or
+both signatures withheld the match. Removing just the two tail
+checks let those comparisons pass. The literal comparison varied
+zero, one and two inputs independently on each side. Only matching
+niladic and unary pairs passed. These are checks of the matching
+operations with prepared arguments. They do not execute a relay.
+
+At [eeb7f7b1](https://github.com/e-wrks/cod/commit/eeb7f7b1dee796668c4c29772e0b872bc04da3f8)
+the 24 publication checks repeated at both levels after the
+[spelling change](../compiler/Inventory.md#copy-the-selected-spelling-into-each-table).
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built both commands at packaged `-O2`. Each selected 137 sources
+including 24 pcl files, 2,597,829 bytes for `cfe` and 2,597,811 for
+`cod`. Both reached pending program preparation on their own sources
+with status 1, empty stdout and no successor.
+
+For delivery, replace the single `BodyInvocation.argument` and
+`Computation.parameter` together. Keep one ordered correspondence
+from each checked actual through its formal to the literal's local
+slot. Preserve each target while substituting the owner's local
+role. [Nested captures](../compiler/checking/Locals.cod#L164-L184)
+must find the exact enclosing invocation and slot. The inner body
+still needs the outer `dest` and `request`, the live source and the
+diagnostic state. The Boolean comes from the selected answer.
+[Preparation](../compiler/Values.cod) needs those checked bindings.
+
+First check a void group with ordinary fallthrough. The current
+[check for single braces](../compiler/checking/Sequence.cod#L2057-L2124)
+allows a narrow set of simple calls. The actual bodies also require
+a nested callback operand and a conditional. Keep their
+supplier's return and cleanup destinations. These steps, and the two
+branded offsets of [`group_chain`](../compiler/Grouping.cod#L694-L696),
+remain separate from signature copying.
 
 ## What does the call still need?
 
