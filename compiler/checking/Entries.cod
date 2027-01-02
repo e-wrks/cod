@@ -520,7 +520,13 @@ export func member_invocation(here prepare(ref inputs:CallInputs in N, ref recei
     check:Checking in N, names:const EntryNames in N,
     expression:const Expression in N, use:MemberUse) -> bool ∀[owner N] {
     if (expression.kind != (Call:ExpressionKind)) return stop(check, expression)
-    case expression.clause of { null -> {}; _ -> { return stop(check, expression) } }
+    case expression.clause of {
+        null -> {}
+        _ -> {
+            if (use != (BindMember:MemberUse)) return stop(check, expression)
+            case expression.literal of { null -> {}; _ -> { return stop(check, expression) } }
+        }
+    }
     case expression.literal of {
         null -> {}
         ref literal:const CallbackLiteral in N -> {
@@ -573,7 +579,11 @@ func receiver_call(here prepare(ref inputs:CallInputs in N, ref receiver:const E
             if (use != (ReadAccessor:MemberUse)) {
                 case call.method of {
                     null -> { return false }
-                    ref method:const MemberMethod in N -> { call.activation = member_application(call, method) }
+                    ref method:const MemberMethod in N -> {
+                        const ref selected = member_application(call, method)
+                        if (use == (BindMember:MemberUse) && !bind_result_owner(check, selected)) return stop(check, expression)
+                        call.activation = selected
+                    }
                 }
             }
             case check.result.last_member of {
