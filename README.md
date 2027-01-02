@@ -8,6 +8,7 @@ None.
 
 ### Dev
 
+- **In progress** `seed-translator` — [Replay the required symbols](design/HaskellSeed.md#replay-the-required-symbols). Check value-returning `behave` and `perform` across a live callback that updates a private counter.
 - **In progress** `ffe` — The [shared block walk](design/Parsing.md#keep-damage-on-its-grammatical-owner) formats both calls around an unfinished binding in a callback, catch, case arm or branch. An unverified join still withholds the whole result. Next replace the temporary block lookup with direct containment and retire the [remaining guards](design/Parsing.md#derive-protection-from-committed-syntax) as the grammar retains their evidence.
 - **In progress** `pcl` — [Request recovery](compiler/Inventory.md#follow-both-recovery-callbacks) preserves the original offset, both supplied callbacks and the nullable outcome. Next compare [ordinary method signatures](design/CoDIR.md#share-semantic-callable-signatures) at their production callers.
 - **First priority** `prod-compiler` — [Independent self-hosting](design/Bootstrap.md#what-each-build-establishes). Have the seed-built compiler build its successor and run that successor on a separate program.

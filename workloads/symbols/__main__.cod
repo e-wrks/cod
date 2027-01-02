@@ -1,0 +1,31 @@
+using "./Tariff.cod" { var @rate, proc @quote }
+using "cod/operators" { (+), (==) }
+using "os" exit
+
+data Statistics { n:UInt64 }
+val @stats:Statistics
+val @debug:bool
+
+proc check() -> void {
+    effect @rate <- 10:UInt64
+    effect @debug <- false
+    effect @stats <- make Statistics { n <- 0:UInt64 }
+    effect proc @quote
+    effect @rate <- 20:UInt64
+    effect @debug <- true
+    val saved <- perform @quote(() => {{
+        assert @debug
+        @stats.n <- @stats.n + 1:UInt64
+    }})
+    assert saved == 10:UInt64
+    assert @rate == 20:UInt64
+    assert @stats.n == 1:UInt64
+    val current <- behave @quote(() => {{
+        assert @debug
+        @stats.n <- @stats.n + 1:UInt64
+    }})
+    assert current == 20:UInt64
+    assert @stats.n == 2:UInt64
+}
+check()
+exit(86)

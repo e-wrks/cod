@@ -465,6 +465,92 @@ write skipping flush in [StandardError](../bundled/os/file/StandardError.cod).
 Translate provider failures at the C boundary. Document any difference in
 exception aggregation that affects a trusted input.
 
+## Replay the required symbols
+
+[The rate reader](../workloads/symbols/rate/__main__.cod) installs
+`@read` while `@rate` holds 10 and replaces the rate with 20. The
+two `behave` calls must return 20 on either side of `perform`, which
+must return 10. All three use the same installed procedure.
+
+[The provider](../workloads/symbols/Tariff.cod) adds a synchronous
+input. Only `@rate` is outstanding in its `@quote` family. The
+[client](../workloads/symbols/__main__.cod) installs the family with
+debug disabled, enables it and supplies a new body at each call.
+The body sees true during replay. Its first increment survives
+restoration. The second call uses the current rate and increments
+the same counter to two. Replaying all active bindings would hide
+the new flag. Saving and restoring all caller bindings around the
+correct replay would still undo the increment.
+
+### Choose the snapshot in the calling interpretation
+
+1. Resolve a symbolic variable or procedure to its defining identity
+   before assigning a slot. Keep the symbol and its named family
+   distinct through [publication and renaming](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Modules.md#publishing-a-symbol-and-its-family).
+   One identity gets one slot across aliases. A selected family
+   belongs to an established interpretation. Its methods supply
+   the invocation choices and requirements.
+2. At each use, subtract the identities definitely supplied there.
+   Account for the evaluation of installation operands before
+   publishing the new binding. Include reads, field writes, explicit
+   demands and transitive calls. Intersect definite supplies on paths
+   continuing past a join. Union the outstanding requirements of all
+   visible methods in that family, even an overload that will not
+   run. Propagate through recursive calls to a fixed point. Preserve
+   the family at each use until this step is complete. A selected
+   object link alone can miss another method's requirement.
+3. Capture the resolved set once at the reached installation. A
+   later supplied body belongs to its supplier. Its private
+   requirements cannot enlarge the installed provider's snapshot.
+   Resolve unsupported uses before publishing a generated tree.
+
+This pass over established calls lets selection stay independent of
+the binding values at runtime. See CoD v0.13.1 [Incoming bindings](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#incoming-bindings-and-checked-departures)
+and the [family rule](https://github.com/e-wrks/cod-lang/blob/v0.13.1/design/SymbolicDynamicScope.md#family-wide-effect-requirements-before-20).
+
+### Save and restore the same ranges
+
+Generate one fixed, aligned native TLS layout for the target. Use
+the target C alignment, field offsets, tail padding and array stride
+throughout. Include presence in the slot layout. The base must
+satisfy the strongest alignment. Copy only the required slots with
+`memcpy`, including their presence. Adjacent slots outside the set
+must remain live. Keep each snapshot independent of subsequent
+writes, including writes in an earlier invocation of that handler.
+See the [fixed slot decision](https://github.com/e-wrks/cod-seed/blob/5221c5a44b86305b1c676ec6ea263979111618c0/design/CallEntry.md#thread-local-slots-and-variable-length-state).
+
+Keep [bits fields](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#writing-a-field-of-an-installed-bits-value)
+inline. Copying a pointer to a mutable record would replay later
+writes. A view borrows its live slots. A reference retains its
+actual owner and locator across backing movement. Copying the
+binding neither rolls back nor extends the target's life. Keep
+resources, controllers and nontrivial handler storage outside the
+copied bytes. Retain the hidden installation through restoration.
+
+For both [invocation forms](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#procedure-call-forms),
+obtain the installed handler first. Prepare arguments once in
+written order under the caller's bindings. `behave` uses those
+bindings throughout. For `perform`, save the caller's corresponding
+slots and install the snapshot only after preparation succeeds.
+Keep the supplier's live activation and control destinations.
+Save the result before cleanup. Restore exactly the saved ranges
+after callee cleanup on every exit, including transfers through
+nested replay. See [captured values](https://github.com/e-wrks/cod-lang/blob/v0.13.1/design/SymbolicDynamicScope.md#captured-values-and-call-behavior)
+and [selected worlds](https://github.com/e-wrks/cod-lang/blob/v0.13.1/design/AheadOfTimeExecutionPreparation.md#selected-worlds-and-required-dynamic-context).
+
+### Verification boundary
+
+At [#1460](https://github.com/e-wrks/cod/tree/2fe955688f3fce8e0e5fc829387d5c1fbf15d479)
+the [seed translator](../translator/src/CoD/Cpp.hs) emits a native
+thread-local context. The handle, view and synchronous exit paths
+have scoped restoration. Installed records use a pointer to a
+location. Seed `bde5ba90` stops at `@rate` in both new inputs.
+The production reader built at `500d166f` reaches pending program
+preparation on each. Neither result demonstrates native delivery.
+Check [both callers](../workloads/README.md#check-symbolic-replay)
+with the changed seed and repeat the production builds. This work
+adds no prerequisite to [independent self-hosting](Bootstrap.md#what-each-build-establishes).
+
 ## Region storage and access
 
 Keep ordinary C++ values for stable lexical storage, control flow,

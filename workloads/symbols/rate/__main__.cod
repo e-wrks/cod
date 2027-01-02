@@ -1,0 +1,22 @@
+"""Read the current rate on both sides of a replay."""
+default {}
+
+using "cod/operators" (==)
+using "os" exit
+
+val @rate:UInt64
+proc @read() -> UInt64 { return @rate }
+
+proc check() -> void {
+    effect @rate <- 10:UInt64
+    effect proc @read
+    effect @rate <- 20:UInt64
+    val first <- behave @read()
+    val saved <- perform @read()
+    val last <- behave @read()
+    assert first == 20:UInt64
+    assert saved == 10:UInt64
+    assert last == 20:UInt64
+}
+check()
+exit(86)
