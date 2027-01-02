@@ -3,8 +3,8 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" SourceBytes
-using "./../Formation.cod" { FreeUse, MethodBody, Package, EntryNames, RecordLocal, RootProduct, SumSchema, same_key }
-using "./../formation" { FreeMethod, MemberMethod, BodyOrdinal, DefinitionKey }
+using "./../Formation.cod" { FreeUse, MethodBody, Package, EntryNames, RecordLocal, RootProduct, ProductField, SumCase, SumSchema, same_key }
+using "./../formation" { FreeMethod, MemberMethod, BodyOrdinal, MethodType { UInt64Brand, RuneType }, DefinitionKey }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./Calls.cod" { Actions, Application }
@@ -124,6 +124,42 @@ export func declared_sum(entry:const ReachedText in N, key:const DefinitionKey i
         }
     }
     return null in N
+}
+
+# An immediate sum carries scalar parts. Keep this check over the
+# whole declaration even when the caller mentions only an empty arm.
+export func immediate_sum(entry:const ReachedText in N, key:const DefinitionKey in N)
+    -> ptr const SumSchema in N ∀[const owner N] {
+    case declared_sum(entry, key) of {
+        null -> { return null in N }
+        ref schema:const SumSchema in N -> {
+            ptr cursor:const SumCase in N = schema.first
+            while (true) {
+                case cursor of {
+                    null -> { return schema }
+                    ref arm:const SumCase in N -> {
+                        if (!immediate_fields(arm.first)) return null in N
+                        cursor = arm.next
+                    }
+                }
+            }
+        }
+    }
+    return null in N
+}
+
+func immediate_fields(ptr first:const ProductField in N) -> bool ∀[const owner N] {
+    ptr cursor:const ProductField in N = first
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref field:const ProductField in N -> {
+                case field.target of { RuneType -> {}; UInt64Brand -> {}; _ -> { return false } }
+                cursor = field.next
+            }
+        }
+    }
+    return false
 }
 
 export func selected_product(entry:const ReachedText in N, names:const EntryNames in N, value:const Expression in N)

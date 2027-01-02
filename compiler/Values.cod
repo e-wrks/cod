@@ -1028,6 +1028,26 @@ func answers(graph:Functions in G, entry:const ReachedText in N, source:const So
     }
 }
 
+# An enum code or nullable offset is already the comparison word.
+# A required sum link leads to the tag byte in that same owner.
+func discriminant(graph:Functions in G, facts:const Computation in N, child:const Expression in N, base:Term in G)
+    -> ptr Term in G ∀[owner G, const owner N] {
+    case fact(facts, child) of {
+        null -> { return null in G }
+        ref subject:const CheckedValue in N -> {
+            case subject.target of { SumType -> {}; _ -> { return base } }
+        }
+    }
+    if (base.operation_kind != (ReadField:ValueAction)) return null in G
+    const ref tag = operation(graph, ReadField:ValueAction)
+    tag.binder <- base.binder
+    tag.first = base
+    tag.field = make FieldLocation in G {
+        at <- 0:ByteOffset; width <- 1:ByteLength; alignment <- 1:ByteLength; extent <- 1:ByteLength
+    }
+    return tag
+}
+
 # Only the first comparison evaluates the subject. Later comparisons
 # use the same word along the unselected path of the preceding choice.
 func scalar_choices(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
@@ -1269,7 +1289,12 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                         ref base:Term in G -> {
                             case value.choices of {
                                 null -> {}
-                                ref arm:const ScalarArm in N -> { return scalar_choices(graph, entry, source, facts, edge, base, arm) }
+                                ref arm:const ScalarArm in N -> {
+                                    case discriminant(graph, facts, child, base) of {
+                                        null -> { return null in G }
+                                        ref word:Term in G -> { return scalar_choices(graph, entry, source, facts, edge, word, arm) }
+                                    }
+                                }
                             }
                             if (value.operation_kind == (Choice:ValueAction) || value.operation_kind == (ChooseBits:ValueAction)) {
                                 case expr.alternatives of {
