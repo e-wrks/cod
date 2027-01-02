@@ -22,7 +22,7 @@ using "./checking/Definitions.cod" { selected_file, declared_product, definition
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
 using "./checking/Locals.cod" { loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_slot, borrowed_word, reference_origin }
-using "./checking/Calls.cod" { local_record, InstalledValue, Acquisition, result_source, Substitution, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, ArrayMatch, departure, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { same_array, local_record, InstalledValue, Acquisition, result_source, Substitution, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, ArrayMatch, departure, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -2193,7 +2193,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                         # Only the original binding of a fresh buffer is
                         # represented. An array rebind is still unsupported.
                         if (item.kind == (ReferenceBinding:StatementKind) && build.operation_kind != (NewBytes:ValueAction)) return false
-                        if (build.operation_kind == (NewBytes:ValueAction) &&
+                        if (build.operation_kind == (NewBytes:ValueAction) && !build.forward_destination &&
                             result != (VoidResult:ResultForm) && result != (ScalarResult:ResultForm)) return false
                         if (build.operation_kind == (NewWords:ValueAction) && result != (PlacedResult:ResultForm)) return false
                         step.kind <- FixedReference:StatementKind
@@ -4032,11 +4032,19 @@ func construction(graph:Functions in G, entry:const ReachedText in N, source:con
                     UInt64Brand -> {}
                     UInt64Type -> {}
                     UInt8Type -> {
-                        case formal(actions.facts, buffer.allocator) of {
-                            null -> { return null in G }
-                            ref slot:const ValueSlot in N -> {
-                                result.operation_kind <- NewBytes:ValueAction
-                                result.binder <- slot.binder.first
+                        result.operation_kind <- NewBytes:ValueAction
+                        if (fn.result == (PlacedResult:ResultForm)) {
+                            case actions.facts.destination of {
+                                null -> { return null in G }
+                                ref dest:const ResultOwner in N -> {
+                                    if (dest.allocator is not buffer.allocator) return null in G
+                                    result.forward_destination <- true
+                                }
+                            }
+                        } else {
+                            case formal(actions.facts, buffer.allocator) of {
+                                null -> { return null in G }
+                                ref slot:const ValueSlot in N -> { result.binder <- slot.binder.first }
                             }
                         }
                     }
@@ -5282,6 +5290,19 @@ func checked_body(graph:Functions in G, entry:const ReachedText in N, call:const
                         }
                         ref dest:const ResultOwner in N -> {
                             if (result != (PlacedResult:ResultForm) || buffer.allocator is not dest.allocator) return null in G
+                            # Returning the array and returning a record that
+                            # contains the array deliver different offsets.
+                            case selected_result(call) of {
+                                null -> { return null in G }
+                                ref target:const MethodType in N -> {
+                                    case target of {
+                                        ArrayReference { const ref shape = shape } -> {
+                                            if (!same_array(shape, buffer.site.shape)) return null in G
+                                        }
+                                        _ -> { return null in G }
+                                    }
+                                }
+                            }
                             case actions.returned of { null -> { return null in G }; _ -> {} }
                         }
                     }
