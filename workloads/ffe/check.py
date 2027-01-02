@@ -238,6 +238,13 @@ def generics(command, path):
           "proc f(action r:[action[-> view E] in G -> view T] in S) -> void ∀[E, T, owner S, owner G] {}")
     check("proc f(action r:[->action[->view E] in G] in S)->void forall[E,owner S,owner G]{}",
           "proc f(action r:[-> action[-> view E] in G] in S) -> void ∀[E, owner S, owner G] {}")
+    # The invocation binds N inside its brackets. The factory binds G outside.
+    check("proc wrap()->action[->action[->view E] in N forall[owner N]] in G forall[owner G]{return op}",
+          "proc wrap() -> action[-> action[-> view E] in N ∀[owner N]] in G ∀[owner G] { return op }")
+    check("func wrap()->action[->view # ] in G\n E] with Parsing in G forall[owner G]{return op}",
+          "func wrap() -> action[-> view # ] in G\n    E] with Parsing in G ∀[owner G] { return op }")
+    check("proc wrap() -> action[->E] in G{return job}",
+          "proc wrap() -> action[-> E] in G { return job }")
     check("cap C { export here @quit() -> ⊥ }", "cap C { export here @quit() -> ⊥ }")
     body = b'expected label "bodyless declaration or generic routine"'
     for source, finding in [
@@ -247,6 +254,9 @@ def generics(command, path):
         ("const func Box.pick() -> view E", b'expected "{"'),
         ("proc f(here p() -> view ) -> bool { return p() }", b'expected label "callback result"'),
         ("data Store[E, owner G] { action read:[-> view ] with Parsing in G }", b'expected label "identifier"'),
+        ("func wrap() -> action[-> view ] with Parsing in G ∀[owner G] {return op}",
+         b'expected label "identifier"'),
+        ("proc wrap() -> action[-> E] in G", b'expected "{"'),
         ("cap C { export here @quit() -> view E }", 'expected "⊥"'.encode()),
         ("cap C { export proc @quit(here p() -> view E) }", b'plain named cap procedure inputs'),
         ("const func Box.pick() -> view ;", b'expected label "identifier"'),

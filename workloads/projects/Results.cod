@@ -10,7 +10,7 @@ using "string/Builder.cod" StringBuilder
 using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
-    ActionInput, ActionContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
+    ActionInput, ActionContract, ResultContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
     positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseItems, CaseArm, TypeAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, Quantity, FunctionType, FunctionOutput, output_head, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "workloads/syntax/Infix.cod" { call_kind, show, show_argument_name, show_use, show_misplaced, show_arm_prefix, show_arm_suffix, show_receivers, show_types, show_quantity }
@@ -258,10 +258,37 @@ func contract_set(out:StringBuilder in D, text:const String in S, exits:const Co
     return exits.first.past
 }
 
+func show_result(out:StringBuilder in D, text:const String in S, result:const ResultContract in N,
+    after:ByteOffset, limit:ByteOffset) -> void ∀[owner D, const owner S, const owner N] {
+    val name <- result.name
+    assert after <= name.first && name.past <= limit
+    case result.mode of {
+        null -> {}
+        ref mark:const ByteSpan in N -> {
+            assert after <= mark.first && mark.past <= name.first
+            case result.invocation of { null -> {}; _ -> { assert false } }
+            append_written(out, text, mark.first, mark.past)
+            out.append(" ")
+        }
+    }
+    if (name.first == name.past) {
+        assert name.first == limit
+        case result.invocation of { null -> {}; _ -> { assert false } }
+        out.append("?")
+    } else { append_written(out, text, name.first, name.past) }
+    case result.invocation of {
+        null -> {}
+        ref inner:const ActionContract in N -> {
+            assert name.past <= inner.signature.first && inner.owner_name.past <= limit
+            if (inner.owner_name.first == inner.owner_name.past) { assert inner.owner_name.first == limit }
+            action_type(out, text, inner)
+        }
+    }
+}
+
 func action_type(out:StringBuilder in D, text:const String in S, contract:const ActionContract in N)
     -> void ∀[owner D, const owner S, const owner N] {
     assert contract.signature.first < contract.arrow.first
-    assert contract.arrow.past <= contract.output.first && contract.output.past < contract.signature.past
     assert contract.signature.past < contract.owner_name.first
     out.append("[")
     ptr cursor:const ActionInput in N = contract.inputs
@@ -323,28 +350,15 @@ func action_type(out:StringBuilder in D, text:const String in S, contract:const 
     }
     assert end <= contract.arrow.first
     append_written(out, text, contract.arrow.first, contract.arrow.past)
-    case contract.view_mode of {
-        null -> {}
-        ref mark:const ByteSpan in N -> {
-            assert contract.arrow.past <= mark.first && mark.past <= contract.output.first
-            case contract.nested of { null -> {}; _ -> { assert false } }
-            append_written(out, text, mark.first, mark.past)
+    val close <- contract.signature.past - 1:ByteLength
+    assert byte_at(text, close) == 93
+    case contract.clause of {
+        null -> { show_result(out, text, contract.result, contract.arrow.past, close) }
+        ref clause:const ByteSpan in N -> {
+            assert clause.past <= close
+            show_result(out, text, contract.result, contract.arrow.past, clause.first)
             out.append(" ")
-        }
-    }
-    if (contract.output.first == contract.output.past) {
-        assert contract.output.first + 1:ByteLength == contract.signature.past && byte_at(text, contract.output.first) == 93
-        case contract.nested of { null -> {}; _ -> { assert false } }
-        out.append("?")
-    } else { append_written(out, text, contract.output.first, contract.output.past) }
-    case contract.nested of {
-        null -> {};
-        ref inner:const ActionContract in N -> {
-            assert contract.output.past <= inner.signature.first && inner.owner_name.past < contract.signature.past
-            if (inner.owner_name.first == inner.owner_name.past) {
-                assert inner.owner_name.first + 1:ByteLength == contract.signature.past
-            }
-            action_type(out, text, inner)
+            append_written(out, text, clause.first, clause.past)
         }
     }
     out.append("]")
@@ -667,6 +681,13 @@ func written_result(out:StringBuilder in D, text:const String in S, routine:cons
     out.append(" ")
     append_written(out, text, routine.result_marker.first, routine.result_marker.past)
     out.append(" ")
+    case routine.result_contract of {
+        null -> {}
+        ref result:const ResultContract in N -> {
+            show_result(out, text, result, routine.result_marker.past, routine.result.past)
+            return
+        }
+    }
     case routine.result_mode of {
         null -> {};
         ref mode:const ByteSpan in N -> {
@@ -1053,8 +1074,7 @@ func binders(out:StringBuilder in D, text:const String in S, first:const Binder 
 func operation(out:StringBuilder in D, text:const String in S, op:const KnowhowOperation in N)
     -> void ∀[owner D, const owner S, const owner N] {
     assert op.first <= op.name.first && op.name.past <= op.inputs.first
-    assert op.inputs.past <= op.arrow.first && op.arrow.past <= op.result_name.first
-    assert op.result_name.past <= op.clause.first
+    assert op.inputs.past <= op.arrow.first
     case op.default_export of {
         null -> { if (op.published) { out.append("export ") } };
         ref prefix:const ByteSpan in N -> {
@@ -1091,15 +1111,7 @@ func operation(out:StringBuilder in D, text:const String in S, op:const KnowhowO
     out.append(" ")
     append_written(out, text, op.arrow.first, op.arrow.past)
     out.append(" ")
-    append_written(out, text, op.result_name.first, op.result_name.past)
-    case op.action_result of {
-        null -> {};
-        ref result:const ActionContract in N -> {
-            assert op.result_name.past <= result.signature.first && result.owner_name.past <= op.clause.first
-            if (result.owner_name.first == result.owner_name.past) { assert result.owner_name.first == op.clause.first }
-            action_type(out, text, result)
-        }
-    }
+    show_result(out, text, op.result, op.arrow.past, op.clause.first)
     case op.binders of {
         null -> { assert false };
         ref first:const Binder in N -> { binders(out, text, first) }
