@@ -620,26 +620,40 @@ The outer `MethodHeader` for `visit` takes a `HereType` named
 `error` to the invocation argument. Keep all three labels in their
 own roles.
 
-Share construction of one unlinked formal from the resolved target,
-label, access, allocation requirement and local binder site. Let
-`typed_input` keep ordinary mode and native checks. Let `callback_input`
-keep its current arity and admitted reference or branded word forms.
-The enclosing callable checks results, procedure permissions and
-departures. Reuse the [required producer and nullable recovery
-comparison](#follow-a-producer-through-request-recovery).
+[Methods](../compiler/formation/Methods.cod) builds one unlinked
+formal with `new_formal` from the resolved target, label, access,
+allocation requirement and local binder site. Only `append_formal`
+links slots to a header. `typed_input` keeps ordinary mode and native
+checks. `callback_input` admits one reference or branded word in
+the supported forms. The enclosing callable checks results,
+procedure permissions and departures. See the [required producer
+and nullable recovery comparison](#follow-a-producer-through-request-recovery).
 
-Share the copy of one formal between `copy_header` and `copy_parameter`.
-Copy the label and binder and use `copy_type` recursively for the
-target in the receiving world. Append in declaration order. The
-header walks the list today. The nested copy sets `next` to null
-and relies on unary admission. Reject a second input before copying.
-Never drop it or turn an unsupported callback into a niladic one.
+`copy_header` walks in declaration order. It shares `copy_formal`
+with `copy_parameter` to copy the label and binder and use `copy_type`
+recursively for the target in the receiving world. A niladic callback
+has no slot. For a written second input, admission fails before the
+header is available to copy. The unary copy asserts that invariant
+before creating its slot. Silently dropping a second input or using
+null for that failure would change the callable.
 Keep the limit until a second input can be followed through copying,
 matching and delivery. [`form`](../compiler/Formation.cod#L8274)
 needs two loans in different roles. [`deliver`](../compiler/Discovery.cod)
 has a Boolean between its loans. [`group_chain`](../compiler/Grouping.cod#L694-L696)
 has two ordered offsets. Storing another method header on `HereType`
 would duplicate the signature without solving that problem.
+
+For the [second joint review](https://github.com/e-wrks/cod-lang/blob/0ccbbaed157de4d016c98999d6bbdbdcfa9a100b/design/CoDIR.md#second-joint-review-of-callable-signatures),
+a disposable [f79c84b6](https://github.com/e-wrks/cod/tree/f79c84b6c832d899adff5a76c613cff706da5462)
+client read the complete bundled `DiagnosticBundles.cod` and used
+a bounded resolver for the product names and void. It recorded
+`collect_issue` and `visit`, merged both into a fresh world and
+inspected the headers after releasing the donor. Both 32 to 64
+and 64 to 32 bit transfers kept the order, labels, readonly targets,
+binder sites and different grants above. Adding a second `Diagnostic`
+input to the observed signature left the member without a header.
+This exercises formation and copying. Invocation and publication of
+a retained finding require the separate checks below.
 
 #### Which owner and target reach the call?
 
