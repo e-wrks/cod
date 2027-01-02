@@ -1934,7 +1934,9 @@ export func matched_projection(ctx:const Context in N, use:const LocalUse in N, 
             case product_member(ctx.source, receiver.product, label) of {
                 null -> { return null in N }
                 ref field:const ProductField in N -> {
-                    return projection(receiver.product, field, receiver.subject.owner_input,
+                    # The arm supplies the saved offset. Follow a call's
+                    # result role back to the owner in this activation.
+                    return projection(receiver.product, field, local_owner(receiver.subject),
                         receiver.binding.readonly, null in N, receiver, null in N, null in N)
                 }
             }
