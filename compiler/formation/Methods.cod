@@ -7,7 +7,7 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./Paths.cod" { Package, DefinitionKey }
 using "./../Spelling.cod" { named, starts_with, same, same_word, text_bytes, copy_bytes, copy_span }
-using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Routine, FunctionType, Parameter, HereInput, HereReference, NativeHead, Binder, BinderKind, TypeUse, ResultMarker, ThrowsClause }
+using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Routine, FunctionType, ResultContract, Parameter, positional_input, HereInput, HereReference, NativeHead, Binder, BinderKind, TypeUse, ResultMarker, ThrowsClause }
 
 # Required roots stay in declaration order even when initialized in
 # another order. Their names select the targets of the loans.
@@ -482,6 +482,17 @@ func applied_view(routine:const Routine in N, source:const SourceBytes in I, ty:
     }
 }
 
+# The closed predicate has one plain Rune input and a plain bool result.
+# Do not resolve just the head of an application or nested signature.
+func plain_operand(ty:const TypeUse in N) -> bool ∀[const owner N] {
+    if (ty.type_name.first == ty.type_name.past || ty.type_name.past != ty.past || ty.operator_name) return false
+    case ty.readonly of { null -> {}; _ -> { return false } }
+    case ty.function of { null -> {}; _ -> { return false } }
+    case ty.owner_name of { null -> {}; _ -> { return false } }
+    case ty.brackets of { null -> {}; _ -> { return false } }
+    case ty.quantity of { null -> { return true }; _ -> { return false } }
+}
+
 func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, header:MethodHeader in W, routine:const Routine in N,
     source:const SourceBytes in I, ty:const TypeUse in N, label:const SourceBytes in W, ptr mode:const ByteSpan in N)
     -> bool ∀[owner W, const owner N, const owner I] {
@@ -496,14 +507,31 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
             case ty.readonly of { null -> {}; _ -> { return false } }
             case routine.native of { null -> {}; _ -> { return false } }
             case fn.exits of { null -> {}; _ -> { return false } }
-            case fn.result of { null -> {}; _ -> { return false } }
             case fn.input of {
                 null -> { return false }
-                ref name:const ByteSpan in N -> {
-                    case resolve(name) of { RuneType -> {}; _ -> { return false } }
+                ref item:const Parameter in N -> {
+                    if (!positional_input(item)) return false
+                    case item.mode of { null -> {}; _ -> { return false } }
+                    case item.ellipsis of { null -> {}; _ -> { return false } }
+                    case item.next of { null -> {}; _ -> { return false } }
+                    case item.target of {
+                        null -> { return false }
+                        ref arg:const TypeUse in N -> {
+                            if (!plain_operand(arg)) return false
+                            case resolve(arg.type_name) of { RuneType -> {}; _ -> { return false } }
+                        }
+                    }
                 }
             }
-            case resolve(fn.output) of { BoolType -> {}; _ -> { return false } }
+            const ref result = fn.result
+            case result.marker of { null -> {}; _ -> { return false } }
+            case result.target of {
+                null -> { return false }
+                ref output:const TypeUse in N -> {
+                    if (!plain_operand(output)) return false
+                    case resolve(output.type_name) of { BoolType -> {}; _ -> { return false } }
+                }
+            }
             input(header, label, make RunePredicate in W {}, false, false, null in W)
             return true
         }

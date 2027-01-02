@@ -11,7 +11,7 @@ using "./../../../Syntax.cod" { Parameter, ActionContract, ResultContract, Contr
 using "./../../heads" owner_clause_start
 using "./../../binders" { BinderSite, binder_list }
 using "./../../reader" { Reader, saved }
-using "./../../types" { ClauseSite, contract_set, owner_boundary }
+using "./../../types" { ClauseSite, contract_set, owner_boundary, positional_parameter, typed_result }
 using "./../../targets" { TypeSite, named_type, plain_type_use }
 
 data ActionInputs { ptr first:Parameter, ptr last:Parameter }
@@ -43,12 +43,7 @@ proc input_tail(view r:Reader[I,P,L], item:Parameter in N, site:ClauseSite, invo
 
 proc signature_input(view r:Reader[I,P,L])
     -> ref Parameter in N ∀[owner N, const owner I, owner P, const owner L] {
-    val first <- r.token.first
-    const ref item = make Parameter in N {
-        place = null; raw = null; demand = null; ellipsis = null; mode = null; default_value = null
-        name <- make ByteSpan { first <- first; past <- first }
-        target = null; callback = null; contract = null; next = null
-    }
+    const ref item = positional_parameter(r.token.first) where [N -> N]
     if (r.at(",")) {
         item.target = plain_type_use(r.missing("action input")) where [N -> N]
         return item
@@ -92,10 +87,10 @@ proc result_contract(view r:Reader[I,P,L], site:ClauseSite)
     if (r.at("view")) { mode = saved(r.take()) where [N -> N] }
     if ((site == (NestedOutput:ClauseSite) && r.at("]")) || owner_clause_start(r.source, r.token)) {
         const ref gap = plain_type_use(r.missing("identifier")) where [N -> N]
-        return make ResultContract in N { marker = mode; target = gap; invocation = null }
+        return typed_result(mode, gap)
     }
     const ref ty = named_type(r, DirectResult:TypeSite) where [N -> N]
-    return make ResultContract in N { marker = mode; target = ty; invocation = null }
+    return typed_result(mode, ty)
 }
 
 proc action_contract(view r:Reader[I,P,L], site:ClauseSite)

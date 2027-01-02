@@ -8,7 +8,7 @@ using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, copy_bytes, copy_span, matches, same, named, indexed_family, same_word }
 using "./formation" { Package, DefinitionKey, ArrayShape, octets, copy_array, RegionField, copy_type, copy_identity, copy_field, FreeMethod, MethodHeader, MethodType { ParameterLoan, RuneType, SumType, UInt32Type, UInt8Type, UInt64Type, UInt64Brand, EnumType, Int32Type, BoolType, VoidType, BottomType, HandleType, ArrayType, StringType, CStringType, RegionType, ViewHead, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, merge_methods, record_method, ReceiverMethods, copy_members, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
-using "./Syntax.cod" { Operation, output_head, InstallationInputs, MethodGroup, Statement, CaseArm, Block, CatchClause, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
+using "./Syntax.cod" { Operation, output_head, positional_input, InstallationInputs, MethodGroup, Statement, CaseArm, Block, CatchClause, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
 export enum SourceRole:UInt8 { ProjectFile, BundledFile, LanguageCatalog, OperatorCatalog, RenderingLibrary, CollectionLibrary, StringLibrary, HostCatalog }
@@ -3545,7 +3545,7 @@ func complete_function(fn:const FunctionType in N) -> bool ∀[const owner N] {
     if (result.first == result.past) return false
     case fn.input of {
         null -> { return true };
-        ref ty:const ByteSpan in N -> { return ty.first < ty.past }
+        ref item:const Parameter in N -> { return positional_input(item) }
     }
 }
 
@@ -3571,7 +3571,14 @@ func function_contract(scope:Bindings in W, fn:const FunctionType in N, source:c
     const ref value = make FunctionValue in W { input = null; output = output; receiver = null }
     case fn.input of {
         null -> {};
-        ref ty:const ByteSpan in N -> { value.input = copy(scope, source, ty.first, ty.past) }
+        ref item:const Parameter in N -> {
+            case item.target of {
+                null -> { assert false }
+                ref ty:const TypeUse in N -> {
+                    value.input = copy(scope, source, ty.type_name.first, ty.past)
+                }
+            }
+        }
     }
     return value
 }

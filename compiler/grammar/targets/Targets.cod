@@ -10,19 +10,12 @@ using "./../../Syntax.cod" { TypeUse, ContractSet, FunctionType }
 using "./../../Grouping.cod" Arguments
 using "./../heads" { NameRun, target_follows, reference_target_follows, borrow_target_follows, formal_delimiter, borrow_owner_boundary }
 using "./../reader" { Reader, saved }
-using "./../types" { TypeSite, quantity, ClauseSite, function_type, ArgumentSite, type_arguments }
+using "./../types" { TypeSite, quantity, ClauseSite, function_type, plain_type_use, ArgumentSite, type_arguments }
 
 # A default and a delayed contract both distinguish a bare spelling
 # from an application, a qualified target or a function signature.
 func bare_type(ty:const TypeUse in N) -> bool ∀[const owner N] {
     case ty.readonly of { null -> { return ty.past == ty.type_name.past }; _ -> { return false } }
-}
-
-func plain_type_use(site:ByteSpan) -> ref TypeUse in N ∀[owner N] {
-    return make TypeUse in N {
-        operator_name <- false; symbolic_owner <- false; type_name <- site; past <- site.past
-        brackets = null; arguments = null; readonly = null; owner_name = null; function = null; quantity = null
-    }
 }
 
 # An array axis admits a representation and its exact unit.
