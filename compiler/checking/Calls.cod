@@ -12,7 +12,7 @@ using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
 # names the launch owner. Literal text belongs to the static image.
-export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, RequiredLoanInput, ReturnedLoan, ArrayInput, ArrayStorage, MatchedArray, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, LocalValue, RecordLoan, ArraySize, Computed, ViewReference, LexicalView, RunePlace, WordPlace, SelectedFunction, LinkInput, BitsInput }
+export enum InputForm:UInt8 { LaunchText, ImageText, StatusLiteral, WideLiteral, NestedCall, RootLoan, BuilderLoan, LocalText, PresentLoan, RequiredLoanInput, ReturnedLoan, ArrayInput, ArrayStorage, MatchedArray, HandleLoan, SuppliedBody, BooleanInput, BrandedLiteral, EnumLiteral, LocalValue, RecordLoan, ArraySize, Computed, ViewReference, LexicalView, RunePlace, WordPlace, SelectedFunction, LinkInput, BitsInput, CountedText }
 export data ViewAccess =
     InstalledView { const ref provider:const Actions, const ref read:const EffectRead, const ref installed:const ViewInstallation }
   | FormalView { const ref input:const CallInput, const ref role:const ViewRole }
@@ -60,7 +60,7 @@ export data CallInputs { ptr first:CallInput, ptr last:CallInput }
 # the operations, including conditional evaluation of a right operand.
 export enum ValueAction:UInt8 {
     BuildBits, DecodeRune, BuildSum, Number, Choice, ChooseBits, Truth, Complement, TextLiteral, ReadSlot, PassSlot, PassBuilder, RelayBuilder, BuildSupply, SupplyGroup, RelayView, RelayGroup, ReadCapture, ReadBits, ReadPart, LoadByte, ElementPlace, BytePlace, FixedBytePlace, Grouping, Conversion,
-    Add, AddToSlot, Subtract, Multiply, Divide, Remainder, AtLeast, AtMost, Less, Greater, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, NewRecord, NewWords, NewBytes, CopyText, NullLink, ClearLink, ReadField, PendingCall, ElementCount, Accessor, CaseAnswer, BeginBuilder, SnapshotText, AppendString, AppendRange, SubjectWord, InstalledField, ProbeFile, ReadFile, LoadWord, BuildNamed,
+    Add, AddToSlot, Subtract, Multiply, Divide, Remainder, AtLeast, AtMost, Less, Greater, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, NewRecord, NewWords, NewBytes, CopyText, NullLink, ClearLink, ReadField, PendingCall, ElementCount, Accessor, CaseAnswer, BeginBuilder, SnapshotText, AppendString, AppendRange, SubjectWord, InstalledField, ProbeFile, ReadFile, LoadWord, BuildNamed, SliceText,
 }
 export data FieldMatch {
     const ref subject:const CheckedValue, const ref binding:const PresenceBinding,
@@ -810,7 +810,7 @@ func same_owner(header:const MethodHeader in N, inputs:const CallInputs in N, bi
 # A widened parameter supplies String even when its original input
 # was a CString. Preserve the actual owner independently of this view.
 func cstring(arg:const CallInput in N) -> bool ∀[const owner N] {
-    if (arg.form == (LocalText:InputForm)) return false
+    if (arg.form == (LocalText:InputForm) || arg.form == (CountedText:InputForm)) return false
     case arg.forwarded of {
         null -> { return true }
         ref source:const CallInput in N -> {
@@ -825,7 +825,8 @@ func cstring(arg:const CallInput in N) -> bool ∀[const owner N] {
 }
 
 export func text_input(arg:const CallInput in N) -> bool ∀[const owner N] {
-    return arg.form == (LaunchText:InputForm) || arg.form == (ImageText:InputForm) || arg.form == (LocalText:InputForm)
+    return arg.form == (LaunchText:InputForm) || arg.form == (ImageText:InputForm) ||
+        arg.form == (LocalText:InputForm) || arg.form == (CountedText:InputForm)
 }
 
 func loan_owner(header:const MethodHeader in N, inputs:const CallInputs in N,
