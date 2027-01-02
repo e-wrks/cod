@@ -7917,12 +7917,19 @@ func identity(item:const Binding in W) -> ref const DefinitionKey in W ∀[owner
 # when we cannot yet describe the declared type.
 func method_type(scope:Bindings in W, aliases:Synonyms in W, source:const SourceBytes in I,
     site:ByteSpan) -> ref const MethodType in W ∀[owner W, const owner I] {
+    # A local array synonym can be used once its target is resolved
+    # and the same declaration has been admitted under this spelling.
+    ptr alias:const Binding in W = null
     case synonym_named(aliases, source, site.first, site.past) of {
         null -> {}
-        _ -> { return make UnsupportedType in W {} }
+        ref head:const SynonymHead in W -> {
+            alias = head.target
+            case alias of { null -> { return make UnsupportedType in W {} }; _ -> {} }
+        }
     }
     case lookup(scope, source, site.first, site.past) of {
         null -> {
+            case alias of { null -> {}; _ -> { return make UnsupportedType in W {} } }
             if (named(source, site.first, site.past, "UInt8")) return make UInt8Type in W {}
             if (named(source, site.first, site.past, "UInt64")) return make UInt64Type in W {}
             if (named(source, site.first, site.past, "Rune")) return make RuneType in W {}
@@ -7935,6 +7942,13 @@ func method_type(scope:Bindings in W, aliases:Synonyms in W, source:const Source
         }
         ref item:const Binding in W -> {
             if (!plain_nominal(item)) return make UnsupportedType in W {}
+            case alias of {
+                null -> {}
+                ref target:const Binding in W -> {
+                    if (!same_head(item, target)) return make UnsupportedType in W {}
+                    case item.vector of { null -> { return make UnsupportedType in W {} }; _ -> {} }
+                }
+            }
             if (item.nominal_form == (ViewFamily:NominalForm)) {
                 case item.type_slots of {
                     null -> { return make ViewHead in W { schema = identity(item) } }
