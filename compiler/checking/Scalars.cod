@@ -531,6 +531,10 @@ func scope(ctx:const Context in N) -> ptr const Environment in N ∀[const owner
 
 export func argument(ctx:Context in N, inputs:CallInputs in N, value:const CheckedValue in N) -> bool ∀[owner N] {
     if (pass_component(inputs, value)) return true
+    if (value.operation_kind == (SliceText:ValueAction)) {
+        supply(inputs, value.expression, CountedText:InputForm):void
+        return true
+    }
     if (value.operation_kind == (TextLiteral:ValueAction)) {
         supply(inputs, value.expression, ImageText:InputForm):void
         return true
@@ -630,6 +634,13 @@ export func positional(arg:const Argument in N) -> bool ∀[const owner N] {
     return case arg.quantity of { null -> true; _ -> false }
 }
 
+func byte_position(arg:const CallInput in N) -> bool ∀[const owner N] {
+    case arg.computed of {
+        null -> { return false }
+        ref value:const CheckedValue in N -> { return case value.target of { UInt64Type -> true; _ -> false } }
+    }
+}
+
 func text_byte(inputs:const CallInputs in N) -> bool ∀[const owner N] {
     case inputs.first of {
         null -> { return false }
@@ -639,12 +650,7 @@ func text_byte(inputs:const CallInputs in N) -> bool ∀[const owner N] {
                 null -> { return false }
                 ref index:const CallInput in N -> {
                     case index.next of { null -> {}; _ -> { return false } }
-                    case index.computed of {
-                        null -> { return false }
-                        ref value:const CheckedValue in N -> {
-                            return case value.target of { UInt64Type -> true; _ -> false }
-                        }
-                    }
+                    return byte_position(index)
                 }
             }
         }
@@ -960,6 +966,38 @@ func needs_sequence(ctx:const Context in N, inputs:const CallInputs in N) -> boo
     return false
 }
 
+# A slice of a literal borrows immutable counted bytes, including
+# embedded zeroes. It has no trailing-zero guarantee at its own end.
+func text_slice(ctx:Context in N, call:Application in N, ptr cursor:const Argument in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    case cursor of {
+        null -> { return null in N }
+        ref text:const Argument in N -> {
+            if (!positional(text) || text.value.kind != (Text:ExpressionKind)) return null in N
+            record(ctx, text.value, TextLiteral:ValueAction, make StringType in N {}):void
+            supply(call.inputs, text.value, CountedText:InputForm):void
+            cursor = text.next
+        }
+    }
+    for (i in 0:UInt64 .. 2:UInt64) {
+        case cursor of {
+            null -> { return null in N }
+            ref endpoint:const Argument in N -> {
+                if (!positional(endpoint) || !actual(ctx, call.inputs, endpoint.value)) return null in N
+                case call.inputs.last of {
+                    null -> { return null in N }
+                    ref index:const CallInput in N -> { if (!byte_position(index)) return null in N }
+                }
+                cursor = endpoint.next
+            }
+        }
+    }
+    case cursor of { null -> {}; _ -> { return null in N } }
+    const ref read = record(ctx, call.expression, SliceText:ValueAction, make StringType in N {})
+    read.call = call
+    return read
+}
+
 func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     if (use.role != (FreeFamily:FreeRole)) return null in N
@@ -975,6 +1013,10 @@ func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse 
         }
     }
     ptr cursor:const Argument in N = expr.arguments
+    if (use.facility == (TextSlice:Facility)) {
+        case use.methods of { null -> {}; _ -> { return null in N } }
+        return text_slice(ctx, call, cursor)
+    }
     if (use.facility == (TextDecode:Facility)) {
         case cursor of {
             null -> { return null in N }

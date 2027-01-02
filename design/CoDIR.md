@@ -704,8 +704,10 @@ at failure, independently of any command's delivery to stderr.
 
 The [six bounded lookup variants](../compiler/Inventory.md#lend-the-local-source-position-and-past-offset)
 at #1459 keep `report_findings` and `keep_finding` intact. They
-shorten `render_finding` and the lookup. Record the actual renderer
-with its full lookup and complete command delivery separately.
+shorten `render_finding` and the lookup. The [coordinate comparison](../compiler/Inventory.md#render-both-locations-through-the-visitor)
+keeps both intact. It reaches the error heading, reuses the retained
+findings after P retires and observes the refusal prefix inside the
+visitor. Source-line text and complete command delivery remain open.
 The [joint design](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#share-semantic-callable-signatures)
 and any reference proofs add no bootstrap prerequisite.
 

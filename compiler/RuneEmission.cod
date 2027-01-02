@@ -3,6 +3,23 @@ default {}
 
 using "string/Builder.cod" StringBuilder
 
+# A literal already contains valid UTF-8. Inspect endpoint bytes only
+# after checking the range. The end of the text has no byte to inspect.
+export func slice_bounds(out:StringBuilder in O) -> void ∀[owner O] {
+    out.append("define internal i1 @boundary(ptr %bytes, i64 %size, i64 %at) {\n")
+    out.append("  %end = icmp eq i64 %at, %size\n  br i1 %end, label %done, label %inspect\n")
+    out.append("done:\n  ret i1 true\ninspect:\n  %p = getelementptr i8, ptr %bytes, i64 %at\n")
+    out.append("  %byte = load i8, ptr %p\n  %tag = and i8 %byte, 192\n")
+    out.append("  %start = icmp ne i8 %tag, 128\n  ret i1 %start\n}\n")
+    out.append("define internal i1 @slice_bounds(ptr %bytes, i64 %size, i64 %first, i64 %past) {\n")
+    out.append("  %ordered = icmp ule i64 %first, %past\n  %within = icmp ule i64 %past, %size\n")
+    out.append("  %range = and i1 %ordered, %within\n  br i1 %range, label %check, label %failure\n")
+    out.append("failure:\n  ret i1 false\ncheck:\n")
+    out.append("  %left = call i1 @boundary(ptr %bytes, i64 %size, i64 %first)\n")
+    out.append("  %right = call i1 @boundary(ptr %bytes, i64 %size, i64 %past)\n")
+    out.append("  %ok = and i1 %left, %right\n  ret i1 %ok\n}\n")
+}
+
 # The caller supplies the current base and count. Invalid bounds
 # depart. Empty input or a malformed sequence succeeds with width
 # zero. Only a complete scalar changes the caller's destination.
