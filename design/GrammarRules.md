@@ -343,7 +343,7 @@ payload and restoring an earlier installation belong to
 
 Start at the first spelling after the caller's arrow. The
 [shared rule](Parsing.md#read-result-contracts-recursively) returns one
-result with the written mode and name. For `action` keep that keyword
+result with its optional marker and complete target. For `action` keep that keyword
 and attach the invocation read from its opening bracket. Read the
 inner result recursively. A missing name before the close or the
 next binder clause has an empty site there. The caller consumes
@@ -447,26 +447,29 @@ proc action_contract(view r:Reader[I,P,L], site:ClauseSite)
 }
 
 proc signature_input(view r:Reader[I,P,L])
-    -> ref ActionInput in N ∀[const owner I, owner P, const owner L, owner N] {
-    const ref input = new_action_input() where [N -> N]
+    -> ref Parameter in N ∀[const owner I, owner P, const owner L, owner N] {
+    const ref input = new_positional_parameter(r.token.first) where [N -> N]
     if (r.at(",")) {
         input.target = plain_type_use(r.missing("action input")) where [N -> N]
         return input
     }
-    if (r.at("action") && r.ahead("[")) {
+    val invocation <- r.at("action")
+    if (invocation || r.at("ref") || r.at("view")) {
         input.mode = saved(r.take()) where [N -> N]
-        input.contract = action_contract(r, NestedInput:ClauseSite) where [N -> N]
-        return input
     }
-    val borrowed <- r.at("ref")
-    if (borrowed) { input.mode = saved(r.take()) where [N -> N] }
-    input.target = named_type(r, PossibleContract:TypeSite) where [N -> N]
-    if (!borrowed && r.at("...")) {
-        input.ellipsis = saved(r.take()) where [N -> N]
-    }
+    input_tail(r, input, NestedInput:ClauseSite, invocation)
     return input
 }
 ```
+
+[Read the input tail](Parsing.md#share-callable-signatures) after
+a positional mode or a named formal's colon. For a nested action
+reenter `action_contract` with that caller's boundary. Otherwise
+read a type including its qualifier, actuals and any owner suffix.
+After `view const`, leave a comma or the exact arrow for the
+invocation and record an empty target there. A named formal has
+its own closing parenthesis. Only the positional form with no
+mode admits the final pack expansion in this list.
 
 `saved` stores a copy of the span in N. `ends_in_pack` checks the last
 item's real ellipsis. It runs only if another item is to be read.
@@ -990,15 +993,14 @@ the longer operator.
 fresh result of `current_reader`. A field borrows the current token at
 the action head. A knowhow operation shares one reader from its formals
 through the result. [Parameters](../compiler/grammar/signatures/Parameters.cod)
-passes the list reader straight to the action rule for an action formal.
+passes the list reader to `input_tail` after the colon.
 Nested inputs and results share that token and pcl outcome.
-Both Parameters and [Parser](../compiler/Parser.cod) select only
-`action_contract` from the [actions entry](../compiler/grammar/signatures/actions/__modu__.cod).
-[Action.cod](../compiler/grammar/signatures/actions/Action.cod) keeps the
-recursive pair, the scratch probe for `action [` and the input list
-together. An action input passes its reader
-to [named_type](../compiler/grammar/targets/Targets.cod) through the
-[targets entry](../compiler/grammar/targets/__modu__.cod).
+[Parser](../compiler/Parser.cod) selects `action_contract` and
+`result_contract` through the [actions entry](../compiler/grammar/signatures/actions/__modu__.cod).
+[Action.cod](../compiler/grammar/signatures/actions/Action.cod) uses
+the reserved `action` token to enter the nested signature directly.
+It passes the same reader to [named_type](../compiler/grammar/targets/Targets.cod)
+through the [targets entry](../compiler/grammar/targets/__modu__.cod).
 [Summaries](../compiler/grammar/types/Summaries.cod) now reads the
 throwing and origin terms and the function type through the
 [types entry](../compiler/grammar/types/__modu__.cod).

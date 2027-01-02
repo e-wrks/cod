@@ -1323,13 +1323,49 @@ opening bracket in the first result. Replacing just that result by
 `view const` in that control lets the reader reach EOF with the applied
 input `Hit[G]`. Neither simplification is a substitute for the example.
 
-Reuse the [named formal](../compiler/grammar/signatures/Parameters.cod)
-and [type](../compiler/grammar/targets/Targets.cod) rules for common
-parts. Migrate the separate [ActionInput list](../compiler/grammar/signatures/actions/Action.cod)
-and [single-input function type](../compiler/grammar/types/Summaries.cod)
-with their consumers. Replace each earlier projection when its caller
-can use the shared structure. This work adds no language form or
-prerequisite for [independent self-hosting](Bootstrap.md#what-each-build-establishes).
+**Read the complete scoring example.** [3bde4cf0](https://github.com/e-wrks/cod/commit/3bde4cf04b2b82a70968e3f8435343e0905ae0f8)
+reads the application through the ordinary [type rule](../compiler/grammar/targets/Targets.cod).
+The result has an optional marker and one payload. A written `action` introduces
+an invocation. A plain result or a result marked `view` keeps its
+`TypeUse`, including any argument list. The empty type in `-> view ]`
+still belongs to that result. Its caller consumes the close.
+This step alone reaches `view` at 4:34.
+
+[243129d4](https://github.com/e-wrks/cod/commit/243129d42c4b8d61ccc65a5aeec9f1d5e5507339)
+replaces the separate `ActionInput` nodes with [Parameter](../compiler/Syntax.cod)
+and passes both the [named formal](../compiler/grammar/signatures/Parameters.cod)
+and the positional input to [input_tail](../compiler/grammar/signatures/actions/Action.cod).
+The named caller supplies its label and colon. The positional caller
+keeps an empty label site at the mode, qualifier or type. A nested
+action has a mode and invocation even with no type target. Keep G in
+`Hit[G]` separate from G placing the receiver. Each occurrence retains
+its own site. The [cap check](../compiler/formation/contracts/Inputs.cod)
+still requires a plain target and excludes modes and nested actions.
+
+At [22c3691a](https://github.com/e-wrks/cod/commit/22c3691a35e46890bc866ed6d1ebc806079c8caf)
+the [formatter](../workloads/ffe/check.py) reads all nine lines
+and formats its result identically on the next pass. The
+[syntax observer](../workloads/ffe/Generics.cod) checks three distinctions.
+
+* A positional `(⊕)[A]` uses the inner spelling from [family_name](../compiler/Families.cod)
+  even with a comment before ⊕. An earlier mode or qualifier stays
+  first. A missing formal name in `:(+)[A]` stays at the colon.
+* A comma at the start of an input retains an empty type. In
+  `[view const -> UInt64]` the missing target is at the arrow.
+  Neither counts as a complete positional input. Before
+  [edf850ca](https://github.com/e-wrks/cod/commit/edf850ca5de088ff35503fb04e3a4793ebafa83c)
+  the second case lost the routine. The local boundary now leaves
+  the arrow or comma to the enclosing list.
+* Removing the result type from `-> view Hit[G] ∀[owner G]] with M in S`
+  keeps its empty site at ∀, the invocation binder and the receiver
+  owner S. The [signature rule](GrammarRules.md#an-action-signature)
+  owns each delimiter.
+
+Reading both binds does not establish [passability](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#passability-at-an-action-parameter)
+or execute the job. The [single-input function type](../compiler/grammar/types/Summaries.cod)
+and earlier routine and callback result forms still need migration.
+Replace each projection with its consumer. This work adds no language
+form or prerequisite for [independent self-hosting](Bootstrap.md#what-each-build-establishes).
 
 ### Retain the written bytes first
 
