@@ -541,7 +541,7 @@ func reentry(parent:const Application in N, call:const Application in N)
                 null -> { case call.destination of { null -> {}; _ -> { return null in N } } }
                 _ -> {
                     case call.destination of { null -> { return null in N }; _ -> {} }
-                    case left.result of { RequiredProduct -> {}; SumReference -> {}; _ -> { return null in N } }
+                    case left.result of { RequiredProduct -> {}; NullableProduct -> {}; SumReference -> {}; _ -> { return null in N } }
                 }
             }
             case free_header(call) of {
