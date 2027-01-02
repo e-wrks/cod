@@ -10,6 +10,7 @@ using "compiler/Concrete.cod" {
 }
 using "compiler/Spelling.cod" { named, same, text_bytes }
 using "compiler/Syntax.cod" {
+    Qualification, ActionPlacement { ExplicitPlacement, TypedPlacement },
     Unit, Routine, Parameter, Binder, BinderKind, TypeUse, FunctionType,
     CallClause, Argument, Expression, ResultMarker, Block, Statement, StatementKind, HereInput,
     TypeDeclaration, Member, ResultContract, ActionContract, ContractSet, Knowhow, KnowhowOperation,
@@ -431,7 +432,78 @@ proc factory(element:const String in T, missing:bool, owners:bool) -> void ∀[c
     }
 }
 
+# Keep both cap assertions and the initializer when the owner is absent at '='.
+func bookings(unit:const Unit in N, bytes:const SourceBytes in N, missing:bool)
+    -> void ∀[const owner N] {
+    ptr next:const Statement in N = unit.statements
+    for (position in 0:UInt64 .. 3:UInt64) {
+        case next of {
+            null -> { assert false }
+            ref stmt:const Statement in N -> {
+                assert stmt.kind == (ActionBinding:StatementKind)
+                case stmt.qualification of {
+                    null -> { assert position == 1 }
+                    ref use:const Qualification in N -> {
+                        assert position != 1 && named(bytes, use.qualifier.first, use.qualifier.past, "Shipping")
+                    }
+                }
+                case stmt.placement of {
+                    null -> { assert position != 1 }
+                    ref site:const ActionPlacement in N -> {
+                        assert position == 1
+                        case site of {
+                            ExplicitPlacement {} -> { assert false }
+                            TypedPlacement { const ref mark = colon, const ref call = contract } -> {
+                                assert named(bytes, mark.first, call.signature.first, ":")
+                                assert named(bytes, call.signature.first, call.signature.past, "[Quote -> BookingOutcome]")
+                                assert named(bytes, call.result.name.first, call.result.name.past, "BookingOutcome")
+                                if (missing) {
+                                    assert call.owner_name.first == call.owner_name.past
+                                    assert named(bytes, call.owner_name.first, stmt.past, "= limit")
+                                } else { assert named(bytes, call.owner_name.first, call.owner_name.past, "O") }
+                            }
+                        }
+                    }
+                }
+                case stmt.value of {
+                    null -> { assert false }
+                    ref expr:const Expression in N -> {
+                        if (position == 0) { assert named(bytes, expr.first, expr.past, "request") }
+                        if (position == 1) { assert named(bytes, expr.first, expr.past, "limit") }
+                        if (position == 2) { assert named(bytes, expr.first, expr.past, "report") }
+                    }
+                }
+                next = stmt.next
+            }
+        }
+    }
+    case next of { null -> {}; _ -> { assert false } }
+}
+
+proc shipment(missing:bool) -> void {
+    const ref out = make StringBuilder()
+    out.append("Shipping::action ask = request\naction book:[Quote -> BookingOutcome] with Shipping in ")
+    if (!missing) { out.append("O ") }
+    out.append("= limit\nShipping::action file = report")
+    const ref text = make String(out)
+    const ref bytes = text_bytes(text) where [here -> W]
+    const ref read = read_revision(bytes, 8:RevisionId)
+    case read of {
+        Damaged { const ref part = partial } -> {
+            assert missing
+            bookings(part.syntax, bytes, true)
+        }
+        Complete { const ref item = tree } -> {
+            assert !missing
+            bookings(item.syntax, bytes, false)
+        }
+        MisplacedItems {} -> { assert false }
+    }
+}
+
 export proc check_generics() -> void {
+    shipment(false)
+    shipment(true)
     factory("E", false, false)
     factory("", true, false)
     factory("E", false, true)
