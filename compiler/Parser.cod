@@ -3217,11 +3217,13 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
                 const ref owner_name = saved(r.name()) where [N -> N]
                 const ref written = make ExplicitPlacement in N { keyword = keyword; owner_name = owner_name }
                 placement = written
-            } else if (r.at(":")) {
-                const ref colon = saved(r.take()) where [N -> N]
-                const ref signature = action_contract(r, ActionLocal:ClauseSite) where [N -> N]
-                const ref written = make TypedPlacement in N { colon = colon; contract = signature }
-                placement = written
+            } else {
+                if (r.at(":")) {
+                    const ref colon = saved(r.take()) where [N -> N]
+                    const ref signature = action_contract(r, ActionLocal:ClauseSite) where [N -> N]
+                    const ref written = make TypedPlacement in N { colon = colon; contract = signature }
+                    placement = written
+                }
             }
         }
         val view_binding <- kind == (ViewBinding:StatementKind)
