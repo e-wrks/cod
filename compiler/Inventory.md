@@ -13,6 +13,73 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Retain a revision
+
+The [revision operation](Revision.cod#L115-L126) publishes a
+revision even when it returns false. A successful parse at EOF
+is complete. A counted error can still make it unclean. Conversely
+a cursor short of EOF can have no counted errors. The [source
+table](Revision.cod#L162-L165) needs the returned answer. Testing
+only the size of the diagnostic bundle loses that distinction.
+
+At [2934ff22](https://github.com/e-wrks/cod/commit/2934ff22360e0236659a218a22c094eb2d121c00)
+the [full callback](Revision.cod#L136-L165) has fresh slots for
+entry, definitions and the head of the copied denial list.
+Naming the last result makes the transfer into N explicit.
+The preceding inputs are existing loans and the finished bundle's
+size. Copying the list can move N without changing those selections.
+An interrupted copy must skip retention. The original nested
+placed call remains outside the prepared argument forms.
+
+The [statement walk](checking/Sequence.cod#L1870-L1934) distinguishes
+pointers introduced in this invocation from a pointer inherited
+from the supplier. It still withholds a new local followed by
+another step when a supplier pointer is also in scope. For a
+[nullable argument](checking/Scalars.cod#L531-L593), the selected
+slot identifies the local declaration and its owner. The call
+still checks the target key, access and allocation rights.
+See CoD v0.14.0 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Calls.md#direct-lexical-access)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Regions.md#graph-edges-and-backing-movement).
+
+The [shortened reader](#render-conflicts-after-publication) now
+calls the original retention operation with a null denial list.
+It still uses the request grammar, empty bindings, empty type
+tables and a cut after the project read. The 32-bit comparison
+omits dependency reporting, resolution of bodies, types and
+the command entry, and copying the denial sites. Restoring
+`scope.denied` at the copy call, selecting `command_entry(path)`,
+using the three explicit nulls from [read_revision](Revision.cod#L169-L180),
+exchanging the entry and body arguments or restoring the 64-bit
+continuation each withheld output.
+
+At each of `-O0` and `-O2`, 192 direct calls varied the four
+parse outcomes, empty and nonempty input at EOF, a short cursor,
+zero and two errors and all eight presence combinations for the
+three links. After moving the destination and retiring the parse
+owner, the stored fields and returned answer agreed independently.
+All 192 interrupted reservations preserved the previous document.
+
+The ordinary reader, reversed declarations, renamed pointers and
+an assignment from the empty body list each passed 48 root calls
+and 181 interruptions per level. Cyclic requests and a damaged
+child passed with 194 and 228 interruptions. The request callback
+still updated the supplier's tail. Two additional versions used
+an empty entry table for project files with no counted errors.
+The three reached revisions held distinct tables on success.
+The damaged child alone had no table. This checks fresh slots
+without establishing command selection. The supplied conflict
+rows still replayed after all 762 interruptions following publication.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `281680af` and cod `4ee2aa7b` at packaged `-O2`.
+Both launch comparisons passed. Each command read 137 sources
+including 24 pcl files through EOF, 2,590,757 and 2,590,739 bytes
+respectively. Both stopped at preparation with status 1, empty
+stdout and no successor. Both commands here and at #1473 matched
+eleven projects in 44 runs. Nine observed images matched cfe
+across 18 variants. The shortened entries each passed 2,568
+diagnostic and 96 delivery checks.
+
 ### Render conflicts after publication
 
 The [project reader](Project.cod#L135-L155) publishes the text,

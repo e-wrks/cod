@@ -1876,6 +1876,7 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                     more <- case next.kind of {
                                         ValueBinding -> true
                                         FixedReference -> true
+                                        PointerBinding -> true
                                         ExpressionStatement -> true
                                         Branch -> true
                                         ValueTransfer -> true
@@ -1917,21 +1918,16 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                             }
                         }
                     }
-                    # Only a supplied body can inherit an earlier pointer.
-                    # Keep the next consumer pending across that boundary.
+                    # Pointers introduced together in this invocation
+                    # have their own slots. Keep the existing boundary
+                    # when the supplier also has a pointer in scope.
                     case enclosing of {
                         null -> {}
                         ref saved:const CapturedSlots in N -> {
-                            case env.link of {
+                            case saved.link of {
                                 null -> {}
-                                ref link:const ProductReceipt in N -> {
-                                    case link.prior of {
-                                        null -> {}
-                                        ref prior:const ProductReceipt in N -> {
-                                            if (saved.link is not link &&
-                                                (link.lexical is not ctx.facts || prior.lexical is not ctx.facts)) { more <- false }
-                                        }
-                                    }
+                                ref inherited:const ProductReceipt in N -> {
+                                    if (env.link is not inherited) { more <- false }
                                 }
                             }
                         }

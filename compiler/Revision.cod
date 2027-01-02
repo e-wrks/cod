@@ -159,7 +159,8 @@ export proc read_module(here request_file(ref query:const FileRequest in N) -> v
                 entry = resolve_entry(scope, source, unit.statements)
             }
         }
-        val clean <- retain(dest, unit, source, lines, run, bundle.size, copy_sites(scope.denied) where [N -> S], entry, definitions, types)
+        ptr denied:const DeniedAccess in N = copy_sites(scope.denied) where [N -> S]
+        val clean <- retain(dest, unit, source, lines, run, bundle.size, denied, entry, definitions, types)
         record_source(sources, path, role, entries, clean, pending, reported_here())
         return bundle
     }}
