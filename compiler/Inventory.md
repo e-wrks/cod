@@ -13,6 +13,54 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Copy the selected spelling into each table
+
+[Public entries](Formation.cod#L1935-L1938) and [private parent
+names](Formation.cod#L1842-L1860) need the visible spelling after the
+declaring world retires. A renamed selection can have different bytes
+from the original name in its definition key. See CoD v0.14.0
+[Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Modules.md#public-selectors)
+and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#relocation-and-publication).
+
+At [483a9dde](https://github.com/e-wrks/cod/commit/483a9ddee937a719ce15a5c066b081e5c69a6155)
+both calls place [the whole spelling](Spelling.cod#L93-L103) in D.
+The earlier helper took an already bound table just to supply D.
+Neither argument selected the table by calling a function.
+`private_table` still creates and links the private table before
+the first private copy. Later private copies reuse it. Restoring
+either old call alone withheld the shortened command.
+
+Four comparisons after [the publication decisions](#keep-the-enum-domain-on-a-bindings-slot-array)
+used two local operations and four ordinary rows. A temporary
+observer prepended the copies to the operator lists of the two
+tables. An explicit full span gave the same bytes. Switching the
+source to `item.original` changed the recorded bytes as expected.
+A fourth version kept the [binding construction](Formation.cod#L1658-L1669)
+and [list insertion](Formation.cod#L1809-L1813) with a shortened
+`add` and `copy_binding`. It substituted the spelling for the
+filename and original and left auxiliary links empty. Forwarded
+publication and nonempty default checking still stopped explicitly.
+
+For each version, at each of `-O0` and `-O2`, 1,024 calls varied
+publication flags, spelling order and initial alignment. After the
+source world retired, both lists retained distinct copies, including
+repeated names, multibyte text, empty bytes and an interior zero.
+All 1,776 allocation interruptions preserved the completed insertions.
+Interruption during the first private copy left an empty private
+table. The [two independent receipts](Formation.cod#L1588-L1592)
+for original and filename, complete binding transfer and real
+name discovery remain open.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `236cb61d` and cod `0bb43d41` at packaged `-O2`.
+Both launch suites passed. Each read 137 files including 24 pcl
+sources through EOF, 2,595,992 and 2,595,974 bytes respectively.
+Both stopped at preparation with status 1, empty stdout and no
+successor. Eleven projects matched across both commands here and
+at #1478 in 44 runs. Across eleven shortened variants five observed
+images matched cfe. Each entry passed 1,284 diagnostic and 96
+delivery checks.
+
 ### Keep the enum domain on a binding's slot array
 
 To walk [ordinary bindings](Formation.cod#L1885-L1898), the compiler
