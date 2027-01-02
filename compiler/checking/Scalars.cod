@@ -1921,6 +1921,13 @@ func project(ctx:Context in N, expr:const Expression in N, base:const Expression
                     null -> { return null in N }
                     ref prior:const Projection in N -> {
                         if (prior.field.declaration.mode != (Required:FieldMode) && prior.field.declaration.mode != (Plain:FieldMode)) return null in N
+                        case value.target of {
+                            ArrayType -> {
+                                if (prior.field.declaration.mode != (Required:FieldMode)) return null in N
+                                return array_size(ctx, expr, label, value)
+                            }
+                            _ -> {}
+                        }
                         return projected(ctx, expr, label, value.target, prior.owner_input, prior.readonly, prior, null in N, null in N)
                     }
                 }
