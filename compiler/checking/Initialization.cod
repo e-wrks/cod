@@ -196,14 +196,22 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
     return case write.value of { null -> false; _ -> true }
 }
 
+func admits_target(field:const ProductField in N, key:const DefinitionKey in N, readonly:bool)
+    -> bool ∀[const owner N] {
+    if (!links_to(field, key)) return false
+    if (readonly) { case field.declaration.readonly of { null -> { return false }; _ -> {} } }
+    return true
+}
+
 # Both a saved loan and a producer at the field site must preserve
 # target identity and access. Their owner witnesses are checked separately.
 export func admits_loan(field:const ProductField in N, result:const MethodType in N) -> bool ∀[const owner N] {
     case result of {
         RequiredProduct { const ref key = product, val readonly <-, } -> {
-            if (!links_to(field, key)) return false
-            if (readonly) { case field.declaration.readonly of { null -> { return false }; _ -> {} } }
-            return true
+            return admits_target(field, key, readonly)
+        }
+        NullableProduct { const ref key = product, val readonly <-, } -> {
+            return field.declaration.mode == (Nullable:FieldMode) && admits_target(field, key, readonly)
         }
         _ -> { return false }
     }
