@@ -13,6 +13,46 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Pass a received builder to an ordinary call
+
+The [request service](Project.cod#L45-L60) has its own path
+builder when it passes the incoming messages to [load](Project.cod#L112-L131).
+Using the local builder there would discard diagnostics.
+[Preparation](Values.cod#L749-L793) now uses the same
+[received formal](checking/Calls.cod#L120-L135) as an append,
+after checking the grant. The [destination](Values.cod#L713-L719)
+must take a builder. The [call](ValueEmission.cod#L254-L265)
+passes its controller. Only the creator retires the current
+backing. The separate supplied group still requires the saved
+position. See CoD v0.13.1 § [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#incoming-bindings-and-checked-departures).
+
+At [04a9e075](https://github.com/e-wrks/cod/tree/04a9e075b358cbb917b9de92779b3594c40c0dd5)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `a16dd646` and cod `1cfb926d`.
+Both read 137 files including 24 pcl to EOF (2,530,299 and
+2,530,281 bytes). Both stopped in preparation with status 1
+and no successor. Both [protected comparisons](../design/Building.md#run-the-protected-project-read) passed.
+
+A private copy of the loader kept the entry read separate.
+With the [earlier analysis and parser cuts](#keep-the-joined-filename-local-to-the-probe),
+all eight actuals reached the helper through demand selection,
+joining the filename and taking its snapshot. Ten saved programs
+per entry passed 690 runs each. The 47,539 generated calls
+agreed with their signatures. Three altered grants, three cuts
+at or after `read_bytes` and the original recursive call withheld
+output.
+
+Seven variants at packaged `-O0` and `-O2` with 32-bit owners
+gave 5,598 observations. They moved backing storage and refused
+each allocation. Of 588 interruptions inside the helper, 96
+left the prefix and just the first append in the selected builder.
+No interrupted call reported partial bytes. Normal rejection
+reported the accumulated bytes once. Moving the messages formal,
+changing the joined builder after the snapshot, returning false
+and calling twice preserved the selected destination. Passing
+the request's local builder instead left messages empty.
+The nested read and reentry into analysis remain separate.
+
 ### Compare live path bytes for the installed source role
 
 The [request](Project.cod#L45-L60) determines the role of a
@@ -23,7 +63,7 @@ would classify `ab/__modu__.cod` as the host catalog.
 [the accepted text forms](checking/Calls.cod#L818-L820)
 with [String inputs](checking/Calls.cod#L1514).
 It still requires exactly one `UInt64` index after the text.
-[Operand preparation](Values.cod#L4801-L4822) keeps a local
+[Operand preparation](https://github.com/e-wrks/cod/blob/121c1ed4390fe887d4dadc0dd09e48a3e10a2c53/compiler/Values.cod#L4801-L4822) keeps a local
 snapshot separate from a received formal. The [bounds test](ValueEmission.cod#L32-L51)
 uses the count of that operand before reading and widening a byte.
 See CoD v0.13.1 § [Builtin facilities](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/BuiltinModules.md#builtin-facilities)
@@ -129,12 +169,12 @@ acquisition entails one disposal. See CoD v0.13.1
 [Analysis](FileResponse.cod#L357-L376) gives its calls an
 [additional argument](ValueEmission.cod#L234-L247) for the
 native status of this protected invocation. The probe uses
-[the local snapshot](Values.cod#L1108-L1126).
-[Recursive edges](Values.cod#L1865-L1911) and
-[reused bodies](Values.cod#L3341-L3356) must agree on that
+[the local snapshot](https://github.com/e-wrks/cod/blob/121c1ed4390fe887d4dadc0dd09e48a3e10a2c53/compiler/Values.cod#L1108-L1126).
+[Recursive edges](https://github.com/e-wrks/cod/blob/121c1ed4390fe887d4dadc0dd09e48a3e10a2c53/compiler/Values.cod#L1865-L1911) and
+[reused bodies](https://github.com/e-wrks/cod/blob/121c1ed4390fe887d4dadc0dd09e48a3e10a2c53/compiler/Values.cod#L3341-L3356) must agree on that
 argument. A deferred report could itself fail during unwinding.
-[Preparation](Values.cod#L2965-L2987) therefore
-[withholds this route](Values.cod#L3070-L3081) throughout such
+[Preparation](https://github.com/e-wrks/cod/blob/121c1ed4390fe887d4dadc0dd09e48a3e10a2c53/compiler/Values.cod#L2965-L2987) therefore
+[withholds this route](https://github.com/e-wrks/cod/blob/121c1ed4390fe887d4dadc0dd09e48a3e10a2c53/compiler/Values.cod#L3070-L3081) throughout such
 a body. The existing checked restoration of a field is safe.
 See § [Deferred failures and return state](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#deferred-failures-and-return-state).
 
@@ -150,9 +190,9 @@ The same images exercise [synchronization](../bundled/pcl/Parsing.cod#L186).
 Review of [the first comparison](https://github.com/e-wrks/cod/tree/f87cd796fc015c177605e1f6d88676c4a20e9a54)
 exposed an earlier error. Passing a controller before the scalar
 `original.offset` gave the synchronizer the pointer bits as its
-offset. The [checked parameter](Values.cod#L2401-L2432) now
-[determines](Values.cod#L2534-L2546) whether a projected field
-[passes a controller](Values.cod#L2575-L2586). See CoD v0.13.1
+offset. The [checked parameter](https://github.com/e-wrks/cod/blob/121c1ed4390fe887d4dadc0dd09e48a3e10a2c53/compiler/Values.cod#L2401-L2432) now
+[determines](https://github.com/e-wrks/cod/blob/121c1ed4390fe887d4dadc0dd09e48a3e10a2c53/compiler/Values.cod#L2534-L2546) whether a projected field
+[passes a controller](https://github.com/e-wrks/cod/blob/121c1ed4390fe887d4dadc0dd09e48a3e10a2c53/compiler/Values.cod#L2575-L2586). See CoD v0.13.1
 § [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#incoming-bindings-and-checked-departures).
 
 At [ee82f511](https://github.com/e-wrks/cod/tree/ee82f511e1909715e4d327655d283e1e4ac09cf5)
