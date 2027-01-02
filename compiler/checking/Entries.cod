@@ -550,6 +550,15 @@ export func member_invocation(here prepare(ref inputs:CallInputs in N, ref recei
     }
 }
 
+# Member demands have their own list. A nested method must never
+# become the predecessor of its enclosing free call.
+export func selected_member(check:const Checking in N) -> ptr const Application in N ∀[const owner N] {
+    case check.result.last_member of {
+        null -> { return null in N }
+        ref selected:const MemberCall in N -> { return selected.activation }
+    }
+}
+
 func receiver_call(here prepare(ref inputs:CallInputs in N, ref receiver:const Expression in N) -> bool,
     check:Checking in N, names:const EntryNames in N,
     expression:const Expression in N, field:const Expression in N, name:ByteSpan, use:MemberUse) -> bool ∀[owner N] {

@@ -15,7 +15,7 @@ using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_f
 using "./Effects.cod" { effect_read, installing_scope, needs_value }
 using "./Views.cod" { view_input, formal_component }
 using "./Locals.cod" { Environment, bound_value, matches_local_role, link_at, local_owner, matches_binding, reference_origin, visible_slot, field_owner, local_input, root_input, fixed_input, relay }
-using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, remember_call, magnitude, command_text, annotation_at }
+using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, selected_member, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
@@ -701,6 +701,22 @@ export func product_result(ctx:Context in N, call:const Application in N, allow_
     }
 }
 
+func placed_call(ctx:Context in N, check:Checking in N, env:Environment in N,
+    expr:const Expression in N) -> ptr const Application in N ∀[owner N] {
+    case expr.child of {
+        null -> { return null in N }
+        ref head:const Expression in N -> {
+            if (head.kind == (Field:ExpressionKind)) {
+                if (!select_value(ctx, check, env, expr, BindMember:MemberUse)) return null in N
+                check.current = ctx.free
+                return selected_member(check)
+            }
+        }
+    }
+    if (!placed_inputs(ctx, check, expr)) return null in N
+    return check.last_call
+}
+
 func placed_inputs(ctx:Context in N, check:Checking in N, expr:const Expression in N)
     -> bool ∀[owner N] {
     return check_invocation((call) => {{
@@ -716,11 +732,12 @@ export func placed_value(ctx:Context in N, check:Checking in N, env:Environment 
     case expr.literal of { null -> {}; _ -> { return null in N } }
     case expr.clause of { null -> { return null in N }; _ -> {} }
     ctx.local = env.current
-    if (!placed_inputs(ctx, check, expr)) return null in N
-    env.current = ctx.local
-    case check.last_call of {
+    case placed_call(ctx, check, env, expr) of {
         null -> { return null in N }
-        ref call:const Application in N -> { return product_result(ctx, call, true) }
+        ref call:const Application in N -> {
+            env.current = ctx.local
+            return product_result(ctx, call, true)
+        }
     }
 }
 
@@ -1821,13 +1838,13 @@ export func receiver_input(ctx:Context in N, check:Checking in N, env:Environmen
 }
 
 func select_value(ctx:Context in N, check:Checking in N, env:Environment in N,
-    expr:const Expression in N) -> bool ∀[owner N] {
+    expr:const Expression in N, use:MemberUse) -> bool ∀[owner N] {
     return member_invocation((inputs, receiver) => {{
         if (!receiver_input(ctx, check, env, inputs, receiver, expr)) return false
         ctx.local = env.current
         ctx.free = check.current
         return operands(ctx, inputs, expr.arguments)
-    }}, check, env.names, expr, ValueMember:MemberUse)
+    }}, check, env.names, expr, use)
 }
 
 # Select once at the call expression. Boolean answers and copied
@@ -1842,7 +1859,7 @@ func method_operand(ctx:Context in N, expr:const Expression in N)
                 ref env:Environment in N -> {
                     env.current = ctx.local
                     check.current = ctx.free
-                    if (!select_value(ctx, check, env, expr)) return null in N
+                    if (!select_value(ctx, check, env, expr, ValueMember:MemberUse)) return null in N
                 }
             }
             case check.result.last_member of {

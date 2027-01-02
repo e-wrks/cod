@@ -17,8 +17,8 @@ using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, received_loan, bound_invocation, assignment, exit_handler }
 using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { placement as record_owner, initialized, plain_value, read_loan, bind_reference, rebind_reference, construct_local, field_destination, assign_record, admits_loan, assign_local, builds_value, local_bits, bits_return }
-using "./Calls.cod" { local_record, InstalledValue, FieldMatch, copied_product, Projection, InputForm, supply, ValueAction, MemberUse, MemberCall, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, TextCopy, Application, OwnerArgument, ResultOwner, selected_result, same_array, same_scalar }
-using "./Entries.cod" { Checking, EntryChecks, annotation_at, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation }
+using "./Calls.cod" { local_record, InstalledValue, FieldMatch, copied_product, Projection, InputForm, supply, ValueAction, MemberUse, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, TextCopy, Application, OwnerArgument, ResultOwner, selected_result, same_array, same_scalar }
+using "./Entries.cod" { Checking, EntryChecks, annotation_at, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation, selected_member }
 using "./Substitution.cod" { local_sites, group_result }
 using "./Locals.cod" { Environment, local_call, local_owner, matches_binding, borrow_owner, destination_input, clause_owner, matches_local_role, actual, bound_slot, visible_slot, fixed_at, loan_anchor, argument_anchor, field_owner, record_at, anchor, environment, materialize, bound_value }
 using "./Scalars.cod" { positional, nullable_field, alias_increment, remember_site, record, Context, slot, product_result, receiver_input, bind_component, value_context, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
@@ -87,15 +87,6 @@ func link_argument(ctx:Context in N, env:Environment in N, inputs:CallInputs in 
             arg.computed = read_slot(ctx, link, value)
             return case arg.computed of { null -> false; _ -> true }
         }
-    }
-}
-
-# Member demands have their own list. A nested method must never
-# become the predecessor of its enclosing free call.
-func selected_member(check:const Checking in N) -> ptr const Application in N ∀[const owner N] {
-    case check.result.last_member of {
-        null -> { return null in N }
-        ref selected:const MemberCall in N -> { return selected.activation }
     }
 }
 
