@@ -751,6 +751,7 @@ func arm_body(ctx:Context in N, check:Checking in N, env:Environment in N, names
                             ExpressionStatement -> {}
                             Match -> {}
                             Loop -> {}
+                            Iteration -> {}
                             Branch -> {}
                             ValueTransfer -> {}
                             Assertion -> {}
@@ -1477,7 +1478,11 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                                     null -> { return false }
                                     ref dest:const ProductReceipt in N -> {
                                         if (dest.lexical is ctx.facts) return false
-                                        if (write.right.kind == (Field:ExpressionKind)) return rebind(ctx, check, env, dest, write.left, write.right)
+                                        # A matched name supplies its saved offset even
+                                        # when the loop advances the cursor immediately.
+                                        if (write.right.kind == (Field:ExpressionKind) || write.right.kind == (Name:ExpressionKind)) {
+                                            return rebind(ctx, check, env, dest, write.left, write.right)
+                                        }
                                         if (write.right.kind != (Call:ExpressionKind)) return false
                                         return link_place(ctx, env, dest, write.left) && assign_result(ctx, check, env, dest, write.right)
                                     }
