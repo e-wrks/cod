@@ -1,0 +1,8 @@
+"""The provider uses the rate and invokes the client's live body."""
+default {}
+
+export val @rate:UInt64
+export proc @quote(here visit() -> void) -> UInt64 {
+    visit()
+    return @rate
+}
