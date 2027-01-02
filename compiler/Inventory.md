@@ -13,11 +13,59 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the joined filename local to the probe
+
+[Project.request](Project.cod#L44-L60) needs the normalized
+relative path through notification. Only [probe](Project.cod#L34-L42)
+needs the joined filename. Each owns one builder and one
+snapshot. On an I/O departure the helper releases its own
+storage and delivers no Boolean. The caller skips `note_source`
+and releases its path. A normal false still records absence.
+See CoD v0.13.1 § [Scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#scalar-result-reception)
+and § [Native handles](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/NativeInterop.md#native-handles).
+
+At [17080af0](https://github.com/e-wrks/cod/tree/17080af015d5fdd33aaeefcf08221b7db4b45d57)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `81610b84` and cod `efeac328`.
+Both read 137 files including 24 pcl to EOF (2,530,348 and
+2,530,330 bytes). Both stopped in preparation with status 1
+and wrote no successor. The [saved comparison](../design/Building.md#run-the-protected-project-read)
+now calls the helper from shortened analysis for both entries.
+With the project file present, a regular bundled file gave 37,
+absence gave 1 silently and a directory reached the handler.
+
+Keeping the request callback and the actual probe branch,
+but shortening analysis after the reports, the declaration
+loop and the read service, ten saves per entry passed 690
+executions each. Five cases withheld output. These included
+a changed filename source, omitted finish, the live
+`installed_role(path)` comparison and the complete request
+with or without a constant role selector. Comparing only
+lengths or passing a literal to the selector saved.
+
+Six service variants repeated the [handle comparison](#probe-a-regular-file-during-protected-analysis)
+at packaged `-O0` and `-O2` with 32-bit owners. The 8,228
+observations included 2,504 interrupted requests, 1,592
+inside the probe. Swapping roots changed the selected file.
+Appending to the joined builder after taking the snapshot
+left the filename unchanged. Only successful probes notified
+discovery, each with the relative spelling.
+
+Both versions of both commands agreed on the four
+[project reader inputs](../workloads/projects/README.md#read-the-project-driver),
+including both missing initializers at 85:32 and 107:25 and
+all 8,166 diagnostic bytes for the damaged reader. A reduced
+seed client at packaged `-O0` returned 86 after comparing the
+26 routine names and replaying findings on clean and damaged
+Project copies. The full observer still stops at the top-level
+binding in [the workload](../workloads/projects/__main__.cod#L11).
+The reduced check does not exercise the full body renderer.
+
 ### Probe a regular file during protected analysis
 
 A [logical request](Discovery.cod#L314-L336) can compare two
 providers before reading either body. In a shortened
-[service](Project.cod#L35-L53), a private helper owns the joined
+[service](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L35-L53), a private helper owns the joined
 filename while the caller keeps the relative path for
 `note_source`. The helper now calls the real
 [file_present](Files.cod#L20-L23) and
@@ -104,7 +152,7 @@ and general exception delivery remain open.
 
 ### Check the declared departure of a Boolean probe
 
-The [request](Project.cod#L35-L47) needs a Boolean answer
+The [request](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L35-L47) needs a Boolean answer
 before it can notify discovery. In a private comparison a
 procedure joined the root and normalized path in its own
 builder, then returned a Boolean. Even a literal answer stopped
@@ -147,7 +195,7 @@ opens the file and can reach the protected handler.
 
 ### Release the private path on leaving a void service
 
-Even the empty builder at [request entry](Project.cod#L35-L40)
+Even the empty builder at [request entry](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L35-L40)
 stopped preparation. [Activation](https://github.com/e-wrks/cod/blob/71f10e909195771c0cd4ac13d5865b471fd0855b/compiler/Values.cod#L2837-L2873)
 required lexical record storage for a void result. A void
 procedure already has a [normal answer](https://github.com/e-wrks/cod/blob/71f10e909195771c0cd4ac13d5865b471fd0855b/compiler/ValueEmission.cod#L1521-L1533)
@@ -185,7 +233,7 @@ uses a separate activation for the joined name.
 
 ### Pass the message builder through the request callback
 
-[Analysis](Project.cod#L74-L81) borrows the caller's message
+[Analysis](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L74-L81) borrows the caller's message
 builder. The [service callback](#relay-the-file-service-arguments-in-order)
 must lend that same controller to the service. An address into its
 current backing would go stale on the next append. A new local
@@ -223,13 +271,13 @@ message escaped and no allocation stayed live.
 
 A direct captured append, a private builder made before or after
 the appends, a unary service through `append_path` and the
-[complete service](Project.cod#L35-L53) still withheld output.
+[complete service](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L35-L53) still withheld output.
 The [later comparison](#probe-a-regular-file-during-protected-analysis)
 covers checked I/O failure on a probe. A nested read remains open.
 
 ### Relay the file service arguments in order
 
-The [callback in analyze](Project.cod#L74-L81) calls a service
+The [callback in analyze](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L74-L81) calls a service
 with the query and several enclosing values. The
 [ordinary relay](checking/Sequence.cod#L2003-L2064) used to
 require a single argument. It now checks every argument of a
@@ -260,7 +308,7 @@ roots of equal byte length, movement and refused allocations.
 
 A final literal, typed enum value or nested call still withheld
 the single-brace relay. The Boolean literal saved in a full
-scope. Passing the builder and running the [complete service](Project.cod#L35-L53)
+scope. Passing the builder and running the [complete service](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L35-L53)
 also stayed pending. These checks exercise no nested file I/O
 or checked exception delivery.
 
@@ -310,7 +358,7 @@ availability and conflict. Across packaged `-O0` and `-O2`,
 10,756 checks on 32-bit owners covered all seven outcomes and
 absence, both flags, the request chain and moving storage.
 Thirty-six refused insertions retained a prior head. The
-[file service](Project.cod#L35-L53) and subsequent
+[file service](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L35-L53) and subsequent
 [formation call](Revision.cod#L216-L225) remain separate.
 
 ### Replace a captured pointer with a new record
@@ -401,7 +449,7 @@ formals, clearing the head or growing D again kept that link.
 The returned route distinguished conflict, absence and a cycle
 to an entry still being read. The [request group](https://github.com/e-wrks/cod/blob/42594548727e442f19ddf0672eb38ea3de84b741/compiler/Revision.cod#L190-L207)
 was shortened. Consuming the conflict during delivery and the
-[real file service](Project.cod#L35-L53) remain separate.
+[real file service](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L35-L53) remain separate.
 
 ### Match a nullable provider probe without a binding
 
@@ -447,7 +495,7 @@ bundled arm. The [rune match](Lexer.cod#L36-L44) in a separate
 direct-demand control retained byte-identical LLVM and executable
 output against #1421. Valid UTF-8 including a CRLF comment
 returned 37 and three damaged inputs returned 1. The
-[actual file service](Project.cod#L35-L53) remains separate.
+[actual file service](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L35-L53) remains separate.
 
 ### Refresh the publication after requesting a file
 
@@ -498,7 +546,7 @@ Moving storage and failing each allocation in turn left no live blocks.
 An earlier spare input in N left the D lookup intact. Redirecting
 the second lookup to that spare withheld output. A spare made
 in D with the redirected lookup also remains pending, as does the
-[actual file service](Project.cod#L35-L53). The shortened resolver
+[actual file service](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L35-L53). The shortened resolver
 directly selected a demand. Its [provider comparison](Discovery.cod#L301-L336)
 remains separate.
 
@@ -518,7 +566,7 @@ the received request. Its forwarded slot must still be the same
 one. The request’s owner leads to the unit in
 [read_module](Revision.cod#L130-L141). The placement of `new_unit`
 must select an actual allocator in that supplier. The
-[callback](Project.cod#L78-L82) comes from `analyze`, a different
+[callback](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L78-L82) comes from `analyze`, a different
 activation. Keep the [callback’s own access](checking/Installations.cod#L319-L370)
 and [pass the checked argument](https://github.com/e-wrks/cod/blob/47f02223e8c1d22612b81242ac1b3211650ef59e/compiler/Values.cod#L2484-L2526) at each invocation.
 
@@ -1250,7 +1298,7 @@ The actual `parse_source` still needs the world root in that group.
 
 ### Use the analysis result in the saved command
 
-The [present file arm](Project.cod#L112-L123) notifies the source
+The [present file arm](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L112-L123) notifies the source
 list before calling `analyze`. Presence alone cannot decide the
 result. The [ordinary call](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/FileResponse.cod#L314-L413) pairs each
 checked input with its prepared parameter in order. The matched bytes
@@ -1287,14 +1335,14 @@ call entry reached stderr only on false, with no live blocks left.
 [Later CoD writes](#lend-the-builder-to-path-construction) exercise the same workspace. Ordinary
 analysis requires one edge for the managed inputs, including 32-bit
 lexical `Sources`. Projected run roots must match too. The intact
-[revision case](Project.cod#L82-L90), the complete module reader and
+[revision case](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L82-L90), the complete module reader and
 general propagation of nested I/O exceptions remain open.
 The [regular-file probe](#probe-a-regular-file-during-protected-analysis)
 now reaches the literal handler through the analysis call.
 
 ### Keep the line table through analysis
 
-[Analysis](Project.cod#L74-L91) lends the source to
+[Analysis](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L74-L91) lends the source to
 [source_lines](SourcePosition.cod#L44-L53) and grants the document
 as destination. Even when both refer to the same owner, the source
 offset and the table offset differ. Counting bytes or copying them
@@ -1337,12 +1385,12 @@ The [next comparison](#use-the-analysis-result-in-the-saved-command) calls the o
 
 ### Retain findings during the parse session
 
-[Project analysis](Project.cod#L74-L103) keeps the client text,
+[Project analysis](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L74-L103) keeps the client text,
 then visits the bundle before asking whether the revision parsed
-cleanly. [Matching the denial](Project.cod#L229-L248) uses its
+cleanly. [Matching the denial](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L229-L248) uses its
 registration and the original error's identity. A retained copy
 at the same offset would lose the declaration note. Each visit
-[retains the issue](Project.cod#L287-L302) in the reached project
+[retains the issue](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L287-L302) in the reached project
 and links the declaration while the session is live.
 
 At [ceab03d8](https://github.com/e-wrks/cod/commit/ceab03d8f09aedaebb0ea68af8f1af3180b034ee)
@@ -10626,7 +10674,7 @@ Both stopped at preparation on their own inputs with no successor.
 ### Follow the file result into analyze
 
 At [939c7061](https://github.com/e-wrks/cod/tree/939c70617646d1d8386de324c337562aadbbd0e2)
-[load](Project.cod#L105-L124) matches the pointer received from
+[load](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L105-L124) matches the pointer received from
 [read_bytes](#keep-the-path-and-file-bytes-in-their-own-owners).
 [Checking](checking/Sequence.cod) binds each call to its expression
 in the corresponding arm. The call list contains two `note_source`

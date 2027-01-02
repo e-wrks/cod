@@ -4256,8 +4256,8 @@ retained entry trees. The [reader inventory](../../compiler/Inventory.md)
 records source sizes, time, peak memory and the limits of these reads.
 
 After reading the other file clients, the [observer](Read.cod#L1638-L1661)
-checks all 25 project routines and the bodies of
-[`analyze` and `report_findings`](../../compiler/Project.cod#L74-L103).
+checks all 26 project routines, including the throwing [probe](../../compiler/Project.cod#L36-L42), and the bodies of
+[`analyze` and `report_findings`](../../compiler/Project.cod#L81-L110).
 The local `own region run:ParseRun` retains its binding and initializer.
 The `(query) =>` argument is inside the `read_module` list. The following
 case calls the helper with the session and bundle. In the helper the
@@ -4267,7 +4267,7 @@ a single-brace group and the second has a full scope.
 
 In a [second copy](prepare.sh#L713-L718), remove the initializers for
 `run` and `rendered` and leave the two semicolons in place. The read
-fails at 78:32 and 100:25. Check the missing region initializer in
+fails at 85:32 and 107:25. Check the missing region initializer in
 `analyze` and the written semicolon inside the full callback, including
 the following assertion. The callback observer compares its written
 block as a whole.

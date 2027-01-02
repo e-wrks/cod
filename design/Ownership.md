@@ -52,7 +52,7 @@ below need different lifetimes.
   belongs with the source list. A second allocation there can move both
   the list and the bytes. Pass a controller reference and an offset in a
   descriptor, keeping the controller itself in its original owner.
-* [`Project.keep_text`](../compiler/Project.cod#L157-L165) supplies `N -> W`.
+* [`Project.keep_text`](../compiler/Project.cod#L164-L172) supplies `N -> W`.
   It stores the resulting path in a `ReachedText` node in `N`. The path
   must still be readable after `keep_text` returns. A local vector would
   die too soon. Allocating the path in `N` can also move the unfinished
