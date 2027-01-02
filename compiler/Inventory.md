@@ -13,6 +13,50 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Compare live path bytes for the installed source role
+
+The [request](Project.cod#L45-L60) determines the role of a
+bundled read from the normalized path. Comparing lengths alone
+would classify `ab/__modu__.cod` as the host catalog.
+[The comparison](Project.cod#L62-L79) checks every encoded byte.
+[Byte access](checking/Scalars.cod#L548-L566) now shares
+[the accepted text forms](checking/Calls.cod#L818-L820)
+with [String inputs](checking/Calls.cod#L1514).
+It still requires exactly one `UInt64` index after the text.
+[Operand preparation](Values.cod#L4801-L4822) keeps a local
+snapshot separate from a received formal. The [bounds test](ValueEmission.cod#L32-L51)
+uses the count of that operand before reading and widening a byte.
+See CoD v0.13.1 § [Builtin facilities](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/BuiltinModules.md#builtin-facilities)
+and § [Standard exceptions and output](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/BuiltinModules.md#standard-exceptions-and-output).
+
+At [a320a0a8](https://github.com/e-wrks/cod/tree/a320a0a8d02ff35e125759951867fe5e51f02130)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `c4b0dbf8` and cod `17ad3f8d`.
+Both read 137 files including 24 pcl to EOF (2,530,350 and
+2,530,332 bytes), then stopped in preparation with status 1
+and no successor. Both [protected comparisons](../design/Building.md#run-the-protected-project-read) passed.
+
+Fourteen shortened saves per entry passed 918 runs each.
+The launch argument distinguished `os/__modu__.cod` from
+`os/__modu__.coD`, returned 231 for the first encoded byte of
+`界` and aborted for an index at or beyond the end. All 47,648
+calls to generated functions agreed with their signatures.
+Five cases withheld output. These used a branded or narrow
+index, a private snapshot in the shortened acquired analysis
+(two variants) or the complete service.
+
+With the [earlier cuts](#keep-the-joined-filename-local-to-the-probe)
+and the actual role selection restored, five variants at packaged
+`-O0` and `-O2` on 32-bit owners gave 2,790 observations,
+including 2,640 refused allocations. They checked the assigned
+roles and cleanup with moving storage. Exchanging comparison
+operands preserved all six catalog roles. Changing only the
+last byte of the expected host name selected an ordinary bundled
+file after the builder had grown. A direct byte read on the
+request's snapshot also survived growth. Constructing the child
+document saved separately. The subsequent [load](Project.cod#L112-L131)
+remains open.
+
 ### Keep the joined filename local to the probe
 
 [Project.request](Project.cod#L44-L60) needs the normalized
