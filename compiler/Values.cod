@@ -13,7 +13,7 @@ using "./Spelling.cod" { text_bytes, copy_bytes, same }
 using "./Syntax.cod" { CallbackLiteral, BlockForm, Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
 using "./Revision.cod" { ReachedText, Revision }
 using "./Formation.cod" { ValueInstallation, RegionLocal, LocalUse, BuilderLocal, ViewInstallation, ViewSchema, SuppliedGroup, EntryNames, ExitInstallation, SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
-using "./formation" { RegionField, DefinitionKey, ArrayShape, octets, BodyOrdinal, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { RuneType, HereType, EnumType, BoolType, RequiredProduct, ViewResult, NamedResult, SumType, RunePredicate, UInt8Type, UInt64Brand, UInt64Type, ProductType, NullableProduct, SumReference, ArrayReference, VoidType, BottomType, StringType, ArrayType } }
+using "./formation" { RegionField, DefinitionKey, ArrayShape, octets, byte_cells, BodyOrdinal, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { RuneType, HereType, EnumType, BoolType, RequiredProduct, ViewResult, NamedResult, SumType, RunePredicate, UInt8Type, UInt64Brand, UInt64Type, ProductType, NullableProduct, SumReference, ArrayReference, VoidType, BottomType, StringType, ArrayType } }
 using "./RegionStorage.cod" { region_storage, root_position }
 using "./Tree.cod" TreeLayout
 using "./ProductStorage.cod" { FieldLocation, sum_location, locate, stored_field, projected_position, scalar_fields }
@@ -1360,6 +1360,10 @@ func element(graph:Functions in G, entry:const ReachedText in N, source:const So
     case dest.target of {
         UInt64Brand -> {}
         UInt64Type -> {}
+        EnumType -> {
+            case dest.buffer of { null -> { return null in G }; _ -> {} }
+            place.operation_kind <- BytePlace:ValueAction
+        }
         UInt8Type -> { place.operation_kind <- BytePlace:ValueAction }
         _ -> { return null in G }
     }
@@ -1730,6 +1734,14 @@ func transfer(step:Step in G, graph:Functions in G, entry:const ReachedText in N
                                         # Link assignment copies the selected array offset.
                                         case field.field.target of {
                                             ArrayType -> {
+                                                case rhs.buffer of {
+                                                    null -> {}
+                                                    ref storage:const ArrayAllocation in N -> {
+                                                        if (rhs.operation_kind != (ReadRecord:ValueAction)) return false
+                                                        step.value = fixed_read(graph, storage.site.declaration)
+                                                        return case step.value of { null -> false; _ -> true }
+                                                    }
+                                                }
                                                 if (rhs.operation_kind != (ReadField:ValueAction)) return false
                                                 step.value = term(graph, entry, source, facts, edge, right)
                                                 return case step.value of {
@@ -4429,27 +4441,24 @@ func construction(graph:Functions in G, entry:const ReachedText in N, source:con
         ref buffer:const ArrayAllocation in N -> {
             if (buffer.site.declaration is item) {
                 const ref result = operation(graph, NewWords:ValueAction)
-                case buffer.site.shape.element of {
-                    UInt64Brand -> {}
-                    UInt64Type -> {}
-                    UInt8Type -> {
-                        result.operation_kind <- NewBytes:ValueAction
-                        if (fn.result == (PlacedResult:ResultForm)) {
-                            case actions.facts.destination of {
-                                null -> { return null in G }
-                                ref dest:const ResultOwner in N -> {
-                                    if (dest.allocator is not buffer.allocator) return null in G
-                                    result.forward_destination <- true
-                                }
-                            }
-                        } else {
-                            case formal(actions.facts, buffer.allocator) of {
-                                null -> { return null in G }
-                                ref slot:const ValueSlot in N -> { result.binder <- slot.binder.first }
+                if (byte_cells(buffer.site.shape)) {
+                    result.operation_kind <- NewBytes:ValueAction
+                    if (fn.result == (PlacedResult:ResultForm)) {
+                        case actions.facts.destination of {
+                            null -> { return null in G }
+                            ref dest:const ResultOwner in N -> {
+                                if (dest.allocator is not buffer.allocator) return null in G
+                                result.forward_destination <- true
                             }
                         }
+                    } else {
+                        case formal(actions.facts, buffer.allocator) of {
+                            null -> { return null in G }
+                            ref slot:const ValueSlot in N -> { result.binder <- slot.binder.first }
+                        }
                     }
-                    _ -> { return null in G }
+                } else {
+                    case buffer.site.shape.element of { UInt64Brand -> {}; UInt64Type -> {}; _ -> { return null in G } }
                 }
                 result.edge <- storage_edge
                 case term(graph, entry, source, actions.facts, edge, buffer.extent.expression) of {

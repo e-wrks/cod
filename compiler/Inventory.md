@@ -13,6 +13,67 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Copy type slots in parameter order
+
+[copy_binding](Formation.cod#L1715-L1722) must retain a role
+for every parameter. A missing table leaves the link null.
+A present empty table receives a fresh offset. With
+`[ViewOwner, Unclassified, TypeSlot]`, the zero in the middle
+occupies a slot. The [array declaration](Formation.cod#L42-L43)
+makes the index a ParameterIndex and the value a SlotRole.
+See CoD v0.14.0 [Array size and index type](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/libraries/Collections.md#array-size-and-index-type)
+and [Typed enum domains](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Source.md#typed-enum-domains).
+
+At [c3d3f19b](https://github.com/e-wrks/cod/commit/c3d3f19b82386994a5019c5f9a8452a82be5dfc1)
+the [present arm](Formation.cod#L619-L649) retained the local
+array shape. [Matching](checking/Calls.cod#L1127-L1146) compares
+the declaration, axis and element even on an empty array.
+Two separate length tests distinguished zero and three from
+absence. The single call receipt and matched arguments still
+require octets.
+
+At [a64d4c3d](https://github.com/e-wrks/cod/commit/a64d4c3dcf1845cee4414c6515f7a5ef2eb0fd2a)
+[byte_cells](formation/Methods.cod#L25-L33) shares byte storage
+with an enum whose complete implicit table was established
+during [array formation](Formation.cod#L8106-L8134). The
+[checker](checking/Sequence.cod#L1265-L1280) sees the allocation
+inside the arm before trying to interpret the fixed binding as
+a call. The [fill](checking/Sequence.cod#L296-L327) and
+[indexed transfer](checking/Scalars.cod#L1260-L1324) retain the
+declared element type. [Assignment](checking/Initialization.cod#L911-L952)
+takes only the exact local allocation in the receiving owner.
+A field on the right still takes the existing projection path.
+[Preparation](Values.cod#L1735-L1754) stores the fixed offset
+only after the loop finishes.
+
+At each of `-O0` and `-O2` the emitted binding copy passed
+128 cases and 496 interrupted reservations across separate
+and shared moving owners. A second copy read the first after
+retiring the separate donor. Renaming the local preserved the
+result. Omitting the loop and choosing ViewOwner filled every
+slot with 2, or 255 after extending the implicit table.
+Indexing the source or the destination at its size caused 96
+departures each on nonempty inputs. The field stayed null on
+these departures and on failed array allocation. A different
+array head, element domain, fill domain, index brand or
+destination role withheld output.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `8097df99` and cod `6d0349a3` at packaged `-O2`.
+Each read 137 sources including 24 pcl files through EOF,
+2,652,285 and 2,652,267 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor.
+Both launch suites passed. The 44 project and 32 transfer
+comparisons matched #1497.
+Of 18 shortened inputs, 11 saved and matched the observed
+images for cfe. The previous reader withheld all nine new
+cases. Each shortened command passed 3,531 diagnostic and
+96 delivery checks. Cycle and failed-child cases passed 201
+and 410 interruptions per level. The slot comparison omits
+the vector, region field, contract, parents and ceiling.
+A separate vector and region control retained the method
+headers. Full publication and wider continuation remain open.
+
 ### Copy the complete method type
 
 When a method moves to a receiving world,
@@ -97,8 +158,8 @@ inputs and output. Counting them once leaves 27 distinct shortened
 inputs, with 16 observed images matching cfe. Each shortened
 command passed 5,136 diagnostic and 96 delivery checks. Cycle
 and failed-child cases passed 201 and 410 interruptions per
-level. The [type slot transfer](Formation.cod#L1706-L1713),
-full publication and wider continuation remain open.
+level. At #1497 the [type slot transfer](#copy-type-slots-in-parameter-order),
+full publication and wider continuation remained open.
 
 ### Copy Boolean fields alongside links
 
@@ -1080,8 +1141,8 @@ product unavailable. An explicit final code also withheld the
 shortened command. [Byte operations](formation/Methods.cod#L25-L27),
 [indexed reads](checking/Scalars.cod#L1185-L1208) and
 [stores](Values.cod#L1328-L1341) retain their restrictions.
-The [allocation and transfer](Formation.cod#L1677-L1685) of the
-actual slot values remain open.
+At #1478 the [allocation and transfer](#copy-type-slots-in-parameter-order)
+of the actual slot values remained open.
 
 The [shortened reader](#return-the-table-allocated-beside-its-operator-rows)
 now runs all three publication loops. With stops on nonempty rows,

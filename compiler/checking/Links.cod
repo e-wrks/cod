@@ -37,7 +37,7 @@ func source_owner(facts:const Computation in N, env:const Environment in N, valu
     case binding of {
         null -> {}
         ref arm:const PresenceBinding in N -> {
-            case arm.axis of { null -> {}; _ -> { return stored_array(env, value, arm) } }
+            case arm.vector of { null -> {}; _ -> { return stored_array(env, value, arm) } }
         }
     }
     case value.projection of {

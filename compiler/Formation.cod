@@ -7,7 +7,7 @@ using "std:text-storage" try_append_utf8_span
 using "string/Builder.cod" StringBuilder
 using "pcl" { ByteSpan, SourceBytes, Associativity, ParseSession, Diagnostic, Expectation }
 using "./Spelling.cod" { text_bytes, copy_bytes, copy_span, matches, same, named, indexed_family, same_word }
-using "./formation" { Package, DefinitionKey, ArrayShape, octets, copy_array, RegionField, copy_type, copy_identity, copy_field, FreeMethod, MethodHeader, MethodType { ParameterLoan, RuneType, SumType, UInt32Type, UInt8Type, UInt64Type, UInt64Brand, EnumType, Int32Type, BoolType, VoidType, BottomType, HandleType, ArrayType, StringType, CStringType, RegionType, ViewHead, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, merge_methods, record_method, ReceiverMethods, copy_members, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
+using "./formation" { Package, DefinitionKey, ArrayShape, octets, byte_cells, copy_array, RegionField, copy_type, copy_identity, copy_field, FreeMethod, MethodHeader, MethodType { ParameterLoan, RuneType, SumType, UInt32Type, UInt8Type, UInt64Type, UInt64Brand, EnumType, Int32Type, BoolType, VoidType, BottomType, HandleType, ArrayType, StringType, CStringType, RegionType, ViewHead, ProductType, CheckedType, UnsupportedType }, BodyOrdinal, FreeMethods, copy_methods, merge_methods, record_method, ReceiverMethods, copy_members, record_member, merge_members, append, append_filename, resource_request, FailedRequest, blocked_name, blocked_type, blocked_import, complete_inputs, plain_signature, single_owner, conflicting_owner }
 using "./Syntax.cod" { Operation, ResultContract, output_head, positional_input, InstallationInputs, MethodGroup, Statement, CaseArm, Block, CatchClause, Unit, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Routine, OwnedHead, RulePrefix, SymbolHead, SymbolKind, VariableSymbol, SymbolForm, SelectionKind, TypeUse, Quantity, FunctionType, InfixDeclaration, Selection, MemberSelection, SelectedMember, MemberAlias, Request, publication_only, unresolved_selection, DefaultEntry, DefaultGroup, Member, FieldMode, Variant, UnitDeclaration, TypeDeclaration, TypeForm, ExportName, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, Parameter, HereInput, Qualification, QualificationKind, Binder, BinderKind, TypeBound, ModeChoices, ModeTail, Argument, Expression, ExpressionKind, NativeHead }
 
 # Only the operator catalog contributes intrinsic fixities.
@@ -317,7 +317,7 @@ export data CatchBinding {
 # subject can establish the corresponding owner and field.
 export data PresenceBinding {
     const ref absent:const CaseArm, const ref arm:const CaseArm, name:ByteSpan,
-    const ref target:const DefinitionKey, ptr axis:const MethodType, owner_name:ByteSpan, readonly:bool, ptr next:PresenceBinding,
+    const ref target:const DefinitionKey, ptr vector:const ArrayShape, owner_name:ByteSpan, readonly:bool, ptr next:PresenceBinding,
 }
 # An array allocation resolves where the body was read. Its caller
 # must still match the selected result head and destination role.
@@ -616,25 +616,34 @@ func plain_product(item:const Binding in W) -> bool ∀[const owner W] {
     return item.shape == (Plain:ProductShape) && plain_nominal(item)
 }
 
-# A reference arm may receive a product or a complete byte array.
-# The index type comes from the definition visible here.
+func arm_key(head:const Binding in W, ptr shape:const ArrayShape in N)
+    -> ref const DefinitionKey in N ∀[owner N, const owner W] {
+    case shape of {
+        null -> { return retained_key(head) where [N -> D] }
+        ref declared:const ArrayShape in N -> { return declared.head }
+    }
+}
+
+# A reference arm may receive a product or a complete array.
+# Keep the index and element types from the definition visible here.
 export func arm_binding(scope:const Bindings in W, source:const SourceBytes in N, word:ByteSpan,
     absent:const CaseArm in N, arm:const CaseArm in N, name:ByteSpan, role:ByteSpan, readonly:bool)
     -> ptr PresenceBinding in N ∀[owner N, const owner W] {
     case lookup(scope, source, word.first, word.past) of {
         null -> { return null in N }
         ref head:const Binding in W -> {
-            ptr axis:const MethodType in N = null
+            ptr shape:const ArrayShape in N = null
             case head.vector of {
                 null -> { if (!plain_product(head)) return null in N }
                 ref vector:const ArrayShape in W -> {
-                    if (!octets(vector)) return null in N
-                    axis = copy_type(vector.axis) where [N -> W]
+                    if (!byte_cells(vector)) return null in N
+                    shape = copy_array(vector) where [N -> W]
                 }
             }
             return make PresenceBinding in N {
-                absent = absent; arm = arm; name <- name; target = retained_key(head) where [N -> D]
-                axis = axis; owner_name <- role; readonly <- readonly; next = null
+                absent = absent; arm = arm; name <- name
+                target = arm_key(head, shape)
+                vector = shape; owner_name <- role; readonly <- readonly; next = null
             }
         }
     }

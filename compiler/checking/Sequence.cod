@@ -7,7 +7,7 @@ using "./../Syntax.cod" { Argument, Receipt, Member, FieldMode, CallbackHead, Ca
 using "./../Spelling.cod" { named, same_word }
 using "./../Entry.cod" { first_arm, binding_for, grouped_write }
 using "./../Formation.cod" { ScalarAnnotation, ProductField, Facility, LocalUse, ViewInstallation, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
-using "./../formation" { FormalInput, ViewRole, ArrayShape, octets, MethodType { NullableProduct, UInt8Type, RuneType, EnumType, UInt64Brand, UInt64Type, BoolType, ProductType, NamedResult, SumType, ViewResult, RequiredProduct, SumReference, ArrayReference, ArrayPointer, VoidType, BottomType } }
+using "./../formation" { FormalInput, ViewRole, ArrayShape, octets, byte_cells, MethodType { NullableProduct, UInt8Type, RuneType, EnumType, UInt64Brand, UInt64Type, BoolType, ProductType, NamedResult, SumType, ViewResult, RequiredProduct, SumReference, ArrayReference, ArrayPointer, VoidType, BottomType } }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" { Active, declared_product, selected_product }
 using "./Effects.cod" departure
@@ -1263,6 +1263,19 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         if (!scalar_statement(ctx, check, env, item, expr)) return false
         return arm(ctx, check, env, names, item.group, false) && env.text is prior
     }
+    # A placed array can be created inside a present arm.
+    # Select the recorded allocation before looking for a fixed call.
+    if (item.kind == (FixedReference:StatementKind) || item.kind == (ReferenceBinding:StatementKind)) {
+        case names.allocated of {
+            null -> {}
+            ref site:const ArraySlot in N -> {
+                if (site.declaration is item) {
+                    if (!outer && !byte_cells(site.shape)) return false
+                    return allocate(ctx, check, env, site, expr)
+                }
+            }
+        }
+    }
     if (!outer && item.kind == (FixedReference:StatementKind) &&
         expr.kind != (FieldWrites:ExpressionKind) && expr.kind != (Construction:ExpressionKind)) {
         # A result loan retains its allocator, including when the
@@ -1284,12 +1297,6 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
     }
     if (item.kind == (FixedReference:StatementKind) || item.kind == (ReferenceBinding:StatementKind)) {
         if (item.kind == (ReferenceBinding:StatementKind) && expr.kind == (Name:ExpressionKind)) return bind_reference(ctx, env, item, expr)
-        case names.allocated of {
-            null -> {}
-            ref site:const ArraySlot in N -> {
-                if (site.declaration is item) return allocate(ctx, check, env, site, expr)
-            }
-        }
         case selected_product(ctx.entry, names, expr) of {
             null -> {}
             ref product:const RootProduct in N -> {
