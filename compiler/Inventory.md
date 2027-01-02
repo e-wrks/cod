@@ -13,6 +13,65 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the original member name
+
+A [standalone requirement](Formation.cod#L1707-L1714) uses the
+original spelling already copied into the receiving world.
+The binding may have a different local name. The filename is
+a second array in that same world, copied after the original.
+Looking only at the last array would lose the selected argument.
+
+At [06c6275c](https://github.com/e-wrks/cod/commit/06c6275ccaad1719042e26da3e0c974ee478f452),
+[fixed_argument](checking/Scalars.cod#L816-L834) checks the use
+site. [array_at](checking/Locals.cod#L422-L449) follows the fixed
+arrays in this activation to the resolved declaration.
+[Preparation](Values.cod#L4714-L4729) reads that declaration's
+[owner and offset](Values.cod#L3775-L3786). The separate captured
+array and array size paths are unchanged. See CoD v0.14.0
+[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Calls.md#argument-binding-and-defaults)
+and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#stored-fields).
+
+[copy_member](Formation.cod#L5673-L5679) places its readonly
+contract in W and leaves the successor null. In a layer,
+[add_member](Formation.cod#L5681-L5687) first copies each member's
+own name and prepends the entry after its contract completes.
+Both this name and the PlainValue type spelling use the full
+counted array.
+
+The shortened reader kept the named PlainValue and EmptyExit
+arms with a disposable fallback. The emitted binding copy ran
+on constructed records with a second sibling, varying the alias,
+filename and original independently. Some inputs deliberately
+gave the member a different name or placed identical bytes at
+distinct offsets. At each of `-O0` and `-O2`, 224 copies and
+1,232 interrupted reservations checked the exact link and flags,
+including shared moving storage and a second copy after retiring
+a separate donor. Renaming the receipt or reversing the declarations
+preserved the choice. Explicitly passing the alias or filename
+selected just that array. On the same inputs #1500 saved only
+the reversed order and those two alternate selections.
+
+A direct [copy_layer](Formation.cod#L5689-L5707) call passed
+224 copies and 3,696 interruptions per level. Two members came
+back in reverse order. A second pass reversed them again. Failure
+in the second member preserved the first and left the layer
+unattached. A separate synthetic seventh alternative distinguished
+the fallback from the named EmptyExit arm. The complete
+[copy_contract](Formation.cod#L5636-L5671) retains all six arms.
+Borrowed, FunctionHolder, LexicalView and Callable each still
+withheld output in isolation. Full ceiling copying remains open.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `26c5b0fc` and cod `a93d35a3` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF,
+2,652,568 and 2,652,550 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor.
+Both launch suites passed. The 44 project and 32 transfer
+comparisons matched #1500. Eight of 14 shortened variants
+saved and matched the cfe observer. Each shortened entry passed
+2,568 diagnostic and 96 delivery checks. The cycle and failed
+child cases passed 201 and 410 interruptions per level.
+
 ### Copy an established parent list
 
 When another spelling of a plain product reaches a table,

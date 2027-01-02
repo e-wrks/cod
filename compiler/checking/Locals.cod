@@ -420,9 +420,18 @@ export func field_owner(env:const Environment in N, ptr owner_input:const CallIn
 # A captured fixed array can supply an argument without becoming
 # the receiving group's own array declaration.
 func array_at(env:const Environment in N, site:ByteSpan) -> ptr const ArrayLoan in N ∀[const owner N] {
-    case env.bytes of {
-        null -> {}
-        ref bytes:const ArrayLoan in N -> { if (bound_by(bytes.declaration, site)) return bytes }
+    # Earlier fixed results keep their own declarations. Only the
+    # array saved at supply is available from the outer activation.
+    ptr cursor:const ArrayLoan in N = env.bytes
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref bytes:const ArrayLoan in N -> {
+                if (bound_by(bytes.declaration, site)) return bytes
+                cursor = bytes.prior
+            }
+        }
     }
     case env.invocation of {
         null -> { return null in N }
