@@ -527,13 +527,66 @@ both operations. The [reference graph](https://github.com/e-wrks/cod-lang/blob/m
 and the production selection and preparation checks each require
 their own evidence.
 
-Next compare ordinary method and synchronous `here` signatures.
+In the first comparison of ordinary and synchronous `here` signatures,
+keep the existing arity.
 `copy_header` walks the list, but `copy_type` for `HereType` uses
 `copy_parameter`, which sets `next` to null. Before admitting another
 callback input, copy the complete list and check the second link in the
 receiving world. Keep the supplier activation, live slots and control
 destinations through [group preparation](../compiler/GroupCalls.cod)
 and [installations](../compiler/checking/Installations.cod).
+
+### Follow a producer through request recovery
+
+[`read_request`](../compiler/grammar/Selections.cod#L358-L381) supplies
+two full callback bodies from one activation. Keep distinct supply
+records for the two bodies. Each returns to its own invocation. Keep
+the original supplier, actual owner and return and rejection
+destinations across the [relay](../bundled/pcl/Parsing.cod#L167-L199).
+See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Committing to a production](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#committing-to-a-production).
+
+From the [two result sites](Parsing.md#keep-the-producer-and-recovery-results-separate),
+[`producer_input`](../compiler/formation/Methods.cod) checks the
+niladic producer's product, owner role and access against the enclosing
+method. Its `BodySignature` carries a required loan even when the
+`MethodHeader` allows null. Check the synchronizer's branded parameter
+and Boolean result independently. Follow [both substitutions](../compiler/Inventory.md#relay-the-recovery-callbacks)
+through the relay. The run and diagnostic in P must never furnish the
+owner of the request in N.
+
+* Ordinary success links the returned request once, increments the
+  visible and published counters and calls the committed consumer.
+* A producer can return a draft while reporting failure. Clear it
+  before synchronization. Successful recovery delivers null and
+  registers the original diagnostic once. Nothing is linked.
+* Rejection leaves the previous receiving slot alone. Neither path
+  restores the speculative registration made inside the failed item.
+
+In [Recovery](../workloads/context/Recovery.cod), retry is at byte 2,
+the original diagnostic at 3 and synchronization starts at 4. A
+private seed client at `cddd5b5f` checked both region widths. On
+success the cursor reached 6 with reports at 1, 3 and 5. On refusal
+the previous target survived by identity, the cursor returned to 2
+and reports remained at 1 and 3. The original byte array expression
+stopped in seed `bde5ba90` at `UInt8`. With `text_bytes` and
+`source_lines`, direct assignment still stopped at the comma in
+`where [ByteSpan -> T, N -> O]`. The private client received each
+call in a typed nullable local before assigning the live slot. The
+callback bodies were unchanged. Keep this adapted result separate
+from the production comparison of the actual request reader.
+
+In the joint review at [cddd5b5f](https://github.com/e-wrks/cod/commit/cddd5b5f900d58999fe292c3ddfe694065f9f9e2),
+the shortened production reader reproduced the [previous saved
+image](https://github.com/e-wrks/cod/pull/1455#pullrequestreview-6588830899)
+and passed 69 runs. At each of `-O0` and `-O2`, 105 comparisons
+followed the live slot, the two supply records and the same forwarded
+destination. Another 54 at each level compared actual offsets. Between
+two successes, one or two synchronized groups delivered one or two
+zeros. The next nonzero target matched its own producer and differed
+from the first. Refusal at EOF traversed both rejection transfers
+without another normal delivery. This checks the shortened reader.
+Full program preparation remains pending.
 
 ## What does the call still need?
 

@@ -1107,15 +1107,12 @@ does not execute either new mode.
 
 ### Retain the mode of a synchronous producer
 
-At [27d6543b](https://github.com/e-wrks/cod/commit/27d6543b93c4cf544a7caf142777dca30918d634),
-[here_signature](../compiler/grammar/signatures/Parameters.cod)
-saves the formal's own marker in `HereInput.view_mode`. The target
-name remains in `result`. A missing name at a comma or close keeps a
-zero-width site there and leaves the delimiter for the list. Read
-the optional checked clause on that producer. Explicit references
-keep their existing mode and owner in `HereReference`. The separate
-[cap reader](../compiler/grammar/Caps.cod) still expects `⊥` on an
-exit and never gives it a view marker.
+At [27d6543b](https://github.com/e-wrks/cod/commit/27d6543b93c4cf544a7caf142777dca30918d634)
+`HereInput.view_mode` and `HereReference` held separate marker sites.
+The [shared result](#keep-the-producer-and-recovery-results-separate)
+now holds the marker for either form. A missing name at a comma or
+close keeps a zero-width site there and leaves the delimiter for
+the list. Read the optional checked clause on that producer.
 
 [Method formation](../compiler/formation/Methods.cod) withholds the
 header before resolving the bare callback result. Otherwise a loan
@@ -1129,8 +1126,41 @@ The same holds for a `func` sibling.
 
 The [observer](../workloads/ffe/Generics.cod) checks two producer
 markers and the enclosing result on both a complete head and a
-recovered first input. At that revision the action reader still
-expects an identifier at the inner `view` in the action example.
+recovered first input. At `27d6543b` the action reader still
+expected an identifier at the inner `view` in the action example.
+
+### Keep the producer and recovery results separate
+
+In [`recover_committed`](../bundled/pcl/Parsing.cod#L196-L199), the
+ordinary procedure returns `ptr T in O`. Its `here produce() -> ref T in O`
+must deliver a target on normal return. The second callback has a named
+`original:ByteOffset` input and a plain Boolean result. For the
+[request reader](../compiler/grammar/Selections.cod#L358-L381), T is
+`Request` and O is the unit's region N. Preserve these roles when
+[forming the header](CoDIR.md#follow-a-producer-through-request-recovery).
+
+At [cddd5b5f](https://github.com/e-wrks/cod/commit/cddd5b5f900d58999fe292c3ddfe694065f9f9e2),
+[`here_signature`](../compiler/grammar/signatures/Parameters.cod)
+uses the same `plain_type_use` and `typed_result` constructors as the
+[function type reader](#retain-the-functions-positional-input).
+`HereInput` keeps the parentheses, ordered inputs, arrow, exact `in`
+site and its own `throws` clause. The required `ResultContract` holds
+the written `view` or `ref` marker when present. Its target keeps the
+type name, any `const` and the actual owner name. In `ref in O` the
+type is empty at `in`. In `ref const T in # comment` followed by a
+comma, the written extent ends immediately after `in`. The owner is
+empty at the comma. A name spelled `throws` in the owner position
+still belongs to the target. The [cap reader](../compiler/grammar/Caps.cod)
+requires `⊥` for an exit and leaves a missing result at the member
+delimiter. The exit never acquires a view marker or a reference owner.
+
+The [observer](../workloads/ffe/Generics.cod) checks both sides of the
+comment and the following Boolean result. A separate client checked
+the missing target before `in`, retained owner O and callback-local
+`throws Error` alongside a cap exit with a written or missing `⊥`.
+The two commands repeated the sixteen billing contrasts above.
+These are syntax and header checks. The [working view requirement](https://github.com/e-wrks/cod-lang/blob/main/spec/Calls.md#view-results-of-here-producers)
+still needs production selection and delivery.
 
 ### Retain each action invocation result
 
