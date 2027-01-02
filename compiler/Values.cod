@@ -1553,6 +1553,18 @@ func transfer(step:Step in G, graph:Functions in G, entry:const ReachedText in N
                                             step.value = operation(graph, Number:ValueAction)
                                             return true
                                         }
+                                        # Link assignment copies the selected array offset.
+                                        case field.field.target of {
+                                            ArrayType -> {
+                                                if (rhs.operation_kind != (ReadField:ValueAction)) return false
+                                                step.value = term(graph, entry, source, facts, edge, right)
+                                                return case step.value of {
+                                                    null -> false
+                                                    ref link:Term in G -> managed_offset(link)
+                                                }
+                                            }
+                                            _ -> {}
+                                        }
                                     }
                                 }
                             }
