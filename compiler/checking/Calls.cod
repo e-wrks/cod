@@ -37,6 +37,9 @@ export data FunctionValue {
     const ref use:const FreeUse, const ref method:const FreeMethod,
 }
 export data CallInput {
+    # A required link can also supply a two-word copy. Keep the
+    # expression in this activation until selection fixes the mode.
+    ptr pair_read:const CheckedValue,
     # Links retain their owner even at offset zero. A nested required
     # result can also take its owner from a selected argument.
     ptr link_owner:const CallInput, ptr function:const FunctionValue,
@@ -501,7 +504,7 @@ export data StatusBody {
 export func prepared_input(value:const Expression in N, form:InputForm)
     -> ref CallInput in N ∀[owner N] {
     return make CallInput in N {
-        link_owner = null; view_argument = null; created = null;
+        pair_read = null; link_owner = null; view_argument = null; created = null;
         function = null; component = null; expression = value; form <- form; magnitude <- 0; flag <- false; slot = null; computed = null; annotation = null; read = null; nested = null; loan = null; forwarded = null; record = null; acquisition = null; root = null; workspace = null; text = null
         matched = null; buffer = null; bytes = null; borrow = null; supplier = null; relay = null; captured = null; group = null; presence = null; returned = null; formal = null; next = null
     }
@@ -1647,8 +1650,12 @@ func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:
         ProductType { const ref target = product } -> {
             case slot.binder of {
                 null -> {
-                    if (arg.form != (BitsInput:InputForm)) return false
-                    case arg.computed of {
+                    ptr operand:const CheckedValue in N = arg.computed
+                    if (arg.form != (BitsInput:InputForm)) {
+                        if (arg.form != (LinkInput:InputForm)) return false
+                        operand = arg.pair_read
+                    }
+                    case operand of {
                         null -> { return false }
                         ref value:const CheckedValue in N -> {
                             return case value.target of {
@@ -1704,6 +1711,17 @@ func receive(inputs:CallInputs in N, header:const MethodHeader in N) -> void ∀
                         # Only the winning signature turns the local use
                         # into a loan. A value candidate needs its read.
                         case slot.target of {
+                            ProductType -> {
+                                case slot.binder of {
+                                    null -> {
+                                        if (arg.form == (LinkInput:InputForm)) {
+                                            arg.form <- BitsInput:InputForm
+                                            arg.computed = arg.pair_read
+                                        }
+                                    }
+                                    _ -> {}
+                                }
+                            }
                             WordReference { const ref scalar = scalar } -> {
                                 arg.slot = word_place(arg, scalar)
                                 arg.computed = null

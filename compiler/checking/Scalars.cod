@@ -667,7 +667,7 @@ export func argument(ctx:Context in N, inputs:CallInputs in N, value:const Check
                 return true
             }
             case value.projection of {
-                null -> { return relay_slot(null in N, inputs, value) }
+                null -> { if (!relay_slot(null in N, inputs, value)) return false }
                 ref source:const Projection in N -> {
                     if (source.field.declaration.mode == (Plain:FieldMode)) {
                         if (!word_pair(ctx.entry, value.target)) return false
@@ -675,8 +675,16 @@ export func argument(ctx:Context in N, inputs:CallInputs in N, value:const Check
                         copy.computed = value
                         return true
                     }
-                    if (source.field.declaration.mode != (Nullable:FieldMode) && source.field.declaration.mode != (Required:FieldMode)) return false
-                    return pass_link(ctx, inputs, value, source)
+                    if (source.field.declaration.mode == (Nullable:FieldMode)) return pass_link(ctx, inputs, value, source)
+                    if (source.field.declaration.mode != (Required:FieldMode)) return false
+                    if (!pass_link(ctx, inputs, value, source)) return false
+                }
+            }
+            case inputs.last of {
+                null -> { return false }
+                ref arg:CallInput in N -> {
+                    if (arg.form == (LinkInput:InputForm) && word_pair(ctx.entry, value.target)) { arg.pair_read = value }
+                    return true
                 }
             }
         }

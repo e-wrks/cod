@@ -13,6 +13,66 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Read both binder offsets at the argument
+
+[copy_roles](formation/Methods.cod#L149-L160) supplies
+`first.binder` to `copy_role(site:ByteSpan)`. The link selects a
+span. CoD v0.14.0 [Bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#bits-payloads)
+and [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Calls.md#argument-binding-and-defaults)
+require the value parameter to receive both words at this operand.
+Taking the second word after a later call could mix two spans.
+
+At [3637393b](https://github.com/e-wrks/cod/commit/3637393b2965629e69a691d0c095b8d902382d86)
+[argument checking](checking/Scalars.cod#L662-L690) retains a
+two-word read alongside a required loan when the declared
+product has that layout. A received slot can supply it too.
+[Candidates](checking/Calls.cod#L1647-L1668) compare the product key.
+Only the [selected formal](checking/Calls.cod#L1700-L1738)
+commits to a copy. [Preparation](Values.cod#L5159-L5177)
+reads the expression in this activation. The existing
+[pair load](ValueEmission.cod#L757-L784) uses the current
+controller and offset before evaluating another argument.
+
+The [shortened match](#copy-the-selected-domain) added the original
+`ViewResult` arm and kept `copy_roles` and `copy_role` intact.
+One to six binders passed 192 copies and 2,112 interruptions
+per level at `-O0` and `-O2`. The same counts passed for a
+readonly formal, for a borrowed formal relayed to a by-value
+predicate and with a second two-word declaration in scope.
+Changing only the value formal to that other type withheld
+output. A separate stored arm supplied its received span
+directly in 32 copies and 64 interruptions per level.
+
+In a second comparison, the next argument allocated a span in
+the same moving owner and wrote 31 and 44 into the first
+argument's target. The value call returned the original offsets.
+The loan returned 31 and 44. Each passed 192 copies and 4,128
+interruptions per level. Failure before the writes left the old
+words. Later failure preserved the writes and any completed
+first copy while the incomplete tail stayed unlinked.
+
+At #1493 the original call, the received span, the predicate
+relay and the late value call withheld output. The late loan
+and readonly formal already saved. Offering both overloads
+previously left only the loan applicable to this checker.
+Both now reach selection and the unresolved ranking withholds
+output. Directly forwarding a placed `copy_role(site)` return
+from the borrowed helper remains outside this comparison.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `6427d3c5` and cod `c70a92b7` at packaged `-O2`.
+Each read 137 sources including 24 pcl files through EOF,
+2,641,615 and 2,641,597 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor.
+Both launch suites passed. The 44 project and 32 transfer
+comparisons matched #1493.
+Fifteen observed images matched cfe across twenty shortened
+inputs including the separate nominal control. Each shortened
+command passed 4,494 diagnostic and 96 delivery checks. Cycle
+and failed-child cases passed 201 and 410 interruptions per level.
+The array label in `SumReference`, full publication and wider
+continuation remain open.
+
 ### Copy a recursive word reference
 
 [WordReference](formation/Methods.cod#L181) wraps a scalar type.
@@ -78,9 +138,8 @@ comparisons matched #1492.
 Fourteen observed images matched cfe across nineteen shortened
 inputs. Each shortened command passed 4,494 diagnostic and 96
 delivery checks. Cycle and failed-child cases passed 201 and
-410 interruptions per level. The original `ViewResult` still
-stops at the by-value span call. Other payloads, full publication
-and wider continuation remain open.
+410 interruptions per level. At #1493 the original `ViewResult`
+stopped at [the by-value span call](#read-both-binder-offsets-at-the-argument).
 
 ### Copy the selected domain
 
