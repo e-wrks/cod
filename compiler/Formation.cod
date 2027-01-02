@@ -1541,11 +1541,11 @@ func same_parent(item:const Parent in W, package:Package, file:const SourceBytes
     return item.argument == argument && item.package == package && same(item.filename, file) && same(item.original, original)
 }
 
-func new_parent(dest:Bindings in W, package:Package, file:const SourceBytes in O,
+func new_parent(package:Package, file:const SourceBytes in O,
     original:const SourceBytes in O, argument:ParentArgument) -> ref Parent in W ∀[owner W, const owner O] {
     const ref parent = make Parent in W {
-        package <- package; filename = copy(dest, file, 0:ByteOffset, file.size)
-        original = copy(dest, original, 0:ByteOffset, original.size)
+        package <- package; filename = copy_bytes(file) where [W -> S]
+        original = copy_bytes(original) where [W -> S]
         argument <- argument; next = null
     }
     return parent
@@ -1568,7 +1568,7 @@ func add_parent(dest:Bindings in W, target:Binding in W, package:Package, file:c
             }
         }
     }
-    const ref parent = new_parent(dest, package, file, original, argument)
+    const ref parent = new_parent(package, file, original, argument) where [W -> W]
     case last of {
         null -> { first_parent(dest, target, parent) };
         ref prior:Parent in W -> { prior.next = parent }
@@ -2542,7 +2542,7 @@ func prepare_parent(group:Admission in W, item:Binding in W, base:const Parent i
             }
         }
     }
-    const ref parent = new_parent(group.rows, base.package, base.filename, base.original, base.argument)
+    const ref parent = new_parent(base.package, base.filename, base.original, base.argument) where [W -> W]
     const ref change = make Contribution in W { item = item; parent = parent; next = null }
     case group.last of {
         null -> { group.first = change };
