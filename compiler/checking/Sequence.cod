@@ -853,9 +853,6 @@ func presence_arms(ctx:Context in N, check:Checking in N, env:Environment in N, 
                 null -> { return false }
                 ref other:const CaseArm in N -> {
                     if (!named(ctx.source, other.head.first, other.head.past, "_")) return false
-                    case absent.guard of { null -> {}; _ -> { return false } }
-                    case other.guard of { null -> {}; _ -> { return false } }
-                    case other.next of { null -> {}; _ -> { return false } }
                     return arm(ctx, check, env, names, absent.body, terminal) &&
                         arm(ctx, check, env, names, other.body, terminal)
                 }
