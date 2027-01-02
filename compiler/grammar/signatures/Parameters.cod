@@ -8,10 +8,10 @@ using "cod/operators" (==)
 using "pcl" { ByteSpan, SourceBytes, ParseSession, Diagnostic, Expectation }
 using "./../../Lexer.cod" { Lexeme, TokenKind, scan }
 using "./../../TokenReader.cod" { new_lexeme, identifier, reject }
-using "./../../Syntax.cod" { Parameter, ArgumentDemand, InitialPlace, HereInput, HereReference, ThrowsClause, SymbolHead }
+using "./../../Syntax.cod" { Parameter, ArgumentDemand, InitialPlace, HereInput, ThrowsClause, SymbolHead }
 using "./../reader" { Reader, saved }
 using "./../heads" { named_head, place_mode, parameter_mark, followed_by_name, formal_delimiter }
-using "./../types" { ClauseSite, positional_parameter }
+using "./../types" { ClauseSite, positional_parameter, typed_result }
 using "./../targets" plain_type_use
 using "./actions" input_tail
 
@@ -88,32 +88,33 @@ proc here_signature(view r:Reader[I,P,L], keyword:ByteSpan)
     const ref inputs = make Parameters in N { first = null; last = null }
     val extent <- parameter_list(r, inputs)
     val arrow <- r.expect("->")
-    ptr reference:const HereReference in N = null
-    val ref_word <- r.at("ref")
-    ptr view_mode:const ByteSpan in N = null
-    if (r.at("view")) { view_mode = saved(r.take()) where [N -> N] }
-    val result <- if (formal_delimiter(r.source, r.token)) { r.missing("callback result") }
-        else { if (ref_word) { r.take() } else { r.name() } }
-    if (ref_word) {
-        val mode <- result
-        ptr readonly:const ByteSpan in N = null
-        if (r.at("const")) { readonly = saved(r.take()) where [N -> N] }
-        result <- if (r.at("in")) {
-            r.missing("type name")
-        } else { r.type_name() }
-        val intro <- r.expect("in")
-        val owner_name <- if (formal_delimiter(r.source, r.token)) { r.missing("identifier") }
-            else { r.name() }
-        reference = make HereReference in N {
-            mode <- mode; readonly = readonly; keyword <- intro; owner_name <- owner_name
-        }
+    val loan <- r.at("ref")
+    ptr marker:const ByteSpan in N = null
+    ptr qualifier:const ByteSpan in N = null
+    if (loan || r.at("view")) { marker = saved(r.take()) where [N -> N] }
+    if (loan && r.at("const")) { qualifier = saved(r.take()) where [N -> N] }
+    val name <- if (loan) {
+        if (r.at("in")) { r.missing("type name") } else { r.type_name() }
+    } else {
+        if (formal_delimiter(r.source, r.token)) { r.missing("callback result") } else { r.name() }
     }
+    const ref target = plain_type_use(name) where [N -> N]
+    target.readonly = qualifier
+    ptr keyword_in:const ByteSpan in N = null
+    if (loan) {
+        val intro <- r.expect("in")
+        keyword_in = saved(intro) where [N -> N]
+        val gap <- formal_delimiter(r.source, r.token)
+        val role <- if (gap) { r.missing("identifier") } else { r.name() }
+        target.owner_name = saved(role) where [N -> N]
+        target.past <- if (gap) { intro.past } else { role.past }
+    }
+    const ref result = typed_result(marker, target)
     ptr failure:const ThrowsClause in N = null
     if (r.at("throws")) { failure = named_throws(r, CallbackTerms:ClauseSite) where [N -> N] }
     return make HereInput in N {
         keyword <- keyword; parentheses <- extent; inputs = inputs.first
-        arrow <- arrow; result <- result; reference = reference; failure = failure
-        view_mode = view_mode
+        arrow <- arrow; result = result; owner_keyword = keyword_in; failure = failure
     }
 }
 

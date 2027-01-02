@@ -17,7 +17,7 @@ using "./../Syntax.cod" {
 using "./../formation" unsupported_cap_input
 using "./reader" { Reader, leading_doclet, default_mark }
 using "./heads" { member_delimiter, quantifier }
-using "./types" { ClauseSite, function_type }
+using "./types" { ClauseSite, function_type, typed_result }
 using "./targets" { TypeSite, named_type, plain_type_use }
 using "./signatures" { Parameters, method_inputs }
 using "./qualifications" { QualificationSite, qualified_name }
@@ -142,10 +142,11 @@ proc callable_member(view r:Reader[I,P,L], member:CapMember in N, kind:MemberKin
     val arrow <- r.expect("->")
     val result <- if (member_delimiter(r.source, r.token)) { r.missing_token("⊥") }
         else { r.expect("⊥") }
+    const ref bottom = plain_type_use(result) where [N -> N]
+    const ref contract = typed_result(null in N, bottom)
     const ref callback = make HereInput in N {
         keyword <- keyword; parentheses <- extent; inputs = inputs.first
-        arrow <- arrow; result <- result; reference = null; failure = null
-        view_mode = null
+        arrow <- arrow; result = contract; owner_keyword = null; failure = null
     }
     member.callback = callback
     member.past <- if (result.first == result.past) { arrow.past } else { result.past }
