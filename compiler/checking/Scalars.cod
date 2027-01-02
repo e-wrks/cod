@@ -683,6 +683,13 @@ func actual(ctx:Context in N, inputs:CallInputs in N, expr:const Expression in N
     }
 }
 
+func pending_result(ctx:Context in N, call:const Application in N, result:const MethodType in N)
+    -> ref const CheckedValue in N ∀[owner N] {
+    const ref read = record(ctx, call.expression, PendingCall:ValueAction, result)
+    read.call = call
+    return read
+}
+
 # A nested call can supply a link without introducing a source local.
 # Check the result at the selected declaration before using its placement.
 export func product_result(ctx:Context in N, call:const Application in N, allow_absence:bool)
@@ -695,9 +702,7 @@ export func product_result(ctx:Context in N, call:const Application in N, allow_
                 NullableProduct -> { if (!allow_absence) return null in N }
                 _ -> { return null in N }
             }
-            const ref read = record(ctx, call.expression, PendingCall:ValueAction, result)
-            read.call = call
-            return read
+            return pending_result(ctx, call, result)
         }
     }
 }
@@ -737,7 +742,11 @@ export func placed_value(ctx:Context in N, check:Checking in N, env:Environment 
         null -> { return null in N }
         ref call:const Application in N -> {
             env.current = ctx.local
-            return product_result(ctx, call, true)
+            # The receiving field checks the selected result against its own type.
+            case selected_result(call) of {
+                null -> { return null in N }
+                ref result:const MethodType in N -> { return pending_result(ctx, call, result) }
+            }
         }
     }
 }
