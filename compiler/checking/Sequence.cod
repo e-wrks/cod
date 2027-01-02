@@ -1392,7 +1392,13 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                                 }
                             }
                         }
+                        # Resolve the written name even when a later tail shares its owner.
+                        case returned_link(ctx, env) of {
+                            null -> { return false }
+                            ref link:const ProductReceipt in N -> { return return_link(ctx, env, expr, link) }
+                        }
                     }
+                    if (expr.kind == (PlacedNull:ExpressionKind)) return return_absence(ctx, env, expr)
                     if (expr.kind == (Call:ExpressionKind) || expr.kind == (Field:ExpressionKind)) {
                         return forwarded_return(ctx, check, env, expr)
                     }
@@ -1414,15 +1420,6 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
             case env.acquired of {
                 null -> {}
                 _ -> { return scalar_statement(ctx, check, env, item, expr) }
-            }
-            case env.link of {
-                null -> { if (expr.kind == (PlacedNull:ExpressionKind)) return return_absence(ctx, env, expr) }
-                ref link:const ProductReceipt in N -> {
-                    case ctx.result of {
-                        NullableProduct -> { if (link.lexical is not ctx.facts) return return_link(ctx, env, expr, link) }
-                        _ -> {}
-                    }
-                }
             }
             case env.buffer of {
                 null -> {}
