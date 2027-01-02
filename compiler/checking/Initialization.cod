@@ -10,7 +10,7 @@ using "./../formation" { FormalInput, ArrayShape, octets, MethodType { ArrayRefe
 using "./Calls.cod" { copied_product, Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, FieldMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild, ResultBuild }
 using "./Locals.cod" { Environment, local_owner, reference_origin, loan_anchor, field_owner, bound_value, fixed_at, fixed_input, record_at }
 using "./Entries.cod" { Checking, allocator }
-using "./Scalars.cod" { Context, nullable_call, checked_operand, boolean_test, choice, copy_source, record, save_value, word_product, word_pair, cell_literal }
+using "./Scalars.cod" { Context, nullable_call, checked_operand, boolean_test, choice, pair_source, record, save_value, word_product, word_pair, cell_literal }
 using "./Records.cod" selected_product
 using "./Construction.cod" field_writes
 using "./Links.cod" { selected_link, expose_link, assign_source, shares_owner, placed_link, read_slot }
@@ -82,17 +82,6 @@ export func placement(ctx:const Context in N, env:const Environment in N, expr:c
     case expr.placement of {
         null -> { return null in N }
         ref role:const ByteSpan in N -> { return allocator(ctx.source, env.caller, role) }
-    }
-}
-
-# An inline field supplies its value. A stored link to the
-# same product supplies a target and needs its own owner check.
-func pair_source(value:const CheckedValue in N) -> bool ∀[const owner N] {
-    if (copy_source(value)) return true
-    if (value.operation_kind != (ReadField:ValueAction)) return false
-    return case value.projection of {
-        null -> false
-        ref field:const Projection in N -> field.field.declaration.mode == (Plain:FieldMode)
     }
 }
 

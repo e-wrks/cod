@@ -2355,7 +2355,17 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                 step.kind <- ValueBinding:StatementKind
                 case fact(facts, expr) of {
                     null -> {}
-                    ref value:const CheckedValue in N -> { immediate <- value.operation_kind == (BuildBits:ValueAction) }
+                    ref value:const CheckedValue in N -> {
+                        immediate <- value.operation_kind == (BuildBits:ValueAction)
+                        # A checked inline product is a pair. Save both words
+                        # here, before a later write can change the field.
+                        if (value.operation_kind == (ReadField:ValueAction)) {
+                            case value.target of {
+                                ProductType -> { return copy_pair(step, graph, entry, source, facts, edge, expr) }
+                                _ -> {}
+                            }
+                        }
+                    }
                 }
             }
             if (immediate) {
@@ -3615,8 +3625,17 @@ func fixed_read(graph:Functions in G, item:const Statement in N)
     }
 }
 
-# Layout follows the placement. Evaluating a field expression still
-# takes place in the caller, including reads of a different product.
+func copy_pair(step:Step in G, graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
+    facts:const Computation in N, edge:ByteLength, expr:const Expression in N) -> bool ∀[owner G, const owner N] {
+    case term(graph, entry, source, facts, edge, expr) of {
+        null -> { return false }
+        ref input:Term in G -> {
+            step.value = pair_input(graph, input)
+            return case step.value of { null -> false; _ -> true }
+        }
+    }
+}
+
 # A projection of an inline pair computes its offset. Copy both
 # words before evaluating a later argument or initializer.
 func pair_input(graph:Functions in G, input:Term in G) -> ptr Term in G ∀[owner G] {
@@ -3628,6 +3647,8 @@ func pair_input(graph:Functions in G, input:Term in G) -> ptr Term in G ∀[owne
     return copy
 }
 
+# Layout follows the placement. Evaluating a field expression still
+# takes place in the caller, including reads of a different product.
 func field_value(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, edge:ByteLength, storage_edge:ByteLength, owner_slot:ByteOffset, write:const FieldWrite in N)
     -> ptr Term in G ∀[owner G, const owner N] {

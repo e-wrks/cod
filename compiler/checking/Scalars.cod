@@ -410,6 +410,11 @@ func identity_owner(value:const CheckedValue in N) -> ptr const CallInput in N �
             case slot.input of {
                 null -> { return matched_owner(slot) }
                 ref arg:const CallInput in N -> {
+                    # A received required result has already been checked
+                    # against this formal, including any relays.
+                    if (arg.form == (RequiredLoanInput:InputForm)) {
+                        case arg.loan of { null -> { return null in N }; _ -> { return arg } }
+                    }
                     if (arg.form != (PresentLoan:InputForm)) return null in N
                     case matched_owner(arg.slot) of { null -> { return null in N }; _ -> { return arg } }
                 }
@@ -1438,7 +1443,9 @@ func projection(product:const RootProduct in N, field:const ProductField in N,
     return make Projection in N {
         product = product; owner_input = origin; base = base; receiver = receiver; matched = matched; live = live; field = field
         readonly <- readonly || case field.declaration.readonly of { null -> false; _ -> true }
-        rebindable <- !readonly && !field.declaration.fixed && field.declaration.mode == (Nullable:FieldMode)
+        rebindable <- !readonly && !field.declaration.fixed &&
+            (field.declaration.mode == (Nullable:FieldMode) ||
+                (field.declaration.mode == (Required:FieldMode) && case field.target of { ProductType -> true; _ -> false }))
     }
 }
 
@@ -2164,7 +2171,18 @@ func increment(ctx:Context in N, write:const Transfer in N, rhs:const Expression
     }
 }
 
-export func copy_source(value:const CheckedValue in N) -> bool ∀[const owner N] {
+# An inline field supplies its value. A stored link to the
+# same product supplies a target and needs its own owner check.
+export func pair_source(value:const CheckedValue in N) -> bool ∀[const owner N] {
+    if (copy_source(value)) return true
+    if (value.operation_kind != (ReadField:ValueAction)) return false
+    return case value.projection of {
+        null -> false
+        ref field:const Projection in N -> field.field.declaration.mode == (Plain:FieldMode)
+    }
+}
+
+func copy_source(value:const CheckedValue in N) -> bool ∀[const owner N] {
     return value.operation_kind == (PendingCall:ValueAction) || value.operation_kind == (BuildBits:ValueAction) ||
         value.operation_kind == (ChooseBits:ValueAction) ||
         value.operation_kind == (ReadBits:ValueAction)
@@ -2331,7 +2349,7 @@ func clear_link(ctx:Context in N, dest:const Expression in N, rhs:const Expressi
                     return true
                 }
                 ref field:const Projection in N -> {
-                    if (!field.rebindable) return false
+                    if (!field.rebindable || field.field.declaration.mode != (Nullable:FieldMode)) return false
                     const ref empty = record(ctx, rhs, ClearLink:ValueAction, left.target)
                     empty.projection = field
                     return true
@@ -2348,8 +2366,12 @@ func bind_value(ctx:Context in N, item:const Statement in N, value:const Checked
         ref site:const ByteSpan in N -> {
             case value.target of {
                 ProductType -> {
-                    if (!writable || !copy_source(value)) return false
-                    if (!word_product(ctx.entry, value.target)) return false
+                    if (!writable) return false
+                    if (copy_source(value)) {
+                        if (!word_product(ctx.entry, value.target)) return false
+                    } else {
+                        if (!pair_source(value) || !word_pair(ctx.entry, value.target)) return false
+                    }
                 }
                 RuneType -> {}
                 UInt8Type -> {}
