@@ -13,6 +13,54 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Copy definition keys into the receiving world
+
+The [binding copy](Formation.cod#L1593-L1635) can carry a type
+argument, rule cap, prerequisite and owned handle. A receiving
+spelling cannot identify the declarations behind these links.
+In this project representation the [key](formation/Paths.cod#L11-L17)
+keeps the package, filename and original name. See CoD v0.14.0
+[Declaration identities](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Modules.md#declaration-identities).
+This comparison concerns those three fields only.
+
+At [e12a1af6](https://github.com/e-wrks/cod/commit/e12a1af6714a8e84762c01f641428a1537bb394f)
+the four copies, both keys in a reduction and the
+[cap layer](Formation.cod#L5643-L5649) use the same
+[copy_identity](formation/Methods.cod#L120-L124) as method headers.
+Each removed anchor was the local `dest` in W. The explicit
+placement supplies W directly. The helper takes the package first,
+then copies the entire filename and original name in that order.
+
+Direct calls to the [shortened binding copy](#keep-the-selected-operator-rank)
+exercised all 16 combinations of the four nullable links. The
+argument and rule cap could both name `Entry` in `One.cod`, one
+in the project and one in the bundled package. Each receiver kept
+the correct key after relocation and, for separate owners, after
+donor retirement. Reversing three calls changed the allocation order.
+Exchanging two fields exchanged their keys. Renaming the handle
+local preserved its destination.
+
+At both `-O0` and `-O2` each version passed 512 calls and 5,632
+interruptions. An already linked operator stayed visible on later
+failure. With two linked region fields, the receiver also kept
+their names, access and distinct schema and target packages in 512
+calls and 13,824 interruptions per level. A separate reduction
+with the declaring name fixed to null preserved those two packages
+at head and family respectively, and the operator flag. The direct
+expressions and a version naming both results each passed 512
+calls and 9,216 interruptions per level. This leaves the optional
+declaring names, full binding and cap layer execution open.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `d96188dc` and cod `f5ba3eb0` at packaged `-O2`.
+Both launch suites passed. Both read 137 sources including 24 pcl
+files to EOF, 2,598,974 and 2,598,956 bytes respectively, then
+stopped at preparation with status 1, empty stdout and no successor.
+Eleven projects matched #1482 in 44 runs, with 32 more reads of
+the transfer alias and damaged caller. Six of ten shortened
+variants saved images matching cfe. Both entries passed 1,605
+diagnostic and 96 delivery checks apiece.
+
 ### Keep the selected operator rank
 
 In [Reported.cod](../workloads/projects/README.md#read-a-path-component-and-its-rejection)
@@ -24,7 +72,7 @@ and [Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.
 
 At [94844b94](https://github.com/e-wrks/cod/commit/94844b948dd80bfe7d4e713131016018ada5d276)
 the [shortened insertion](#keep-the-original-name-and-filename-separate)
-runs the [fixity choice](Formation.cod#L1592-L1602).
+runs the [fixity choice](Formation.cod#L1582-L1592).
 [copy_row](Formation.cod#L1439-L1443) copies the existing digits
 into the receiving owner and preserves direction. For a transfer
 alias, [transfer_rank](Formation.cod#L1433-L1437) supplies the
@@ -47,7 +95,7 @@ each passed the same counts. One forwarded `"100"` through a formal.
 Substituting `"2界0"`, `""` or `"1\n0"` tested counted bytes only.
 The earlier range call for ordinary digits, the wider project and
 the complete binding copy still withheld output. Next copy the
-[definition keys](Formation.cod#L1578-L1586).
+[definition keys](https://github.com/e-wrks/cod/blob/94844b948dd80bfe7d4e713131016018ada5d276/compiler/Formation.cod#L1578-L1586).
 
 The [verified seed](../translator/README.md#replay-symbolic-bindings)
 built cfe `216fa0e7` and cod `5be9af91` at packaged `-O2`.
@@ -63,9 +111,9 @@ delivery checks.
 
 ### Keep the original name and filename separate
 
-[copy_binding](Formation.cod#L1588-L1592) receives the selected
+[copy_binding](Formation.cod#L1578-L1582) receives the selected
 spelling from its caller. It copies the original name first and
-the filename second. The [record](Formation.cod#L1658-L1668) uses
+the filename second. The [record](Formation.cod#L1650-L1660) uses
 the spelling, then the filename, then the original. Selecting the
 last receipt for both fields would lose the original even if the
 bytes happened to agree. See CoD v0.14.0 [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#stored-fields)
@@ -98,7 +146,7 @@ moving owners and again with one shared owner. Identical bytes
 still occupied distinct offsets. All earlier insertions survived
 each interruption. The separate destination remained readable
 after the source owner retired. Auxiliary links remain empty in
-this comparison. Next retain [operator fixity](Formation.cod#L1592-L1602)
+this comparison. Next retain [operator fixity](Formation.cod#L1582-L1592)
 including the [rank of a transfer alias](Formation.cod#L1433-L1443).
 
 The [verified seed](../translator/README.md#replay-symbolic-bindings)
@@ -133,7 +181,7 @@ used two local operations and four ordinary rows. A temporary
 observer prepended the copies to the operator lists of the two
 tables. An explicit full span gave the same bytes. Switching the
 source to `item.original` changed the recorded bytes as expected.
-A fourth version kept the [binding construction](Formation.cod#L1658-L1669)
+A fourth version kept the [binding construction](Formation.cod#L1650-L1661)
 and [list insertion](Formation.cod#L1809-L1813) with a shortened
 `add` and `copy_binding`. It substituted the spelling for the
 filename and original and left auxiliary links empty. Forwarded
@@ -145,7 +193,7 @@ source world retired, both lists retained distinct copies, including
 repeated names, multibyte text, empty bytes and an interior zero.
 All 1,776 allocation interruptions preserved the completed insertions.
 Interruption during the first private copy left an empty private
-table. The [two independent receipts](Formation.cod#L1588-L1592)
+table. The [two independent receipts](Formation.cod#L1578-L1582)
 for original and filename, complete binding transfer and real
 name discovery remain open.
 
