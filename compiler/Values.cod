@@ -6,7 +6,7 @@ using "bytes" { ByteOffset, ByteLength }
 using "pcl" { ByteSpan, SourceBytes }
 using "string/Builder.cod" StringBuilder
 using "./Message.cod" literal
-using "./InputOperation.cod" presence_input
+using "./InputOperation.cod" { presence_input, file_input }
 using "./GroupCalls.cod" { product_role, record_role, captures_result, supplier_roles, discarded_call, uses_receipt, call_width, captured_layout, initial_handler, invoked_site, supply_position, array_position, region_position, view_position, uses_local, saved_link, shares_supply, shared_pointer }
 using "./ResultSlots.cod" { ComponentIndex, component_index, AlternativeIndex, Part, position, variant_index }
 using "./Spelling.cod" { text_bytes, copy_bytes, same }
@@ -22,7 +22,7 @@ using "./checking/Definitions.cod" { selected_file, declared_product, definition
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
 using "./checking/Locals.cod" { loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_slot, borrowed_word, reference_origin }
-using "./checking/Calls.cod" { local_record, InstalledValue, Acquisition, result_source, Substitution, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { local_record, InstalledValue, Acquisition, result_source, Substitution, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, ArrayMatch, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -355,6 +355,13 @@ func unpack_link(graph:Functions in G, fn:Function in G, facts:const Computation
             val position <- supply_position(supply, null in N, null in N, null in N, bound_slot(saved.slots, item.binder))
             return unpack_position(graph, fn, item.binder.first, position, LiveSlot:LoanSource)
         }
+    }
+}
+
+func offset_slot(fn:Function in G, binder:ByteOffset) -> void ∀[owner G] {
+    fn.slots = make Slot in G {
+        passing <- OrdinarySlot:Passing; pair <- false; binder <- binder; parameter <- false
+        counted <- false; managed <- false; next = fn.slots
     }
 }
 
@@ -1110,15 +1117,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                             case presence_input(call) of {
                                 null -> {}
                                 ref arg:const CallInput in N -> {
-                                    case arg.forwarded of { null -> {}; _ -> { return null in G } }
-                                    case arg.text of {
-                                        null -> { return null in G }
-                                        ref copy:const TextCopy in N -> {
-                                            const ref probe = operation(graph, ProbeFile:ValueAction)
-                                            probe.first = snapshot_read(graph, facts, copy)
-                                            case probe.first of { null -> { return null in G }; _ -> { return probe } }
-                                        }
-                                    }
+                                    return file_operation(graph, facts, arg, ProbeFile:ValueAction)
                                 }
                             }
                         }
@@ -1795,9 +1794,9 @@ func match_for(facts:const Computation in N, value:const CheckedValue in N)
     return null in N
 }
 
-func formal_owner(facts:const Computation in N, match:const FieldMatch in N)
+func formal_owner(facts:const Computation in N, input:const CallInput in N)
     -> ptr const ByteSpan in G ∀[owner G, const owner N] {
-    case formal(facts, match.owner_input) of {
+    case formal(facts, input) of {
         null -> { return null in G }
         ref slot:const ValueSlot in N -> {
             val site <- slot.binder
@@ -1826,7 +1825,7 @@ func match_binding(step:Step in G, graph:Functions in G, facts:const Computation
             step.binder <- match.binding.name.first
             if (value.operation_kind == (ReadField:ValueAction) || value.operation_kind == (PendingCall:ValueAction)) return true
             if (value.operation_kind != (ReadSlot:ValueAction)) return false
-            step.match_owner = formal_owner(facts, match) where [G -> G]
+            step.match_owner = formal_owner(facts, match.owner_input) where [G -> G]
             case step.match_owner of {
                 null -> { step.match_owner = matched_controller(graph, facts, match.owner_input) }
                 _ -> {}
@@ -1849,7 +1848,7 @@ func answer_binding(result:Term in G, facts:const Computation in N,
                 null -> { return false }
                 ref match:const FieldMatch in N -> {
                     if (match.binding is not binding) return false
-                    result.match_owner = formal_owner(facts, match) where [G -> G]
+                    result.match_owner = formal_owner(facts, match.owner_input) where [G -> G]
                     return case result.match_owner of { null -> false; _ -> true }
                 }
             }
@@ -1927,6 +1926,71 @@ func recursive_call(actions:const Actions in N, item:const Statement in N)
         }
     }
     return null in N
+}
+
+# Both file operations consume the counted copy made in this activation.
+func file_operation(graph:Functions in G, facts:const Computation in N, arg:const CallInput in N,
+    kind:ValueAction) -> ptr Term in G ∀[owner G, const owner N] {
+    case arg.forwarded of { null -> {}; _ -> { return null in G } }
+    case arg.text of {
+        null -> { return null in G }
+        ref copy:const TextCopy in N -> {
+            const ref read = operation(graph, kind)
+            read.first = snapshot_read(graph, facts, copy)
+            case read.first of { null -> { return null in G }; _ -> { return read } }
+        }
+    }
+}
+
+# The selected allocator names the document even if the read grows it.
+func read_contents(graph:Functions in G, facts:const Computation in N, edge:ByteLength,
+    match:const ArrayMatch in N) -> ptr Term in G ∀[owner G, const owner N] {
+    if (!graph.protected_input || edge == 0:ByteLength) return null in G
+    case facts.supply of { null -> {}; _ -> { return null in G } }
+    case match.subject.source.handler of { null -> {}; _ -> { return null in G } }
+    case formal(facts, match.owner_input) of {
+        null -> { return null in G }
+        ref dest:const ValueSlot in N -> {
+            case dest.target of { ProductType -> {}; _ -> { return null in G } }
+            if (copied_product(dest)) return null in G
+            case file_input(match.subject.source) of {
+                null -> { return null in G }
+                ref arg:const CallInput in N -> {
+                    case file_operation(graph, facts, arg, ReadFile:ValueAction) of {
+                        null -> { return null in G }
+                        ref read:Term in G -> {
+                            read.binder <- dest.binder.first
+                            read.edge <- edge
+                            return read
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+# Only the present arm binds an array. Test the offset, never its count.
+func received_bytes(step:Step in G, graph:Functions in G, ptr routine:const Actions in N,
+    item:const Statement in N) -> bool ∀[owner G, const owner N] {
+    case routine of {
+        null -> { return false }
+        ref actions:const Actions in N -> {
+            case actions.matched of {
+                null -> { return false }
+                ref match:const ArrayMatch in N -> {
+                    if (match.binding.absent is not first_arm(item)) return false
+                    case match.subject.declaration.binding of {
+                        null -> { return false }
+                        ref name:const ByteSpan in N -> { step.value = slot_read(graph, name.first) }
+                    }
+                    step.binder <- match.binding.name.first
+                    step.match_owner = formal_owner(actions.facts, match.owner_input) where [G -> G]
+                    return case step.match_owner of { null -> false; _ -> true }
+                }
+            }
+        }
+    }
 }
 
 func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
@@ -2232,6 +2296,15 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                         }
                     }
                 }
+                case actions.matched of {
+                    null -> {}
+                    ref match:const ArrayMatch in N -> {
+                        if (match.subject.declaration is item) {
+                            step.value = read_contents(graph, facts, edge, match)
+                            return case step.value of { null -> false; _ -> true }
+                        }
+                    }
+                }
                 step.value = lookup_call(graph, entry, source, actions, item, edge)
                 return case step.value of { null -> false; _ -> true }
             }
@@ -2263,7 +2336,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
             }
             if (item.kind == (Match:StatementKind)) {
                 case fact(facts, expr) of {
-                    null -> { return false }
+                    null -> { if (!received_bytes(step, graph, routine, item)) return false }
                     ref value:const CheckedValue in N -> {
                         case value.alternatives of {
                             null -> {}
@@ -2272,26 +2345,27 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                             }
                         }
                         if (!match_binding(step, graph, facts, value)) return false
-                        case first_arm(item) of {
+                    }
+                }
+                case first_arm(item) of {
+                    null -> { return false }
+                    ref absent:const CaseArm in N -> {
+                        case absent.body of {
                             null -> { return false }
-                            ref absent:const CaseArm in N -> {
-                                case absent.body of {
-                                    null -> { return false }
-                                    ref block:const Block in N -> { step.alternative = steps(graph, entry, source, facts, edge, routine, fn, block) }
-                                }
-                                case absent.next of {
-                                    null -> { return false }
-                                    ref other:const CaseArm in N -> {
-                                        case other.body of {
-                                            null -> {}
-                                            ref block:const Block in N -> { step.group = steps(graph, entry, source, facts, edge, routine, fn, block) }
-                                        }
-                                    }
+                            ref block:const Block in N -> { step.alternative = steps(graph, entry, source, facts, edge, routine, fn, block) }
+                        }
+                        case absent.next of {
+                            null -> { return false }
+                            ref other:const CaseArm in N -> {
+                                case other.body of {
+                                    null -> {}
+                                    ref block:const Block in N -> { step.group = steps(graph, entry, source, facts, edge, routine, fn, block) }
                                 }
                             }
                         }
                     }
                 }
+                case step.value of { null -> {}; _ -> { return true } }
             }
             if (item.kind == (Iteration:StatementKind)) {
                 case expr.operation of {
@@ -2901,7 +2975,16 @@ func activation(graph:Functions in G, fn:Function in G, actions:const Actions in
         case actions.handler of { null -> {}; _ -> { return false } }
         case actions.returned of {
             null -> { if (fn.result != (VoidResult:ResultForm)) return false }
-            ref last:const Statement in N -> { if (last.kind != (Return:StatementKind)) return false }
+            ref last:const Statement in N -> {
+                if (last.kind != (Return:StatementKind)) {
+                    # The checked file match returns a scalar in each arm.
+                    if (last.kind != (Match:StatementKind)) return false
+                    case actions.matched of {
+                        null -> { return false }
+                        ref match:const ArrayMatch in N -> { if (match.binding.absent is not first_arm(last)) return false }
+                    }
+                }
+            }
         }
     }
     case actions.delayed of { null -> { return true }; _ -> {} }
@@ -2997,6 +3080,17 @@ func body(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     case routine of {
         null -> {}
         ref actions:const Actions in N -> {
+            case actions.matched of {
+                null -> {}
+                ref match:const ArrayMatch in N -> {
+                    if (result != (ScalarResult:ResultForm) || match.subject is not actions.received) return null in G
+                    case match.subject.declaration.binding of {
+                        null -> { return null in G }
+                        ref name:const ByteSpan in N -> { offset_slot(fn, name.first) }
+                    }
+                    offset_slot(fn, match.binding.name.first)
+                }
+            }
             # Keep the installation ahead of every use and cleanup.
             case actions.initialization of {
                 null -> {}

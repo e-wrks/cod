@@ -13,15 +13,72 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Receive a nested file before notifying discovery
+
+The [loader](Project.cod#L112-L131) must distinguish a missing file
+from a readable file of length zero. The [checked match](checking/Sequence.cod#L774-L799)
+identifies the receipt and allocator. [Preparation](Values.cod#L3083-L3094)
+reserves separate slots for the nullable offset and the present binding.
+The [read](Values.cod#L1932-L1971) takes the local filename snapshot
+and the selected product formal's controller. The [match](Values.cod#L1974-L1994)
+tests the delivered offset. Only the present arm gets the controller.
+Both arms return through the [scalar cleanup](Values.cod#L2974-L2990).
+
+The [selected file operation](InputOperation.cod#L272-L337) checks
+the calls through [read_bytes](Files.cod#L25-L30) and the
+[bundled provider](../bundled/os/file/Input.cod#L33-L44).
+[Emission](ValueEmission.cod#L200-L206) shares the
+[protected status](InputEmission.cod#L127-L137) with the probe.
+The [read](InputEmission.cod#L90-L125) can grow the destination
+before finish fails. It disposes of the handle and publishes the
+offset only on success. See CoD v0.13.1 § [Native handles](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/NativeInterop.md#native-handles)
+and § [Scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#scalar-result-reception).
+
+At [668a3174](https://github.com/e-wrks/cod/tree/668a3174a18737770783974fcf93410e8f8bdd09)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `9818b719` and cod `4883eec8`.
+Both read 137 files including 24 pcl to EOF (2,534,922 and
+2,534,904 bytes). Both stopped in preparation with status 1 and
+no successor. The [protected comparisons](../design/Building.md#run-the-protected-project-read) passed.
+
+With the [earlier cuts](#keep-the-joined-filename-local-to-the-probe)
+a private copy of load inside the request service replaced only
+the recursive call with true. Both notifications remained.
+Nine saves per entry including a control through the filename
+passed 621 runs each. All 42,802 generated calls agreed with
+their signatures. Another 144 runs across both entries checked
+project and bundled reads of a UTF-8 name, including empty and
+binary contents, absence, a directory, a dangling link and closed
+standard error. A directory or dangling link reached the read
+handler, with status 74 if reporting failed.
+
+Eight variants with 32-bit owners at packaged `-O0` and `-O2`
+gave 9,100 observations including 3,628 interrupted helper calls.
+Moving storage and refusing allocations distinguished the document
+from the source registry when either supplied the destination.
+The match retained the selected bytes through notification.
+Renaming the bindings and provider, moving the messages formal,
+editing the builder after the snapshot and reversing the two
+Boolean answers preserved the selected arm. In 576 forced finish
+failures after successful reads, statuses 1, 2 and 3 reached their
+respective exits without a receipt or notification. All tracked
+allocations and handles were released.
+
+Eight variants withheld output, including an unmatched receipt,
+a second read, a literal filename, missing or repeated provider
+operations, a direct `source.size` test and the original recursive
+service. Altering the shared provider also affects the entry read.
+Passing the matched loan onward and reentering analysis remain open.
+
 ### Pass a received builder to an ordinary call
 
 The [request service](Project.cod#L45-L60) has its own path
 builder when it passes the incoming messages to [load](Project.cod#L112-L131).
 Using the local builder there would discard diagnostics.
-[Preparation](Values.cod#L749-L793) now uses the same
+[Preparation](https://github.com/e-wrks/cod/blob/bb8561a923074c4c5ca888fac38f1989ff579e58/compiler/Values.cod#L749-L793) now uses the same
 [received formal](checking/Calls.cod#L120-L135) as an append,
-after checking the grant. The [destination](Values.cod#L713-L719)
-must take a builder. The [call](ValueEmission.cod#L254-L265)
+after checking the grant. The [destination](https://github.com/e-wrks/cod/blob/bb8561a923074c4c5ca888fac38f1989ff579e58/compiler/Values.cod#L713-L719)
+must take a builder. The [call](https://github.com/e-wrks/cod/blob/bb8561a923074c4c5ca888fac38f1989ff579e58/compiler/ValueEmission.cod#L254-L265)
 passes its controller. Only the creator retires the current
 backing. The separate supplied group still requires the saved
 position. See CoD v0.13.1 § [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#incoming-bindings-and-checked-departures).
@@ -155,19 +212,19 @@ filename while the caller keeps the relative path for
 [file_present](Files.cod#L20-L23) and
 [regular_file_present](../bundled/os/file/Input.cod#L21-L31).
 
-[Selection](InputOperation.cod#L335-L381) follows the lexical
+[Selection](https://github.com/e-wrks/cod/blob/bb8561a923074c4c5ca888fac38f1989ff579e58/compiler/InputOperation.cod#L335-L381) follows the lexical
 [copy of the actual argument](NativeTarget.cod#L47-L71), the
 returned call and its checked provider. The [absence arm](InputOperation.cod#L71-L114)
-must return false. The [same acquired handle](InputOperation.cod#L177-L292)
+must return false. The [same acquired handle](https://github.com/e-wrks/cod/blob/bb8561a923074c4c5ca888fac38f1989ff579e58/compiler/InputOperation.cod#L177-L292)
 must reach size and finish in order before returning true.
-The [shared file operation](InputEmission.cod#L77-L137)
+The [shared file operation](https://github.com/e-wrks/cod/blob/bb8561a923074c4c5ca888fac38f1989ff579e58/compiler/InputEmission.cod#L77-L137)
 skips allocation of a contents array and the read on a probe.
 Even an empty file must finish successfully. Each successful
 acquisition entails one disposal. See CoD v0.13.1
 § [Native handles](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/NativeInterop.md#native-handles).
 
 [Analysis](FileResponse.cod#L357-L376) gives its calls an
-[additional argument](ValueEmission.cod#L234-L247) for the
+[additional argument](https://github.com/e-wrks/cod/blob/bb8561a923074c4c5ca888fac38f1989ff579e58/compiler/ValueEmission.cod#L234-L247) for the
 native status of this protected invocation. The probe uses
 [the local snapshot](https://github.com/e-wrks/cod/blob/121c1ed4390fe887d4dadc0dd09e48a3e10a2c53/compiler/Values.cod#L1108-L1126).
 [Recursive edges](https://github.com/e-wrks/cod/blob/121c1ed4390fe887d4dadc0dd09e48a3e10a2c53/compiler/Values.cod#L1865-L1911) and

@@ -271,6 +271,7 @@ func opened(steps:const Actions in N, file:const LocalHandle in N, open:const Ap
 
 func provider(call:const Application in N, steps:const Actions in N, path:const ArrayLoan in N, operation:FileOperation)
     -> bool ∀[const owner N] {
+    case steps.continuation of { null -> {}; _ -> { return false } }
     case steps.handle of {
         null -> { return false }
         ref file:const LocalHandle in N -> {
@@ -295,6 +296,7 @@ func forwards(call:const Application in N, path:const ArrayLoan in N,
     receipt:const ArrayLoan in N, returned:const Statement in N) -> bool ∀[const owner N] {
     if (!begins(call, path.declaration) || !follows(receipt.declaration, path.declaration) ||
         !follows(returned, receipt.declaration) || returned.kind != (Return:StatementKind)) return false
+    if (!throws_io(receipt.source)) return false
     case receipt.source.inputs.first of {
         null -> { return false }
         ref input:const CallInput in N -> { case input.next of { null -> {}; _ -> { return false } } }
@@ -308,9 +310,11 @@ func forwards(call:const Application in N, path:const ArrayLoan in N,
 # The returned argument is the selected filename. The outer check
 # already connected both result owners and checked both final returns.
 export func file_input(call:const Application in N) -> ptr const CallInput in N ∀[const owner N] {
+    if (!throws_io(call)) return null in N
     case call.actions of {
         null -> { return null in N }
         ref steps:const Actions in N -> {
+            case steps.continuation of { null -> {}; _ -> { return null in N } }
             case steps.path of {
                 null -> { return null in N }
                 ref path:const ArrayLoan in N -> {
@@ -347,7 +351,6 @@ func probes(call:const Application in N, path:const ArrayLoan in N,
             case test.actions of {
                 null -> { return false }
                 ref body:const Actions in N -> {
-                    case body.continuation of { null -> {}; _ -> { return false } }
                     return provider(test, body, path, Presence:FileOperation)
                 }
             }
