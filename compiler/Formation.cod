@@ -1855,7 +1855,7 @@ func private_table(entries:Bindings in D) -> ref Bindings in D ∀[owner D] {
 
 func keep_private(entries:Bindings in D, item:const Binding in W) -> void ∀[owner D, const owner W] {
     const ref names = private_table(entries)
-    const ref spelling = copy(names, item.spelling, 0:ByteOffset, item.spelling.size)
+    const ref spelling = copy_bytes(item.spelling) where [D -> S]
     const ref entry = add(names, spelling, item, false, false, false)
 }
 
@@ -1933,7 +1933,7 @@ func publish_forwarded(entries:Bindings in D, item:const Binding in W) -> void �
 }
 
 func publish_item(entries:Bindings in D, item:const Binding in W) -> void ∀[owner D, const owner W] {
-    const ref name = copy(entries, item.spelling, 0:ByteOffset, item.spelling.size)
+    const ref name = copy_bytes(item.spelling) where [D -> S]
     const ref published = add(entries, name, item, true, false, true)
 }
 
