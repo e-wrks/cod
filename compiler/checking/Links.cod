@@ -15,13 +15,13 @@ using "./Scalars.cod" { Context, nullable_field, matched_slot, nullable_call, pl
 
 # A nullable parameter supplies its own role even on absence.
 # A field uses the receiver's owner and a call uses its selected argument.
-func source_owner(env:const Environment in N, value:const CheckedValue in N,
+func source_owner(facts:const Computation in N, env:const Environment in N, value:const CheckedValue in N,
     target:const DefinitionKey in N, limited:bool, matching:bool) -> ptr const CallInput in N ∀[const owner N] {
     case value.projection of {
         null -> {}
         ref link:const Projection in N -> { return nullable_field(env, link, target, limited) }
     }
-    if (value.operation_kind == (PendingCall:ValueAction)) return nullable_call(value, target, limited)
+    if (value.operation_kind == (PendingCall:ValueAction)) return nullable_call(facts, value, target, limited)
     if (value.operation_kind != (ReadSlot:ValueAction)) return null in N
     case value.slot of {
         null -> { return null in N }
@@ -59,7 +59,7 @@ func link_source(ctx:Context in N, check:Checking in N, env:Environment in N,
         null -> { return null in N }
         ref value:const CheckedValue in N -> {
             val matching <- case binding of { null -> false; _ -> true }
-            case source_owner(env, value, target, readonly, matching) of {
+            case source_owner(ctx.facts, env, value, target, readonly, matching) of {
                 null -> { return null in N }
                 ref input:const CallInput in N -> {
                     if (!matches_local_role(ctx.facts, ctx.source, input, role)) return null in N

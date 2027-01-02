@@ -8,7 +8,7 @@ using "./../Syntax.cod" { Expression, ExpressionKind, TypeUse, Routine, Paramete
 using "./../Formation.cod" { EntryNames, ProductSlot, RegionLocal, ArraySlot, BuilderLocal, PresenceBinding, LocalUse, same_key }
 using "./../formation" { FreeMethod, MethodHeader, FormalInput, RegionField, MethodType { WordReference, ProductType, BoolType, UInt64Type, EnumType, RegionType, RequiredProduct } }
 using "./Definitions.cod" Active
-using "./Calls.cod" { Substitution, formal, result_source, input_projection, Projection, ValueAction, CheckedValue, CapturedSlots, Computation, same_scalar, ExitUse, ResultOwner, ViewReceipt, BodyInvocation, Actions, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
+using "./Calls.cod" { Substitution, formal, result_input, result_source, input_projection, Projection, ValueAction, CheckedValue, CapturedSlots, Computation, same_scalar, ExitUse, ResultOwner, ViewReceipt, BodyInvocation, Actions, Application, ValueSlot, RecordBuild, Acquisition, Workspace, ProductReceipt, ProductMatch, RequiredLoan, ArrayLoan, ArrayMatch, ArrayAllocation, LocalHandle, HandleBorrow, TextCopy, PresenceTest, ResultLoan, InputForm, CallInputs, CallInput, supply, prepared_input, append_input, pass_match }
 
 export data Environment {
     # A call may add local interpretations ahead of the shared concrete sites.
@@ -286,6 +286,16 @@ export func record_at(ptr cursor:const RecordBuild in N, site:ByteSpan)
         }
     }
     return null in N
+}
+
+# The selected result role names a formal in the callee. Follow
+# its actual back to this activation even if a field supplied zero.
+export func result_anchor(facts:const Computation in N, call:const Application in N, role:const ByteSpan in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    case result_input(call, role) of {
+        null -> { return null in N }
+        ref arg:const CallInput in N -> { return argument_anchor(facts, arg) }
+    }
 }
 
 # A result takes the grant from its selected actual. A record made
