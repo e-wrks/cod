@@ -341,6 +341,15 @@ payload and restoring an earlier installation belong to
 
 ## Read a producer result
 
+Start at the first spelling after the caller's arrow. The
+[shared rule](Parsing.md#read-result-contracts-recursively) returns one
+result with the written mode and name. For `action` keep that keyword
+and attach the invocation read from its opening bracket. Read the
+inner result recursively. A missing name before the close or the
+next binder clause has an empty site there. The caller consumes
+the boundary. No second scan has to match brackets or find the end
+of an owner clause.
+
 For [choice](Parsing.md#keep-the-producers-result-through-choice)
 read a synchronous formal's result immediately after its own arrow.
 Keep the exact `view` token separately from the following name, the
@@ -361,7 +370,7 @@ ordinary value. In particular `view bool` could lend a scalar.
 ## An action signature
 
 Read [BoundAction, both operators and join](../bundled/monad/__modu__.cod)
-under [Capability contracts for actions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#capability-contracts-for-actions).
+under CoD v0.13.1 [Asserting and forwarding a cap](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#asserting-and-forwarding-a-cap).
 One field supplies an action as an input. The formal of `join` supplies
 one as a result. The inner `in O` belongs to the inner contract in both.
 
@@ -373,7 +382,9 @@ action source:[-> action[-> A] throwing X2 from F2 in O] throwing X1 from F1 in 
 The field rule has already selected the action form. It owns the
 introducer and field name. The ordinary member loop owns the comma
 after the field. The formal reader calls the same rule with `ActionFormal`.
-An operation calls it with `ActionOperation` at the opening bracket.
+For a returned action, `result_contract` passes the enclosing site
+to the signature, including `ActionOperation` for a knowhow operation
+and `ActionRoutine` for an ordinary factory.
 
 ```cod
 proc action_field(view r:Reader[I,P,L], fields:Members in N)
@@ -394,11 +405,14 @@ proc action_contract(view r:Reader[I,P,L], site:ClauseSite)
         inputs.append(signature_input(r) where [N -> N])
     }}
     val arrow <- r.expect("->")
-    val nested_result <- r.at("action") && r.ahead("[")
-    val output <- if (r.at("]")) { r.missing("identifier") } else { r.name() }
-    ptr nested:const ActionContract in N = null
-    if (nested_result) {
-        nested = action_contract(r, NestedOutput:ClauseSite) where [N -> N]
+    const ref result = result_contract(r, NestedOutput:ClauseSite) where [N -> N]
+    ptr clause:const ByteSpan in N = null
+    ptr binders:const Binder in N = null
+    if (owner_clause_start(r.source, r.token)) {
+        val intro <- r.take()
+        const ref roles = binder_list(r, OwnerList:BinderSite) where [N -> N]
+        clause = make ByteSpan in N { first <- intro.first; past <- roles.past }
+        binders = roles.first
     }
     val right <- r.expect("]")
 
@@ -422,8 +436,9 @@ proc action_contract(view r:Reader[I,P,L], site:ClauseSite)
         signature <- span(left.first, right.past)
         inputs = inputs.first
         arrow <- arrow
-        output <- output
-        nested = nested
+        result = result
+        clause = clause
+        binders = binders
         capability = capability
         exits = exits
         incoming = incoming
@@ -443,7 +458,7 @@ proc signature_input(view r:Reader[I,P,L])
         input.contract = action_contract(r, NestedInput:ClauseSite) where [N -> N]
         return input
     }
-    val borrowed <- r.at("ref") && r.followed_by_name()
+    val borrowed <- r.at("ref")
     if (borrowed) { input.mode = saved(r.take()) where [N -> N] }
     input.target = named_type(r, PossibleContract:TypeSite) where [N -> N]
     if (!borrowed && r.at("...")) {
@@ -457,9 +472,11 @@ proc signature_input(view r:Reader[I,P,L])
 item's real ellipsis. It runs only if another item is to be read.
 `[R..., -> A]` is complete. Reject `[R...,, -> A]` at the second comma
 and `[R..., S -> A]` at `S`. Never accept a prefix of a longer operator
-as the arrow. Keep the existing check of a plain name against its
-binders, including a contextual `ref` or `action` used without the
-introducing shape. Check written names even beside a gap.
+as the arrow. CoD v0.13.1 [reserves these words](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#reserved-words).
+A `ref` input needs its target. A written result `action` needs
+its opening bracket. The older operation and invocation readers
+could take the keyword alone as an ordinary name. In `[-> action]`
+the shared reader now expects `[` at `]`.
 
 | Signature | Result at the enclosing rule |
 | --- | --- |
@@ -471,13 +488,15 @@ introducing shape. Check written names even beside a gap.
 
 `owner_boundary` examines the follower of the **written** `in`. For a
 field allow comma or `}`, for a formal comma or `)`, for a nested input
-comma or exact `->`, for a nested output `]`, and for an operation a
-quantifier followed by `[`. Preserve the owner named `forall` in
-`in forall ∀[owner forall]`. The summary and owner readers use the
-same `ClauseSite` and the same nonconsuming test on the token after
-`in`. In `from in ∀[A, owner O]` on an operation, keep an empty term
-at `in` and an empty owner at `∀`. In `throwing in in O` the first
-`in` names the term and the second introduces O. Leave each delimiter
+comma or exact `->`, and for a nested output the outer close or a
+complete binder introducer. An operation or ordinary factory may
+also start its own binders there. A routine body or terminator stays
+with the routine. In `in forallOwner ∀[owner forallOwner]` the name
+is complete. In `in forall[owner G]` the owner is missing. The
+summary and owner readers use the same `ClauseSite` and nonconsuming
+test. In `from in ∀[A, owner O]` on an operation, keep an empty term
+at `in` and an empty owner at `∀`. In `throwing incoming in O`,
+`incoming` names the term and `in` introduces O. Leave each delimiter
 for its owner. An absent arrow or absent `in` is an ordinary rejection
 here. Check the next field, binder list or routine body independently
 after a recovered gap. A damaged tree remains inspectable and fails

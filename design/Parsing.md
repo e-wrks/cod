@@ -1156,7 +1156,7 @@ The [syntax observer](../workloads/ffe/Generics.cod) checks a stored
 action followed by a knowhow operation returning the nested action.
 Removing E from the field's `[-> view E]` leaves the marker, an empty
 identifier at `]` and the owner after the bracket. The later operation
-retains both signatures. The ordinary routine result reader still
+retains both signatures. At that pin the ordinary routine reader
 stops at `action` in `proc wrap() -> action[-> E] in G` with or without
 the inner marker.
 
@@ -1179,6 +1179,80 @@ Even a plain Boolean field gave the same unsupported header on a
 sibling taking `Store[G]`. Check storage, rebind and
 [composition](https://github.com/e-wrks/cod-lang/blob/main/spec/libraries/Monad.md#composing-actions-with-view-results)
 separately when the selected producer can deliver its result.
+
+### Read result contracts recursively
+
+The released [shipment procedure](https://github.com/e-wrks/cod-lang/blob/v0.13.1/docs/IdiomaticCoD.md#L1540-L1547)
+prepares a job. Its caller can invoke that job later.
+
+```cod
+-> action[-> ReportId] with Shipping throwing QuoteUnavailable in O ∀[owner O]
+```
+
+The first result introduces the action. The second names the ID.
+The invocation owns the Shipping cap, the checked departure and its
+receiver owner O. Attaching the departure to the factory would change
+which call can fail. The final clause binds O on the factory.
+
+**Construction.** Follow the [recursive result decision](https://github.com/e-wrks/cod-lang/issues/110#issuecomment-8300827148)
+and [roadmap](https://github.com/e-wrks/cod-lang/blob/main/design/ProductionCompilerRoadmap.md#parse-result-contracts-recursively).
+Use one [result rule](GrammarRules.md#read-a-producer-result) and one
+[ResultContract](../compiler/Syntax.cod) per written result in ordinary
+functions and procedures, synchronous formals, action signatures,
+knowhow operations and function types. The enclosing grammar owns its
+arrow, any permitted omission, delimiters, clauses and recovery
+boundary. A callable in a result opens its own signature. Descend
+through that signature to read its result by the same rule. Publish
+the resulting links only with the chosen declaration.
+
+Keep the written order, including comments and gaps, in the
+[revision's pieces](#use-piece-as-the-written-leaf). Direct roles refer
+to that same syntax. Today's spans locate the spellings. Migrate those
+references with the rest of the CST. Keep legality, callable permissions,
+effects and delivery in their own checks.
+
+**First callers.** At [b76e3624](https://github.com/e-wrks/cod/commit/b76e3624a153aaaf2ffb8d4f492085e5f617e7d4)
+the [ordinary routine and knowhow readers](../compiler/Parser.cod)
+use [result_contract](../compiler/grammar/signatures/actions/Action.cod)
+for returned actions. A knowhow operation and each action now require
+a result link. This replaces the separate name, nested signature
+and mode slots on those callers. An ordinary routine keeps the arrow
+and its whole `result` span, and uses `result_contract` as the only
+structure for its returned action. Its empty `result_type` cannot
+establish omission. Inspect `marker_kind` for that distinction.
+
+```cod
+proc wrap() -> action[-> action[-> view E] with Parsing in G ∀[owner G]]
+    with Shipping throwing X from F in S ∀[owner S] { return job }
+```
+
+The inner result retains the [unreleased view mode](https://github.com/e-wrks/cod-lang/blob/main/spec/Calls.md#view-results-of-action-invocations).
+G places that action's receiver. A delivered loan retains the owner
+established by its producer. The enclosing invocation binds G inside
+its brackets. The factory binds S outside. See CoD v0.13.1
+[Owners bound at action invocation](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#owners-bound-at-action-invocation).
+The [observer](../workloads/ffe/Generics.cod) removes E and checks
+the empty name at the inner close, the marker, cap, owner, outer
+clauses and later routine. Removing the two receiver names instead
+leaves both quantifiers for their respective binder lists.
+
+**Limits.** [Method formation](../compiler/formation/Methods.cod)
+withholds the unsupported header. In the billing caller a plain
+Boolean overload keeps the zero-input call usable. Changing the
+overload's result to an action with a Boolean or view result reports
+the unsupported header in either order. Syntax alone cannot select
+an overload or deliver a job.
+
+On the standalone eight-line shipment procedure the #1443 reader
+stopped at the return action at 3:8. The shared rule reads the header.
+The next stop at 5:5 is the typed local `action book:[Quote -> BookingOutcome]`.
+Keep that binding's colon and initializer around the same invocation
+grammar. The complete procedure has yet to run. Other ordinary typed
+and field results, [here_signature](../compiler/grammar/signatures/Parameters.cod)
+and [function_type](../compiler/grammar/types/Summaries.cod) still use
+their earlier structures. Move their distinct forms to this rule and
+retire the old fields as each consumer moves. A simple name, a view
+name and a returned action do not cover every type or owner bound.
 
 ### Retain the written bytes first
 
