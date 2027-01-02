@@ -30,6 +30,22 @@ using "./Links.cod" { return_absence, returned_link, return_link, receive_produc
 # Choose the scalar operand path before consuming the local. A local
 # array or acquisition still supplies its loan through argument.
 func scalar_input(ctx:const Context in N, env:const Environment in N, value:const Expression in N) -> bool ∀[const owner N] {
+    # An indexed local supplies its selected element. A free launch
+    # vector still takes the separate argument path with its count test.
+    if (value.kind == (Brackets:ExpressionKind)) {
+        case value.child of {
+            null -> { return false }
+            ref base:const Expression in N -> {
+                if (base.kind != (Name:ExpressionKind)) return false
+                case env.current of {
+                    null -> { return false }
+                    ref use:const LocalUse in N -> {
+                        return use.site.first == base.first && use.site.past == base.past
+                    }
+                }
+            }
+        }
+    }
     if (value.kind == (Annotation:ExpressionKind)) {
         case annotation_at(ctx.annotations, value) of {
             null -> { return false }
