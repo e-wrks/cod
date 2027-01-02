@@ -955,7 +955,7 @@ with injected file changes.
 
 ## Select the file for the first load
 
-[read_project](../compiler/Project.cod#L128-L148) creates a writable
+[read_project](../compiler/Project.cod#L135-L155) creates a writable
 `Sources` in its lexical owner and a writable `Reached` in the document
 owner N. Their bindings stay fixed. All the pointer slots start at zero
 and can be rebound. Each slot retains its own resolved target and access.
@@ -965,7 +965,7 @@ The other backing keeps the width chosen in `new_tree`. See CoD v0.12.1
 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement)
 and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement).
 
-[load](../compiler/Project.cod#L105-L124) maps the source role to an
+[load](../compiler/Project.cod#L112-L131) maps the source role to an
 acquisition demand. A byte represents each simple UInt8 enum here.
 Resolve an ordinary binding first, then look for an unbound member in
 the annotated enum. Keep the defining enum through checking. For example,
@@ -1099,7 +1099,7 @@ Both complete commands still stop before emission at `project.texts`.
 
 ## Initialize the two parser roots
 
-[Project.analyze](../compiler/Project.cod#L74-L82) calls
+[Project.analyze](../compiler/Project.cod#L81-L89) calls
 [pcl's fresh_run](../bundled/pcl/Run.cod#L9-L26) before indexing the
 source lines. It requests a 64-bit parser even when the document has
 32-bit links. The caller can reach both declared roots without selecting
@@ -1161,7 +1161,7 @@ Running the production parser on this route remains ahead.
 ## Index the acquired source
 
 At [7e4ec39c](https://github.com/e-wrks/cod/tree/7e4ec39c79f661561f41bdac182cf6165a0b4072/translator),
-[Project.analyze](../compiler/Project.cod#L78-L81) can call the original
+[Project.analyze](../compiler/Project.cod#L85-L88) can call the original
 [source_lines and index_lines](../compiler/SourcePosition.cod#L29-L53).
 The first walk starts the count at one and adds one per LF. The second
 stores zero and the byte position after each LF. A final LF therefore
@@ -1270,7 +1270,7 @@ stopped at Command.cod 117:17 before emitting any C++.
 ## Supply the file request
 
 At [ff86a9a0](https://github.com/e-wrks/cod/tree/ff86a9a031775db755b176db1f04ca73c94218d7/translator),
-[analyze](../compiler/Project.cod#L74-L83) supplies a group that calls
+[analyze](../compiler/Project.cod#L81-L90) supplies a group that calls
 `request` on a readonly FileRequest. The ordinary inputs establish
 two owner correspondences at [read_module](../compiler/Revision.cod#L130-L137).
 The query lives with the document in N. The readonly DiagnosticBundle
@@ -2460,7 +2460,7 @@ Separate private clients returned 73 at -O0 and -O2.
   retained even after unlinking. This client substituted a ByteSpan for
   the unread `MethodHeader.result` target. Constructing a stored
   `MethodType` remained open at this pin.
-* [reached_file](../compiler/Project.cod#L174-L188) distinguished Project
+* [reached_file](../compiler/Project.cod#L181-L195) distinguished Project
   and Bundled at the same path `界.cod` with query bytes in another
   owner. A changed final byte, Builtin and an absent first text missed.
 * A readonly input's required reference carried its caller's allocation
@@ -2516,7 +2516,7 @@ Private clients at -O0 and -O2 returned 73.
   The headerless second method retained its own [13,17) name.
 * The original `check_result` returned false for absence and true for
   `Int32Type` and `ArrayReference`. The region arm called
-  [reached_file](../compiler/Project.cod#L174-L188). A missing file
+  [reached_file](../compiler/Project.cod#L181-L195). A missing file
   returned false. A temporary `check_construction` grew N and returned
   the selected field's readonly flag, which changed between calls.
   The largest alternative retained all four links through reordered
@@ -2691,9 +2691,9 @@ The result was `OutsideSubset` with the integer expression as its gap.
 
 [DeclarationConflict](../compiler/Revision.cod#L49-L53) has two required
 links. Both permit writing through to the request. Only `last` permits
-rebinding. [add_request](../compiler/Project.cod#L335-L343) links the new
+rebinding. [add_request](../compiler/Project.cod#L342-L350) links the new
 request through the old tail before replacing that slot.
-[record_conflict](../compiler/Project.cod#L347-L380) copies the declaration
+[record_conflict](../compiler/Project.cod#L354-L387) copies the declaration
 from the access record into the new row. The word snapshot used for a
 bits argument also prepares this initializer before either field is stored.
 See [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement)
@@ -2721,7 +2721,7 @@ supplied to `visit`.
 
 [Project.analyze at the time](https://github.com/e-wrks/cod/blob/871110be452b2d0954242d84e2d68a0ba3e1f0ba/compiler/Project.cod#L74-L96)
 supplied a single-brace group directly. Today
-[report_findings](../compiler/Project.cod#L95-L103) supplies a full callback to
+[report_findings](../compiler/Project.cod#L102-L110) supplies a full callback to
 [DiagnosticBundle.visit](../bundled/pcl/DiagnosticBundles.cod#L137-L152).
 The receiver establishes P. The group occupies the first explicit input
 and receives a readonly diagnostic in P. Allocation still needs a separate
@@ -2785,7 +2785,7 @@ A host allocation exception propagates separately. These checks follow
 the earlier [valid_span comparison](https://github.com/e-wrks/cod/blob/9bf9628ac8fc7543f678946bfef8bcc8cffc5249/Seed/Runtime.lean#L284-L295).
 They do not establish the endpoint rules for slicing an existing String.
 
-[keep_text](../compiler/Project.cod#L157-L165) starts a `ReachedText` in N.
+[keep_text](../compiler/Project.cod#L164-L172) starts a `ReachedText` in N.
 The field initializer uses the same explicit placement operation as a
 nested argument. [text_bytes](../compiler/Spelling.cod#L67-L72) receives
 N as W and returns the readonly target in that owner. The parent keeps
@@ -2816,7 +2816,7 @@ column 49 on the placement of the diagnostic copy.
 
 ### Retain both diagnostic lists in the document
 
-[keep_finding](../compiler/Project.cod#L287-L302) must keep an issue after
+[keep_finding](../compiler/Project.cod#L294-L309) must keep an issue after
 the parse run ends. Its unexpected span refers to bytes in the client's
 revision. The two lists and their byte arrays still belong to the parser.
 [retain_diagnostic](../bundled/pcl/DiagnosticStorage.cod#L99-L109) receives

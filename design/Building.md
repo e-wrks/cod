@@ -360,13 +360,19 @@ returned 1 at preparation with no successor.
 
 ## Run the protected project read
 
-The [saved-command comparison](../workloads/launch/commands.py#L550-L617)
+The [saved-command comparison](../workloads/launch/commands.py#L550-L635)
 keeps both source notifications and the acquired run. In addition to
 the literal return below, it ends `analyze` with
 `return source.size == 7:ByteOffset` after constructing the line table.
 Both saved commands return 37 for `界\r\nX\n` and 1 for `ab\r\nX\n`.
 Closing stderr changes only the latter result to 74. Even an empty
 rejection report must attempt delivery.
+
+The same comparison then calls the [project probe](../compiler/Project.cod#L36-L42)
+in `analyze` with `ProbeBundled`. The project entry remains present.
+Under the other root a regular file, including an empty one, gives 37.
+Absence gives 1 silently. A directory reaches the protected handler
+and reports `error: cannot read project`, or gives 74 on closed stderr.
 
 The [ordinary call](../compiler/Inventory.md#use-the-analysis-result-in-the-saved-command)
 currently requires a 32-bit document to match lexical `Sources`.

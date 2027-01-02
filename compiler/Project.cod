@@ -31,6 +31,16 @@ func host_file(text:StringBuilder in F, root:const String in R, bundled:const St
     text.append(path)
 }
 
+# Keep the joined filename local to the probe. Discovery gets the
+# normalized path on both presence and absence.
+proc probe(root:const String in R, bundled:const String in B, path:const String in T, demand:Demand)
+    -> bool throws IOException ∀[const owner R, const owner B, const owner T] {
+    const ref joined = make StringBuilder()
+    host_file(joined, root, bundled, path, demand)
+    const ref filename = make String(joined)
+    return file_present(filename)
+}
+
 # Only the acquisition demand and normalized spelling cross this boundary.
 proc request(query:const FileRequest in K, root:const String in R, bundled:const String in B,
     sources:Sources in D, reached:Reached in S, messages:StringBuilder in M) -> void throws IOException
@@ -39,10 +49,7 @@ proc request(query:const FileRequest in K, root:const String in R, bundled:const
     append_path(text, query.path)
     const ref path = make String(text)
     if (probing(query.demand)) {
-        const ref joined = make StringBuilder()
-        host_file(joined, root, bundled, path, query.demand)
-        const ref filename = make String(joined)
-        val present <- file_present(filename)
+        val present <- probe(root, bundled, path, query.demand)
         note_source(sources, path, query.demand, present)
         return
     }

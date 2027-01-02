@@ -613,6 +613,24 @@ func from_doc(project:Document in {role}) -> ref const SourceBytes in W ∀[{bin
                     target.write_bytes(b"ab\r\nX\n")
                     delivered(request, 1, b"")
                     delivered(request, 74, b"", closed=True)
+
+                    # The project entry is still present. Probe the same
+                    # relative name under the other root through analyze.
+                    project_source.write_bytes(literal.replace(
+                        line + b"    return true",
+                        line + b"    return probe(root, bundled, path, ProbeBundled:Demand)"))
+                    silent(save, 0)
+                    candidate = installed / leaf
+                    delivered(request, 37, b"", closed=True)
+                    candidate.write_bytes(b"")
+                    delivered(request, 37, b"", closed=True)
+                    candidate.unlink()
+                    delivered(request, 1, b"")
+                    candidate.mkdir()
+                    delivered(request, 1, b"error: cannot read project\n")
+                    delivered(request, 74, b"", closed=True)
+                    candidate.rmdir()
+                    candidate.write_bytes(b"installed")
                     target.unlink()
                     project_source.write_bytes(literal)
         target.touch()
