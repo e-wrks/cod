@@ -13,6 +13,54 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Return the selected list head
+
+[Both list builders](../bundled/pcl/DiagnosticStorage.cod#L50-L95)
+start with null and can bind a tail after the head. A shared owner
+cannot tell the caller which node to keep. CoD v0.13.1 §§
+[Establishing a callable result](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#establishing-a-callable-result)
+and [Scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#scalar-result-reception)
+require the selected target to survive delivery and preserve absence.
+
+[Checking the name](checking/Sequence.cod#L1377-L1404) uses the
+[same binding lookup as an arm](checking/Links.cod#L333-L395).
+It checks the target, access and destination owner. An explicit
+`null in N` needs no slot. For a local pointer,
+[preparation](Values.cod#L3834-L3863) follows the checked slot to
+its allocator. The [ordinary slot load](ValueEmission.cod#L719-L735)
+delivers the offset. Choosing the most recent pointer instead
+would lose the start of a nonempty list.
+
+At [d7e8d168](https://github.com/e-wrks/cod/tree/d7e8d1680c17dd4aa55ed58ac16976f4f068ee5b)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `10ce0780` and cod `f04bdf43`.
+Both read 137 sources including 24 pcl files through EOF,
+respectively 2,546,622 and 2,546,604 bytes. Both stopped at
+preparation with status 1, empty stdout and no successor.
+Both commands before and after matched eleven project cases in 44 runs.
+
+In the [shortened reader](#initialize-nullable-links-from-placed-calls)
+with 32-bit owners each command saved nine programs that passed
+621 runs per command. The two list loops retained the match and
+`current = item.next` with construction omitted. At packaged
+`-O0` and `-O2` both traversed the expected offsets for lengths
+0 through 64 and returned null. In eight separate variants a
+helper returned a nullable diagnostic to a record field. Across
+1,180 direct calls to the generated helpers and their enclosing
+constructor, storage moved at each successful reservation.
+Returning the head selected the first offset and returning the
+tail selected the second, 32 bytes later. A skipped assignment
+left a successful null. All 700 interrupted calls failed.
+
+The complete lists still stop at preparation. Even binding
+`copy_payload(item.bytes) where [N -> N]` in the arm with no
+node construction withheld output. A top-level `head = kept`
+outside the arm takes the [reference assignment path](checking/Initialization.cod#L470-L490)
+and also withheld output. Both production assignments occur
+[inside arms](checking/Initialization.cod#L554-L607). The 64-bit
+shortened reader stopped even with both producers returning
+explicit null.
+
 ### Write bytes through a fixed array binding
 
 [copy_payload](../bundled/pcl/DiagnosticStorage.cod#L43-L48) fixes
@@ -68,7 +116,7 @@ the count from the input and constructs the result in the owner
 selected at the call. The input can live elsewhere. See CoD v0.13.1 §
 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
 
-[Checking the return](checking/Sequence.cod#L1427-L1437) identifies the
+[Checking the return](checking/Sequence.cod#L1424-L1434) identifies the
 local array. [Preparation](https://github.com/e-wrks/cod/blob/d15831bd7d1dd53034c613bd937dc05a61adca60/compiler/Values.cod#L5289-L5309) requires an array
 reference with the [same key, axis and element](https://github.com/e-wrks/cod/blob/d15831bd7d1dd53034c613bd937dc05a61adca60/compiler/checking/Calls.cod#L1045-L1047)
 and the selected allocator before [returning its offset](https://github.com/e-wrks/cod/blob/d15831bd7d1dd53034c613bd937dc05a61adca60/compiler/Values.cod#L2277-L2289).
