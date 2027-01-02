@@ -1123,6 +1123,10 @@ func subscript(ctx:Context in N, expr:const Expression in N, vector:const ArrayS
                 ref value:const CheckedValue in N -> {
                     if (!same_scalar(vector.axis, value.target)) return null in N
                     val access_kind <- if (writing) { ElementPlace:ValueAction } else { LoadByte:ValueAction }
+                    if (!writing && !octets(vector)) {
+                        if (!word(vector.element)) return null in N
+                        access_kind <- LoadWord:ValueAction
+                    }
                     return record(ctx, expr, access_kind, vector.element)
                 }
             }
@@ -1159,8 +1163,6 @@ func indexed(ctx:Context in N, expr:const Expression in N, child:const Expressio
                     }
                     if (writing) {
                         if (!writable_array(array)) return null in N
-                    } else {
-                        if (!octets(vector)) return null in N
                     }
                     return subscript(ctx, expr, vector, writing)
                 }
