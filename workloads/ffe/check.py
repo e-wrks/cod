@@ -245,6 +245,19 @@ def generics(command, path):
           "func wrap() -> action[-> view # ] in G\n    E] with Parsing in G ∀[owner G] { return op }")
     check("proc wrap() -> action[->E] in G{return job}",
           "proc wrap() -> action[-> E] in G { return job }")
+    # CoD v0.13.1 IdiomaticCoD, shipment. Keep the colon on the middle binding.
+    shipment = """proc shipment(request:const QuoteRequest in O, limit:const BookingLimit in O,
+              report:const ReportRequest in O)
+    -> action[-> ReportId] with Shipping throwing QuoteUnavailable in O ∀[owner O] {
+    Shipping::action ask = request
+    action book:[Quote -> BookingOutcome] with Shipping in O = limit
+    Shipping::action file = report
+    return ask >>= book >>= file
+}"""
+    check(shipment, shipment.replace("              report:", "    report:"))
+    check("action rule in g=readCopy<|>readRoute", "action rule in g = readCopy <|> readRoute")
+    check("action rule=read", "action rule = read")
+    check("action rule:[->view E] with Parsing in G=read", "action rule:[-> view E] with Parsing in G = read")
     check("cap C { export here @quit() -> ⊥ }", "cap C { export here @quit() -> ⊥ }")
     body = b'expected label "bodyless declaration or generic routine"'
     for source, finding in [
@@ -256,6 +269,9 @@ def generics(command, path):
         ("data Store[E, owner G] { action read:[-> view ] with Parsing in G }", b'expected label "identifier"'),
         ("func wrap() -> action[-> view ] with Parsing in G ∀[owner G] {return op}",
          b'expected label "identifier"'),
+        ("action book:[Quote -> BookingOutcome] with Shipping in = limit", b'expected label "identifier"'),
+        ("action book:[-> view ] in G = read", b'expected label "identifier"'),
+        ("M::action x:[A -> B] in G = y", b'unexpected "::"'),
         ("proc wrap() -> action[-> E] in G", b'expected "{"'),
         ("cap C { export here @quit() -> view E }", 'expected "⊥"'.encode()),
         ("cap C { export proc @quit(here p() -> view E) }", b'plain named cap procedure inputs'),

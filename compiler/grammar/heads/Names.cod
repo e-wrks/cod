@@ -9,10 +9,10 @@ using "./../../Families.cod" { NameSite, operator_call }
 using "cod/operators" (==)
 using "bytes" ByteOffset
 
-enum ActionHead:UInt8 { NoAction, PlainAction, PlacedAction }
+enum ActionHead:UInt8 { NoAction, PlainAction, PlacedAction, TypedAction }
 
-# A cap assertion has the plain head M::action x =. For an unqualified
-# binding an explicit owner precedes = and applies to the whole operand.
+# Only the plain head accepts a cap assertion. For a typed local the
+# opening bracket commits to the same invocation grammar as a formal.
 func action_head(source:const SourceBytes in I, token:const Lexeme in L)
     -> ActionHead ∀[const owner I, const owner L] {
     if (!spells(source, token, "action")) return NoAction:ActionHead
@@ -21,6 +21,11 @@ func action_head(source:const SourceBytes in I, token:const Lexeme in L)
     if (!identifier(source, next)) return NoAction:ActionHead
     scan(source, next.past, source.size, next)
     if (spells(source, next, "=")) return PlainAction:ActionHead
+    if (spells(source, next, ":")) {
+        scan(source, next.past, source.size, next)
+        if (spells(source, next, "[")) return TypedAction:ActionHead
+        return NoAction:ActionHead
+    }
     if (!spells(source, next, "in")) return NoAction:ActionHead
     scan(source, next.past, source.size, next)
     if (!identifier(source, next)) return NoAction:ActionHead

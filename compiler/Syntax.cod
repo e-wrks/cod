@@ -210,7 +210,9 @@ export data RegionBorrow { keyword:ByteSpan, marker:ByteSpan }
 # its receiving type and initializer. On Iteration they retain the
 # receiving type and generator, with the loop body in Statement.group.
 export data ExceptionReceipt { ptr own:const ByteSpan, keyword:ByteSpan, colon:ByteSpan, marker:ByteSpan }
-export data ActionPlacement { keyword:ByteSpan, owner_name:ByteSpan }
+export data ActionPlacement
+    = ExplicitPlacement { const ref keyword:const ByteSpan, const ref owner_name:const ByteSpan }
+    | TypedPlacement { const ref colon:const ByteSpan, const ref contract:const ActionContract }
 # A payload keeps = or <- and a name-only installation keeps proc.
 # Only a local method can omit proc. Its body is on Statement.group.
 # A direct installation keeps init and either an executable group there

@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionInput, ActionContract, ResultContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseItems, CaseArm, TypeAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, Quantity, FunctionType, FunctionOutput, output_head, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseItems, CaseArm, TypeAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, Quantity, FunctionType, FunctionOutput, output_head, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement { ExplicitPlacement, TypedPlacement }, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "workloads/syntax/Infix.cod" { call_kind, show, show_argument_name, show_use, show_misplaced, show_arm_prefix, show_arm_suffix, show_receivers, show_types, show_quantity }
 
@@ -1981,12 +1981,26 @@ func inspect(out:StringBuilder in D, text:const String in S, item:const Statemen
             case item.placement of {
                 null -> {};
                 ref place:const ActionPlacement in N -> {
-                    assert item.kind == (ActionBinding:StatementKind) && variable.past < place.keyword.first
-                    assert place.keyword.past < place.owner_name.first && place.owner_name.past < expr.first
-                    out.append(" ")
-                    append_written(out, text, place.keyword.first, place.keyword.past)
-                    out.append(" ")
-                    append_written(out, text, place.owner_name.first, place.owner_name.past)
+                    assert item.kind == (ActionBinding:StatementKind)
+                    case place of {
+                        ExplicitPlacement { const ref word = keyword, const ref role = owner_name } -> {
+                            assert variable.past < word.first && word.past < role.first && role.past < expr.first
+                            out.append(" ")
+                            append_written(out, text, word.first, word.past)
+                            out.append(" ")
+                            append_written(out, text, role.first, role.past)
+                        }
+                        TypedPlacement { const ref mark = colon, const ref call = contract } -> {
+                            assert variable.past <= mark.first && mark.past <= call.signature.first
+                            assert mark.past == mark.first + 1:ByteLength && byte_at(text, mark.first) == 58
+                            assert call.owner_name.past < expr.first
+                            if (call.owner_name.first == call.owner_name.past) {
+                                assert byte_at(text, call.owner_name.first) == 61
+                            }
+                            out.append(":")
+                            action_type(out, text, call)
+                        }
+                    }
                 }
             }
             case item.alias of {
