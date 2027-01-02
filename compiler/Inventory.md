@@ -13,6 +13,69 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Store a borrowed declaration note
+
+[The finding](Project.cod#L295-L310) first copies the diagnostic
+into S with an explicit placement. Its next initializer calls
+`link_declaration` without a placement. The returned note, if
+present, already belongs to S. Using the first argument as the
+owner would get a call starting with the diagnostic in P wrong.
+See CoD v0.13.1 §§ [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#stored-fields)
+and [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+At [6eedef3a](https://github.com/e-wrks/cod/tree/6eedef3a877df901f4a8a325b3050970363abdbd)
+even the [shortened reader](#initialize-nullable-links-from-placed-calls)
+with a literal null note stopped in preparation. Its
+[Statement](Syntax.cod#L213-L237) now links to a sum.
+At [d00e309c](https://github.com/e-wrks/cod/tree/d00e309c54920f2e43b6b181fd3f2651d17dfa60)
+[formation](Formation.cod#L656-L683) retains the nominal sum key,
+[construction](checking/Construction.cod#L84-L95) admits a null
+initializer and [layout](ProductStorage.cod#L30-L39) reserves one
+edge in the containing owner. The reader saved again with the
+current Statement. Calling even a null-returning note helper
+still withheld output.
+
+At [c59f58ca](https://github.com/e-wrks/cod/tree/c59f58ca318637fc1352ed43525e5558d8db5de1)
+[the field check](checking/Initialization.cod#L252-L289)
+uses [the ordinary nullable call](checking/Scalars.cod#L1139-L1156)
+to check the target and access and follow the result role to its
+actual argument. It compares the owner's identity with the
+destination's before admitting the call. The [placed call](checking/Links.cod#L431-L453)
+still checks its explicit grant.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `5bf1c78c` and cod `12e6c745`.
+Each read 137 inputs including 24 pcl files through EOF,
+2,551,828 and 2,551,810 bytes respectively. Both stopped in
+preparation with status 1, empty stdout and no successor.
+Both commands before and after matched eleven project cases
+in 44 runs. With 32-bit owners, cfe saved eleven variants per
+entry and each set passed 759 runs. These included the denied
+access walk and registration lookup through `entry.issue` with
+a presence check in place of identity.
+
+At packaged `-O0` and `-O2` a separate null `ActionPlacement`
+before the live diagnostic link in the finding exercised the
+store and displacement in 23,520 calls. Constructing a present
+`ExplicitPlacement` withheld output. Both placement constructors
+still need their reference payloads. A smaller record with a
+following boolean ran with a 32-bit owner. The 64-bit version
+stopped even with a product link substituted, as did the wider
+shortened reader with and without the sum field.
+
+Seven more variants ran the [same list and interruption checks](#retain-both-diagnostic-lists)
+in 164,640 calls. On 10,976 successes the observer checked the
+returned offset after releasing P. It varied null and two distinct
+stored notes, the selected field and the order of the note and
+diagnostic initializers. All 153,664 interruptions left the prior
+chain intact. A different target, owner or incompatible access
+withheld output. Moving `error` first and `reached` second worked.
+Putting `client` before `reached` too still stopped on a result
+from `reached`, even though both name S. The explicit null
+control saved in that order. The original [identity comparison](Project.cod#L237-L258),
+provider lookup, conflict recording, note construction and
+rendering remain ahead.
+
 ### Retain both diagnostic lists
 
 [Each loop](../bundled/pcl/DiagnosticStorage.cod#L50-L110)

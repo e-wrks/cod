@@ -10,7 +10,7 @@ using "./../formation" { FormalInput, ArrayShape, octets, MethodType { ArrayRefe
 using "./Calls.cod" { copied_product, Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, FieldMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild, ResultBuild }
 using "./Locals.cod" { Environment, local_owner, reference_origin, loan_anchor, field_owner, bound_value, fixed_at, fixed_input, record_at }
 using "./Entries.cod" { Checking, allocator }
-using "./Scalars.cod" { Context, checked_operand, boolean_test, choice, copy_source, record, save_value, word_product, word_pair, cell_literal }
+using "./Scalars.cod" { Context, nullable_call, checked_operand, boolean_test, choice, copy_source, record, save_value, word_product, word_pair, cell_literal }
 using "./Records.cod" selected_product
 using "./Construction.cod" field_writes
 using "./Links.cod" { selected_link, expose_link, shares_owner, placed_link, read_slot }
@@ -249,12 +249,37 @@ func slot_target(ctx:const Context in N, value:const CheckedValue in N, owner_in
     }
 }
 
+# Without a placement, the result role selects an actual argument.
+# Store the returned offset only under that argument's owner.
+func borrowed_link(ctx:Context in N, check:Checking in N, env:Environment in N,
+    field:const ProductField in N, owner_input:const CallInput in N, expr:const Expression in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    if (field.declaration.mode != (Nullable:FieldMode)) return null in N
+    val limited <- case field.declaration.readonly of { null -> false; _ -> true }
+    case field.target of {
+        ProductType { const ref key = product } -> {
+            case checked_operand(ctx, check, env, expr) of {
+                null -> { return null in N }
+                ref value:const CheckedValue in N -> {
+                    if (!shares_owner(ctx, nullable_call(value, key, limited), owner_input)) return null in N
+                    return value
+                }
+            }
+        }
+        _ -> { return null in N }
+    }
+}
+
 # The same link may be initialized in a make or assigned through
 # a writable projection. Its owner is independent of its offset.
 func product_link(ctx:Context in N, check:Checking in N, env:Environment in N,
     field:const ProductField in N, owner_input:const CallInput in N, expr:const Expression in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     if (expr.kind == (Call:ExpressionKind)) {
+        case expr.clause of {
+            null -> { return borrowed_link(ctx, check, env, field, owner_input, expr) }
+            _ -> {}
+        }
         case placed_link(ctx, check, env, owner_input, expr) of {
             null -> { return null in N }
             ref placed:const CheckedValue in N -> {
