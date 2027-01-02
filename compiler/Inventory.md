@@ -13,6 +13,70 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Place an empty alternative in the receiving owner
+
+[copy_array](formation/Methods.cod#L128-L134) constructs its head,
+axis and element in the receiving world. The last two fields must
+point at distinct results of [copy_type](formation/Methods.cod#L174-L182).
+The tag zero of `UInt8Type` still needs a nonzero offset.
+CoD v0.14.0 [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#stored-fields)
+requires each link to stay within the containing owner.
+[Establishing a callable result](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/ResultsAndCleanup.md#establishing-a-callable-result)
+distinguishes normal delivery from departure.
+
+At [7d91b2c0](https://github.com/e-wrks/cod/commit/7d91b2c0b10a2ee0e6d0c85c2d8017ef9ef6aa20),
+[SumReference](formation/Methods.cod#L217-L222) keeps the defining
+key, owner binder and spelling across world copying. The
+[field](checking/Initialization.cod#L237-L250) checks the required
+readonly link against the selected result after [placement](checking/Links.cod#L455-L479).
+The [producer](checking/Patterns.cod#L176-L242) chooses the written
+alternative in its own result domain. The placed path accepts
+only an empty alternative and an explicit destination grant.
+Immediate results keep their earlier payload rules.
+
+For the [tag cell](ProductStorage.cod#L205-L246), start each arm
+at byte one. Align and advance by each supported field width.
+Round the largest end to the strongest alignment. This follows
+the [seed layout](../translator/src/CoD/Layout.hs#L24-L40).
+[Preparation](Values.cod#L3802-L3830) supplies one byte store
+at offset zero. The ordinary [record operation](ValueEmission.cod#L587-L611)
+reserves the full extent before that store.
+
+The shortened `copy_binding` used the real `copy_array`.
+A substitute `copy_type` selected between the original
+`UInt8Type` and `RuneType` makes by testing the input tag.
+At both optimization levels each of six variants passed 128
+copies and 960 interrupted reservations. The comparison called
+`copy_array` directly and through the binding, varied all eight
+initial alignment residues and used separate and shared moving
+storage. After retiring a distinct donor it traversed the first
+shape and copied it again. A failed second reservation left the
+first tag in place and delivered no result.
+
+The variants reversed field declarations, reversed written
+initializers, renamed the receiving role, added an unused
+six-link arm or moved `RuneType` to ordinal 255. All six had
+withheld output at #1489. The 32-bit results occupied 24 bytes
+each, or 28 with the larger arm. Calling the generated layout
+operation on the same schemas with eight-byte links gave 48
+and 56. An unselected Rune payload withheld layout at both
+widths. This comparison varied the layout input alone.
+The 257th case, a different result head, a mismatched destination,
+a writable field or an omitted required payload withheld output.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `4a4066ad` and cod `bcf1ca51` at packaged `-O2`.
+Each read 137 sources including 24 pcl files to EOF,
+2,623,210 and 2,623,192 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor.
+Both launch suites passed. The 44 project and 32 transfer
+comparisons agreed with #1489.
+Ten observed images matched cfe across eighteen shortened inputs.
+Each shortened command passed 3,210 diagnostic and 96 delivery
+checks. The cycle and failed-child cases passed 201 and 410
+interruptions per level. The original terminal match, payload
+copies, complete publication and wider continuation remain open.
+
 ### Pass the selected sum through a formal
 
 [copy_array](formation/Methods.cod#L126-L132) passes the axis and

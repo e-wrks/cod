@@ -13,10 +13,10 @@ using "./Spelling.cod" { text_bytes, copy_bytes, same }
 using "./Syntax.cod" { CallbackLiteral, BlockForm, Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
 using "./Revision.cod" { ReachedText, Revision }
 using "./Formation.cod" { ValueInstallation, RegionLocal, LocalUse, BuilderLocal, ViewInstallation, ViewSchema, SuppliedGroup, EntryNames, ExitInstallation, SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
-using "./formation" { RegionField, DefinitionKey, ArrayShape, octets, BodyOrdinal, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { RuneType, HereType, EnumType, BoolType, RequiredProduct, ViewResult, NamedResult, SumType, RunePredicate, UInt8Type, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, BottomType, StringType, ArrayType } }
+using "./formation" { RegionField, DefinitionKey, ArrayShape, octets, BodyOrdinal, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { RuneType, HereType, EnumType, BoolType, RequiredProduct, ViewResult, NamedResult, SumType, RunePredicate, UInt8Type, UInt64Brand, UInt64Type, ProductType, NullableProduct, SumReference, ArrayReference, VoidType, BottomType, StringType, ArrayType } }
 using "./RegionStorage.cod" { region_storage, root_position }
 using "./Tree.cod" TreeLayout
-using "./ProductStorage.cod" { FieldLocation, locate, stored_field, projected_position, scalar_fields }
+using "./ProductStorage.cod" { FieldLocation, tag_location, locate, stored_field, projected_position, scalar_fields }
 using "./Project.cod" reached_file
 using "./checking/Definitions.cod" { selected_file, declared_product, definition_body }
 using "./Entry.cod" { first_arm, grouped_write }
@@ -1131,7 +1131,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                         case call.destination of {
                             null -> {}
                             ref grant:const ResultOwner in N -> {
-                                case value.target of { RequiredProduct -> {}; NullableProduct -> {}; ArrayReference -> {}; _ -> { return null in G } }
+                                case value.target of { RequiredProduct -> {}; NullableProduct -> {}; SumReference -> {}; ArrayReference -> {}; _ -> { return null in G } }
                                 return anchored_call(graph, entry, source, facts, call, grant.allocator, edge)
                             }
                         }
@@ -2361,7 +2361,22 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                         }
                     }
                 }
-                case result_build(facts, item) of {
+                ptr built:const ResultBuild in N = null
+                case returned_value(facts, item) of {
+                    null -> {}
+                    ref value:const CheckedValue in N -> {
+                        built = value.result_build
+                        case value.target of {
+                            SumReference -> {
+                                if (result != (PlacedResult:ResultForm)) return false
+                                step.value = placed_sum(graph, value, fn.site.first, fn.storage_edge)
+                                return case step.value of { null -> false; _ -> true }
+                            }
+                            _ -> {}
+                        }
+                    }
+                }
+                case built of {
                     null -> {}
                     ref build:const ResultBuild in N -> {
                         case build.anchor of {
@@ -3784,6 +3799,34 @@ func field_value(graph:Functions in G, entry:const ReachedText in N, source:cons
     }
 }
 
+# Reuse the record reservation and its ordered stores. For an
+# empty alternative the tag is the only initialized cell.
+func placed_sum(graph:Functions in G, value:const CheckedValue in N, binder:ByteOffset, edge:ByteLength)
+    -> ptr Term in G ∀[owner G, const owner N] {
+    case value.alternatives of {
+        null -> { return null in G }
+        ref schema:const SumSchema in N -> {
+            case value.variant of {
+                null -> { return null in G }
+                ref build:const SumBuild in N -> {
+                    case tag_location(schema, edge) where [G -> G] of {
+                        null -> { return null in G }
+                        ref cell:const FieldLocation in G -> {
+                            const ref tag = operation(graph, Number:ValueAction)
+                            tag.magnitude <- variant_index(schema, build.selected):UInt64
+                            const ref result = operation(graph, NewRecord:ValueAction)
+                            result.binder <- binder
+                            result.edge <- edge
+                            result.writes = make Store in G { cell = cell; value = tag; next = null }
+                            return result
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 func product_value(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, edge:ByteLength, storage_edge:ByteLength, owner_slot:ByteOffset, fields:const Initializers in N)
     -> ptr Term in G ∀[owner G, const owner N] {
@@ -4071,6 +4114,10 @@ func placed_return(actions:const Actions in N, ptr item:const Statement in N) ->
         null -> { return false }
         ref read:const CheckedValue in N -> {
             case read.result_build of { null -> {}; _ -> { return true } }
+            case read.target of {
+                SumReference -> { return read.operation_kind == (NewRecord:ValueAction) }
+                _ -> {}
+            }
             if (read.operation_kind == (ReadSlot:ValueAction)) return placed_pointer(actions, read)
             # An explicit absence already has the checked result role.
             if (read.operation_kind == (NullLink:ValueAction)) {
