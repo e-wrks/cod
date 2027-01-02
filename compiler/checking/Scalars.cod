@@ -528,6 +528,16 @@ func scope(ctx:const Context in N) -> ptr const Environment in N ∀[const owner
     }
 }
 
+# The read already consumed the local use. Both an argument and
+# a match can recover the pointer declaration from that same slot.
+func slot_link(ctx:const Context in N, slot:const ValueSlot in N)
+    -> ptr const ProductReceipt in N ∀[const owner N] {
+    case scope(ctx) of {
+        null -> { return null in N }
+        ref env:const Environment in N -> { return link_at(env.link, slot.binder) }
+    }
+}
+
 export func argument(ctx:Context in N, inputs:CallInputs in N, value:const CheckedValue in N) -> bool ∀[owner N] {
     if (pass_component(inputs, value)) return true
     if (value.operation_kind == (SliceText:ValueAction)) {
@@ -560,9 +570,19 @@ export func argument(ctx:Context in N, inputs:CallInputs in N, value:const Check
             case value.slot of {
                 null -> { return false }
                 ref slot:const ValueSlot in N -> {
-                    case slot.input of { null -> { return false }; _ -> {} }
+                    ptr witness:const CallInput in N = slot.input
+                    case witness of {
+                        null -> {
+                            case slot_link(ctx, slot) of {
+                                null -> { return false }
+                                ref link:const ProductReceipt in N -> { witness = local_owner(link) }
+                            }
+                            case witness of { null -> { return false }; _ -> {} }
+                        }
+                        _ -> {}
+                    }
                     const ref arg = supply(inputs, value.expression, LinkInput:InputForm)
-                    arg.link_owner = slot.input
+                    arg.link_owner = witness
                     arg.computed = value
                     return true
                 }
@@ -1244,23 +1264,16 @@ func nullable_owner(ctx:const Context in N, value:const CheckedValue in N, bindi
             }
         }
     }
-    # Reading the pointer has consumed the local use. Its slot
-    # identifies the declaration even after a later rebinding.
     if (value.operation_kind == (ReadSlot:ValueAction)) {
         case value.target of { NullableProduct -> {}; _ -> { return null in N } }
         case value.slot of {
             null -> { return null in N }
             ref slot:const ValueSlot in N -> {
-                case scope(ctx) of {
+                case slot_link(ctx, slot) of {
                     null -> { return null in N }
-                    ref env:const Environment in N -> {
-                        case link_at(env.link, slot.binder) of {
-                            null -> { return null in N }
-                            ref link:const ProductReceipt in N -> {
-                                if (!matches_binding(ctx.source, link, binding)) return null in N
-                                return local_owner(link)
-                            }
-                        }
+                    ref link:const ProductReceipt in N -> {
+                        if (!matches_binding(ctx.source, link, binding)) return null in N
+                        return local_owner(link)
                     }
                 }
             }
