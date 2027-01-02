@@ -443,18 +443,18 @@ need not select equal owners. Keep these checks distinct from
 ### Move the existing predicate caller
 
 At [#1450](https://github.com/e-wrks/cod/tree/eb99026f9041c28ff092572d19116371beabc08a),
-[`MethodHeader` and `BodySignature`](../compiler/formation/Methods.cod#L60-L70)
+[`MethodHeader` and `BodySignature`](https://github.com/e-wrks/cod/blob/eb99026f9041c28ff092572d19116371beabc08a/compiler/formation/Methods.cod#L60-L70)
 share the ordered `FormalInput` list and result type representation.
 The header also records procedure kind and a possible departure.
 `HereType` uses `BodySignature`. For a function input,
-[`typed_input`](../compiler/formation/Methods.cod#L485-L509) recognizes
+[`typed_input`](https://github.com/e-wrks/cod/blob/eb99026f9041c28ff092572d19116371beabc08a/compiler/formation/Methods.cod#L485-L509) recognizes
 a narrow unary Rune to Boolean form and records `RunePredicate`. This
 tag cannot describe an arbitrary nested signature.
 
-[`supply_function`](../compiler/checking/Calls.cod#L1699-L1729) selects
+[`supply_function`](https://github.com/e-wrks/cod/blob/eb99026f9041c28ff092572d19116371beabc08a/compiler/checking/Calls.cod#L1699-L1729) selects
 on the Rune input before checking function kind, departure and Boolean
-result. It saves the use and method. [Invocation through the slot](../compiler/checking/Scalars.cod#L812-L832)
-checks operands against that selection. [Preparation](../compiler/Values.cod#L400-L405)
+result. It saves the use and method. [Invocation through the slot](https://github.com/e-wrks/cod/blob/eb99026f9041c28ff092572d19116371beabc08a/compiler/checking/Scalars.cod#L812-L832)
+checks operands against that selection. [Preparation](https://github.com/e-wrks/cod/blob/eb99026f9041c28ff092572d19116371beabc08a/compiler/Values.cod#L400-L405)
 requires the selected function for a closed predicate argument.
 When another function shape needs this path, let the formal refer to
 its nested signature and use the shared compatibility check. Compare
@@ -470,7 +470,7 @@ The following private seed comparisons used #1450 sources, seed
 | --- | --- |
 | Unmodified `scan` | `@a9界!` gave `SymbolName` over [0,6). `@9界!` gave `Unexpected` over [0,1). |
 | Unmodified `rune_end` on `a9界!` | From 0, `initial, following` ended at 5 and the swapped pair at 1. From 1, the original pair stopped at 1 and `following, following` ended at 5. |
-| Original three-input `token` | Translation stopped at [Parsing.cod:231:44](../bundled/pcl/Parsing.cod#L231) on `past` in `val end <- past`. The renamed field first matters when extracting the decoded end for the diagnostic width and the start of the tail. |
+| Original three-input `token` | Translation stopped at [Parsing.cod:231:44](https://github.com/e-wrks/cod/blob/eb99026f9041c28ff092572d19116371beabc08a/bundled/pcl/Parsing.cod#L231) on `past` in `val end <- past`. The renamed field first matters when extracting the decoded end for the diagnostic width and the start of the tail. |
 | Adapted `token` only | In a disposable copy, name the outer end `stop` and bind the field directly with `val past <-`. With 32- and 64-bit parse regions the same four calls delivered [0,5), [0,1), empty failure at 1 with unexpected span [1,2), then [1,5). |
 
 These runs exercise seed translation. Revisit renamed fields when a
