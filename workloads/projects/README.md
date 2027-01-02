@@ -3895,8 +3895,11 @@ The installed pcl entry also selects the
 the same graph and shares the entry with SourcePosition and Parser.
 The [module progress installation](../../design/Parsing.md#keep-progress-for-one-module)
 surrounds the read through publication. Its `parse_source` receives
-each linked request during collection. Once the parser returns the
-saved chains, it forms the world and groups those chains. It shares diagnostic scratch with
+each linked request during collection. The [request callback](../../compiler/Revision.cod#L183-L215)
+records progress and links failed providers and conflicts to the exact
+requests whose names must be withheld. Resource requests return no
+route. Once the parser returns the saved chains, the reader forms
+the world and groups those chains. It shares diagnostic scratch with
 the default check, leaving a pending syntax failure intact. The
 [observer](Read.cod) checks this input and the request callback on
 `parse_source`, and the callback on `supply`. It reads the unchanged

@@ -1441,7 +1441,7 @@ and [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.12
 
 At [cbe3c63d](https://github.com/e-wrks/cod/tree/cbe3c63deaf9c0d75fd93a557914160b2c2ff3b7/translator)
 [the delivery comparison](check-delivery.py) keeps the call of
-[parse_source](../compiler/Revision.cod#L180-L187), its filename in W
+[parse_source](https://github.com/e-wrks/cod/blob/cbe3c63deaf9c0d75fd93a557914160b2c2ff3b7/compiler/Revision.cod#L180-L187), its filename in W
 and the null failed-request link in N. At the first `collect` a temporary
 body copies the input bytes from I into N for the probe request. A direct
 link to the input would assume that I equals N. Storing either the input
@@ -1468,13 +1468,13 @@ RequireOperand C++ trees and command inventories. Both passed the
 source, meaning, launch and delivery checks. The unedited commands
 selected 101 sources each including 24 pcl and refused at
 [Command.cod 117:17](../compiler/Command.cod#L117) before emission.
-The [two groups supplied to collect](../compiler/Revision.cod#L187-L208)
+The [two groups supplied to collect](https://github.com/e-wrks/cod/blob/cbe3c63deaf9c0d75fd93a557914160b2c2ff3b7/compiler/Revision.cod#L187-L208)
 were the next operation at that revision.
 
 ## Supply both collection groups
 
-[parse_source](../compiler/Revision.cod#L187-L208) supplies two groups
-to [collect](../compiler/Parser.cod#L4867-L4880). The overload with
+[parse_source](../compiler/Revision.cod#L200-L215) supplies two groups
+to [collect](../compiler/Parser.cod#L5053-L5069). The overload with
 only one group cannot receive these inputs. At
 [a8e019f0](https://github.com/e-wrks/cod/tree/a8e019f067c1c300dfaaa7c82d5c117e2685188c/translator)
 [the translator](src/CoD/Calls.hs) checks the headers and matches the
@@ -2903,13 +2903,13 @@ SHA-256 `c6f4fa59d1026ae2d5d08faef2198ca769e3a4bf27e0dcb740fc60e9a78e6478`.
 Both passed source, meaning, launch and delivery checks. The generated
 `RequireOperand` trees and both 101-source inventories matched, including
 24 pcl inputs per command. Both complete commands stop before emission at
-[Revision.cod line 209](../compiler/Revision.cod#L209), column 33 on the
+[Revision.cod line 209](https://github.com/e-wrks/cod/blob/05d06177df6a479b7a31fc903de260a3949b5781/compiler/Revision.cod#L209), column 33 on the
 group supplied to `form`.
 
 ### Deliver a selection answer
 
-[parse_source](../compiler/Revision.cod#L209-L218) supplies a group to
-[form](../compiler/Formation.cod#L7120-L7124) with writable bindings in W
+[parse_source](../compiler/Revision.cod#L216-L225) supplies a group to
+[form](../compiler/Formation.cod#L8256-L8261) with writable bindings in W
 and a writable request in N. Within it, [deliver](../compiler/Discovery.cod#L410-L446)
 calls another group with readonly bindings in D, a Boolean value and a
 readonly file origin in D. The seed translator uses the selected formal
@@ -2942,14 +2942,14 @@ Two independent clean builds produced SHA-256
 Both passed source, meaning, launch and delivery checks. The generated
 `RequireOperand` trees and source inventories matched, 101 files per
 command including 24 pcl files. Reading both full entries now stops at
-[Revision.cod line 230](../compiler/Revision.cod#L230), column 40 on
+[Revision.cod line 230](https://github.com/e-wrks/cod/blob/c14ea64541b157523d1e14c2bca546aa6d007dbc/compiler/Revision.cod#L230), column 40 on
 the first double-brace predicate supplied to `group_chain`. Neither
 command produced a C++ tree.
 
 ### Invoke the grouping predicates
 
-[parse_source](../compiler/Revision.cod#L230-L233) supplies three
-double-brace bodies to [group_chain](../compiler/Grouping.cod#L622-L628).
+[parse_source](../compiler/Revision.cod#L237-L240) supplies three
+double-brace bodies to [group_chain](../compiler/Grouping.cod#L694-L700).
 The first receives a readonly spelling in N. The next two both receive
 two `ByteOffset` values. Each binds its own parameters, uses the live
 captures and returns a Boolean to its invoker. The translator uses the
