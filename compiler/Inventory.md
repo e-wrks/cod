@@ -13,6 +13,54 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the selected operator rank
+
+In [Reported.cod](../workloads/projects/README.md#read-a-path-component-and-its-rejection)
+the client selects `<+>` directly and through a forwarder. The selected
+transfer family gives the alias rank 100 and right grouping. The
+fixed spelling `<-` already has that rank. See CoD v0.14.0
+[Standard operator vocabulary](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Source.md#standard-operator-vocabulary)
+and [Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Modules.md#visibility-and-family-identity).
+
+At [94844b94](https://github.com/e-wrks/cod/commit/94844b948dd80bfe7d4e713131016018ada5d276)
+the [shortened insertion](#keep-the-original-name-and-filename-separate)
+runs the [fixity choice](Formation.cod#L1592-L1602).
+[copy_row](Formation.cod#L1439-L1443) copies the existing digits
+into the receiving owner and preserves direction. For a transfer
+alias, [transfer_rank](Formation.cod#L1433-L1437) supplies the
+literal `"100"` to `text_bytes`. [Preparation](Values.cod#L3834-L3885)
+reads a direct literal from the source of the call using the same
+counted text operation as an ordinary argument. A forwarded value
+still reads the supplier’s slot. A local snapshot keeps its own bytes.
+
+Direct calls to the emitted `copy_binding` compared the alias, fixed
+spelling, two ordinary rows with different ranks and directions, and
+a name without a row. A private binding retained its row while the
+visible head stayed unchanged. [operator_row](Formation.cod#L1412-L1422)
+links a visible row before the binding allocation. Interrupting that
+allocation left the completed row ahead of the previous head.
+
+At each of `-O0` and `-O2`, the actual literal passed 160 calls
+and 672 interruptions across shared and separate moving owners.
+The separate receiver was read after donor retirement. Four controls
+each passed the same counts. One forwarded `"100"` through a formal.
+Substituting `"2界0"`, `""` or `"1\n0"` tested counted bytes only.
+The earlier range call for ordinary digits, the wider project and
+the complete binding copy still withheld output. Next copy the
+[definition keys](Formation.cod#L1578-L1586).
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `216fa0e7` and cod `5be9af91` at packaged `-O2`.
+Both launch suites passed. Each read 137 sources including 24 pcl
+files through EOF, 2,599,230 and 2,599,212 bytes respectively, then
+stopped at preparation with status 1, empty stdout and no successor.
+Eleven projects matched #1481 in 44 runs. Another 32 reads of
+`Reported.cod` and `Unfinished.cod` compared each selection alone
+and both orders. These reads check diagnostics. They do not establish
+grouping in a successor. Of nine shortened variants six saved
+images matching cfe. Each entry passed 1,605 diagnostic and 96
+delivery checks.
+
 ### Keep the original name and filename separate
 
 [copy_binding](Formation.cod#L1588-L1592) receives the selected
