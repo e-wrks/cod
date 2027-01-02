@@ -516,7 +516,10 @@ func stored_sum(value:const CheckedValue in N) -> bool ∀[const owner N] {
         ReadSlot -> {
             return case value.slot of {
                 null -> false
-                ref slot:const ValueSlot in N -> case slot.input of { null -> false; _ -> true }
+                ref slot:const ValueSlot in N -> case slot.input of {
+                    null -> case slot.payload_owner of { null -> false; _ -> true }
+                    _ -> true
+                }
             }
         }
         _ -> { return false }

@@ -67,7 +67,7 @@ export data FieldMatch {
     const ref owner_input:const CallInput,
 }
 export data ValueSlot {
-    # A required readonly product received from a stored sum.
+    # A required readonly link received from a stored sum.
     ptr payload_owner:const CallInput,
     ptr matched_field:const FieldMatch,
     ptr component:const ViewLoan,
@@ -873,6 +873,27 @@ export func accepts_field(source:const Projection in N, target:const DefinitionK
     }
 }
 
+# A received link uses its subject's grant. An intervening formal
+# supplies only its own access, even if the original owner had more.
+func payload_grant(arg:const CallInput in N, value:const CheckedValue in N, slot:const FormalInput in N)
+    -> bool ∀[const owner N] {
+    if (!slot.readonly || slot.requires_allocation) return false
+    case value.slot of {
+        null -> { return false }
+        ref local:const ValueSlot in N -> {
+            case local.payload_owner of {
+                null -> { return false }
+                ref origin:const CallInput in N -> {
+                    case arg.forwarded of {
+                        null -> { return origin is arg.link_owner && grants(origin, slot) }
+                        ref prior:const CallInput in N -> { return value is prior.computed && grants(prior, slot) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 # A stored link contributes its current offset. Its owner comes
 # from the receiver even if a nullable link is absent.
 func link_input(arg:const CallInput in N, target:const DefinitionKey in N, slot:const FormalInput in N)
@@ -888,14 +909,11 @@ func link_input(arg:const CallInput in N, target:const DefinitionKey in N, slot:
                     case value.target of {
                         ProductType { const ref key = product } -> {
                             case slot.target of { ProductType -> {}; _ -> { return false } }
-                            if (!slot.readonly || slot.requires_allocation || !same_key(key, target)) return false
-                            return case value.slot of {
-                                null -> false
-                                ref local:const ValueSlot in N -> case local.payload_owner of {
-                                    null -> false
-                                    ref origin:const CallInput in N -> origin is arg.link_owner && grants(origin, slot)
-                                }
-                            }
+                            return same_key(key, target) && payload_grant(arg, value, slot)
+                        }
+                        SumType { const ref key = domain } -> {
+                            case slot.target of { SumType -> {}; _ -> { return false } }
+                            return same_key(key, target) && payload_grant(arg, value, slot)
                         }
                         NullableProduct { const ref key = product, val readonly <-, } -> {
                             case slot.target of { NullableProduct -> {}; _ -> { return false } }

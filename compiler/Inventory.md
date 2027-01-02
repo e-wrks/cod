@@ -13,6 +13,75 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Copy a recursive word reference
+
+[WordReference](formation/Methods.cod#L181) wraps a scalar type.
+Copying the wrapper alone would leave the receiving world
+dependent on a retired owner. [NamedResult](formation/Methods.cod#L162-L180)
+also reenters `copy_type`, this time through a list of result parts.
+CoD v0.14.0 [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Source.md#matching-and-control)
+and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#stored-fields)
+give the received target its original owner and the new link
+the owner of its containing sum.
+
+At [59f7157f](https://github.com/e-wrks/cod/commit/59f7157f73a6bed574cc189e8a7219581e675344)
+the [receipt](checking/Scalars.cod#L508-L526) can supply the
+recursive call without becoming a formal. Its [grant](checking/Calls.cod#L876-L916)
+comes from the subject or the intervening formal. A required
+readonly sum link in a product or a sum uses the same
+[placement and domain check](checking/Initialization.cod#L218-L242).
+
+[Reentry](checking/Bodies.cod#L524-L583) checks the already
+selected body. Both calls need placement. Compare the result
+domain and full owner binder span, then the [input domain](checking/Bodies.cod#L368-L428),
+binder and readonly nonallocating access. The previous
+[function](Values.cod#L2000-L2045) still has to agree on width and
+result form. The [invocation](Values.cod#L4300-L4356) supplies its
+own controller, offset and destination.
+
+The [shortened match](#copy-the-selected-domain) retained the
+original arms individually and together. The following counts
+are per optimization level at `-O0` and `-O2`. Each completed
+result was copied again after donor retirement or further
+movement in the same owner.
+
+| Arms added or caller change | Completed | Interrupted |
+| --- | ---: | ---: |
+| WordReference over UInt64, enum or branded UInt64 | 48 | 192 |
+| Rename the receipt or relay it through a predicate, each | 48 | 192 |
+| Add a second wrapper through a placed helper | 48 | 240 |
+| NamedResult with two to four labelled parts | 144 | 2,304 |
+| Both arms, including wrapped targets within parts | 336 | 5,040 |
+
+[Formation](formation/Methods.cod#L874-L912) currently admits one or
+two plain UInt64 parts. The existing `count` and `line`, `byte_column`
+shapes passed 32 copies and 176 interruptions per level. The mixed
+two to four part inputs above exercise graph copying only.
+
+Later failures left the first completed part readable with
+a null next link. The controls checked distinct labels, package
+roles, filenames and counted original names. An extra relay
+refused a brand before allocating the wrapper. A second
+refused a bundled key after the wrapper tag was written.
+Both tested 96 calls per level. Substituting a separate sum
+with the same 31 ordinals at the input or result, or placing
+the nested result in the input owner, withheld output. All
+six saved comparisons withheld output at #1492.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `90f16299` and cod `da2730ee` at packaged `-O2`.
+Each read 137 sources including 24 pcl files through EOF,
+2,639,298 and 2,639,280 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor.
+Both launch suites passed. The 44 project and 32 transfer
+comparisons matched #1492.
+Fourteen observed images matched cfe across nineteen shortened
+inputs. Each shortened command passed 4,494 diagnostic and 96
+delivery checks. Cycle and failed-child cases passed 201 and
+410 interruptions per level. The original `ViewResult` still
+stops at the by-value span call. Other payloads, full publication
+and wider continuation remain open.
+
 ### Copy the selected domain
 
 In [copy_type](formation/Methods.cod#L174-L258), the arm
@@ -29,8 +98,8 @@ At [6d7e17f1](https://github.com/e-wrks/cod/commit/6d7e17f17e8c2b44fa8da07aca682
 readonly product field. Its [slot](checking/Scalars.cod#L36-L39)
 keeps the incoming owner. The [direct argument](checking/Calls.cod#L877-L914)
 must supply the declared product key with readonly access and
-no allocation grant. Forwarding this receipt through another
-formal remains untested. Immediate pairs still receive words.
+no allocation grant. At #1492 forwarding through another formal was untested.
+[The recursive comparison](#copy-a-recursive-word-reference) later exercised that path. Immediate pairs still receive words.
 
 The [arm](ValueEmission.cod#L1110-L1140) uses the subject offset
 already evaluated for the tag. It binds the loaded field offset
@@ -75,8 +144,7 @@ Fourteen observed images matched cfe across nineteen shortened inputs.
 Each shortened command passed 4,494 diagnostic and 96 delivery
 checks. Cycle and failed-child comparisons passed 201 and 410
 interruptions per level. Adding `WordReference`, `NamedResult`
-or `ViewResult` individually still withheld output. The complete
-match, full publication and wider continuation remain open.
+or `ViewResult` individually withheld output at #1492.
 
 ### Return from a stored sum match
 

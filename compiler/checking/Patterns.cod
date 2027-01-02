@@ -12,7 +12,7 @@ using "./../formation" MethodType { ProductType, SumType, SumReference }
 using "./Calls.cod" { CallInput, Computation, ValueAction, SumBuild, FieldWrite, same_scalar, SumMatch, ArmPattern, ReceivedField, CheckedValue }
 using "./Construction.cod" { named_field, plain, marked, written, all_written }
 using "./Links.cod" placed_link
-using "./Initialization.cod" admits_loan
+using "./Initialization.cod" { admits_loan, placed_sum_link }
 using "./Entries.cod" Checking
 using "./Locals.cod" { Environment, destination_input }
 using "./Scalars.cod" { Context, checked_operand, record }
@@ -44,10 +44,10 @@ func received(source:const SourceBytes in N, part:const SumCase in N, item:const
     }
 }
 
-func product_link(field:const ProductField in N) -> bool ∀[const owner N] {
+func payload_link(field:const ProductField in N) -> bool ∀[const owner N] {
     if (field.declaration.mode != (Required:FieldMode)) return false
     case field.declaration.readonly of { null -> { return false }; _ -> {} }
-    return case field.target of { ProductType -> true; _ -> false }
+    return case field.target of { ProductType -> true; SumType -> true; _ -> false }
 }
 
 func fields(source:const SourceBytes in N, pattern:ArmPattern in N, part:const SumCase in N,
@@ -61,7 +61,7 @@ func fields(source:const SourceBytes in N, pattern:ArmPattern in N, part:const S
                 case received(source, part, item, stored) of {
                     null -> { return false }
                     ref field:const ProductField in N -> {
-                        if (stored && !product_link(field)) return false
+                        if (stored && !payload_link(field)) return false
                         const ref binding = make ReceivedField in N { site = item; field = field; next = null }
                         case last of {
                             null -> { pattern.first = binding }
@@ -178,7 +178,11 @@ func field_input(ctx:Context in N, check:Checking in N, env:Environment in N,
             }
         }
         ref owner_input:const CallInput in N -> {
-            if (!product_link(field) || !marked(ctx.source, arg, "=")) return null in N
+            if (!marked(ctx.source, arg, "=")) return null in N
+            case field.target of {
+                SumType -> { return placed_sum_link(ctx, check, env, owner_input, field, arg.value) }
+                _ -> { if (!payload_link(field)) return null in N }
+            }
             case placed_link(ctx, check, env, owner_input, arg.value) of {
                 null -> { return null in N }
                 ref placed:const CheckedValue in N -> {

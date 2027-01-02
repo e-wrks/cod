@@ -14,7 +14,7 @@ using "./Append.cod" append_effect
 using "./Resources.cod" check_provider
 using "./RegionResults.cod" check_construction
 using "./../Formation.cod" { SuppliedGroup, MethodBody, EntryNames, ByteCopy, same_key, FreeUse, DefinitionKey }
-using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, RegionField, ViewRole, MethodType { BottomType, NamedResult, SumType, UInt64Brand, UInt64Type, UInt8Type, RuneType, EnumType, ViewResult, RequiredProduct, NullableProduct, ArrayType, ProductType, VoidType, BoolType, RegionType, ArrayReference, StringType }, FormalInput }
+using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHeader, RegionField, ViewRole, MethodType { BottomType, NamedResult, SumType, SumReference, UInt64Brand, UInt64Type, UInt8Type, RuneType, EnumType, ViewResult, RequiredProduct, NullableProduct, ArrayType, ProductType, VoidType, BoolType, RegionType, ArrayReference, StringType }, FormalInput }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
@@ -415,6 +415,12 @@ func same_input(left:const FormalInput in N, right:const FormalInput in N,
         ProductType { const ref a = product } -> {
             return case right.target of { ProductType { const ref b = product } -> same_key(a, b); _ -> false }
         }
+        SumType { const ref a = domain } -> {
+            case parent.destination of { null -> { return false }; _ -> {} }
+            case call.destination of { null -> { return false }; _ -> {} }
+            if (!left.readonly || left.requires_allocation) return false
+            return case right.target of { SumType { const ref b = domain } -> same_key(a, b); _ -> false }
+        }
         ArrayType { const ref a = shape } -> {
             return case right.target of { ArrayType { const ref b = shape } -> same_array(a, b); _ -> false }
         }
@@ -535,7 +541,7 @@ func reentry(parent:const Application in N, call:const Application in N)
                 null -> { case call.destination of { null -> {}; _ -> { return null in N } } }
                 _ -> {
                     case call.destination of { null -> { return null in N }; _ -> {} }
-                    case left.result of { RequiredProduct -> {}; _ -> { return null in N } }
+                    case left.result of { RequiredProduct -> {}; SumReference -> {}; _ -> { return null in N } }
                 }
             }
             case free_header(call) of {
@@ -556,6 +562,15 @@ func reentry(parent:const Application in N, call:const Application in N)
                         }
                         NullableProduct { const ref product = product, const ref role = role, val readonly <-, } -> {
                             if (!same_product_result(right.result, product, role, readonly, true)) return null in N
+                        }
+                        SumReference { const ref a = domain, const ref site = role } -> {
+                            case parent.destination of { null -> { return null in N }; _ -> {} }
+                            case right.result of {
+                                SumReference { const ref b = domain, const ref binder = role } -> {
+                                    if (!same_key(a, b) || site.first != binder.first || site.past != binder.past) return null in N
+                                }
+                                _ -> { return null in N }
+                            }
                         }
                         VoidType -> {
                             case right.result of { VoidType -> {}; _ -> { return null in N } }
