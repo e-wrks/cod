@@ -15,7 +15,7 @@ using "./Views.cod" { view_return, forwarded_view, installation_site }
 using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, received_loan, bound_invocation, assignment, exit_handler }
 using "./Results.cod" { named_return, receive_words }
-using "./Patterns.cod" { match_subject, sum_return }
+using "./Patterns.cod" { covers_stored, match_subject, sum_return }
 using "./Initialization.cod" { placement as record_owner, empty_array_link, initialized, plain_value, read_loan, bind_reference, rebind_reference, construct_local, field_destination, assign_record, admits_loan, assign_local, builds_value, local_bits, bits_return }
 using "./Calls.cod" { local_record, InstalledValue, FieldMatch, copied_product, Projection, InputForm, supply, ValueAction, MemberUse, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, TextCopy, Application, OwnerArgument, ResultOwner, selected_result, array_arm, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, annotation_at, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation, selected_member }
@@ -670,11 +670,11 @@ func match_sum(ctx:Context in N, check:Checking in N, env:Environment in N,
                     null -> { return true }
                     ref pattern:const ArmPattern in N -> {
                         if (terminal) {
-                            # Until complete coverage is established, the final
-                            # arm must cover every remaining alternative.
                             val final_arm <- case pattern.next of { null -> true; _ -> false }
-                            val fallback <- case pattern.selected of { null -> true; _ -> false }
-                            if (final_arm != fallback) return false
+                            case pattern.selected of {
+                                null -> { if (!final_arm) return false }
+                                _ -> { if (final_arm && !covers_stored(decision)) return false }
+                            }
                         }
                         if (!receive_fields(ctx, pattern, value)) return false
                         env.slots = ctx.facts.slots

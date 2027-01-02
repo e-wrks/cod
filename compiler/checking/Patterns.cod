@@ -143,6 +143,40 @@ func patterns(source:const SourceBytes in N, names:const EntryNames in N, schema
     return false
 }
 
+# The checked arms already name cases in the subject's own schema.
+# Repeated spellings cannot cover a different case.
+func includes_case(ptr cursor:const ArmPattern in N, part:const SumCase in N) -> bool ∀[const owner N] {
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref pattern:const ArmPattern in N -> {
+                if (pattern.selected is part) return true
+                cursor = pattern.next
+            }
+        }
+    }
+    return false
+}
+
+export func covers_stored(decision:const SumMatch in N) -> bool ∀[const owner N] {
+    if (decision.subject.operation_kind != (ReadSlot:ValueAction)) return false
+    ptr cursor:const SumCase in N = null
+    case decision.schema of {
+        null -> { return false }
+        ref schema:const SumSchema in N -> { cursor = schema.first }
+    }
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref part:const SumCase in N -> {
+                if (!includes_case(decision.first, part)) return false
+                cursor = part.next
+            }
+        }
+    }
+    return false
+}
+
 # A checked subject is retained even when its patterns are incomplete.
 # No receipt enters the scope containing the match.
 export func match_subject(ctx:Context in N, names:const EntryNames in N, item:const Statement in N,
