@@ -86,7 +86,7 @@ dropping that extra controller. At both packaged levels on
 With another malformed byte at 17, registration order before
 sorting was 17 then 15. The earlier modules repeated 15 in both
 cases. A missing close at 16 refused synchronization. Two
-[statement projections](Parser.cod#L5156) still delivered
+[statement projections](Parser.cod#L5137-L5139) still delivered
 both the controller and the selected target, visiting 44 and
 24 or the reverse when the links were reversed.
 
