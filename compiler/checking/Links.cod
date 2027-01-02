@@ -7,9 +7,9 @@ using "./../Spelling.cod" { named, same_word, copy_span }
 using "./../Syntax.cod" { FieldMode, Argument, Expression, ExpressionKind, Statement, Member }
 using "./../Formation.cod" { same_key, DefinitionKey, ProductSlot, ProductField, PresenceBinding, LocalUse }
 using "./../formation" { FormalInput, ArrayShape, MethodType { ArrayType, RequiredProduct, NullableProduct, ProductType } }
-using "./Calls.cod" { array_arm, copied_product, Substitution, ProductReceipt, ProductMatch, FieldMatch, Projection, Computation, ValueSlot, ValueAction, Application, ResultOwner, CallInput, CheckedValue, selected_result }
+using "./Calls.cod" { RequiredLoan, array_arm, copied_product, Substitution, ProductReceipt, ProductMatch, FieldMatch, Projection, Computation, ValueSlot, ValueAction, Application, ResultOwner, CallInput, CheckedValue, selected_result }
 using "./Entries.cod" { Checking, allocator }
-using "./Locals.cod" { Environment, field_owner, same_formal_owner, borrow_owner, bound_slot, matches_local_role, link_at, local_owner, bound_value }
+using "./Locals.cod" { fixed_at, loan_anchor, Environment, field_owner, same_formal_owner, borrow_owner, bound_slot, matches_local_role, link_at, local_owner, bound_value }
 using "./Regions.cod" result_input
 using "./Scalars.cod" { Context, nullable_field, matched_slot, nullable_call, placed_value, checked_operand, slot as local_slot, record }
 
@@ -152,11 +152,15 @@ export func selected_link(facts:const Computation in N, env:const Environment in
     }
 }
 
-func declare_slot(ctx:Context in N, slot:const ProductSlot in N, name:ByteSpan) -> ref const MethodType in N ∀[owner N] {
-    const ref pointer = make NullableProduct in N {
+func pointer_type(ctx:const Context in N, slot:const ProductSlot in N) -> ref const MethodType in N ∀[owner N] {
+    return make NullableProduct in N {
         product = slot.target; role = slot.owner_name; readonly <- slot.readonly
         label = copy_span(ctx.source, slot.owner_name.first, slot.owner_name.past) where [N -> S]
     }
+}
+
+func declare_slot(ctx:Context in N, slot:const ProductSlot in N, name:ByteSpan) -> ref const MethodType in N ∀[owner N] {
+    const ref pointer = pointer_type(ctx, slot)
     local_slot(ctx.facts, name, pointer, null in N, true)
     return pointer
 }
@@ -246,6 +250,61 @@ func written_receipt(ctx:Context in N, env:const Environment in N, slot:const Pr
     return call_receipt(ctx, env, slot, call, owner_input)
 }
 
+# The receiving role is checked by the caller. A fixed reference
+# retains the selected target when copied to a slot or returned.
+export func read_loan(ctx:Context in N, env:Environment in N, loan:const RequiredLoan in N,
+    expr:const Expression in N, key:const DefinitionKey in N, limited:bool, target_type:const MethodType in N)
+    -> bool ∀[owner N] {
+    case selected_result(loan.source) of {
+        null -> { return false }
+        ref result:const MethodType in N -> {
+            case result of {
+                RequiredProduct { const ref target = product, val readonly <-, } -> {
+                    if (!same_key(target, key) || (readonly && !limited)) return false
+                }
+                _ -> { return false }
+            }
+        }
+    }
+    if (!bound_value(env, loan.declaration, expr)) return false
+    const ref read = record(ctx, expr, ReadRecord:ValueAction, target_type)
+    read.loan = loan
+    return true
+}
+
+func initial_loan(env:const Environment in N, expr:const Expression in N)
+    -> ptr const RequiredLoan in N ∀[const owner N] {
+    if (expr.kind != (Name:ExpressionKind)) return null in N
+    case env.current of {
+        null -> { return null in N }
+        ref use:const LocalUse in N -> {
+            if (expr.first != use.site.first || expr.past != use.site.past) return null in N
+            return fixed_at(env.loan, use.binder)
+        }
+    }
+}
+
+# A fixed call result already has a target. Read it before the
+# pointer enters scope and keep the pointer's own owner witness.
+func initial_source(ctx:Context in N, check:Checking in N, env:Environment in N,
+    slot:const ProductSlot in N, expr:const Expression in N, pointer:const MethodType in N)
+    -> ptr const CallInput in N ∀[owner N] {
+    case initial_loan(env, expr) of {
+        null -> { return slot_source(ctx, check, env, slot, expr) }
+        ref loan:const RequiredLoan in N -> {
+            if (loan.lexical is not ctx.facts) return null in N
+            case pointer_owner(ctx, env, slot.owner_name) of {
+                null -> { return null in N }
+                ref input:const CallInput in N -> {
+                    if (!shares_owner(ctx, loan_anchor(loan), input)) return null in N
+                    if (!read_loan(ctx, env, loan, expr, slot.target, slot.readonly, pointer)) return null in N
+                    return input
+                }
+            }
+        }
+    }
+}
+
 # Select by the ordinary inputs. Only then use the selected result
 # binder to find the corresponding loan in this activation.
 export func receive_product(ctx:Context in N, env:Environment in N, check:Checking in N, slot:const ProductSlot in N, expr:const Expression in N)
@@ -272,12 +331,13 @@ export func receive_product(ctx:Context in N, env:Environment in N, check:Checki
         }
     }
     if (expr.kind == (Name:ExpressionKind) || expr.kind == (Field:ExpressionKind)) {
-        case slot_source(ctx, check, env, slot, expr) of {
+        const ref pointer = pointer_type(ctx, slot)
+        case initial_source(ctx, check, env, slot, expr, pointer) of {
             null -> { return null in N }
             ref owner_input:const CallInput in N -> {
                 case slot.declaration.binding of {
                     null -> { return null in N }
-                    ref name:const ByteSpan in N -> { declare_slot(ctx, slot, name):void }
+                    ref name:const ByteSpan in N -> { local_slot(ctx.facts, name, pointer, null in N, true) }
                 }
                 return make ProductReceipt in N { lexical = null; slot = slot; call = null; owner_input = owner_input; prior = env.link }
             }

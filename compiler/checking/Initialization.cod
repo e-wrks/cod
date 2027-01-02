@@ -13,7 +13,7 @@ using "./Entries.cod" { Checking, allocator }
 using "./Scalars.cod" { Context, nullable_call, checked_operand, boolean_test, choice, pair_source, record, save_value, word_product, word_pair, word, cell_literal }
 using "./Definitions.cod" selected_product
 using "./Construction.cod" field_writes
-using "./Links.cod" { selected_link, expose_link, assign_source, shares_owner, placed_link, read_slot }
+using "./Links.cod" { read_loan, selected_link, expose_link, assign_source, shares_owner, placed_link, read_slot }
 
 func array_declaration(names:const EntryNames in N, item:const Statement in N)
     -> ptr const ArraySlot in N ∀[const owner N] {
@@ -706,28 +706,6 @@ func read_record(ctx:Context in N, env:Environment in N, build:const RecordBuild
     const ref read = record(ctx, expr, ReadRecord:ValueAction, target)
     read.record = build
     return read
-}
-
-# The receiving role is checked by the caller. A fixed reference
-# retains the selected target when copied to a slot or returned.
-export func read_loan(ctx:Context in N, env:Environment in N, loan:const RequiredLoan in N,
-    expr:const Expression in N, key:const DefinitionKey in N, limited:bool, target_type:const MethodType in N)
-    -> bool ∀[owner N] {
-    case selected_result(loan.source) of {
-        null -> { return false }
-        ref result:const MethodType in N -> {
-            case result of {
-                RequiredProduct { const ref target = product, val readonly <-, } -> {
-                    if (!same_key(target, key) || (readonly && !limited)) return false
-                }
-                _ -> { return false }
-            }
-        }
-    }
-    if (!bound_value(env, loan.declaration, expr)) return false
-    const ref read = record(ctx, expr, ReadRecord:ValueAction, target_type)
-    read.loan = loan
-    return true
 }
 
 # A make used directly as the RHS has no new local binding.
