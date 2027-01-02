@@ -4788,12 +4788,13 @@ proc declaration(here committed(ref request:Request in N) -> void,
         } else {
             if (exit_symbol) { require("⊥", r.source, r.run, r.issue, r.token) }
             if (ordinary && r.at("action")) {
+                val keyword <- r.token.first
                 const ref written = result_contract(r, ActionRoutine:ClauseSite) where [N -> N]
                 contract = written
                 case written.invocation of {
                     null -> { assert false }
                     ref invocation:const ActionContract in N -> {
-                        result <- make ByteSpan { first <- written.name.first; past <- invocation.owner_name.past }
+                        result <- make ByteSpan { first <- keyword; past <- invocation.owner_name.past }
                     }
                 }
             } else { result <- result_type(draft, r.source, r.run, r.issue, r.token) }

@@ -67,15 +67,18 @@ proc action_input(view r:Reader[I,P,L], inputs:ActionInputs in N)
 proc result_contract(view r:Reader[I,P,L], site:ClauseSite)
     -> ref const ResultContract in N ∀[owner N, const owner I, owner P, const owner L] {
     if (r.at("action")) {
-        val keyword <- r.take()
+        const ref keyword = saved(r.take()) where [N -> N]
         const ref nested = action_contract(r, site) where [N -> N]
-        return make ResultContract in N { name <- keyword; mode = null; invocation = nested }
+        return make ResultContract in N { marker = keyword; target = null; invocation = nested }
     }
     ptr mode:const ByteSpan in N = null
     if (r.at("view")) { mode = saved(r.take()) where [N -> N] }
-    val gap <- (site == (NestedOutput:ClauseSite) && r.at("]")) || owner_clause_start(r.source, r.token)
-    val name <- if (gap) { r.missing("identifier") } else { r.name() }
-    return make ResultContract in N { name <- name; mode = mode; invocation = null }
+    if ((site == (NestedOutput:ClauseSite) && r.at("]")) || owner_clause_start(r.source, r.token)) {
+        const ref gap = plain_type_use(r.missing("identifier")) where [N -> N]
+        return make ResultContract in N { marker = mode; target = gap; invocation = null }
+    }
+    const ref ty = named_type(r, DirectResult:TypeSite) where [N -> N]
+    return make ResultContract in N { marker = mode; target = ty; invocation = null }
 }
 
 proc action_contract(view r:Reader[I,P,L], site:ClauseSite)
