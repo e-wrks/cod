@@ -13,6 +13,56 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Render distinct custom messages
+
+The [custom renderer](../bundled/pcl/Diagnostics.cod#L153-L201)
+counts every node. For each output row it scans again for the least
+spelling strictly after the previous one. It saves the selected
+target and advances the cursor. Sharing the cursor slot would lose
+that target. Comparing the escaped text would order some messages
+incorrectly. See CoD v0.14.0 [Loop body scope](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Iteration.md#loop-body-scope)
+and [Values and member types](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#values-and-member-types).
+
+At [b4b19ac4](https://github.com/e-wrks/cod/commit/b4b19ac4416e4c8fe603dc5185f0c16e0c5d0761)
+[preparation](Values.cod#L5315-L5348) admits a checked UInt64
+result for both counters. A [required array projection](checking/Scalars.cod#L1919-L1936)
+uses the selected array's axis for its size. The byte count includes
+interior zeroes. At [4305be1d](https://github.com/e-wrks/cod/commit/4305be1d83e7bdba77daba56f4915e239906df95)
+the [inner iteration](checking/Sequence.cod#L749-L766) takes the
+same step as the outer one. A [grouped assignment](checking/Sequence.cod#L1474-L1492)
+from a matched name reuses [link assignment](checking/Links.cod#L457-L490).
+It checks the declared target, access and owner before writing the
+saved offset into the selected slot. Changing the destination's
+target, owner or access withheld all three images.
+
+With the [verified seed](../translator/README.md#replay-symbolic-bindings)
+at packaged `-O2`, cfe `919816d9` and cod `a149c560` read 138
+sources each including 24 pcl files, 2,590,058 and 2,590,040 bytes
+through EOF. Both stopped at program preparation with status 1,
+empty stdout and no successor. Both commands here and at c8fa7c8d
+matched eleven projects in 44 runs. Each shortened entry passed
+963 runs including malformed UTF-8 inside a comment and failed
+output. Four observed binaries matched cfe.
+
+The [visitor comparison](#pass-the-selected-line-start-to-the-renderer)
+keeps the 32-bit owners. One version displays the count and first
+custom payload. A second keeps the whole custom loop and ends after
+the custom branch. A third also handles unexpected bytes and end
+of input, omitting only the call to render expectations. Each passed
+512 visits per level at `-O0` and `-O2` with one to sixteen nodes
+and another 512 per level with repeated empty or zero-containing
+messages, a newline beside its written escape, and 128 shared
+prefix bytes. The expected output sorts distinct raw byte strings
+before escaping. It includes the declaration note only for the
+selected issue. Re-rendering after parse retirement and the middle
+refusal prefix both matched. A separate 512 visits per level
+checked the expected-item count, including duplicates.
+
+The full renderer still withholds the image. In the [expected list](../bundled/pcl/Diagnostics.cod#L76-L151)
+the enum subject of `item_rank` has a UInt64 answer. Changing
+the case to equivalent comparisons and replacing the conditional
+separator with one literal isolates two remaining operations.
+
 ### Pass the selected line start to the renderer
 
 The [source line](../bundled/pcl/Diagnostics.cod#L212-L224) starts
@@ -60,7 +110,8 @@ All five observed images matched cfe. The [same change](https://github.com/e-wrk
 on #1465 with the [earlier seed](../translator/README.md#read-boolean-slots-at-cleanup)
 produced identical observed LLVM and shortened binaries. Omitting both detail lists
 also allowed the unexpected token and end messages. The uncut
-renderer still withheld the image. Next follow the [custom messages](../bundled/pcl/Diagnostics.cod#L153-L201)
+renderer still withheld the image. The [list comparison](#render-distinct-custom-messages)
+follows the [custom messages](../bundled/pcl/Diagnostics.cod#L153-L201)
 and [expected items](../bundled/pcl/Diagnostics.cod#L90-L151)
 through counting, selection and display.
 
