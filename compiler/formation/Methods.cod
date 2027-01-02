@@ -190,9 +190,7 @@ export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀
         VoidType -> { return make VoidType in W {} }
         BottomType -> { return make BottomType in W {} }
         HereType { const ref body = signature } -> {
-            return make HereType in W { signature = make BodySignature in W {
-                first = copy_parameter(body.first) where [W -> W]; result = copy_type(body.result) where [W -> W]
-            } }
+            return make HereType in W { signature = copy_signature(body) where [W -> W] }
         }
         StringType -> { return make StringType in W {} }
         CStringType -> { return make CStringType in W {} }
@@ -282,6 +280,13 @@ func copy_parameter(ptr original:const FormalInput in N) -> ptr FormalInput in W
             fresh.next = copy_parameter(slot.next) where [W -> W]
             return fresh
         }
+    }
+}
+
+func copy_signature(body:const BodySignature in N) -> ref const BodySignature in W ∀[const owner N, owner W] {
+    return make BodySignature in W {
+        first = copy_parameter(body.first) where [W -> W]
+        result = copy_type(body.result) where [W -> W]
     }
 }
 
@@ -696,7 +701,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
                         # an owner witness and no disposal obligation.
                         HandleType -> { if (!handle || readonly || allocates) return false }
                         ArrayType -> {}
-                        SumType -> { if (!readonly || allocates) return false }
+                        SumType -> { if (!readonly) return false }
                         StringType -> { if (!readonly || allocates) return false }
                         CStringType -> { if (!readonly || allocates) return false }
                         _ -> { return false }

@@ -13,6 +13,93 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Copy the complete method type
+
+When a method moves to a receiving world,
+[copy_formal](formation/Methods.cod#L266-L273) first copies a
+label, then a type and then a possible binder. Copying the type
+again in [new_formal](formation/Methods.cod#L99-L106) would add
+an allocation and a failure point. Reserving the slot before its
+three inputs would change what survives interruption. CoD v0.14.0
+[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Calls.md#argument-binding-and-defaults)
+and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#stored-fields)
+keep the selected targets and written order.
+
+[Fixed results](https://github.com/e-wrks/cod/commit/707e7d03687bde7e8be5beed9e103ebd6bc4f947)
+keep the [selected call](checking/Sequence.cod#L491-L542) and
+the destination allocator alongside the declaration. The
+[sum argument](checking/Calls.cod#L946-L974) must have the
+declared domain. A formal can allocate in the same owner while
+the target remains readonly. [The label](checking/Locals.cod#L304-L345)
+can supply the result role through its own placement. The
+[initializer](checking/Initialization.cod#L218-L268) takes the
+type offset from the selected binding. Preparation reads that
+offset once in its activation.
+
+[copy_signature](formation/Methods.cod#L275-L291) builds the
+ordered parameter list before the result. [Recursive placement](https://github.com/e-wrks/cod/commit/0ef8be5f9792207848cad7e78dc9ee635b2b40f6)
+uses the existing result and input comparisons for the same
+body. Each `fresh.next` is written only when its recursive call
+returns. An ordinary [method header](formation/Methods.cod#L293-L315)
+copies the result first and appends its own inputs one at a time.
+[merge_methods](formation/Methods.cod#L335-L353) adds the method
+only after its header completes.
+
+At [8c10230e](https://github.com/e-wrks/cod/commit/8c10230ef190f4cc62bd43f4d47a924abd22ec07)
+the shortened binding caller reached the unmodified
+[31-arm copy_type](formation/Methods.cod#L174-L257) from this
+revision. For a terminal stored match with no final wildcard,
+[checking](checking/Patterns.cod#L146-L179) looks for each
+case of the subject's schema by identity in the resolved arms.
+This additional walk leaves the arms in written order under
+[Case heads and control](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Source.md#case-heads-and-control).
+[Preparation](Values.cod#L4145-L4165) checks every placed return.
+The final named arm keeps its own tag test and failure edge.
+The checker still requires unguarded arms and any wildcard last.
+Immediate results and nonterminal matches keep their previous paths.
+
+At both `-O0` and `-O2` the emitted copy passed 320 empty or
+unary signatures and 2,496 interruptions per level. Constructed
+inputs in [form](Formation.cod#L8342-L8345) and
+[deliver](Discovery.cod#L411-L414) order passed 32 copies and
+592 interruptions per level. The latter kept the Boolean between
+two loans. A later parameter failure left earlier next links
+null. Both lists copied again after donor retirement. With a
+second label allocation the selected offset was the later one
+in 32 copies and 672 interruptions per level. These observations
+exercise copying. Multi-input invocation remains open.
+
+Reversing the first and last named arms preserved the results.
+Omitting the last case, repeating another case in its place or
+adding a case without covering it withheld output. A final
+wildcard on the enlarged type saved. Each successful version
+passed 2,888 array and binding copies and 28,044 interruptions
+per level on the empty and single-key cases. A different target
+domain, writable target formal, different label role and an
+explicit placement on the final `new_formal` call withheld output.
+
+A separate shortened reader restored [copy_methods](formation/Methods.cod#L355-L364).
+Direct and binding calls together passed 128 copies and 3,264
+interruptions per level, including optional departures, earlier
+methods and a repeated package, file and ordinal. A failed header
+left the previous method as the tail. Restoring the vector path
+too repeated those counts.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `29236dfd` and cod `a01a7574` at packaged `-O2`.
+Each read 137 sources including 24 pcl files through EOF,
+2,649,272 and 2,649,254 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor.
+Both launch suites passed. The 44 project and 32 transfer
+comparisons matched #1496.
+The plain vector and explicit full-type controls had identical
+inputs and output. Counting them once leaves 27 distinct shortened
+inputs, with 16 observed images matching cfe. Each shortened
+command passed 5,136 diagnostic and 96 delivery checks. Cycle
+and failed-child cases passed 201 and 410 interruptions per
+level. The [type slot transfer](Formation.cod#L1706-L1713),
+full publication and wider continuation remain open.
+
 ### Copy Boolean fields alongside links
 
 [ParameterLoan](formation/Methods.cod#L235-L241) carries two
@@ -69,8 +156,8 @@ comparisons matched #1495.
 Seventeen observed images matched cfe across 23 shortened
 inputs. Each shortened command passed 5,457 diagnostic and
 96 delivery checks. Cycle and failed-child projects passed
-201 and 410 interruptions per level. Copying the callback
-signature, full publication and wider continuation remain open.
+201 and 410 interruptions per level. At #1496 [copying the callback
+signature](#copy-the-complete-method-type) remained open.
 
 ### Copy a counted label from a stored sum
 

@@ -215,26 +215,55 @@ func inline_value(ctx:Context in N, check:Checking in N, env:Environment in N,
     }
 }
 
-# Products and sum alternatives both store one edge to a placed
-# sum. The receiving field determines the required domain.
-export func placed_sum_link(ctx:Context in N, check:Checking in N, env:Environment in N,
+func sum_field(field:const ProductField in N, key:const DefinitionKey in N) -> bool ∀[const owner N] {
+    if (field.declaration.mode != (Required:FieldMode)) return false
+    case field.declaration.readonly of { null -> { return false }; _ -> {} }
+    return case field.target of {
+        SumType { const ref expected = domain } -> same_key(key, expected)
+        _ -> false
+    }
+}
+
+# A formal and a fixed receipt can both supply a required link.
+# The current formal must be in the role selected by the make.
+func named_sum(ctx:Context in N, check:Checking in N, env:Environment in N,
     owner_input:const CallInput in N, field:const ProductField in N, expr:const Expression in N)
     -> ptr const CheckedValue in N ∀[owner N] {
-    if (field.declaration.mode != (Required:FieldMode) || expr.kind != (Call:ExpressionKind)) return null in N
-    case field.declaration.readonly of { null -> { return null in N }; _ -> {} }
-    case field.target of {
-        SumType { const ref expected = domain } -> {
-            case placed_link(ctx, check, env, owner_input, expr) of {
+    case fixed_source(env, expr) of {
+        null -> {}
+        ref input:const CallInput in N -> { return fixed_link(ctx, env, field, owner_input, expr, input) }
+    }
+    case checked_operand(ctx, check, env, expr) of {
+        null -> { return null in N }
+        ref value:const CheckedValue in N -> {
+            case matching_formal(ctx, value, owner_input) of {
                 null -> { return null in N }
-                ref placed:const CheckedValue in N -> {
-                    case placed.target of {
-                        SumReference { const ref actual = domain } -> { if (same_key(actual, expected)) return placed }
+                ref formal:const FormalInput in N -> {
+                    if (!formal.readonly) return null in N
+                    case formal.target of {
+                        SumType { const ref key = domain } -> { if (sum_field(field, key)) return value }
                         _ -> {}
                     }
                 }
             }
         }
-        _ -> {}
+    }
+    return null in N
+}
+
+export func placed_sum_link(ctx:Context in N, check:Checking in N, env:Environment in N,
+    owner_input:const CallInput in N, field:const ProductField in N, expr:const Expression in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    if (expr.kind == (Name:ExpressionKind)) return named_sum(ctx, check, env, owner_input, field, expr)
+    if (expr.kind != (Call:ExpressionKind)) return null in N
+    case placed_link(ctx, check, env, owner_input, expr) of {
+        null -> { return null in N }
+        ref placed:const CheckedValue in N -> {
+            case placed.target of {
+                SumReference { const ref key = domain } -> { if (sum_field(field, key)) return placed }
+                _ -> {}
+            }
+        }
     }
     return null in N
 }
@@ -863,7 +892,13 @@ func fixed_link(ctx:Context in N, env:Environment in N, dest:const ProductField 
             case selected_result(source.source) of {
                 null -> { return null in N }
                 ref result:const MethodType in N -> {
-                    if (!admits_loan(dest, result) || !bound_value(env, source.declaration, expr)) return null in N
+                    case result of {
+                        SumReference { const ref key = domain } -> {
+                            if (source.lexical is not ctx.facts || !sum_field(dest, key)) return null in N
+                        }
+                        _ -> { if (!admits_loan(dest, result)) return null in N }
+                    }
+                    if (!bound_value(env, source.declaration, expr)) return null in N
                     const ref read = record(ctx, expr, ReadRecord:ValueAction, dest.target)
                     read.loan = source
                     return read

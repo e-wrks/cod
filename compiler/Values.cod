@@ -4147,13 +4147,16 @@ func placed_cases(actions:const Actions in N, item:const Statement in N, subject
     case sum_decision(actions.facts, item, subject) of {
         null -> { return false }
         ref decision:const SumMatch in N -> {
+            # Only a checked terminal match reaches this receipt.
+            # Sequence established coverage. Check each result,
+            # including the last named arm when there is no wildcard.
+            case decision.first of { null -> { return false }; _ -> {} }
             ptr cursor:const ArmPattern in N = decision.first
             while (true) {
                 case cursor of {
-                    null -> { return false }
+                    null -> { return true }
                     ref pattern:const ArmPattern in N -> {
                         if (!placed_arm(actions, pattern.arm)) return false
-                        case pattern.selected of { null -> { return true }; _ -> {} }
                         cursor = pattern.next
                     }
                 }
