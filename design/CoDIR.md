@@ -356,6 +356,135 @@ Before choosing, compare repeated aliases under growth, independently
 produced method keys under binder renaming, and an edit through a cycle.
 Measure work and peak bytes alongside identity and permission outcomes.
 
+## Share semantic callable signatures
+
+After `@`, the [lexer](../compiler/Lexer.cod#L177-L180) passes `initial`
+and `following` to [`rune_end`](../bundled/pcl/RuneInput.cod#L10-L23).
+On `@a9界!` the helper starts at byte 1. The first predicate admits
+`a`, the second admits the digit and `界`, and the symbol ends at
+byte 6. Using the first predicate throughout would stop at byte 2.
+Using the second throughout would accept a digit immediately after `@`.
+
+The two arguments have the same contract, `func(Rune) -> bool`.
+Preserve each argument's site, formal slot and selected operation even
+when both slots receive `following`. The same distinction matters to
+[`token(initial, following, "identifier")`](../workloads/context/Grammar.cod#L84).
+Here the [procedure](../bundled/pcl/Parsing.cod#L224-L250) tests the head
+itself and supplies the tail twice to `rune_end`. On a failed head it
+records the expectation and invokes the installed rejection without
+advancing or delivering a span. Only success moves the cursor to the
+exclusive end and returns the span. See CoD v0.13.1
+[Callable selection and storage](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#callable-selection-and-storage)
+and [Rune predicates and lexemes](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#rune-predicates-and-lexemes).
+
+### What belongs to the signature?
+
+Follow the [six decisions](https://github.com/e-wrks/cod-lang/issues/201#issuecomment-8301447307)
+and the [CoD IR design](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#share-semantic-callable-signatures).
+At the [boundary with the CST](https://github.com/e-wrks/cod-lang/issues/110#issuecomment-8301460313),
+resolve [committed syntax](Parsing.md#share-callable-signatures) into the
+receiving module world's existing definition graph. Recreate world-local
+links from authorized declarations and defining keys. Never copy local
+links between worlds or build a second definition graph for signatures.
+
+Use one recursive model for ordinary functions and procedures, synchronous
+`here` callbacks, action invocations, knowhow operations, function types
+and functor types. Each level carries its own generic parameters, ordered
+formals, result, owner relationships, requirements and effects. Preserve
+observable labels, defaults, modes, presence, access and dependencies.
+For example, `head` names an outer formal. Its nested Rune input is
+positional. The selected function belongs to this argument at this call.
+
+Keep the callable's permissions alongside its signature. Preserve
+`func` and `proc` effect rules, the supplier activation and control
+destinations of `here`, a functor's receiver, and the identity and
+evidence of a knowhow operation. Check the receiver placement, cap,
+lifetime and invocation promise on action storage and every rebind.
+An invocation opens its own binders. Its result can borrow from an
+owner distinct from the receiver's. Retain substitutions, the required
+operation or selection, its interpretation and the obligations for
+delivery, departures and cleanup on the checked call.
+
+### Which variables can checking solve?
+
+Share matching, binder correspondence, capture-avoiding substitution,
+owner constraints and compatibility operations. Each judgment fixes
+which variables the operation may solve.
+
+* **Instantiation.** Infer or supply open arguments for this use. A
+  call can give two independent owner parameters the same actual owner.
+* **Argument passability.** In `∃[arg P, A -> P] action k:[P -> B]`,
+  the continuation supplies the private witness P. Check the producer's
+  established A against that P in the written direction. Inside the
+  implementation P stays fixed. The second arrow belongs to the invocation.
+* **Callable compatibility.** Keep promised binders rigid. Match the
+  supplied roles under that correspondence and check inputs, result
+  dependencies, access and effects.
+* **Implementation checking.** Solve only the implementation parameters
+  allowed by the fixed requirement. An implementation requiring one
+  owner for both inputs cannot serve a promise allowing independent X
+  and Y. The call with two different owners exposes the error.
+* **Overload resolution.** Give each candidate its own open variables.
+  Compare applicable candidates under the call's rules. A desired
+  Boolean result cannot break a tie between Rune inputs.
+
+Keep the existing CoD v0.13.1 [composition contracts](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Monad.md#invocation-contracts-under-composition).
+For `Monad::(>>=)`, [passability](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#passability-at-an-action-parameter)
+lets [`scoreAndScale`](https://github.com/e-wrks/cod-lang/blob/v0.13.1/design/ActionReceiverConstraints.md#L397-L405)
+pass a fresh `Hit[G]` to a view input and then pass independent
+`UInt64` bits to the next action. For `Alternative::(<|>)`,
+[collect both complete published bounds](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#collecting-producer-bounds)
+of compatible required readonly loans. With bounds X and Y, each
+success delivers one actual owner within their union. Preserve the
+target and lifetime. Independent result binders with equal bounds
+need not select equal owners. Keep these checks distinct from
+[overload resolution](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#overload-resolution).
+
+### Move the existing predicate caller
+
+At [#1450](https://github.com/e-wrks/cod/tree/eb99026f9041c28ff092572d19116371beabc08a),
+[`MethodHeader` and `BodySignature`](https://github.com/e-wrks/cod/blob/eb99026f9041c28ff092572d19116371beabc08a/compiler/formation/Methods.cod#L60-L70)
+share the ordered `FormalInput` list and result type representation.
+The header also records procedure kind and a possible departure.
+`HereType` uses `BodySignature`. For a function input,
+[`typed_input`](https://github.com/e-wrks/cod/blob/eb99026f9041c28ff092572d19116371beabc08a/compiler/formation/Methods.cod#L485-L509) recognizes
+a narrow unary Rune to Boolean form and records `RunePredicate`. This
+tag cannot describe an arbitrary nested signature.
+
+[`supply_function`](https://github.com/e-wrks/cod/blob/eb99026f9041c28ff092572d19116371beabc08a/compiler/checking/Calls.cod#L1699-L1729) selects
+on the Rune input before checking function kind, departure and Boolean
+result. It saves the use and method. [Invocation through the slot](https://github.com/e-wrks/cod/blob/eb99026f9041c28ff092572d19116371beabc08a/compiler/checking/Scalars.cod#L812-L832)
+checks operands against that selection. [Preparation](https://github.com/e-wrks/cod/blob/eb99026f9041c28ff092572d19116371beabc08a/compiler/Values.cod#L400-L405)
+requires the selected function for a closed predicate argument.
+When another function shape needs this path, let the formal refer to
+its nested signature and use the shared compatibility check. Compare
+each selected method and slot through preparation, including a relay
+and two identical selections, before retiring the tag. The earlier
+[production observer](../compiler/Inventory.md#follow-the-selected-rune-predicates)
+checked slot identity at its own revision.
+
+The following private seed comparisons used #1450 sources, seed
+`bde5ba90` and packaged Clang++ at `-O0`.
+
+| Caller | Observation |
+| --- | --- |
+| Unmodified `scan` | `@a9界!` gave `SymbolName` over [0,6). `@9界!` gave `Unexpected` over [0,1). |
+| Unmodified `rune_end` on `a9界!` | From 0, `initial, following` ended at 5 and the swapped pair at 1. From 1, the original pair stopped at 1 and `following, following` ended at 5. |
+| Original three-input `token` | Translation stopped at [Parsing.cod:231:44](https://github.com/e-wrks/cod/blob/eb99026f9041c28ff092572d19116371beabc08a/bundled/pcl/Parsing.cod#L231) on `past` in `val end <- past`. The renamed field first matters when extracting the decoded end for the diagnostic width and the start of the tail. |
+| Adapted `token` only | In a disposable copy, name the outer end `stop` and bind the field directly with `val past <-`. With 32- and 64-bit parse regions the same four calls delivered [0,5), [0,1), empty failure at 1 with unexpected span [1,2), then [1,5). |
+
+These runs exercise seed translation. Revisit renamed fields when a
+selected build needs this arm, then repeat with the original `token`.
+
+Separately, the
+[CoD¹ graph](https://github.com/e-wrks/cod-lang/blob/28353eac95a6c607df69fc81d266281cd66a99b1/ir/Graph.lean#L230-L254)
+already reuses `Signature` for function and `here` inputs and for action
+and functor invocations. The parameter-level witness still needs an
+explicit account. Track data coverage, executable reference behavior
+and production verification independently. Production can choose its
+own storage. No Lean build, proof or upfront migration gates
+[independent self-hosting](Bootstrap.md#what-each-build-establishes).
+
 ## What does the call still need?
 
 At `desk.quote(load())`, name resolution identifies the family in the
