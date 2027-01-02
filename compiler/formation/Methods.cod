@@ -89,17 +89,28 @@ func add(methods:FreeMethods in W,
     return method
 }
 
-func input(header:MethodHeader in W, label:const SourceBytes in W, target:const MethodType in W,
-    readonly:bool, requires_allocation:bool, ptr binder:const ByteSpan in W) -> void ∀[owner W] {
-    const ref slot = make FormalInput in W {
+# Form a single slot in this world. Only the list owner links it.
+func new_formal(label:const SourceBytes in W, target:const MethodType in W,
+    readonly:bool, requires_allocation:bool, ptr binder:const ByteSpan in W)
+    -> ref FormalInput in W ∀[owner W] {
+    return make FormalInput in W {
         label = label; target = target; readonly <- readonly
         requires_allocation <- requires_allocation; binder = binder; next = null
     }
+}
+
+func append_formal(header:MethodHeader in W, slot:FormalInput in W) -> void ∀[const owner W] {
     case header.last of {
         null -> { header.first = slot }
         ref tail:FormalInput in W -> { tail.next = slot }
     }
     header.last = slot
+}
+
+func input(header:MethodHeader in W, label:const SourceBytes in W, target:const MethodType in W,
+    readonly:bool, requires_allocation:bool, ptr binder:const ByteSpan in W) -> void ∀[owner W] {
+    const ref slot = new_formal(label, target, readonly, requires_allocation, binder)
+    append_formal(header, slot)
 }
 
 func copy_identity(key:const DefinitionKey in N) -> ref const DefinitionKey in W ∀[const owner N, owner W] {
@@ -229,15 +240,20 @@ func copy_binder(ptr binder:const ByteSpan in N) -> ptr const ByteSpan in W ∀[
     }
 }
 
+func copy_formal(slot:const FormalInput in N) -> ref FormalInput in W ∀[const owner N, owner W] {
+    const ref label = copy_bytes(slot.label) where [W -> S]
+    const ref target = copy_type(slot.target) where [W -> W]
+    ptr binder:const ByteSpan in W = copy_binder(slot.binder) where [W -> W]
+    return new_formal(label, target, slot.readonly, slot.requires_allocation, binder)
+}
+
 func copy_parameter(ptr original:const FormalInput in N) -> ptr const FormalInput in W ∀[const owner N, owner W] {
     case original of {
         null -> { return null in W }
         ref slot:const FormalInput in N -> {
-            return make FormalInput in W {
-                label = copy_bytes(slot.label) where [W -> S]; target = copy_type(slot.target) where [W -> W]
-                readonly <- slot.readonly; requires_allocation <- slot.requires_allocation
-                binder = copy_binder(slot.binder) where [W -> W]; next = null
-            }
+            # callback_input rejects a second parameter before publishing the header.
+            case slot.next of { null -> {}; _ -> { assert false } }
+            return copy_formal(slot) where [W -> W]
         }
     }
 }
@@ -257,8 +273,8 @@ func copy_header(original:const MethodHeader in N) -> ref const MethodHeader in 
         case cursor of {
             null -> { more <- false }
             ref slot:const FormalInput in N -> {
-                input(header, copy_bytes(slot.label) where [W -> S], copy_type(slot.target) where [W -> W],
-                    slot.readonly, slot.requires_allocation, copy_binder(slot.binder) where [W -> W])
+                const ref fresh = copy_formal(slot) where [W -> W]
+                append_formal(header, fresh)
                 cursor = slot.next
             }
         }
@@ -453,10 +469,8 @@ func callback_input(here resolve(name:ByteSpan) -> ref const MethodType in W, ro
                     case ty.readonly of { null -> {}; _ -> { return null in W } }
                     case ty.owner_name of { null -> {}; _ -> { return null in W } }
                     case target of { UInt64Brand -> {}; _ -> { return null in W } }
-                    return make FormalInput in W {
-                        label = copy_span(source, arg.name.first, arg.name.past) where [W -> S]
-                        target = target; readonly <- false; requires_allocation <- false; binder = null; next = null
-                    }
+                    const ref label = copy_span(source, arg.name.first, arg.name.past) where [W -> S]
+                    return new_formal(label, target, false, false, null in W)
                 }
                 ref mode:const ByteSpan in N -> { if (!named(source, mode.first, mode.past, "ref")) return null in W }
             }
@@ -467,12 +481,10 @@ func callback_input(here resolve(name:ByteSpan) -> ref const MethodType in W, ro
                     case named_binder(routine, source, written) of {
                         null -> { return null in W }
                         ref role:const Binder in N -> {
-                            return make FormalInput in W {
-                                label = copy_span(source, arg.name.first, arg.name.past) where [W -> S]
-                                target = target; readonly <- case ty.readonly of { null -> false; _ -> true }
-                                requires_allocation <- role.kind == (Owner:BinderKind)
-                                binder = copy_role(role.name) where [W -> W]; next = null
-                            }
+                            const ref label = copy_span(source, arg.name.first, arg.name.past) where [W -> S]
+                            val readonly <- case ty.readonly of { null -> false; _ -> true }
+                            val allocates <- role.kind == (Owner:BinderKind)
+                            return new_formal(label, target, readonly, allocates, copy_role(role.name) where [W -> W])
                         }
                     }
                 }
