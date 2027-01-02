@@ -674,7 +674,7 @@ func placement(check:Checking in N, call:Application in N, binder:const ByteSpan
     }
 }
 
-export func propagates(check:const Checking in N, call:const Application in N) -> bool ∀[const owner N] {
+func propagates(check:const Checking in N, call:const Application in N) -> bool ∀[const owner N] {
     case check.env of {
         null -> { return false }
         ref env:const Environment in N -> { return covered(env.caller, call) }

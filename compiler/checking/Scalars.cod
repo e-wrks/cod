@@ -15,11 +15,11 @@ using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_f
 using "./Effects.cod" { effect_read, installing_scope, needs_value }
 using "./Views.cod" { view_input, formal_component }
 using "./Locals.cod" { Environment, bound_value, matches_local_role, link_at, local_owner, matches_binding, reference_origin, visible_slot, field_owner, local_input, root_input, fixed_input, relay }
-using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, propagates, remember_call, magnitude, command_text, annotation_at }
+using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { InstalledValue, Actions, result_source, ScalarArm, fact, BodyInvocation, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { covered, InstalledValue, Actions, result_source, ScalarArm, fact, BodyInvocation, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     ptr sequence_check:Checking, ptr current:const Statement, ptr first_site:BodyInvocation, ptr last_site:BodyInvocation,
@@ -583,7 +583,12 @@ func sequence_result(ctx:Context in N, call:Application in N, header:const Metho
                     case header.result of { BoolType -> {}; _ -> { return null in N } }
                     case check.handler of { null -> {}; _ -> { return null in N } }
                     case ctx.facts.supply of { null -> {}; _ -> { return null in N } }
-                    if (!propagates(check, call)) return null in N
+                    case check.env of {
+                        null -> { return null in N }
+                        ref env:const Environment in N -> {
+                            if (!env.routine.procedure || !covered(env.caller, call)) return null in N
+                        }
+                    }
                 }
             }
             const ref value = record(ctx, call.expression, PendingCall:ValueAction, header.result)
