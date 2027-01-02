@@ -13,6 +13,65 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Copy a borrowed target or function value
+
+[copy_contract](Formation.cod#L5636-L5668) receives a BorrowedTarget
+or FunctionValue through a required readonly link. Reading fields
+at the sum offset would read the tag and link again. At
+[bf876205](https://github.com/e-wrks/cod/commit/bf876205eb407b75b388d82a53544ad48c8c3ad6),
+[product_read](checking/Scalars.cod#L2007-L2030) keeps the
+subject's owner and the product offset saved in the selected
+arm. It checks the stored field against the local receiver rows.
+[Field preparation](Values.cod#L645-L664) reads the live slot.
+This also applies when the field itself supplies the loan to
+[copy_role](Formation.cod#L5629-L5632).
+
+The type or output spelling is copied first. The new product
+and its optional fields are complete before the outer contract
+is reserved. For a [named payload](checking/Patterns.cod#L238-L257)
+the [made product](checking/Initialization.cod#L877-L901) must
+belong to this activation, have the required key and share
+the destination owner. For `value.input`, the
+[assignment](checking/Initialization.cod#L942-L982) needs a
+rebindable nullable link to a readonly array. The placed call
+must return the declared octet array in that owner.
+[Preparation](Values.cod#L1734-L1759) uses the returned offset
+on success. See CoD v0.14.0
+[Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#stored-fields)
+and [Symbol declarations and installations](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Calls.md#symbol-declarations-and-installations).
+
+The shortened reader kept PlainValue, Borrowed, FunctionHolder
+and EmptyExit with a disposable fallback. At each of `-O0` and
+`-O2`, 128 constructed borrowed contracts and 1,152 interruptions
+varied nullability, target access and owner access independently.
+Exchanging just the two target flags exchanged the stored values.
+A second product with the same fields could not replace the named
+target. A lexical make could not supply its link.
+
+Another 96 copies and 848 interruptions per level varied the input
+independently of the receiver role that distinguishes a functor
+value from a function value. Both comparisons moved storage on
+every reservation, included distinct owners with different data
+at equal offsets and copied again after retiring the separate donor.
+Interruption during the input copy left the link null. A later
+receiver failure left the input linked. Even failure at the outer
+reservation left the requirement unattached. These observations
+cover copying descriptions. They do not exercise installation or
+invocation.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `ce4189f3` and cod `d6b47e3f` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF,
+2,655,374 and 2,655,356 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor.
+Both launch suites passed. The 44 project and 32 transfer
+comparisons matched #1501. Nine of 16 shortened variants saved
+and matched the cfe observer. Each shortened command passed
+2,889 diagnostic and 96 delivery checks. Cycle and failed child
+passed 201 and 410 interruptions per level. LexicalView and
+Callable still withheld output separately. Full ceiling copying
+and publication remain open.
+
 ### Keep the original member name
 
 A [standalone requirement](Formation.cod#L1707-L1714) uses the
