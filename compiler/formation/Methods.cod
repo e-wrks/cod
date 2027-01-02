@@ -7,7 +7,7 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./Paths.cod" { Package, DefinitionKey }
 using "./../Spelling.cod" { named, starts_with, same, same_word, text_bytes, copy_bytes, copy_span }
-using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Routine, FunctionType, ResultContract, Parameter, positional_input, HereInput, HereReference, NativeHead, Binder, BinderKind, TypeUse, ResultMarker, ThrowsClause }
+using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Routine, FunctionType, ResultContract, Parameter, positional_input, HereInput, NativeHead, Binder, BinderKind, TypeUse, ResultMarker, ThrowsClause }
 
 # Required roots stay in declaration order even when initialized in
 # another order. Their names select the targets of the loans.
@@ -335,6 +335,32 @@ func named_binder(routine:const Routine in N, source:const SourceBytes in I, wri
     return found
 }
 
+func producer_input(header:MethodHeader in W, label:const SourceBytes in W,
+    source:const SourceBytes in I, target:const TypeUse in N, role_name:ByteSpan)
+    -> bool ∀[owner W, const owner I, const owner N] {
+    val callback_readonly <- case target.readonly of { null -> false; _ -> true }
+    # A niladic producer must use the procedure's declared
+    # product and owner with the same access.
+    case header.result of {
+        ParameterLoan { const ref ty_site = parameter, const ref site = role, const ref ty_name = type_label, const ref owner_name = owner_label, val readonly <-, } -> {
+            if (callback_readonly != readonly) return false
+            if (!same_word(source, ty_site.first, ty_site.past, target.type_name.first, target.type_name.past)) return false
+            if (!same_word(source, site.first, site.past, role_name.first, role_name.past)) return false
+            input(header, label, make HereType in W { signature = make BodySignature in W {
+                first = null
+                # Recovery may return null after a failed producer.
+                # A normal producer return still requires a target.
+                result = make ParameterLoan in W {
+                    parameter = ty_site; role = site; type_label = ty_name; owner_label = owner_name
+                    readonly <- readonly; nullable <- false
+                }
+            } }, false, false, null in W)
+            return true
+        }
+        _ -> { return false }
+    }
+}
+
 func parameter(here resolve(name:ByteSpan) -> ref const MethodType in W, header:MethodHeader in W, routine:const Routine in N,
     source:const SourceBytes in I, param:const Parameter in N)
     -> bool ∀[owner W, const owner N, const owner I] {
@@ -354,8 +380,6 @@ func parameter(here resolve(name:ByteSpan) -> ref const MethodType in W, header:
     case param.callback of {
         null -> { return false }
         ref callback:const HereInput in N -> {
-            # Even view bool can be a loan. A plain bool header would lose its target.
-            case callback.view_mode of { null -> {}; _ -> { return false } }
             ptr formal:const FormalInput in W = null
             case callback.inputs of {
                 null -> {}
@@ -365,52 +389,42 @@ func parameter(here resolve(name:ByteSpan) -> ref const MethodType in W, header:
                 }
             }
             case callback.failure of { null -> {}; _ -> { return false } }
-            case callback.reference of {
-                null -> {}
-                ref loan:const HereReference in N -> {
-                    case formal of { null -> {}; _ -> { return false } }
-                    if (!named(source, loan.mode.first, loan.mode.past, "ref")) return false
-                    val callback_readonly <- case loan.readonly of { null -> false; _ -> true }
-                    # A niladic producer must use the procedure's declared
-                    # product and owner with the same access.
-                    case header.result of {
-                        ParameterLoan { const ref ty_site = parameter, const ref site = role, const ref ty_name = type_label, const ref owner_name = owner_label, val readonly <-, } -> {
-                            if (callback_readonly != readonly) return false
-                            if (!same_word(source, ty_site.first, ty_site.past, callback.result.first, callback.result.past)) return false
-                            if (!same_word(source, site.first, site.past, loan.owner_name.first, loan.owner_name.past)) return false
-                            input(header, label, make HereType in W { signature = make BodySignature in W {
-                                first = null
-                                # Recovery may return null after a failed producer.
-                                # A normal producer return still requires a target.
-                                result = make ParameterLoan in W {
-                                    parameter = ty_site; role = site; type_label = ty_name; owner_label = owner_name
-                                    readonly <- readonly; nullable <- false
-                                }
-                            } }, false, false, null in W)
-                            return true
+            const ref result = callback.result
+            case result.target of {
+                null -> { return false }
+                ref target:const TypeUse in N -> {
+                    case result.marker of {
+                        null -> {}
+                        ref mark:const ByteSpan in N -> {
+                            # Even view bool can be a loan. Do not form a plain value header.
+                            if (!named(source, mark.first, mark.past, "ref")) return false
+                            case formal of { null -> {}; _ -> { return false } }
+                            case target.owner_name of {
+                                null -> { return false }
+                                ref role:const ByteSpan in N -> { return producer_input(header, label, source, target, role) }
+                            }
+                        }
+                    }
+                    const ref output = resolve(target.type_name)
+                    case output of {
+                        VoidType -> {
+                            case formal of {
+                                null -> {}
+                                ref received:const FormalInput in W -> { case received.target of { ProductType -> {}; _ -> { return false } } }
+                            }
+                        }
+                        BoolType -> {
+                            case formal of {
+                                null -> {}
+                                ref received:const FormalInput in W -> { case received.target of { UInt64Brand -> {}; _ -> { return false } } }
+                            }
                         }
                         _ -> { return false }
                     }
+                    input(header, label, make HereType in W { signature = make BodySignature in W { first = formal; result = output } }, false, false, null in W)
+                    return true
                 }
             }
-            const ref output = resolve(callback.result)
-            case output of {
-                VoidType -> {
-                    case formal of {
-                        null -> {}
-                        ref received:const FormalInput in W -> { case received.target of { ProductType -> {}; _ -> { return false } } }
-                    }
-                }
-                BoolType -> {
-                    case formal of {
-                        null -> {}
-                        ref received:const FormalInput in W -> { case received.target of { UInt64Brand -> {}; _ -> { return false } } }
-                    }
-                }
-                _ -> { return false }
-            }
-            input(header, label, make HereType in W { signature = make BodySignature in W { first = formal; result = output } }, false, false, null in W)
-            return true
         }
     }
 }

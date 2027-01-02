@@ -335,22 +335,15 @@ export func positional_input(item:const Parameter in N) -> bool ∀[const owner 
     return item.name.first == first
 }
 
-# HereInput.result is the target name. These additional sites are
-# present only for a required reference result on a formal.
-export data HereReference {
-    mode:ByteSpan, ptr readonly:const ByteSpan, keyword:ByteSpan, owner_name:ByteSpan,
-}
-
 # A formal here input can lack its name at the opening parenthesis
 # or its result after the arrow at the next comma or close.
 export data HereInput {
-    keyword:ByteSpan, parentheses:ByteSpan, ptr inputs:Parameter, arrow:ByteSpan, result:ByteSpan,
-    ptr reference:const HereReference,
+    keyword:ByteSpan, parentheses:ByteSpan, ptr inputs:Parameter, arrow:ByteSpan,
+    const ref result:const ResultContract,
+    # A reference result has a written in. The target carries its owner.
+    ptr owner_keyword:const ByteSpan,
     # The callback’s own checked clause precedes the outer list delimiter.
     ptr failure:const ThrowsClause,
-    # A view requirement retains its marker even when result is empty.
-    # An explicit reference instead carries its own mode and owner above.
-    ptr view_mode:const ByteSpan,
 }
 
 export enum BinderKind:UInt8 { TypeParameter, Pack, BitsParameter, ModeParameter, CallableParameter, NarrowMode, ViewParameter, CapParameter, Owner, ConstOwner, KnowhowDemand, MissingBinder }
