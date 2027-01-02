@@ -636,20 +636,21 @@ export func input_projection(arg:const CallInput in N) -> ptr const Projection i
     }
 }
 
+# Both a tested nullable field and a required sum payload supply
+# the original controller to the slot bound at arm entry.
+export func arm_owner(slot:const ValueSlot in N) -> ptr const CallInput in N ∀[const owner N] {
+    return case slot.matched_field of {
+        null -> slot.payload_owner
+        ref match:const FieldMatch in N -> match.owner_input
+    }
+}
+
 # Stay in the caller's activation. A relayed match takes its owner
 # from the intervening formal, even when it still names the outer slot.
 export func result_source(arg:const CallInput in N) -> ptr const CallInput in N ∀[const owner N] {
     case arg.forwarded of { null -> {}; _ -> { return arg.forwarded } }
     if (arg.form != (PresentLoan:InputForm)) return null in N
-    case arg.slot of {
-        null -> { return null in N }
-        ref slot:const ValueSlot in N -> {
-            case slot.matched_field of {
-                null -> { return null in N }
-                ref match:const FieldMatch in N -> { return match.owner_input }
-            }
-        }
-    }
+    case arg.slot of { null -> { return null in N }; ref slot:const ValueSlot in N -> { return arm_owner(slot) } }
 }
 
 # For these loans the immediate formal supplies the target and
@@ -675,7 +676,7 @@ func witness(arg:const CallInput in N) -> ptr const CallInput in N ∀[const own
     case arg.slot of {
         null -> {}
         ref local:const ValueSlot in N -> {
-            case local.matched_field of { null -> {}; ref match:const FieldMatch in N -> { return match.owner_input } }
+            case arm_owner(local) of { null -> {}; ref owner_input:const CallInput in N -> { return owner_input } }
         }
     }
     case arg.component of {
@@ -1135,9 +1136,19 @@ func array_input(arg:const CallInput in N, expected:const ArrayShape in N, slot:
         case arg.slot of {
             null -> { return false }
             ref local:const ValueSlot in N -> {
-                return case local.matched_field of {
+                case local.matched_field of {
+                    null -> {}
+                    ref field:const FieldMatch in N -> { return matched_array(arg, expected, slot, field.binding, field.owner_input) }
+                }
+                if (!slot.readonly || slot.requires_allocation || !octets(expected)) return false
+                case local.target of {
+                    ArrayType { const ref actual = shape } -> { if (!same_array(actual, expected)) return false }
+                    _ -> { return false }
+                }
+                case local.payload_owner of { null -> { return false }; _ -> {} }
+                return case result_source(arg) of {
                     null -> false
-                    ref field:const FieldMatch in N -> matched_array(arg, expected, slot, field.binding, field.owner_input)
+                    ref origin:const CallInput in N -> grants(origin, slot)
                 }
             }
         }
