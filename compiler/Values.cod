@@ -763,11 +763,10 @@ func builder_input(graph:Functions in G, facts:const Computation in N,
                     if (target.readonly || !target.requires_allocation) return null in G
                 }
             }
-            # A supplied call re-lends the controller at this exact
-            # input's position. No captured append or local scratch.
+            # An ordinary call or append uses this activation's own
+            # parameter. A supplied call needs its stored position.
             case facts.supply of {
                 null -> {
-                    if (!append) return null in G
                     case formal(facts, input) of {
                         null -> { return null in G }
                         ref slot:const ValueSlot in N -> { return relay_builder(graph, slot.binder.first) }
