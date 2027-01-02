@@ -13,7 +13,7 @@ using "./../reader" { Reader, saved }
 enum ClauseSite:UInt8 {
     ResultType, SymbolResult, TypedSymbolResult, BracedResult, FunctionParameter, FunctionField,
     ActionFormal, ActionField, ActionOperation, NestedInput, NestedOutput,
-    RoutineTerms, MethodTerms, DeclarationTerms, PlainFunction, CallbackTerms
+    RoutineTerms, MethodTerms, DeclarationTerms, PlainFunction, CallbackTerms, ActionRoutine
 }
 
 # The same boundary applies when probing past in and after consuming it.
@@ -22,7 +22,10 @@ func owner_boundary(site:ClauseSite, source:const SourceBytes in I, token:const 
     if (site == (ActionFormal:ClauseSite)) return formal_delimiter(source, token)
     if (site == (ActionField:ClauseSite)) return member_delimiter(source, token)
     if (site == (NestedInput:ClauseSite)) return spells(source, token, ",") || spells(source, token, "->")
-    if (site == (NestedOutput:ClauseSite)) return spells(source, token, "]")
+    if (site == (NestedOutput:ClauseSite)) return spells(source, token, "]") || owner_clause_start(source, token)
+    if (site == (ActionRoutine:ClauseSite)) {
+        return spells(source, token, "{") || spells(source, token, ";") || owner_clause_start(source, token)
+    }
     return site == (ActionOperation:ClauseSite) && owner_clause_start(source, token)
 }
 
@@ -47,7 +50,8 @@ func missing_term(site:ClauseSite, ceiling:bool, first:bool, source:const Source
         return owner_tail(site, source, token)
     }
     val is_action <- site == (ActionFormal:ClauseSite) || site == (ActionField:ClauseSite) ||
-        site == (ActionOperation:ClauseSite) || site == (NestedInput:ClauseSite) || site == (NestedOutput:ClauseSite)
+        site == (ActionOperation:ClauseSite) || site == (ActionRoutine:ClauseSite) ||
+        site == (NestedInput:ClauseSite) || site == (NestedOutput:ClauseSite)
     if (is_action) {
         if (owner_tail(site, source, token)) return true
     } else {

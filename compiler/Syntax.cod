@@ -271,11 +271,17 @@ export data ActionInput {
     ptr ellipsis:const ByteSpan, ptr next:ActionInput,
 }
 
+# The arrow belongs to the signature. A missing name keeps its empty site.
+# A returned action owns the next invocation, including its own result.
+export data ResultContract {
+    name:ByteSpan, ptr mode:const ByteSpan, ptr action:const ActionContract,
+}
+
 export data ActionContract {
-    signature:ByteSpan, ptr inputs:ActionInput, arrow:ByteSpan, output:ByteSpan,
-    ptr nested:const ActionContract, ptr capability:const ByteSpan, ptr exits:const ContractSet, ptr incoming:const ContractSet, owner_name:ByteSpan,
-    # The result marker belongs to this invocation. owner_name places the receiver.
-    ptr view_mode:const ByteSpan,
+    signature:ByteSpan, ptr inputs:ActionInput, arrow:ByteSpan, const ref result:const ResultContract,
+    # Only a clause inside the brackets binds owners at invocation.
+    ptr clause:const ByteSpan, ptr binders:const Binder,
+    ptr capability:const ByteSpan, ptr exits:const ContractSet, ptr incoming:const ContractSet, owner_name:ByteSpan,
 }
 
 export data ArgumentDemand {
@@ -423,6 +429,8 @@ export data Routine {
     ptr parameters:Parameter, ptr fields:ResultField, ptr binders:Binder,
     ptr uses:Qualification, ptr block:const Block, ptr methods:const MethodGroup,
     ptr arms:const MethodArms, ptr next:Routine,
+    # Action returns use this link instead of result_type. result keeps the extent.
+    ptr result_contract:const ResultContract,
 }
 
 export data InfixDeclaration {
@@ -564,8 +572,8 @@ export data VariableSymbol {
 
 export data KnowhowOperation {
     ptr doclet:const ByteSpan, first:ByteOffset, past:ByteOffset, published:bool, ptr default_export:const ByteSpan, ptr sharing:const ByteSpan, introducer:ByteSpan, operator_name:bool, name:ByteSpan,
-    inputs:ByteSpan, ptr parameters:Parameter, arrow:ByteSpan, result_name:ByteSpan,
-    ptr action_result:const ActionContract, clause:ByteSpan, ptr binders:Binder,
+    inputs:ByteSpan, ptr parameters:Parameter, arrow:ByteSpan, const ref result:const ResultContract,
+    clause:ByteSpan, ptr binders:Binder,
     ptr uses:Qualification, ptr block:const Block, ptr next:KnowhowOperation,
 }
 
