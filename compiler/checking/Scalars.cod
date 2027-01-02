@@ -8,18 +8,18 @@ using "./../Spelling.cod" { named, matches }
 using "./../Entry.cod" { grouped_write, binding_for }
 using "./Runes.cod" { scalar_literal, decode_inputs, append_inputs }
 using "./../Syntax.cod" { Expression, ExpressionKind, CaseItems, CaseArm, Alternatives, Operation, Argument, Statement, StatementKind, PlaceAliasSite, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
-using "./../Formation.cod" { EffectRead, links_to, CaseCandidate, selected_pattern, inferred_members, same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
+using "./../Formation.cod" { ArraySlot, EffectRead, links_to, CaseCandidate, selected_pattern, inferred_members, same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
 using "./../formation" { BodySignature, DefinitionKey, ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { WordReference, NullableProduct, RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Effects.cod" { effect_read, installing_scope, needs_value }
 using "./Views.cod" { view_input, formal_component }
-using "./Locals.cod" { Environment, bound_value, matches_local_role, link_at, local_owner, matches_binding, reference_origin, visible_slot, field_owner, local_input, root_input, fixed_input, relay }
+using "./Locals.cod" { bound_by, Environment, bound_value, matches_local_role, link_at, local_owner, matches_binding, reference_origin, visible_slot, field_owner, local_input, root_input, fixed_input, relay }
 using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, selected_member, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { text_input, covered, InstalledValue, Actions, result_source, ScalarArm, fact, BodyInvocation, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { ArrayAllocation, text_input, covered, InstalledValue, Actions, result_source, ScalarArm, fact, BodyInvocation, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     ptr sequence_check:Checking, ptr current:const Statement, ptr first_site:BodyInvocation, ptr last_site:BodyInvocation,
@@ -125,6 +125,7 @@ func family(ctx:Context in N, first:ByteOffset, past:ByteOffset) -> ptr const Fr
 export func record(ctx:Context in N, expr:const Expression in N, operation_kind:ValueAction, target:const MethodType in N)
     -> ref CheckedValue in N ∀[owner N] {
     const ref checked = make CheckedValue in N {
+        buffer = null;
         choices = null; result_build = null; invocation = null; bits = null; variant = null; expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; presence = null; record = null; loan = null; member = null; projection = null; part = null; alternatives = null; slot = null; call = null; next = ctx.facts.values
     }
     ctx.facts.values = checked
@@ -987,8 +988,71 @@ func writable_array(array:const CheckedValue in N) -> bool ∀[const owner N] {
     }
 }
 
+# A fixed binding cannot be rebound. Its fresh allocation still
+# permits element writes, independently of the source array's access.
+func fresh_buffer(ctx:Context in N, child:const Expression in N)
+    -> ptr const ArrayAllocation in N ∀[const owner N] {
+    if (child.kind != (Name:ExpressionKind)) return null in N
+    case scope(ctx) of {
+        null -> { return null in N }
+        ref env:const Environment in N -> {
+            case env.buffer of {
+                null -> { return null in N }
+                ref buffer:const ArrayAllocation in N -> {
+                    case ctx.local of {
+                        null -> { return null in N }
+                        ref use:const LocalUse in N -> {
+                            if (use.site.first != child.first || use.site.past != child.past ||
+                                !bound_by(buffer.site.declaration, use.binder)) return null in N
+                            ctx.local = use.next
+                            return buffer
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func subscript(ctx:Context in N, expr:const Expression in N, vector:const ArrayShape in N, writing:bool)
+    -> ptr CheckedValue in N ∀[owner N] {
+    case expr.arguments of {
+        null -> { return null in N }
+        ref index:const Argument in N -> {
+            case index.next of { null -> {}; _ -> { return null in N } }
+            if (!positional(index)) return null in N
+            ptr actual:const CheckedValue in N = null
+            if (index.value.kind == (Integer:ExpressionKind)) {
+                actual = number(ctx, index.value, vector.axis)
+            } else {
+                actual = operand(ctx, index.value)
+            }
+            case actual of {
+                null -> { return null in N }
+                ref value:const CheckedValue in N -> {
+                    if (!same_scalar(vector.axis, value.target)) return null in N
+                    val access_kind <- if (writing) { ElementPlace:ValueAction } else { LoadByte:ValueAction }
+                    return record(ctx, expr, access_kind, vector.element)
+                }
+            }
+        }
+    }
+}
+
 func indexed(ctx:Context in N, expr:const Expression in N, child:const Expression in N, writing:bool)
     -> ptr const CheckedValue in N ∀[owner N] {
+    if (writing) {
+        case fresh_buffer(ctx, child) of {
+            null -> {}
+            ref buffer:const ArrayAllocation in N -> {
+                if (buffer.site.declaration.kind != (FixedReference:StatementKind) || !octets(buffer.site.shape)) return null in N
+                case subscript(ctx, expr, buffer.site.shape, true) of {
+                    null -> { return null in N }
+                    ref place:CheckedValue in N -> { place.buffer = buffer return place }
+                }
+            }
+        }
+    }
     case operand(ctx, child) of {
         null -> { return null in N }
         ref array:const CheckedValue in N -> {
@@ -1007,27 +1071,7 @@ func indexed(ctx:Context in N, expr:const Expression in N, child:const Expressio
                     } else {
                         if (!octets(vector)) return null in N
                     }
-                    case expr.arguments of {
-                        null -> { return null in N }
-                        ref index:const Argument in N -> {
-                            case index.next of { null -> {}; _ -> { return null in N } }
-                            if (!positional(index)) return null in N
-                            ptr actual:const CheckedValue in N = null
-                            if (index.value.kind == (Integer:ExpressionKind)) {
-                                actual = number(ctx, index.value, vector.axis)
-                            } else {
-                                actual = operand(ctx, index.value)
-                            }
-                            case actual of {
-                                null -> { return null in N }
-                                ref value:const CheckedValue in N -> {
-                                    if (!same_scalar(vector.axis, value.target)) return null in N
-                                    val access_kind <- if (writing) { ElementPlace:ValueAction } else { LoadByte:ValueAction }
-                                    return record(ctx, expr, access_kind, vector.element)
-                                }
-                            }
-                        }
-                    }
+                    return subscript(ctx, expr, vector, writing)
                 }
                 _ -> { return null in N }
             }

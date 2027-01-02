@@ -59,7 +59,7 @@ export data CallInputs { ptr first:CallInput, ptr last:CallInput }
 # These decisions belong to one application. The tree still orders
 # the operations, including conditional evaluation of a right operand.
 export enum ValueAction:UInt8 {
-    BuildBits, DecodeRune, BuildSum, Number, Choice, ChooseBits, Truth, Complement, TextLiteral, ReadSlot, PassSlot, PassBuilder, RelayBuilder, BuildSupply, SupplyGroup, RelayView, RelayGroup, ReadCapture, ReadBits, ReadPart, LoadByte, ElementPlace, BytePlace, Grouping, Conversion,
+    BuildBits, DecodeRune, BuildSum, Number, Choice, ChooseBits, Truth, Complement, TextLiteral, ReadSlot, PassSlot, PassBuilder, RelayBuilder, BuildSupply, SupplyGroup, RelayView, RelayGroup, ReadCapture, ReadBits, ReadPart, LoadByte, ElementPlace, BytePlace, FixedBytePlace, Grouping, Conversion,
     Add, AddToSlot, Subtract, Multiply, Divide, Remainder, AtLeast, AtMost, Less, Greater, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, NewRecord, NewWords, NewBytes, CopyText, NullLink, ClearLink, ReadField, PendingCall, ElementCount, Accessor, CaseAnswer, BeginBuilder, SnapshotText, AppendString, AppendRange, SubjectWord, InstalledField, ProbeFile, ReadFile,
 }
 export data FieldMatch {
@@ -94,6 +94,7 @@ export data ScalarArm {
 }
 
 export data CheckedValue {
+    ptr buffer:const ArrayAllocation,
     ptr choices:const ScalarArm,
     ptr result_build:const ResultBuild,
     ptr invocation:const BodyInvocation,
