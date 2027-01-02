@@ -13,6 +13,63 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Return from a stored sum match
+
+[copy_type](formation/Methods.cod#L174-L258) selects a constructor
+from the incoming type and places its answer in the receiving
+world. Under CoD v0.14.0 [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Source.md#matching-and-control),
+evaluate the subject once and enter the first matching arm.
+A wildcard accepts what remains. A return in a single-brace arm
+returns from the enclosing callable.
+
+At [f30be805](https://github.com/e-wrks/cod/commit/f30be805924220f5aecca8c7ccb5531e4cffdf3a)
+[resolution](Entry.cod#L647-L681) checks local and scope shadowing.
+[Sequence](checking/Sequence.cod#L1182-L1220) identifies the formal
+at the exact use before consumption. The [match](checking/Patterns.cod#L111-L137)
+keeps its checked subject and local schema. This path requires a
+terminal match with a final wildcard, no guard or receipt and a
+placed result on every arm.
+
+[Preparation](Values.cod#L1600-L1643) loads the tag through the
+saved controller and offset. [Each arm](Values.cod#L4089-L4109)
+supplies its own result. An immediate call still delivers its
+payload in the call result. Both use the same [dispatch](ValueEmission.cod#L1127-L1160).
+Any fallthrough needs a continuation. When all paths depart,
+there is no continuation to emit. The existing cleanup destination
+travels with each arm.
+
+The shortened [array copy](#place-an-empty-alternative-in-the-receiving-owner)
+retained the twelve original empty alternatives. A disposable
+wildcard returned `BoolType` (7), distinct from the final named
+`UnsupportedType` (30). At each optimization level each of six
+variants passed 2,888 copies and 21,660 interruptions. The others
+reversed the arms, kept three named arms, used only the wildcard,
+added a second head with a common spelling or introduced an
+unrelated local. Each completed shape was copied again after
+retiring a separate donor or moving shared storage. All six
+inputs withheld output at #1490.
+
+Local or scope shadowing, a case from only the other head, a
+missing wildcard, a falling-through arm and a make in the input
+owner withheld output. The [lexer](Lexer.cod#L158-L179) still
+continued after a decoded rune in [rune_end](../bundled/pcl/RuneInput.cod#L10-L23).
+Four emitted functions passed 96 comparisons per level, including
+the two predicate pairs, shorter ranges, multibyte input,
+malformed bytes and zero.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `da1787bd` and cod `c988377b` at packaged `-O2`.
+Each read 137 sources including 24 pcl files through EOF,
+2,628,446 and 2,628,428 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor.
+Both launch suites passed. The 44 project and 32 transfer
+comparisons agreed with #1490.
+Eleven observed images matched cfe across nineteen shortened inputs.
+Each shortened command passed 3,531 diagnostic and 96 delivery
+checks. Cycle and failed-child comparisons passed 201 and 410
+interruptions per level. The complete match with received fields,
+full publication and wider continuation remain open.
+
 ### Place an empty alternative in the receiving owner
 
 [copy_array](formation/Methods.cod#L128-L134) constructs its head,
@@ -74,8 +131,8 @@ comparisons agreed with #1489.
 Ten observed images matched cfe across eighteen shortened inputs.
 Each shortened command passed 3,210 diagnostic and 96 delivery
 checks. The cycle and failed-child cases passed 201 and 410
-interruptions per level. The original terminal match, payload
-copies, complete publication and wider continuation remain open.
+interruptions per level. At #1490 the original terminal match remained open.
+[The empty arms](#return-from-a-stored-sum-match) followed separately.
 
 ### Pass the selected sum through a formal
 
