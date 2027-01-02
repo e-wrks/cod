@@ -13,6 +13,49 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Check the declared departure of a Boolean probe
+
+The [request](Project.cod#L35-L47) needs a Boolean answer
+before it can notify discovery. In a private comparison a
+procedure joined the root and normalized path in its own
+builder, then returned a Boolean. Even a literal answer stopped
+when that procedure declared `throws IOException`.
+
+[Scalar checking](checking/Scalars.cod#L571-L595) uses the
+selected declaration and [checks its departure](checking/Calls.cod#L1813-L1823)
+against the immediate caller. Both must be procedures. This
+path admits no active local handler or supplied body. A
+function with the same exception declaration incorrectly saved
+in the first trial. Changing only the caller kind now withholds
+both the literal and joined probes. The older nonthrowing
+procedure control still saves in a function and needs separate
+checking. See CoD v0.13.1 §§ [Procedure call forms](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#procedure-call-forms)
+and [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#incoming-bindings-and-checked-departures).
+
+At [ddd6de4c](https://github.com/e-wrks/cod/tree/ddd6de4cb26229fd9a81b16980ce6850965cee55)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `55c713b3` and cod `5abbe2c2`.
+Both read 137 files including 24 pcl to EOF (2,520,934 and
+2,520,916 bytes), stopped in preparation with status 1 and
+wrote no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
+
+Eleven shortened saves per entry passed 759 executions each,
+including reordered arguments, exchanged roots and an alias
+of IOException. In addition to the two function callers,
+a caller without the departure, a probe declaring
+`RethrownException`, an explicit throw and the actual
+`file_present` body withheld output. The different exception
+can stop in formation before the key comparison.
+
+At packaged `-O0` and `-O2`, 3,836 observations on 32-bit
+owners checked the joined filename at cleanup and the
+relative path and answer at notification. Moving storage
+and refusing allocations interrupted 968 requests, including
+416 interrupted probes. Failure skipped the notification.
+These probes returned controlled answers or tested the joined
+byte count. Opening a nested file and propagating a real I/O
+failure remain pending.
+
 ### Release the private path on leaving a void service
 
 Even the empty builder at [request entry](Project.cod#L35-L40)
@@ -515,7 +558,7 @@ refer to unrelated bytes. See CoD v0.13.1 § [Owner-qualified
 construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#owner-qualified-construction)
 and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
 
-[Expression arguments](checking/Scalars.cod#L611-L626) and
+[Expression arguments](https://github.com/e-wrks/cod/blob/9ccc93647d293624524610ab151621b1f812faee/compiler/checking/Scalars.cod#L611-L626) and
 [procedure arguments](checking/Locals.cod#L505-L508) now share
 the [fixed text lookup](checking/Locals.cod#L408-L439).
 [Check the branch declaration](https://github.com/e-wrks/cod/blob/d9f4a9ec2e8d25238e6f4dcf60517f6e167b2520/compiler/checking/Sequence.cod#L1169-L1186)
@@ -667,7 +710,7 @@ a wildcard on `answer.conflict` read the array count at offset zero
 and took the present arm on absence. A bare subscript could also
 reach the header without a presence check. For the [wildcard](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/Values.cod#L1708-L1724),
 [prepare the offset](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/Values.cod#L2209-L2220) before any header
-read. [Indexing](checking/Scalars.cod#L957-L978) accepts a projected
+read. [Indexing](https://github.com/e-wrks/cod/blob/9ccc93647d293624524610ab151621b1f812faee/compiler/checking/Scalars.cod#L957-L978) accepts a projected
 array only through a required link until the checked null path is
 supported. A bounds check alone cannot distinguish absence from
 a present empty array. See CoD v0.13.1 [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#stored-fields)
@@ -1818,7 +1861,7 @@ different damaged token. See CoD v0.13.1 [Direct lexical access](https://github.
 At [f85794a7](https://github.com/e-wrks/cod/commit/f85794a7b8b3bc2644b9ee65c86b320c90ff14e1)
 the [supply position](https://github.com/e-wrks/cod/blob/f85794a7b8b3bc2644b9ee65c86b320c90ff14e1/compiler/GroupCalls.cod#L203-L250) can carry a
 supplied unary Boolean group with a branded UInt64 parameter.
-[Checking](checking/Scalars.cod#L732-L762) compares the actual
+[Checking](https://github.com/e-wrks/cod/blob/9ccc93647d293624524610ab151621b1f812faee/compiler/checking/Scalars.cod#L732-L762) compares the actual
 brand and retains the single argument. [Invocation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2238-L2276)
 evaluates it at the call. The [result controller](https://github.com/e-wrks/cod/blob/f85794a7b8b3bc2644b9ee65c86b320c90ff14e1/compiler/GroupCalls.cod#L131-L150)
 still uses the niladic test.
@@ -2191,7 +2234,7 @@ Its writable lookahead token stays in lexical storage. Only the
 Boolean leaves the probe.
 
 At [1d942369](https://github.com/e-wrks/cod/commit/1d942369f993cad752cc88e489ca668bebf80be7)
-[argument checking](checking/Scalars.cod#L628-L658) checks the
+[argument checking](https://github.com/e-wrks/cod/blob/9ccc93647d293624524610ab151621b1f812faee/compiler/checking/Scalars.cod#L628-L658) checks the
 [direct field base](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/checking/Locals.cod#L617-L625) against the
 current use before trying the [acquired roots](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/checking/Locals.cod#L688-L726).
 Consume that use only on success. This shares the root lookup
@@ -3188,7 +3231,7 @@ pointer again could pass a different target. See CoD v0.13.1
 and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
 
 The [resolved local callee](checking/Locals.cod#L36-L56) supplies
-the signature. Check the [one positional argument](checking/Scalars.cod#L704-L729)
+the signature. Check the [one positional argument](https://github.com/e-wrks/cod/blob/9ccc93647d293624524610ab151621b1f812faee/compiler/checking/Scalars.cod#L704-L729)
 as for the Boolean callback. For a reference, use the
 [matched slot](https://github.com/e-wrks/cod/blob/25579387a4d3a1ad3c2c5e25f3ba0a8896fb2037/compiler/checking/Installations.cod#L157-L186) and check its
 owner against the formal’s binder in this activation. The ordinary
@@ -4250,7 +4293,7 @@ comma is absent from the argument list but still at the end of
 `k`. Scanning from the enclosing parentheses would lose it.
 
 The [formal](formation/Methods.cod#L382-L435) establishes one
-branded word and a Boolean answer. [Check the actual](checking/Scalars.cod#L695-L732)
+branded word and a Boolean answer. [Check the actual](https://github.com/e-wrks/cod/blob/9ccc93647d293624524610ab151621b1f812faee/compiler/checking/Scalars.cod#L695-L732)
 against that brand and keep it on the invocation. Bind the literal’s
 [own parameter](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Sequence.cod#L1770-L1800) in that scope.
 [Pass the evaluated word](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2015-L2052) after the hidden
@@ -4461,7 +4504,7 @@ must be strictly after the previous statement’s start. Equality fails
 that test. The two candidates can give different answers.
 
 [Entry](Entry.cod#L509) resolves a field subject in the enclosing scope.
-Both statement and value matches now use [the same check](checking/Scalars.cod#L949)
+Both statement and value matches now use [the same check](https://github.com/e-wrks/cod/blob/9ccc93647d293624524610ab151621b1f812faee/compiler/checking/Scalars.cod#L949)
 on a stored nullable link. The field must refer to the requested product
 and permit the binding’s access. Check the owner against the binding’s
 role before introducing the [present arm’s slot](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Scalars.cod#L1086).
@@ -5887,7 +5930,7 @@ its first byte. [value_list](Parser.cod#L307) then evaluates
 keeps its ByteSpan contract. [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L3318) uses
 the ordinary pair result, so the advance has to succeed before the
 list begins. Only the caller ignores the delivered span. The
-[free call](checking/Scalars.cod#L781) supplies the trailing element
+[free call](https://github.com/e-wrks/cod/blob/9ccc93647d293624524610ab151621b1f812faee/compiler/checking/Scalars.cod#L781) supplies the trailing element
 as the first formal and keeps the outside test last. See CoD v0.13.1
 [normal tails in a void context](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#normal-tails-in-a-void-context)
 and [argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults).
@@ -6950,7 +6993,7 @@ answer covers [2,7), even after the reader has advanced past
 the close. In `( + x)` the operator call succeeds but the check
 rejects at x. No span reaches the caller.
 
-[Checking](checking/Scalars.cod#L900) requires two calls returning
+[Checking](https://github.com/e-wrks/cod/blob/9ccc93647d293624524610ab151621b1f812faee/compiler/checking/Scalars.cod#L900) requires two calls returning
 the same nominal bits product in the supported word layout.
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L590) checks both result forms. The
 [existing branch](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L253) runs only the selected

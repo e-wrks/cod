@@ -19,7 +19,7 @@ using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocati
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { InstalledValue, Actions, result_source, ScalarArm, fact, BodyInvocation, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { covered, InstalledValue, Actions, result_source, ScalarArm, fact, BodyInvocation, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     ptr sequence_check:Checking, ptr current:const Statement, ptr first_site:BodyInvocation, ptr last_site:BodyInvocation,
@@ -570,11 +570,27 @@ func text_byte(inputs:const CallInputs in N) -> bool ∀[const owner N] {
 # Their statements are a separate demand from the use of the result.
 func sequence_result(ctx:Context in N, call:Application in N, header:const MethodHeader in N)
     -> ptr const CheckedValue in N ∀[owner N] {
-    case header.departure of { null -> {}; _ -> { return null in N } }
     case header.result of { RequiredProduct -> {}; NullableProduct -> {}; VoidType -> {}; BoolType -> {}; EnumType -> {}; ProductType -> {}; SumType -> {}; _ -> { if (!word(header.result)) return null in N } }
     case ctx.sequence_check of {
         null -> { return null in N }
         ref check:Checking in N -> {
+            # A Boolean probe can propagate the selected departure
+            # through its own procedure. A supplier's catch cannot cover it.
+            case header.departure of {
+                null -> {}
+                _ -> {
+                    if (!header.procedure) return null in N
+                    case header.result of { BoolType -> {}; _ -> { return null in N } }
+                    case check.handler of { null -> {}; _ -> { return null in N } }
+                    case ctx.facts.supply of { null -> {}; _ -> { return null in N } }
+                    case check.env of {
+                        null -> { return null in N }
+                        ref env:const Environment in N -> {
+                            if (!env.routine.procedure || !covered(env.caller, call)) return null in N
+                        }
+                    }
+                }
+            }
             const ref value = record(ctx, call.expression, PendingCall:ValueAction, header.result)
             case header.result of {
                 SumType { const ref key = domain } -> {
