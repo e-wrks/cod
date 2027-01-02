@@ -13,6 +13,63 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Identify the registered diagnostic
+
+[The declaration note](Project.cod#L237-L258) belongs to the
+diagnostic selected by the denial's registration. A terminal
+diagnostic can have the same span and contents. After checking
+the site and finding the history entry, `reported` compares
+`saved is error`. Both targets belong to P. The denial in S
+only supplies the position and registration. See CoD v0.13.1 §
+[Reference identity](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#reference-identity).
+
+[Resolution](Entry.cod#L14-L22) visits the operands without looking
+up an operator family. The [grouped span](Grouping.cod#L541-L557)
+ends with the negation in `is not` and starts with it in `not in`.
+[Checking](checking/Scalars.cod#L377-L441) admits two saved slots
+for the same declared nonempty product. Each comes from matching
+a stored link, directly or through a formal receiving that match.
+[The visitor](../bundled/pcl/DiagnosticBundles.cod#L137-L151)
+matches a view entry's issue. The [callback](checking/Installations.cod#L416-L444)
+and [forwarding calls](checking/Locals.cod#L731-L770) retain that
+selection. The history match independently saves its own target.
+
+[Field matching](checking/Scalars.cod#L1158-L1163) requires a
+nullable link to the product. Inline members and copied values
+cannot supply these slots. The [record layout](ProductStorage.cod#L113-L204)
+requires positive extent and each live reservation in the same
+owner occupies a distinct range. Only after [both inputs prove
+the same local owner role](checking/Locals.cod#L620-L629) may
+[emission](ValueEmission.cod#L430-L451) compare the saved offsets
+as integers. No runtime owner comparison or `==` method is involved.
+
+At [eb99026f](https://github.com/e-wrks/cod/tree/eb99026f9041c28ff092572d19116371beabc08a)
+the [shortened reader](#store-a-borrowed-declaration-note)
+saved with a presence test and stopped with either identity test.
+At [e9b9949c](https://github.com/e-wrks/cod/tree/e9b9949c8824807e1f023989393bf11fc651a2f4)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `fa17d648` and cod `73e10f74`.
+Each read 137 inputs including 24 pcl through EOF, respectively
+2,556,491 and 2,556,473 bytes. Both stopped in preparation with
+status 1, empty stdout and no successor. Both commands before
+and after matched eleven project cases in 44 runs.
+
+With 32-bit owners cfe saved nine variants per entry. Each set
+passed 621 runs. At packaged `-O0` and `-O2`, 51,840 calls of
+the emitted predicate covered both operand orders, positive
+and negative identity and extra space between the words.
+With the site and registration fixed, only the registered
+instance matched. Swapping offsets preserved that distinction.
+The observer also varied the site, missing issues and history
+lengths from zero through eight. With separate owner parameters
+both identity tests withheld output even when the caller supplied
+the same owner. The presence control still saved. The retained
+note control passed another 23,520 calls including interruption.
+
+The [next call](Project.cod#L270-L293) must find the provider
+through `declared_in(reached.first, access)`. Even returning null
+there still stops. Conflict recording, note construction and
+rendering remain outstanding.
 ### Store a borrowed declaration note
 
 [The finding](Project.cod#L295-L310) first copies the diagnostic

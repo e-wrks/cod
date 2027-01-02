@@ -7,9 +7,9 @@ using "./../Spelling.cod" { named, same_word, copy_span }
 using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Statement, Member }
 using "./../Formation.cod" { same_key, DefinitionKey, ProductSlot, ProductField, PresenceBinding, LocalUse }
 using "./../formation" { FormalInput, MethodType { RequiredProduct, NullableProduct, ProductType } }
-using "./Calls.cod" { copied_product, Substitution, ProductReceipt, ProductMatch, Projection, Computation, ValueSlot, ValueAction, Application, ResultOwner, formal, CallInput, CheckedValue, selected_result }
+using "./Calls.cod" { copied_product, Substitution, ProductReceipt, ProductMatch, Projection, Computation, ValueSlot, ValueAction, Application, ResultOwner, CallInput, CheckedValue, selected_result }
 using "./Entries.cod" { Checking, allocator }
-using "./Locals.cod" { Environment, owner_role, borrow_owner, bound_slot, matches_owner, matches_local_role, link_at, local_owner, bound_value }
+using "./Locals.cod" { Environment, same_formal_owner, borrow_owner, bound_slot, matches_local_role, link_at, local_owner, bound_value }
 using "./Regions.cod" result_input
 using "./Scalars.cod" { Context, nullable_field, matched_slot, nullable_call, placed_value, checked_operand, slot as local_slot, record }
 
@@ -418,12 +418,7 @@ export func shares_owner(ctx:const Context in N, ptr input:const CallInput in N,
             if (arg is dest) return true
             # An explicit placement can refer to an outer grant. Its
             # binder belongs to another declaration and source.
-            case formal(ctx.facts, arg) of { null -> { return false }; _ -> {} }
-            case formal(ctx.facts, dest) of { null -> { return false }; _ -> {} }
-            return case owner_role(dest) of {
-                null -> false
-                ref role:const ByteSpan in N -> matches_owner(ctx.source, arg, role)
-            }
+            return same_formal_owner(ctx.facts, ctx.source, arg, dest)
         }
     }
 }

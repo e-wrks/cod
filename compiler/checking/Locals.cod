@@ -617,6 +617,17 @@ export func matches_owner(source:const SourceBytes in N, arg:const CallInput in 
     }
 }
 
+# Only compare owner spellings that belong to this declaration.
+export func same_formal_owner(facts:const Computation in N, source:const SourceBytes in N,
+    left:const CallInput in N, right:const CallInput in N) -> bool ∀[const owner N] {
+    case formal(facts, left) of { null -> { return false }; _ -> {} }
+    case formal(facts, right) of { null -> { return false }; _ -> {} }
+    return case owner_role(right) of {
+        null -> false
+        ref role:const ByteSpan in N -> matches_owner(source, left, role)
+    }
+}
+
 # A result placement can forward a grant across several sources.
 # Only the local result binder or a formal of this activation has
 # a spelling here. Keep the original input for storage and authority.
