@@ -13,6 +13,67 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Render both locations through the visitor
+
+The [decimal writer](../bundled/pcl/Diagnostics.cod#L25-L29) recurses
+before appending the digit selected by the remainder. For 100, the
+final two appends each need just the first byte of the digit string.
+Reading to a terminator would append the rest of the alphabet.
+See CoD v0.14.0 [Delimiters and literals](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Source.md#delimiters-and-literals)
+and the bootstrap [text slice](../translator/runtime/region.hpp#L250-L256).
+
+At [57aa2d35](https://github.com/e-wrks/cod/tree/57aa2d35a22e3374c9d9e0695d94b0c2b30a6712)
+[formation](Formation.cod#L3320-L3329) retains the selected
+`std:text-storage` facility through a rename. [Checking](checking/Scalars.cod#L969-L1000)
+takes an immutable literal and two UInt64 positions. A counted
+slice has no CString guarantee. The [ordinary append](checking/Append.cod#L100-L131)
+still needs its selected method and storage operation.
+[Emission](ValueEmission.cod#L664-L693) evaluates the operands
+in order and [checks the range](RuneEmission.cod#L6-L21) before
+inspecting either UTF-8 boundary. Both endpoints may equal the byte
+count. An empty slice inside a multibyte character still fails.
+
+With the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2`, cfe `a580d2d9` and cod `7a6b5bea` read
+138 sources including 24 pcl files each to EOF, 2,588,635 and
+2,588,617 bytes respectively. Both stopped at program preparation
+with status 1, empty stdout and no successor. Both commands before
+and after matched eleven project cases in 44 runs. Each shortened
+entry passed 936 runs including damaged requests at lines 10 and
+100, byte columns after multibyte text and failed output. All ten
+binaries saved with an observer matched cfe.
+
+At packaged `-O0` and `-O2`, the emitted position writer passed
+3,249 pairs per level, including zero and the greatest UInt64,
+and 5,339 forced allocation failures. The same counts passed under
+a renamed slice. In `"a\0界🪐z"`, bytes [1,5) are a zero followed by
+the three bytes of 界. At each level 189 valid ranges, 2,412 failures
+and 331 allocation interruptions preserved the expected bytes.
+The reversed endpoint expressions, an empty literal and a second
+multibyte string also passed. A branded index withheld output.
+
+The [visitor comparison](../design/CoDIR.md#follow-a-diagnostic-through-a-visitor)
+uses the shortened reader with 32-bit owners. It keeps
+[report_findings](Project.cod#L103-L110), [retention and rendering](Project.cod#L295-L339)
+and both location lookups intact. [render_diagnostic](../bundled/pcl/Diagnostics.cod#L212-L240)
+returns true just before writing the source line. At each level,
+512 calls supplied a bundle of three distinct issues at one offset.
+The terminal issue came first, followed by the newer and older
+registrations. Only the registration matching the denied access
+got the declaration note. The client had column 3 on lines 1, 2,
+10 or 100 and the bundled provider had column 11 on lines 1, 3, 11
+or 101. After retiring the parse owner, both copied detail lists and
+their bytes remained readable. Rendering each linked finding again
+reproduced its output.
+
+With the middle issue's unexpected end beyond the source, its
+finding was already linked. The builder retained the first heading
+and the second filename and colon. The renderer returned false,
+the visitor's assertion interrupted delivery and the third entry
+was absent. This checks the supplied bundle order and the builder
+before command delivery. The [visible byte loop](../bundled/pcl/Diagnostics.cod#L55-L74),
+complete document rendering and independent self-hosting remain open.
+
 ### Receive the line and byte column by label
 
 [Source position](../bundled/pcl/SourceStorage.cod#L9-L12) returns
@@ -72,10 +133,11 @@ duplicate fields, a missing component and a wrong brand.
 The single-field discard isolates delivery. The [Spelling caller](../workloads/predicates/Spelling.cod#L18-L23)
 also needs the anonymous array input and actual byte copy.
 
-Next run [decimal rendering](../bundled/pcl/Diagnostics.cod#L25-L29)
-through the visitor. Replacing the slice with a fixed string saved
-the recursive call and remainder. The actual slice still stops
-preparation even with constant endpoints and no recursion.
+At 8398ea8a, [decimal rendering](../bundled/pcl/Diagnostics.cod#L25-L29)
+stopped inside the visitor. Replacing the slice with a fixed string saved
+the recursive call and remainder. The actual slice stopped
+preparation even with constant endpoints and no recursion. See the
+[subsequent visitor comparison](#render-both-locations-through-the-visitor).
 
 ### Read the line starts for a diagnostic
 
