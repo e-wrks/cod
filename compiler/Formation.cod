@@ -1438,7 +1438,7 @@ func transfer_rank(visible:bool, scope:Bindings in W, spelling:const SourceBytes
 
 func copy_row(visible:bool, dest:Bindings in W, name:const SourceBytes in W, row:const Operator in O)
     -> ref const Operator in W ∀[owner W, const owner O] {
-    const ref digits = copy(dest, row.digits, 0:ByteOffset, row.digits.size)
+    const ref digits = copy_bytes(row.digits) where [W -> S]
     return operator_row(visible, dest, name, digits, row.direction)
 }
 
