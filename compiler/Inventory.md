@@ -13,6 +13,43 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Relay the file service arguments in order
+
+The [callback in analyze](Project.cod#L74-L81) calls a service
+with the query and several enclosing values. The
+[ordinary relay](checking/Sequence.cod#L2003-L2064) used to
+require a single argument. It now checks every argument of a
+nonempty list with the [same positional rule](checking/Scalars.cod#L541-L546).
+Each must name a binding or select one field on a name.
+The normal call check still selects the operation and checks
+its inputs. The body must fall through on its normal path.
+See CoD v0.13.1 § [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+At [b3286a6d](https://github.com/e-wrks/cod/tree/b3286a6d69063a96cc41d63978028747efddac0d)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `faecc12a` and cod `f90b01c8`.
+Both read 137 sources including 24 pcl through EOF (2,518,959
+and 2,518,941 bytes), stopped in preparation with status 1
+and wrote no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
+
+The [shortened reader](#record-request-outcomes-during-collection)
+kept both collection callbacks. A private service could read
+the demand or call `note_source` with the bundled argument.
+It received the live query, root, bundled path, sources and
+reached set. Before this change only the full scope accepted
+the five names in this comparison. Eight saves per entry
+passed 552 executions each. Seven programs gave 2,032
+observations at packaged `-O0` and `-O2` on 32-bit owners,
+including 120 interrupted calls. They covered a query in last
+position, a final `query.demand`, swapped roots, distinct UTF-8
+roots of equal byte length, movement and refused allocations.
+
+A final literal, typed enum value or nested call still withheld
+the single-brace relay. The Boolean literal saved in a full
+scope. Passing the builder and running the [complete service](Project.cod#L35-L53)
+also stayed pending. These checks exercise no nested file I/O
+or checked exception delivery.
+
 ### Record request outcomes during collection
 
 The [request callback](Revision.cod#L183-L215) now owns a full
