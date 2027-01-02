@@ -19,7 +19,7 @@ using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocati
 using "./Construction.cod" product_member
 using "./Records.cod" declared_product
 using "./../Project.cod" reached_file
-using "./Calls.cod" { covered, InstalledValue, Actions, result_source, ScalarArm, fact, BodyInvocation, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
+using "./Calls.cod" { text_input, covered, InstalledValue, Actions, result_source, ScalarArm, fact, BodyInvocation, copied_product, Initializers, RecordBuild, RequiredLoan, FieldMatch, append_input, prepared_input, pass_match, FunctionValue, supply_function, bind_function, ViewSelection, ViewLoan, ProductReceipt, ProductMatch, Projection, MemberCall, MemberUse, select_member, Application, application, CallInput, CallInputs, InputForm, supply, selected_result, select_call, result_input, free_call, CallCheck, same_scalar, ValueAction, CheckedValue, ValueSlot, Computation }
 
 export data Context {
     ptr sequence_check:Checking, ptr current:const Statement, ptr first_site:BodyInvocation, ptr last_site:BodyInvocation,
@@ -549,7 +549,7 @@ func text_byte(inputs:const CallInputs in N) -> bool ∀[const owner N] {
     case inputs.first of {
         null -> { return false }
         ref first:const CallInput in N -> {
-            if (first.form != (ImageText:InputForm)) return false
+            if (!text_input(first)) return false
             case first.next of {
                 null -> { return false }
                 ref index:const CallInput in N -> {

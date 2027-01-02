@@ -815,7 +815,7 @@ func cstring(arg:const CallInput in N) -> bool ∀[const owner N] {
     }
 }
 
-func text_input(arg:const CallInput in N) -> bool ∀[const owner N] {
+export func text_input(arg:const CallInput in N) -> bool ∀[const owner N] {
     return arg.form == (LaunchText:InputForm) || arg.form == (ImageText:InputForm) || arg.form == (LocalText:InputForm)
 }
 
