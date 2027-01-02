@@ -547,9 +547,63 @@ have scoped restoration. Installed records use a pointer to a
 location. Seed `bde5ba90` stops at `@rate` in both new inputs.
 The production reader built at `500d166f` reaches pending program
 preparation on each. Neither result demonstrates native delivery.
-Check [both callers](../workloads/README.md#check-symbolic-replay)
-with the changed seed and repeat the production builds. This work
-adds no prerequisite to [independent self-hosting](Bootstrap.md#what-each-build-establishes).
+At [20e098ee](https://github.com/e-wrks/cod/commit/20e098eee9366e1b3e01f83ccc7a2e640452e912)
+[both callers](../workloads/README.md#check-symbolic-replay) run
+natively. The [build comparison](../translator/README.md#replay-symbolic-bindings)
+also covers the production readers after #1465. This work adds no
+prerequisite to [independent self-hosting](Bootstrap.md#what-each-build-establishes).
+
+### Follow an uncalled method to its cleanup
+
+In the [overload comparison](../translator/check-symbols.py), the
+provider calls `relay`, which invokes `inspect(7:UInt64)`. The Boolean
+overload of `inspect` can still require `@audit`. The snapshot is
+observable because a later callback reads that slot before the call to
+`relay`. It sees 11 if the family requires the incoming binding and
+22 if the binding is supplied locally on every relevant path.
+
+[Requirements](../translator/src/CoD/Requirements.hs) visits resolved
+operands for two purposes. Ordinary code reachability follows the
+selected links. For installations the translator also demands the
+bodies of visible overloads in the established interpretation, then
+computes their incoming sets together. A nested `behave` follows the
+installed procedure. A nested `perform` brings its own saved ranges.
+See CoD v0.14.0 [Procedure call forms](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Calls.md#procedure-call-forms).
+
+The forward walk records supplies at use sites. A delayed read needs
+the bindings at drain. Working backward from exits identifies which
+later supplies are guaranteed after **that registration**. With
+`defer { check_rate() }` followed by a literal installation and a
+return, the callback sees 22. An early return before registration
+leaves that result unchanged. A return between registration and
+installation can drain the read immediately, so the callback sees 11.
+A potentially failing assertion there, including one in a helper,
+has the same consequence. The overload never runs in this comparison.
+The analysis tracks the possible departure independently of runtime
+support for throwing and aggregating exceptions. See v0.14.0
+[Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Calls.md#incoming-bindings-and-checked-departures)
+and [Family-wide effect requirements](https://github.com/e-wrks/cod-lang/blob/v0.14.0/design/SymbolicDynamicScope.md#family-wide-effect-requirements-before-20).
+
+### Keep replay within the supported contracts
+
+[Calls](../translator/src/CoD/Calls.hs) admits one free method with
+a copied result for the symbolic procedure. An overloaded symbolic
+installation or an ambiguous interpretation for a captured `behave`
+stops translation before output. For a caller needing either, retain
+the distinct installation choices and their complete requirements
+before widening dispatch. Ordinary overloads reached by the provider
+already contribute their whole family.
+
+The [runtime](../translator/runtime/delivery.hpp) copies one complete
+`Slot` per required identity. Its inline bits support fixed scalar and
+embedded fields with the same layout at both owner widths. Each
+`Range` includes presence and padding. Borrowed targets and procedure
+snapshots stay in stable activation storage outside the copied bytes.
+[Emission](../translator/src/CoD/Cpp.hs) places the replay guard after
+argument preparation and outside callee cleanup. A checked I/O failure
+through two replays tests both ends of that lifetime. The inner defer
+sees the replayed rate and the outer handler sees the caller's rate.
+General exception aggregation remains outside this comparison.
 
 ## Region storage and access
 
