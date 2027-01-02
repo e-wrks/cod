@@ -707,7 +707,9 @@ at #1459 keep `report_findings` and `keep_finding` intact. They
 shorten `render_finding` and the lookup. The [coordinate comparison](../compiler/Inventory.md#render-both-locations-through-the-visitor)
 keeps both intact. It reaches the error heading, reuses the retained
 findings after P retires and observes the refusal prefix inside the
-visitor. Source-line text and complete command delivery remain open.
+visitor. The [source-line comparison](../compiler/Inventory.md#pass-the-selected-line-start-to-the-renderer)
+continues through the visible bytes and newline. Detail lists and
+complete command delivery remain open.
 The [joint design](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#share-semantic-callable-signatures)
 and any reference proofs add no bootstrap prerequisite.
 

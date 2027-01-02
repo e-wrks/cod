@@ -13,6 +13,57 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Pass the selected line start to the renderer
+
+The [source line](../bundled/pcl/Diagnostics.cod#L212-L224) starts
+at `lines[line]`. The index is a UInt64 and the selected value is a
+ByteOffset. For starts 0 and 7, passing index 1 as the offset would
+print part of the first line. The [launch vector](cfe/__main__.cod#L5) uses the
+same brackets but supplies text. A local used in a later argument
+cannot turn that earlier free name into an array.
+
+At [c8fa7c8d](https://github.com/e-wrks/cod/tree/c8fa7c8d4eddc015310910e4370d73582ce78942)
+[argument checking](checking/Sequence.cod#L30-L48) compares both
+ends of the resolved local use with the named base. A match takes
+the existing [element read](checking/Scalars.cod#L1184-L1219) and
+passes the checked value with its declared type. The [launch read](checking/Entries.cod#L119-L145)
+keeps its own count test. See CoD v0.14.0
+[Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Calls.md#argument-binding-and-defaults).
+
+The [previous visitor](#render-both-locations-through-the-visitor)
+now runs the entire [visible byte loop](../bundled/pcl/Diagnostics.cod#L55-L74)
+and appends the newline. The shortened reader uses 32-bit owners
+and returns true just before `case issue.custom`. At each of packaged
+`-O0` and `-O2`, 512 visits checked the source line, declaration
+note identity, middle refusal and rendering again after the parse
+owner retired. In a separate comparison, 67,432 ranges matched
+independent byte expectations, including every one- and two-byte
+sequence, interior zero, control characters and partial UTF-8.
+Bytes outside the range could not complete a truncated character.
+
+In a copy of the emitted code, counters at the entries of a helper
+returning the last argument and of `append_visible_bytes` recorded one call
+each in that order in 512 runs per level. With `lines[lines.size]`
+the departure skipped both calls in all 512 runs and kept the
+heading and indentation. A ByteOffset index withheld the image. So
+did passing the line number or a UInt8 element as the start. Naming
+the start in a local first produced the same line.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `50a92dfe` and cod `80d4c415` at `-O2`. Each read 138 files
+including 24 pcl files to EOF, 2,589,307 and 2,589,289 bytes
+respectively. Both stopped at program preparation with status 1,
+empty stdout and no successor. The two commands here and at 57aa2d35
+matched eleven project cases in 44 runs. Each shortened entry
+passed 1,572 runs including 264 bounds departures and failed output.
+All five observed images matched cfe. The [same change](https://github.com/e-wrks/cod/commit/0ce51fc77b43113696fd517f841183e22a48400f)
+on #1465 with the [earlier seed](../translator/README.md#read-boolean-slots-at-cleanup)
+produced identical observed LLVM and shortened binaries. Omitting both detail lists
+also allowed the unexpected token and end messages. The uncut
+renderer still withheld the image. Next follow the [custom messages](../bundled/pcl/Diagnostics.cod#L153-L201)
+and [expected items](../bundled/pcl/Diagnostics.cod#L90-L151)
+through counting, selection and display.
+
 ### Render both locations through the visitor
 
 The [decimal writer](../bundled/pcl/Diagnostics.cod#L25-L29) recurses
@@ -71,8 +122,9 @@ finding was already linked. The builder retained the first heading
 and the second filename and colon. The renderer returned false,
 the visitor's assertion interrupted delivery and the third entry
 was absent. This checks the supplied bundle order and the builder
-before command delivery. The [visible byte loop](../bundled/pcl/Diagnostics.cod#L55-L74),
-complete document rendering and independent self-hosting remain open.
+before command delivery. The [next comparison](#pass-the-selected-line-start-to-the-renderer)
+adds the visible source line. Complete document rendering and
+independent self-hosting remain open.
 
 ### Receive the line and byte column by label
 
