@@ -194,18 +194,24 @@ func producer(ptr input:const Parameter in N, bytes:const SourceBytes in N, miss
             case arg.callback of {
                 null -> { assert false }
                 ref here_input:const HereInput in N -> {
-                    case here_input.reference of { null -> {}; _ -> { assert false } }
-                    val result <- here_input.result
-                    case here_input.view_mode of {
+                    case here_input.owner_keyword of { null -> {}; _ -> { assert false } }
+                    const ref result = here_input.result
+                    case result.target of {
                         null -> { assert false }
-                        ref mark:const ByteSpan in N -> {
-                            assert here_input.arrow.past < mark.first
-                            assert named(bytes, mark.first, mark.past, "view")
-                            assert mark.past < result.first
+                        ref ty:const TypeUse in N -> {
+                            val name <- ty.type_name
+                            case result.marker of {
+                                null -> { assert false }
+                                ref mark:const ByteSpan in N -> {
+                                    assert here_input.arrow.past < mark.first
+                                    assert named(bytes, mark.first, mark.past, "view")
+                                    assert mark.past < name.first
+                                }
+                            }
+                            if (missing) { assert name.first == name.past }
+                            else { assert named(bytes, name.first, name.past, "E") }
                         }
                     }
-                    if (missing) { assert result.first == result.past }
-                    else { assert named(bytes, result.first, result.past, "E") }
                 }
             }
             return arg.next
@@ -781,7 +787,104 @@ proc predicate_sites(damaged:bool) -> void {
     }
 }
 
+# A missing owner lies at the delimiter. The written type ends at in,
+# before the comment. The next callback keeps its own plain result.
+func producer_role(input:const HereInput in N, bytes:const SourceBytes in N, missing:bool)
+    -> void ∀[const owner N] {
+    const ref result = input.result
+    case result.marker of {
+        null -> { assert false }
+        ref mode:const ByteSpan in N -> { assert named(bytes, mode.first, mode.past, "ref") }
+    }
+    case result.target of {
+        null -> { assert false }
+        ref ty:const TypeUse in N -> {
+            assert named(bytes, ty.type_name.first, ty.type_name.past, "T")
+            case ty.readonly of {
+                null -> { assert false }
+                ref mark:const ByteSpan in N -> { assert named(bytes, mark.first, mark.past, "const") }
+            }
+            case input.owner_keyword of {
+                null -> { assert false }
+                ref intro:const ByteSpan in N -> {
+                    assert named(bytes, intro.first, intro.past, "in")
+                    case ty.owner_name of {
+                        null -> { assert false }
+                        ref role:const ByteSpan in N -> {
+                            if (missing) {
+                                assert role.first == role.past && bytes[role.first] == 44
+                                assert ty.past == intro.past && ty.past < role.first
+                            } else {
+                                assert named(bytes, role.first, role.past, "O") && ty.past == role.past
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func recovery_roles(unit:const Unit in N, bytes:const SourceBytes in N, missing:bool)
+    -> void ∀[const owner N] {
+    case unit.first of {
+        null -> { assert false }
+        ref routine:const Routine in N -> {
+            ptr next:const Parameter in N = routine.parameters
+            for (i in 0:UInt64 .. 2:UInt64) {
+                case next of {
+                    null -> { assert false }
+                    ref item:const Parameter in N -> {
+                        case item.callback of {
+                            null -> { assert false }
+                            ref input:const HereInput in N -> {
+                                if (i == 0) { producer_role(input, bytes, missing) }
+                                else {
+                                    const ref result = input.result
+                                    case result.marker of { null -> {}; _ -> { assert false } }
+                                    case input.owner_keyword of { null -> {}; _ -> { assert false } }
+                                    case result.target of {
+                                        null -> { assert false }
+                                        ref ty:const TypeUse in N -> {
+                                            assert named(bytes, ty.type_name.first, ty.type_name.past, "bool")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        next = item.next
+                    }
+                }
+            }
+        }
+    }
+}
+
+proc recovery_sites(missing:bool) -> void {
+    const ref out = make StringBuilder()
+    out.append("proc test(here produce() -> ref const T in # , in O\r\n ")
+    if (!missing) { out.append("O") }
+    out.append(", here synchronize(original:ByteOffset) -> bool) -> ptr const T in O")
+    out.append(" ∀[T, const owner O] { return produce() }")
+    const ref text = make String(out)
+    const ref bytes = text_bytes(text) where [here -> W]
+    const ref read = read_revision(bytes, 11:RevisionId)
+    case read of {
+        Damaged { const ref part = partial } -> {
+            assert missing
+            recovery_roles(part.syntax, bytes, true)
+        }
+        Complete { const ref item = tree } -> {
+            assert !missing
+            recovery_roles(item.syntax, bytes, false)
+        }
+        MisplacedItems {} -> { assert false }
+    }
+}
+
 export proc check_generics() -> void {
+    recovery_sites(false)
+    recovery_sites(true)
     predicate_sites(false)
     predicate_sites(true)
     scoring(false)

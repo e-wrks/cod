@@ -11,7 +11,7 @@ using "compiler/Spelling.cod" { starts_with, named }
 using "compiler/Revision.cod" { Document, Revision }
 using "compiler/Syntax.cod" {
     ActionContract, ResultContract, ContractSet, ArgumentDemand, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, KnowhowRelation, OperationMapping, Qualification, QualificationKind, OwnedHead, RulePrefix,
-    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseItems, CaseArm, TypeAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, HereReference, TypeUse, Quantity, FunctionType, output_head, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement { ExplicitPlacement, TypedPlacement }, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
+    positional_input, Unit, Request, Selection, ExportName, NativeHead, ThrowsClause, Cap, SuperCap, CapParent, CapMember, FunctionMember, BorrowMember, ValueMember, ProcedureMember, ProcedureResult, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, TypeDeclaration, TypeForm, Routine, MethodGroup, ResultMarker, Block, BlockForm, CaseItems, CaseArm, TypeAnnotation, Transfer, InitialPlace, Parameter, FormalDefault, CallerDefault, HereInput, TypeUse, Quantity, FunctionType, output_head, Binder, BinderKind, ModeChoices, ModeTail, TypeBound, ResultField, ActionPlacement { ExplicitPlacement, TypedPlacement }, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Argument, Expression, ExpressionKind, Operation, Receipt, RawMode,
 }
 using "workloads/syntax/Infix.cod" { call_kind, show, show_argument_name, show_use, show_misplaced, show_arm_prefix, show_arm_suffix, show_receivers, show_types, show_quantity }
 
@@ -465,41 +465,53 @@ func show_default(out:StringBuilder in D, text:const String in S, written:const 
 func callback_result(out:StringBuilder in D, text:const String in S, callback:const HereInput in N)
     -> void ∀[owner D, const owner S, const owner N] {
     append_written(out, text, callback.arrow.first, callback.arrow.past)
-    assert callback.arrow.past <= callback.result.first
-    val last <- callback.result
-    case callback.view_mode of {
+    const ref result = callback.result
+    val last <- callback.arrow
+    case result.marker of {
         null -> {}
-        ref mark:const ByteSpan in N -> {
-            case callback.reference of { null -> {}; _ -> { assert false } }
-            assert callback.arrow.past <= mark.first && mark.past <= callback.result.first
-            append_written(out, text, mark.first, mark.past)
+        ref mode:const ByteSpan in N -> {
+            assert last.past <= mode.first
+            append_written(out, text, mode.first, mode.past)
             out.append(" ")
+            last <- mode
         }
     }
-    case callback.reference of {
-        null -> {}
-        ref detail:const HereReference in N -> {
-            assert callback.arrow.past <= detail.mode.first && detail.mode.past <= callback.result.first
-            append_written(out, text, detail.mode.first, detail.mode.past)
-            out.append(" ")
-            case detail.readonly of {
+    case result.target of {
+        null -> { assert false }
+        ref ty:const TypeUse in N -> {
+            case ty.readonly of {
                 null -> {}
                 ref mark:const ByteSpan in N -> {
-                    assert detail.mode.past <= mark.first && mark.past <= callback.result.first
+                    assert last.past <= mark.first
                     append_written(out, text, mark.first, mark.past)
                     out.append(" ")
+                    last <- mark
                 }
             }
-            assert callback.result.past <= detail.keyword.first
-            if (callback.result.first == callback.result.past) {
-                assert callback.result.first == detail.keyword.first
-                out.append("?")
-            } else { append_written(out, text, callback.result.first, callback.result.past) }
-            out.append(" ")
-            append_written(out, text, detail.keyword.first, detail.keyword.past)
-            out.append(" ")
-            last <- detail.owner_name
-            assert detail.keyword.past <= last.first
+            assert last.past <= ty.type_name.first
+            last <- ty.type_name
+            case callback.owner_keyword of {
+                null -> { case ty.owner_name of { null -> {}; _ -> { assert false } } }
+                ref intro:const ByteSpan in N -> {
+                    assert last.past <= intro.first
+                    if (last.first == last.past) {
+                        assert last.first == intro.first
+                        out.append("?")
+                    } else { append_written(out, text, last.first, last.past) }
+                    out.append(" ")
+                    append_written(out, text, intro.first, intro.past)
+                    out.append(" ")
+                    case ty.owner_name of {
+                        null -> { assert false }
+                        ref role:const ByteSpan in N -> {
+                            assert intro.past <= role.first
+                            if (role.first == role.past) { assert ty.past == intro.past }
+                            else { assert ty.past == role.past }
+                            last <- role
+                        }
+                    }
+                }
+            }
         }
     }
     if (last.first == last.past) {
@@ -1524,10 +1536,14 @@ func cap_contract(out:StringBuilder in D, text:const String in S, member:const C
                     cap_symbol(out, text, member, 40)
                     assert member.name.past <= cb.parentheses.first
                     callback_inputs(out, text, cb)
-                    case cb.reference of { null -> {}; _ -> { assert false } }
-                    case cb.view_mode of { null -> {}; _ -> { assert false } }
+                    case cb.owner_keyword of { null -> {}; _ -> { assert false } }
                     case cb.failure of { null -> {}; _ -> { assert false } }
-                    cap_result(out, text, member, cb.arrow, cb.result)
+                    const ref result = cb.result
+                    case result.marker of { null -> {}; _ -> { assert false } }
+                    case result.target of {
+                        null -> { assert false }
+                        ref bottom:const TypeUse in N -> { cap_result(out, text, member, cb.arrow, bottom.type_name) }
+                    }
                 }
             }
         };
