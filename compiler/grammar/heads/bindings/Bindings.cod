@@ -169,7 +169,8 @@ func binding_or_transfer(site:HeadSite, source:const SourceBytes in I, token:con
 
 func begins_binding(source:const SourceBytes in I, token:const Lexeme in L)
     -> bool ∀[const owner I, const owner L] {
-    return action_head(source, token) == (PlacedAction:ActionHead) ||
+    val head <- action_head(source, token)
+    return head == (PlacedAction:ActionHead) || head == (TypedAction:ActionHead) ||
         binding_or_transfer(BesideSelector:HeadSite, source, token) != (ValueTransfer:StatementKind)
 }
 

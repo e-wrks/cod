@@ -31,7 +31,7 @@ using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
 using "./Syntax.cod" {
     MethodArms, MethodArm, MethodPattern, PatternKind, ArmBody { BracedMethod, BareMethod },
 }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ResultContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, SliceField, SlicePattern, PatternStep, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ResultContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, SliceField, SlicePattern, PatternStep, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement { ExplicitPlacement, TypedPlacement }, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, UnitDeclaration, TypeDeclaration, TypeForm, Variant, PositionalField, Member, RawMode, FieldMode }
 using "./Spelling.cod" { step_marker, swap_operator, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, Arguments, leaf, prepend_write, append_operator, set_operand, last_operand, append_postfix, append_brackets, statement_suffix, grouped, operator_name, projection, array_value }
@@ -3210,12 +3210,19 @@ proc read_statement(context:StatementSite, draft:Draft in N, source:const Source
         if (kind == (FixedReference:StatementKind)) { expect("ref", source, run, issue, token) }
         if (kind == (FixedPointer:StatementKind)) { expect("ptr", source, run, issue, token) }
         val label <- name(source, run, issue, token)
-        if (kind == (ActionBinding:StatementKind) && spells(source, token, "in")) {
-            val keyword <- make ByteSpan { first <- token.first; past <- token.past }
-            advance(source, run, token)
-            val owner_name <- name(source, run, issue, token)
-            const ref written = make ActionPlacement in N { keyword <- keyword; owner_name <- owner_name }
-            placement = written
+        if (kind == (ActionBinding:StatementKind)) {
+            view r := current_reader(source, run, issue, token)
+            if (r.at("in")) {
+                const ref keyword = saved(r.take()) where [N -> N]
+                const ref owner_name = saved(r.name()) where [N -> N]
+                const ref written = make ExplicitPlacement in N { keyword = keyword; owner_name = owner_name }
+                placement = written
+            } else if (r.at(":")) {
+                const ref colon = saved(r.take()) where [N -> N]
+                const ref signature = action_contract(r, ActionLocal:ClauseSite) where [N -> N]
+                const ref written = make TypedPlacement in N { colon = colon; contract = signature }
+                placement = written
+            }
         }
         val view_binding <- kind == (ViewBinding:StatementKind)
         val optional <- view_binding || kind == (RegionBinding:StatementKind) || kind == (ReferenceBinding:StatementKind) || kind == (FixedReference:StatementKind)
