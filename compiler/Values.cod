@@ -2859,10 +2859,10 @@ func activation(graph:Functions in G, fn:Function in G, actions:const Actions in
     if (fn.owns_region || fn.storage != (NoStorage:StorageUse)) {
         # A lexical lookahead survives until the answer has been saved.
         # Void procedures can also reach the drain by falling through.
-        if (fn.result != (ScalarResult:ResultForm)) {
+        if (fn.result != (ScalarResult:ResultForm) && fn.result != (VoidResult:ResultForm)) {
             if (fn.storage != (LexicalStorage:StorageUse)) return false
             if (fn.result != (ImmediateResult:ResultForm) && fn.result != (PlacedResult:ResultForm) &&
-                fn.result != (VoidResult:ResultForm) && fn.result != (GroupResult:ResultForm)) return false
+                fn.result != (GroupResult:ResultForm)) return false
         }
         case actions.delayed of { null -> {}; _ -> { return false } }
         case actions.handler of { null -> {}; _ -> { return false } }
