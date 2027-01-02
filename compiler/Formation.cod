@@ -5634,10 +5634,10 @@ func copy_role(dest:Bindings in W, role:const OwnerRole in O) -> ref OwnerRole i
 # Rebuild the selected payload in the receiving world. A new alternative
 # must also say how to copy its owner-relative fields.
 func copy_contract(dest:Bindings in W, source:const Contract in O)
-    -> ref Contract in W ∀[owner W, const owner O] {
+    -> ref const Contract in W ∀[owner W, const owner O] {
     case source of {
         PlainValue { const ref name = spelling } -> {
-            return make PlainValue in W { spelling = copy(dest, name, 0:ByteOffset, name.size) }
+            return make PlainValue in W { spelling = copy_bytes(name) where [W -> S] }
         };
         Borrowed { const ref target = target } -> {
             const ref spelling = copy(dest, target.type_name, 0:ByteOffset, target.type_name.size)
@@ -5674,13 +5674,13 @@ func copy_member(dest:Bindings in W, name:const SourceBytes in W, member:const R
     -> ref Requirement in W ∀[owner W, const owner O] {
     return make Requirement in W {
         name = name; declaration <- member.declaration; published <- member.published; public_family <- member.public_family
-        contract = copy_contract(dest, member.contract); next = null
+        contract = copy_contract(dest, member.contract) where [W -> W]; next = null
     }
 }
 
 func add_member(dest:Bindings in W, target:CapLayer in W, member:const Requirement in O)
     -> void ∀[owner W, const owner O] {
-    const ref name = copy(dest, member.name, 0:ByteOffset, member.name.size)
+    const ref name = copy_bytes(member.name) where [W -> S]
     const ref entry = copy_member(dest, name, member)
     entry.next = target.members
     target.members = entry
