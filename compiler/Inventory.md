@@ -13,6 +13,47 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Copy bytes from a matched item into its node
+
+In [both list builders](../bundled/pcl/DiagnosticStorage.cod#L50-L95)
+the source item supplies an array in P. The node in N must keep
+its own bytes after P retires. CoD v0.13.1 §§
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement)
+and [Scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#scalar-result-reception)
+apply to the returned reference.
+
+For `bytes = copy_payload(item.bytes) where [N -> N]`, the
+[placed call](checking/Scalars.cod#L736-L752) supplies its selected
+result to the [field check](checking/Initialization.cod#L163-L197).
+The [owner check](checking/Links.cod#L433-L451) also serves product
+fields. A named intermediate and a direct initializer require the
+[same byte array shape](checking/Initialization.cod#L18-L35).
+[Preparation](Values.cod#L3943-L4000) forwards the checked destination
+even when the enclosing function has no ordinary parameter for N.
+Requiring such a parameter would refuse the named copy too.
+The [store](Values.cod#L3627-L3660) receives the returned offset
+only on success.
+
+At [1c5287a6](https://github.com/e-wrks/cod/tree/1c5287a6990d2ccb024b913e6cee71ceba2a868a)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `aa3de848` and cod `0f8ed0bf`.
+Both read 137 sources including 24 pcl through EOF, respectively
+2,547,416 and 2,547,398 bytes. Both stopped at preparation with
+status 1, empty stdout and no successor. Both commands before
+and after matched eleven project cases in 44 runs.
+
+With 32-bit owners each command saved ten variants of the
+[shortened reader](#initialize-nullable-links-from-placed-calls)
+and passed 690 runs. At packaged `-O0` and `-O2`, 39,808 direct
+calls to the generated helpers included 33,408 interruptions.
+The observer moved storage at every successful reservation
+with shared and separate owners. It compared 17,280 arrays,
+including 1,760 empty ones, and the fields of 16,128 nodes.
+The direct copy reserves the node before copying its bytes.
+With a named intermediate the array comes first. Rebinding
+the result on each iteration returned the last node. Restoring
+the nested tail match still withheld the complete lists.
+
 ### Return the selected list head
 
 [Both list builders](../bundled/pcl/DiagnosticStorage.cod#L50-L95)
@@ -55,9 +96,9 @@ left a successful null. All 700 interrupted calls failed.
 The complete lists still stop at preparation. Even binding
 `copy_payload(item.bytes) where [N -> N]` in the arm with no
 node construction withheld output. A top-level `head = kept`
-outside the arm takes the [reference assignment path](checking/Initialization.cod#L470-L490)
+outside the arm takes the [reference assignment path](checking/Initialization.cod#L480-L500)
 and also withheld output. Both production assignments occur
-[inside arms](checking/Initialization.cod#L554-L607). The 64-bit
+[inside arms](checking/Initialization.cod#L564-L617). The 64-bit
 shortened reader stopped even with both producers returning
 explicit null.
 

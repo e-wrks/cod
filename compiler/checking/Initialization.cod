@@ -15,6 +15,13 @@ using "./Records.cod" selected_product
 using "./Construction.cod" field_writes
 using "./Links.cod" { selected_link, expose_link, shares_owner, placed_link, read_slot }
 
+func byte_result(output:const MethodType in N, expected:const ArrayShape in N) -> bool ∀[const owner N] {
+    return case output of {
+        ArrayReference { const ref array = shape } -> octets(array) && same_array(array, expected)
+        _ -> false
+    }
+}
+
 func placed_bytes(path:const ArrayLoan in N, expected:const ArrayShape in N, owner_input:const CallInput in N)
     -> bool ∀[const owner N] {
     case path.source.destination of {
@@ -23,12 +30,7 @@ func placed_bytes(path:const ArrayLoan in N, expected:const ArrayShape in N, own
     }
     case selected_result(path.source) of {
         null -> { return false }
-        ref output:const MethodType in N -> {
-            return case output of {
-                ArrayReference { const ref array = shape } -> octets(array) && same_array(array, expected)
-                _ -> false
-            }
-        }
+        ref output:const MethodType in N -> { return byte_result(output, expected) }
     }
 }
 
@@ -160,8 +162,16 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
     }
     case write.field.target of {
         ArrayType { const ref expected = shape } -> {
-            if (write.field.declaration.mode != (Required:FieldMode) || expr.kind != (Name:ExpressionKind)) return false
+            if (write.field.declaration.mode != (Required:FieldMode)) return false
             case write.field.declaration.readonly of { null -> { return false }; _ -> {} }
+            if (expr.kind == (Call:ExpressionKind)) {
+                write.value = placed_link(ctx, check, env, owner_input, expr)
+                return case write.value of {
+                    null -> false
+                    ref placed:const CheckedValue in N -> byte_result(placed.target, expected)
+                }
+            }
+            if (expr.kind != (Name:ExpressionKind)) return false
             case env.buffer of {
                 null -> {}
                 ref buffer:const ArrayAllocation in N -> {
