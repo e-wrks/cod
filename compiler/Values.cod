@@ -21,7 +21,7 @@ using "./Project.cod" reached_file
 using "./checking/Definitions.cod" { selected_file, declared_product, definition_body }
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
-using "./checking/Locals.cod" { link_at, local_owner, loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_slot, borrowed_word, reference_origin }
+using "./checking/Locals.cod" { link_at, result_anchor, local_owner, loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_slot, borrowed_word, reference_origin }
 using "./checking/Calls.cod" { same_array, local_record, InstalledValue, Acquisition, result_source, Substitution, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, ArrayMatch, departure, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
@@ -1142,10 +1142,10 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                                         return anchored_call(graph, entry, source, facts, call, actual.owner_input, edge)
                                     }
                                 }
-                                case result_input(call, role) of {
+                                case result_anchor(facts, call, role) of {
                                     null -> { return null in G }
                                     ref arg:const CallInput in N -> {
-                                        case owner_parameter(facts, arg) of {
+                                        case formal(facts, arg) of {
                                             null -> { return null in G }
                                             ref owner_slot:const ValueSlot in N -> { invoke.binder <- owner_slot.binder.first }
                                         }
@@ -3266,7 +3266,11 @@ export func walk(graph:Functions in G, entry:const ReachedText in N, call:const 
 func link_initializer(facts:const Computation in N, link:const ProductReceipt in N, initial:const Expression in N)
     -> bool ∀[const owner N] {
     case link.call of {
-        null -> { return initial.kind == (Field:ExpressionKind) }
+        null -> {
+            # The slot check already selected the parameter or the
+            # field. Both supply their current offset at the declaration.
+            return initial.kind == (Field:ExpressionKind) || initial.kind == (Name:ExpressionKind)
+        }
         ref call:const Application in N -> {
             if (call.expression is not initial || !unspecialized(call)) return false
         }
