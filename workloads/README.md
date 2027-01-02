@@ -1268,3 +1268,14 @@ The [project reader](projects/README.md) follows operator selections
 from disk and prints `10` after a dependency edit.
 The [delivery workload](delivery/README.md) reads two damaged initializers
 and checks both findings after the second diagnostic write fails.
+
+## Check symbolic replay
+
+Use [the packaged tools](#check-the-production-path) from the
+repository root. The [rate reader](symbols/rate/__main__.cod) checks
+20, 10 and 20. The [two-module client](symbols/__main__.cod) checks
+that replay keeps debug enabled and preserves both updates to the
+counter. Each entry calls a named procedure and exits 86 after its
+assertions. With seed `bde5ba90`, translation still stops at the
+rate declaration. The [engineering record](../design/HaskellSeed.md#replay-the-required-symbols)
+separates the intended native results from current coverage.
