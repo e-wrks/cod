@@ -69,13 +69,13 @@ proc result_contract(view r:Reader[I,P,L], site:ClauseSite)
     if (r.at("action")) {
         val keyword <- r.take()
         const ref nested = action_contract(r, site) where [N -> N]
-        return make ResultContract in N { name <- keyword; mode = null; action = nested }
+        return make ResultContract in N { name <- keyword; mode = null; invocation = nested }
     }
     ptr mode:const ByteSpan in N = null
     if (r.at("view")) { mode = saved(r.take()) where [N -> N] }
     val gap <- (site == (NestedOutput:ClauseSite) && r.at("]")) || owner_clause_start(r.source, r.token)
     val name <- if (gap) { r.missing("identifier") } else { r.name() }
-    return make ResultContract in N { name <- name; mode = mode; action = null }
+    return make ResultContract in N { name <- name; mode = mode; invocation = null }
 }
 
 proc action_contract(view r:Reader[I,P,L], site:ClauseSite)

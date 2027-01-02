@@ -274,7 +274,7 @@ export data ActionInput {
 # The arrow belongs to the signature. A missing name keeps its empty site.
 # A returned action owns the next invocation, including its own result.
 export data ResultContract {
-    name:ByteSpan, ptr mode:const ByteSpan, ptr action:const ActionContract,
+    name:ByteSpan, ptr mode:const ByteSpan, ptr invocation:const ActionContract,
 }
 
 export data ActionContract {
