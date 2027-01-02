@@ -13,6 +13,74 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Probe a regular file during protected analysis
+
+A [logical request](Discovery.cod#L314-L336) can compare two
+providers before reading either body. In a shortened
+[service](Project.cod#L35-L53), a private helper owns the joined
+filename while the caller keeps the relative path for
+`note_source`. The helper now calls the real
+[file_present](Files.cod#L20-L23) and
+[regular_file_present](../bundled/os/file/Input.cod#L21-L31).
+
+[Selection](InputOperation.cod#L335-L381) follows the lexical
+[copy of the actual argument](NativeTarget.cod#L47-L71), the
+returned call and its checked provider. The [absence arm](InputOperation.cod#L71-L114)
+must return false. The [same acquired handle](InputOperation.cod#L177-L292)
+must reach size and finish in order before returning true.
+The [shared file operation](InputEmission.cod#L77-L137)
+skips allocation of a contents array and the read on a probe.
+Even an empty file must finish successfully. Each successful
+acquisition entails one disposal. See CoD v0.13.1
+§ [Native handles](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/NativeInterop.md#native-handles).
+
+[Analysis](FileResponse.cod#L357-L376) gives its calls an
+[additional argument](ValueEmission.cod#L234-L247) for the
+native status of this protected invocation. The probe uses
+[the local snapshot](Values.cod#L1108-L1126).
+[Recursive edges](Values.cod#L1865-L1911) and
+[reused bodies](Values.cod#L3326-L3341) must agree on that
+argument. A deferred report could itself fail during unwinding.
+[Preparation](Values.cod#L2950-L2972) therefore
+[withholds this route](Values.cod#L3055-L3066) throughout such
+a body. The existing checked restoration of a field is safe.
+See § [Deferred failures and return state](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#deferred-failures-and-return-state).
+
+On failure the probe saves the [native status](ImageAbi.c#L18-L26)
+and takes the ordinary failure path without delivering a Boolean.
+After the local drains, [the protected caller](ReadEmission.cod#L196-L218)
+frees the filename and current Sources and messages backings.
+Only status 1 reaches the [literal handler](Command.cod#L126-L130).
+An ordinary failure with no saved status still gives 2. The
+[outer boundary](Build.cod#L327-L330) distinguishes 2 and 3.
+
+At [f87cd796](https://github.com/e-wrks/cod/tree/f87cd796fc015c177605e1f6d88676c4a20e9a54)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `f3b56ed3` and cod `0dd6b6e2`.
+Both read 137 files including 24 pcl to EOF (2,529,366 and
+2,529,348 bytes), stopped in preparation with status 1 and
+wrote no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
+
+Seventeen shortened saves per entry passed 1,173 executions
+each. Twelve cases withheld output, including changing either
+Boolean, omitting size or finish, repeating size, conditional
+finish and substituting a literal path. Six probe variants
+covered the original provider, renaming, aliasing IOException,
+reordering arguments, exchanging roots and appending to the
+builder after saving the filename.
+
+At packaged `-O0` and `-O2`, 8,228 observations on 32-bit
+owners included 2,504 interrupted requests, 1,592 during
+the probe. They checked the actual handle through disposal,
+no read of either candidate, one relative-path notification
+per successful probe and none on failure. Cases included
+directories, a dangling link, movement, refused allocations
+and injected failures through finish including status 3.
+A missing project candidate skipped the bundled probe and
+requested a bundled read. Both read demands still stop after
+normalizing the name in this comparison. The complete service
+and general exception delivery remain open.
+
 ### Check the declared departure of a Boolean probe
 
 The [request](Project.cod#L35-L47) needs a Boolean answer
@@ -53,16 +121,16 @@ relative path and answer at notification. Moving storage
 and refusing allocations interrupted 968 requests, including
 416 interrupted probes. Failure skipped the notification.
 These probes returned controlled answers or tested the joined
-byte count. Opening a nested file and propagating a real I/O
-failure remain pending.
+byte count. The [later probe](#probe-a-regular-file-during-protected-analysis)
+opens the file and can reach the protected handler.
 
 ### Release the private path on leaving a void service
 
 Even the empty builder at [request entry](Project.cod#L35-L40)
-stopped preparation. [Activation](Values.cod#L2837-L2873)
+stopped preparation. [Activation](https://github.com/e-wrks/cod/blob/71f10e909195771c0cd4ac13d5865b471fd0855b/compiler/Values.cod#L2837-L2873)
 required lexical record storage for a void result. A void
-procedure already has a [normal answer](ValueEmission.cod#L1521-L1533)
-and a [common cleanup path](ValueEmission.cod#L1401-L1452)
+procedure already has a [normal answer](https://github.com/e-wrks/cod/blob/71f10e909195771c0cd4ac13d5865b471fd0855b/compiler/ValueEmission.cod#L1521-L1533)
+and a [common cleanup path](https://github.com/e-wrks/cod/blob/71f10e909195771c0cd4ac13d5865b471fd0855b/compiler/ValueEmission.cod#L1401-L1452)
 on fallthrough, return and failure. It can own a builder and
 its snapshot under the same restrictions as a scalar producer.
 The snapshot and current backing are released there. The
@@ -91,8 +159,8 @@ movement and refusals. They included 572 interrupted calls,
 64 with a partial message still in the caller's builder.
 Both orders of private and borrowed appends kept distinct
 contents. A second private builder and the complete service
-still withheld output. The [file probe](Files.cod#L20-L23)
-and checked I/O failure remain separate.
+still withheld output. The [subsequent probe](#probe-a-regular-file-during-protected-analysis)
+uses a separate activation for the joined name.
 
 ### Pass the message builder through the request callback
 
@@ -105,13 +173,13 @@ builder would hide the message from the caller. See CoD v0.13.1
 and § [Building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/String.md#building-and-rendering).
 
 The [formal position](GroupCalls.cod#L278-L302) already counted
-this input. [Packing](Values.cod#L4222-L4243) now stores the
-controller there, even if unused. A [captured use](Values.cod#L172-L205)
-unpacks [one pointer](ValueEmission.cod#L1281-L1292).
-[Preparation](Values.cod#L748-L792) follows the forwarded input,
+this input. [Packing](https://github.com/e-wrks/cod/blob/71f10e909195771c0cd4ac13d5865b471fd0855b/compiler/Values.cod#L4222-L4243) now stores the
+controller there, even if unused. A [captured use](https://github.com/e-wrks/cod/blob/71f10e909195771c0cd4ac13d5865b471fd0855b/compiler/Values.cod#L172-L205)
+unpacks [one pointer](https://github.com/e-wrks/cod/blob/71f10e909195771c0cd4ac13d5865b471fd0855b/compiler/ValueEmission.cod#L1281-L1292).
+[Preparation](https://github.com/e-wrks/cod/blob/71f10e909195771c0cd4ac13d5865b471fd0855b/compiler/Values.cod#L748-L792) follows the forwarded input,
 requires a writable allocating formal and looks up that specific
-component as a supplied builder. The [callee slot](Values.cod#L712-L724)
-must accept a builder. The [file read](ReadEmission.cod#L210-L232)
+component as a supplied builder. The [callee slot](https://github.com/e-wrks/cod/blob/71f10e909195771c0cd4ac13d5865b471fd0855b/compiler/Values.cod#L712-L724)
+must accept a builder. The [file read](https://github.com/e-wrks/cod/blob/71f10e909195771c0cd4ac13d5865b471fd0855b/compiler/ReadEmission.cod#L210-L232)
 still owns the backing through reporting or failure.
 
 At [76f2e43c](https://github.com/e-wrks/cod/tree/76f2e43c2641d54001982c04fa6e12af385ff42d)
@@ -135,7 +203,8 @@ message escaped and no allocation stayed live.
 A direct captured append, a private builder made before or after
 the appends, a unary service through `append_path` and the
 [complete service](Project.cod#L35-L53) still withheld output.
-Nested I/O and checked exception delivery remain separate.
+The [later comparison](#probe-a-regular-file-during-protected-analysis)
+covers checked I/O failure on a probe. A nested read remains open.
 
 ### Relay the file service arguments in order
 
@@ -1198,7 +1267,9 @@ call entry reached stderr only on false, with no live blocks left.
 analysis requires one edge for the managed inputs, including 32-bit
 lexical `Sources`. Projected run roots must match too. The intact
 [revision case](Project.cod#L82-L90), the complete module reader and
-propagation of nested I/O exceptions through a scalar call remain open.
+general propagation of nested I/O exceptions remain open.
+The [regular-file probe](#probe-a-regular-file-during-protected-analysis)
+now reaches the literal handler through the analysis call.
 
 ### Keep the line table through analysis
 
@@ -2002,7 +2073,7 @@ At [d781b990](https://github.com/e-wrks/cod/commit/d781b990afc7204d45e550be238b5
 the identical fixed loan on the argument, with matching storage
 widths. [Invocation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2238-L2272) passes its controller
 and offset. The [entry slot](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L416-L431) belongs to this
-invocation. [Unpacking](Values.cod#L166-L169) skips it when restoring
+invocation. [Unpacking](https://github.com/e-wrks/cod/blob/71f10e909195771c0cd4ac13d5865b471fd0855b/compiler/Values.cod#L166-L169) skips it when restoring
 captures. [Passing it on](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L4087-L4104) uses that slot
 even when the issue has the same owner and product type.
 
@@ -2448,7 +2519,7 @@ the allocation uses its allocator. A borrowed controller alone
 gives no allocation authority. A [fixed result](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L3241-L3255)
 must belong to this invocation. A direct return has no fixed slot.
 [Call preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L3328-L3351) uses the controller already
-[unpacked at group entry](Values.cod#L138-L156). An ordinary placed
+[unpacked at group entry](https://github.com/e-wrks/cod/blob/71f10e909195771c0cd4ac13d5865b471fd0855b/compiler/Values.cod#L138-L156). An ordinary placed
 routine still forwards its incoming destination.
 
 At [a479f467](https://github.com/e-wrks/cod/commit/a479f46738b2a16bf4685addfd369ff288996e42)
@@ -2545,7 +2616,7 @@ and [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec
 
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2024-L2084) checks the returned call's
 destination against the supplier and the exact input selected for
-the required result. [Group entry](Values.cod#L138-L162) unpacks
+the required result. [Group entry](https://github.com/e-wrks/cod/blob/71f10e909195771c0cd4ac13d5865b471fd0855b/compiler/Values.cod#L138-L162) unpacks
 the grant from that managed formal's existing position. A placed
 supplier retains its separate controller component.
 
@@ -4011,7 +4082,7 @@ The [selector](grammar/Selections.cod#L172-L181) allows aliases.
 publication do not. For the [explicit alternative](grammar/Selections.cod#L52-L104),
 each invocation supplies the immutable Boolean in its
 [formal position](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/GroupCalls.cod#L179-L213). Store it as a
-[scalar word](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L3305-L3344) and [read that slot](Values.cod#L153-L182).
+[scalar word](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L3305-L3344) and [read that slot](https://github.com/e-wrks/cod/blob/71f10e909195771c0cd4ac13d5865b471fd0855b/compiler/Values.cod#L153-L182).
 A writable local still needs live storage. The element procedure
 takes the list as an input, giving the member read its allocation
 grant before appending the returned member. See CoD v0.13.1
@@ -6219,7 +6290,7 @@ receipt visible [inside the group](https://github.com/e-wrks/cod/blob/fa1fb080e3
 The [trailing position](GroupCalls.cod#L109) lets a nested group
 share the earlier positions when it has no use for that view.
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L3013) checks the producer and passes
-the live record pointer. Each [invocation](Values.cod#L181)
+the live record pointer. Each [invocation](https://github.com/e-wrks/cod/blob/71f10e909195771c0cd4ac13d5865b471fd0855b/compiler/Values.cod#L181)
 identifies it by its declaration. The [call in the initializer](checking/Scalars.cod#L498)
 relays the view formal with its existing roles and access. This
 keeps the lexical receipt separate from the installed Context.
@@ -6309,9 +6380,9 @@ at supply would lose both the first write and the caller's final read.
 [Checking](checking/Locals.cod#L108) uses the declaration span in the
 supplying activation's visible slots. [Preparation](GroupCalls.cod#L91)
 assigns a position only to a used Boolean local. A [shared record](GroupCalls.cod#L193)
-must contain each needed slot at the same position. The [environment](ValueEmission.cod#L67)
+must contain each needed slot at the same position. The [environment](https://github.com/e-wrks/cod/blob/71f10e909195771c0cd4ac13d5865b471fd0855b/compiler/ValueEmission.cod#L67)
 carries a pointer to the supplier's private word for the duration of
-the synchronous call. [Unpacking](Values.cod#L149) keeps a local
+the synchronous call. [Unpacking](https://github.com/e-wrks/cod/blob/71f10e909195771c0cd4ac13d5865b471fd0855b/compiler/Values.cod#L149) keeps a local
 declared inside the element private to that invocation. Fixed values
 and controller/offset loans retain their existing paths. See CoD
 v0.13.1 [direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
