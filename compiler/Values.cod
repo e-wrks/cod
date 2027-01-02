@@ -64,7 +64,7 @@ export data Component { second:bool, const ref value:const Term, ptr next:Compon
 export data PlainResult { ptr saved:const Term, variant:AlternativeIndex, ptr first:Component }
 # A stored receipt reads its selected field from the saved subject.
 # An immediate receipt selects a word from the delivered pair.
-export data ReceiptSlot { ptr payload:const FieldLocation, id:ValueId, second:bool, binder:ByteOffset, ptr next:ReceiptSlot }
+export data ReceiptSlot { ptr payload:const FieldLocation, link:bool, id:ValueId, second:bool, binder:ByteOffset, ptr next:ReceiptSlot }
 export data ChoiceArm {
     id:ValueId, fallback:bool, variant:AlternativeIndex, ptr first:ReceiptSlot, ptr body:Step, ptr next:ChoiceArm,
 }
@@ -1497,7 +1497,8 @@ func receive_fields(arm:ChoiceArm in G, graph:Functions in G, subject:const Term
             null -> { return true }
             ref field:const ReceivedField in N -> {
                 const ref slot = make ReceiptSlot in G {
-                    id <- fresh(graph); second <- false; payload = null; binder <- field.site.name.first; next = null
+                    id <- fresh(graph); second <- false; payload = null; link <- field.field.declaration.mode == (Required:FieldMode);
+                    binder <- field.site.name.first; next = null
                 }
                 if (subject.operation_kind == (ReadField:ValueAction)) {
                     slot.payload = sum_location(schema, field.field, edge) where [G -> G]
@@ -1596,7 +1597,7 @@ func receive_words(step:Step in G, graph:Functions in G, entry:const ReachedText
                             null -> { more <- false }
                             ref field:const Destination in N -> {
                                 step.received = make ReceiptSlot in G {
-                                    id <- fresh(graph); payload = null; second <- field.second; binder <- field.binder.first; next = step.received
+                                    id <- fresh(graph); payload = null; link <- false; second <- field.second; binder <- field.binder.first; next = step.received
                                 }
                                 fields = field.next
                             }

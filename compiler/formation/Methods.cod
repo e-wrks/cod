@@ -243,14 +243,14 @@ export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀
             return make RequiredProduct in W {
                 label = copy_bytes(name) where [W -> S]
                 product = copy_identity(key) where [W -> W]; readonly <- readonly
-                role = make ByteSpan in W { first <- site.first; past <- site.past }
+                role = copy_role(site) where [W -> W]
             }
         }
         NullableProduct { const ref key = product, const ref site = role, const ref name = label, val readonly <-, } -> {
             return make NullableProduct in W {
                 label = copy_bytes(name) where [W -> S]
                 product = copy_identity(key) where [W -> W]; readonly <- readonly
-                role = make ByteSpan in W { first <- site.first; past <- site.past }
+                role = copy_role(site) where [W -> W]
             }
         }
         CheckedType { const ref key = exception } -> { return make CheckedType in W { exception = copy_identity(key) where [W -> W] } }

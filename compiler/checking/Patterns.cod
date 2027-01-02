@@ -8,7 +8,7 @@ using "./../Syntax.cod" { CaseItems, CaseArm, Receipt, Receiver, Statement, Memb
 using "./../Formation.cod" { SumSchema, SumCase, ProductField, EntryNames, selected_case, same_key }
 using "./Definitions.cod" { immediate_sum, declared_sum }
 using "./../ResultSlots.cod" byte_tags
-using "./../formation" { ArrayShape, octets, MethodType { ArrayType, ProductType, SumType, SumReference } }
+using "./../formation" { ArrayShape, octets, MethodType { BoolType, ArrayType, ProductType, SumType, SumReference } }
 using "./Calls.cod" { CallInput, Computation, ValueAction, SumBuild, FieldWrite, same_scalar, SumMatch, ArmPattern, ReceivedField, CheckedValue }
 using "./Construction.cod" { named_field, plain, marked, written, all_written }
 using "./Links.cod" placed_link
@@ -19,25 +19,8 @@ using "./Scalars.cod" { Context, checked_operand, record }
 
 # In val next <- past the binder is next. Only an omitted label
 # takes its spelling from the new binder.
-func received(source:const SourceBytes in N, part:const SumCase in N, item:const Receiver in N, stored:bool)
+func received(source:const SourceBytes in N, part:const SumCase in N, item:const Receiver in N)
     -> ptr const ProductField in N ∀[const owner N] {
-    case item.type_name of { null -> {}; _ -> { return null in N } }
-    case item.qualifier of {
-        null -> { if (stored) return null in N }
-        ref fixed:const ByteSpan in N -> { if (!stored || !named(source, fixed.first, fixed.past, "const")) return null in N }
-    }
-    case item.mode of {
-        null -> { return null in N }
-        ref mode:const ByteSpan in N -> {
-            if (!named(source, mode.first, mode.past, if (stored) { "ref" } else { "val" })) return null in N
-        }
-    }
-    case item.marker of {
-        null -> { return null in N }
-        ref marker:const ByteSpan in N -> {
-            if (!named(source, marker.first, marker.past, if (stored) { "=" } else { "<-" })) return null in N
-        }
-    }
     case item.label of {
         null -> { return named_field(source, part.first, item.name) }
         ref label:const ByteSpan in N -> { return named_field(source, part.first, label) }
@@ -55,6 +38,37 @@ func payload_link(field:const ProductField in N) -> bool ∀[const owner N] {
     }
 }
 
+func stored_bit(field:const ProductField in N) -> bool ∀[const owner N] {
+    if (field.declaration.mode != (Plain:FieldMode)) return false
+    return case field.target of { BoolType -> true; _ -> false }
+}
+
+# A stored payload may mix ordinary values and required links.
+# Choose the receipt from the selected field, independently of its neighbours.
+func accepts_receipt(source:const SourceBytes in N, item:const Receiver in N,
+    field:const ProductField in N, stored:bool) -> bool ∀[const owner N] {
+    val link <- stored && payload_link(field)
+    if (stored && !link && !stored_bit(field)) return false
+    case item.type_name of { null -> {}; _ -> { return false } }
+    case item.qualifier of {
+        null -> { if (link) return false }
+        ref fixed:const ByteSpan in N -> { if (!link || !named(source, fixed.first, fixed.past, "const")) return false }
+    }
+    case item.mode of {
+        null -> { return false }
+        ref mode:const ByteSpan in N -> {
+            if (!named(source, mode.first, mode.past, if (link) { "ref" } else { "val" })) return false
+        }
+    }
+    case item.marker of {
+        null -> { return false }
+        ref marker:const ByteSpan in N -> {
+            if (!named(source, marker.first, marker.past, if (link) { "=" } else { "<-" })) return false
+        }
+    }
+    return true
+}
+
 func fields(source:const SourceBytes in N, pattern:ArmPattern in N, part:const SumCase in N,
     receipt:const Receipt in N, stored:bool) -> bool ∀[owner N] {
     ptr cursor:const Receiver in N = receipt.items
@@ -63,10 +77,10 @@ func fields(source:const SourceBytes in N, pattern:ArmPattern in N, part:const S
         case cursor of {
             null -> { return true }
             ref item:const Receiver in N -> {
-                case received(source, part, item, stored) of {
+                case received(source, part, item) of {
                     null -> { return false }
                     ref field:const ProductField in N -> {
-                        if (stored && !payload_link(field)) return false
+                        if (!accepts_receipt(source, item, field, stored)) return false
                         const ref binding = make ReceivedField in N { site = item; field = field; next = null }
                         case last of {
                             null -> { pattern.first = binding }
@@ -172,33 +186,38 @@ func field_input(ctx:Context in N, check:Checking in N, env:Environment in N,
     ptr destination:const CallInput in N, field:const ProductField in N, arg:const Argument in N)
     -> ptr const CheckedValue in N ∀[owner N] {
     case destination of {
-        null -> {
-            if (!marked(ctx.source, arg, "<-")) return null in N
-            case checked_operand(ctx, check, env, arg.value) of {
-                null -> { return null in N }
-                ref value:const CheckedValue in N -> {
-                    if (!same_scalar(value.target, field.target)) return null in N
-                    return value
-                }
-            }
-        }
+        null -> {}
         ref owner_input:const CallInput in N -> {
-            if (!marked(ctx.source, arg, "=")) return null in N
-            case field.target of {
-                SumType -> { return placed_sum_link(ctx, check, env, owner_input, field, arg.value) }
-                ArrayType { const ref shape = shape } -> {
-                    if (!payload_link(field) || arg.value.kind != (Call:ExpressionKind)) return null in N
-                    return placed_array(ctx, check, env, owner_input, arg.value, shape)
-                }
-                _ -> { if (!payload_link(field)) return null in N }
-            }
-            case placed_link(ctx, check, env, owner_input, arg.value) of {
-                null -> { return null in N }
-                ref placed:const CheckedValue in N -> {
-                    if (!admits_loan(field, placed.target)) return null in N
-                    return placed
-                }
-            }
+            if (!stored_bit(field)) return link_input(ctx, check, env, owner_input, field, arg)
+        }
+    }
+    if (!marked(ctx.source, arg, "<-")) return null in N
+    case checked_operand(ctx, check, env, arg.value) of {
+        null -> { return null in N }
+        ref value:const CheckedValue in N -> {
+            if (!same_scalar(value.target, field.target)) return null in N
+            return value
+        }
+    }
+}
+
+func link_input(ctx:Context in N, check:Checking in N, env:Environment in N,
+    owner_input:const CallInput in N, field:const ProductField in N, arg:const Argument in N)
+    -> ptr const CheckedValue in N ∀[owner N] {
+    if (!marked(ctx.source, arg, "=")) return null in N
+    case field.target of {
+        SumType -> { return placed_sum_link(ctx, check, env, owner_input, field, arg.value) }
+        ArrayType { const ref shape = shape } -> {
+            if (!payload_link(field) || arg.value.kind != (Call:ExpressionKind)) return null in N
+            return placed_array(ctx, check, env, owner_input, arg.value, shape)
+        }
+        _ -> { if (!payload_link(field)) return null in N }
+    }
+    case placed_link(ctx, check, env, owner_input, arg.value) of {
+        null -> { return null in N }
+        ref placed:const CheckedValue in N -> {
+            if (!admits_loan(field, placed.target)) return null in N
+            return placed
         }
     }
 }
