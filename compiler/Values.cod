@@ -66,7 +66,7 @@ export data ChoiceArm {
     id:ValueId, fallback:bool, variant:AlternativeIndex, ptr first:ReceiptSlot, ptr body:Step, ptr next:ChoiceArm,
 }
 # Lexical components are loans in private slots, never graph edges.
-export enum LoanSource:UInt8 { RecordSlot, SuppliedSlot, SuppliedView, SuppliedRule, LiveSlot }
+export enum LoanSource:UInt8 { RecordSlot, SuppliedSlot, SuppliedView, SuppliedRule, LiveSlot, SuppliedBuilder }
 export data LoanSlot {
     origin:LoanSource,
     ptr receiver:const ByteSpan,
@@ -186,7 +186,7 @@ func unpack_slot(graph:Functions in G, fn:Function in G, facts:const Computation
             }
             origin <- LiveSlot:LoanSource
         }
-        _ -> {
+        ref input:const CallInput in N -> {
             if (slot.writable) {
                 if (!borrowed_word(slot)) return false
                 origin <- LiveSlot:LoanSource
@@ -194,6 +194,7 @@ func unpack_slot(graph:Functions in G, fn:Function in G, facts:const Computation
             if (copied_product(slot)) return false
             val uniform <- graph.captured_edge == fn.storage_edge && fn.storage_edge != 0:ByteLength
             if (!captured_layout(supply, slot.input, uniform)) return false
+            if (input.form == (BuilderLoan:InputForm)) { origin <- SuppliedBuilder:LoanSource }
             case slot.target of {
                 ViewResult -> { origin <- SuppliedView:LoanSource }
                 HereType -> { origin <- SuppliedRule:LoanSource }
@@ -712,7 +713,8 @@ func pass_input(input:Term in G, dest:const Slot in G) -> bool ∀[const owner G
     if (!dest.parameter) return false
     if (input.operation_kind == (RelayGroup:ValueAction) || input.operation_kind == (SupplyGroup:ValueAction) ||
         input.operation_kind == (BuildSupply:ValueAction)) return dest.passing == (GroupSlot:Passing)
-    if (input.operation_kind == (PassBuilder:ValueAction)) return dest.passing == (BuilderSlot:Passing)
+    if (input.operation_kind == (PassBuilder:ValueAction) ||
+        input.operation_kind == (RelayBuilder:ValueAction)) return dest.passing == (BuilderSlot:Passing)
     if (input.operation_kind == (PassSlot:ValueAction)) return dest.passing == (WordSlot:Passing)
     if (input.operation_kind == (RelayView:ValueAction)) return dest.passing == (ViewSlot:Passing)
     if (dest.passing != (OrdinarySlot:Passing)) return false
@@ -743,7 +745,8 @@ func local_builder(facts:const Computation in N, input:const CallInput in N) -> 
     }
 }
 
-func append_target(graph:Functions in G, facts:const Computation in N, dest:const CallInput in N)
+func builder_input(graph:Functions in G, facts:const Computation in N,
+    dest:const CallInput in N, append:bool)
     -> ptr Term in G ∀[owner G, const owner N] {
     if (dest.form != (BuilderLoan:InputForm)) return null in G
     case dest.forwarded of {
@@ -752,7 +755,6 @@ func append_target(graph:Functions in G, facts:const Computation in N, dest:cons
             return operation(graph, PassBuilder:ValueAction)
         }
         ref input:const CallInput in N -> {
-            case facts.supply of { null -> {}; _ -> { return null in G } }
             if (input.form != (BuilderLoan:InputForm)) return null in G
             case input.formal of {
                 null -> { return null in G }
@@ -760,16 +762,33 @@ func append_target(graph:Functions in G, facts:const Computation in N, dest:cons
                     if (target.readonly || !target.requires_allocation) return null in G
                 }
             }
-            case formal(facts, input) of {
-                null -> { return null in G }
-                ref slot:const ValueSlot in N -> {
-                    const ref pass = operation(graph, RelayBuilder:ValueAction)
-                    pass.binder <- slot.binder.first
-                    return pass
+            # A supplied call re-lends the controller at this exact
+            # input's position. No captured append or local scratch.
+            case facts.supply of {
+                null -> {
+                    if (!append) return null in G
+                    case formal(facts, input) of {
+                        null -> { return null in G }
+                        ref slot:const ValueSlot in N -> { return relay_builder(graph, slot.binder.first) }
+                    }
+                }
+                ref supply:const CallInput in N -> {
+                    if (append) return null in G
+                    val position <- supply_position(supply, input, null in N, null in N, null in N)
+                    case supplied_slot(graph, position, SuppliedBuilder:LoanSource) of {
+                        null -> { return null in G }
+                        ref slot:const LoanSlot in G -> { return relay_builder(graph, slot.binder) }
+                    }
                 }
             }
         }
     }
+}
+
+func relay_builder(graph:Functions in G, binder:ByteOffset) -> ref Term in G ∀[owner G] {
+    const ref pass = operation(graph, RelayBuilder:ValueAction)
+    pass.binder <- binder
+    return pass
 }
 
 func operands(result:Term in G, graph:Functions in G, entry:const ReachedText in N,
@@ -807,7 +826,7 @@ func ordered_operands(result:Term in G, graph:Functions in G, entry:const Reache
             null -> { return null in G }
             ref dest:const CallInput in N -> {
                 if (captured) return null in G
-                builder = append_target(graph, facts, dest)
+                builder = builder_input(graph, facts, dest, true)
                 case builder of { null -> { return null in G }; _ -> {} }
                 cursor = dest.next
             }
@@ -4216,6 +4235,7 @@ func supplied_input(graph:Functions in G, facts:const Computation in N, arg:cons
         null -> { return null in G }
         ref slot:const ValueSlot in N -> {
             if (copied_product(slot)) return null in G
+            if (arg.form == (BuilderLoan:InputForm)) return relay_builder(graph, slot.binder.first)
             if (borrowed_word(slot)) {
                 const ref pass = operation(graph, PassSlot:ValueAction)
                 pass.binder <- slot.binder.first
@@ -4416,7 +4436,7 @@ func acquired_term(graph:Functions in G, facts:const Computation in N, arg:const
                     null -> { return null in G }
                     ref supply:const CallInput in N -> {
                         val position <- region_position(supply, opened)
-                        case supplied_slot(graph, position) of {
+                        case supplied_slot(graph, position, SuppliedSlot:LoanSource) of {
                             null -> { return null in G }
                             ref slot:const LoanSlot in G -> {
                                 if (slot.binder != opened.local.declaration.first) return null in G
@@ -4449,7 +4469,7 @@ func acquired_term(graph:Functions in G, facts:const Computation in N, arg:const
 func supplied_parameter(graph:Functions in G, supply:const CallInput in N, input:const CallInput in N)
     -> ptr Term in G ∀[owner G, const owner N] {
     val position <- supply_position(supply, input, null in N, null in N, null in N)
-    case supplied_slot(graph, position) of {
+    case supplied_slot(graph, position, SuppliedSlot:LoanSource) of {
         null -> { return null in G }
         ref slot:const LoanSlot in G -> {
             const ref read = slot_read(graph, slot.binder)
@@ -4459,7 +4479,7 @@ func supplied_parameter(graph:Functions in G, supply:const CallInput in N, input
     }
 }
 
-func supplied_slot(graph:const Functions in G, position:ComponentIndex)
+func supplied_slot(graph:const Functions in G, position:ComponentIndex, origin:LoanSource)
     -> ptr const LoanSlot in G ∀[const owner G] {
     if (position == 0:ComponentIndex) return null in G
     ptr cursor:const LoanSlot in G = null
@@ -4474,7 +4494,7 @@ func supplied_slot(graph:const Functions in G, position:ComponentIndex)
         case cursor of {
             null -> { return null in G }
             ref slot:const LoanSlot in G -> {
-                if (slot.origin == (SuppliedSlot:LoanSource) && slot.index == position - 1:ComponentIndex) {
+                if (slot.origin == origin && slot.index == position - 1:ComponentIndex) {
                     return slot
                 }
                 cursor = slot.next
@@ -4495,8 +4515,8 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
     facts:const Computation in N, arg:const CallInput in N, edge:ByteLength, captured:bool)
     -> ptr Term in G ∀[owner G, const owner N] {
     if (arg.form == (BuilderLoan:InputForm)) {
-        if (captured || !local_builder(facts, arg)) return null in G
-        return operation(graph, PassBuilder:ValueAction)
+        if (captured) return null in G
+        return builder_input(graph, facts, arg, false)
     }
     if (arg.form == (WordPlace:InputForm)) {
         if (captured) return null in G

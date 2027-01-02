@@ -78,12 +78,13 @@ func supplied_pair(out:StringBuilder in O, item:const Term in G) -> void âˆ€[own
         return
     }
     if (item.operation_kind == (RelayView:ValueAction) || item.operation_kind == (PassSlot:ValueAction) ||
-        item.operation_kind == (RelayGroup:ValueAction)) {
+        item.operation_kind == (RelayGroup:ValueAction) || item.operation_kind == (RelayBuilder:ValueAction)) {
         tag(out, "  %loan", item.id)
         out.append(" = insertvalue { ptr, i64 } zeroinitializer, ")
         case item.operation_kind of {
             PassSlot -> { numbered(out, "ptr %slot", item.binder) }
             RelayGroup -> { numbered(out, "ptr %supply", item.binder) }
+            RelayBuilder -> { numbered(out, "ptr %builder", item.binder) }
             _ -> { numbered(out, "ptr %view", item.binder) }
         }
         out.append(", 0")
@@ -1278,9 +1279,10 @@ func capture_loans(out:StringBuilder in O, first:const LoanSlot in G) -> void âˆ
                     } else { out.append("%environment") }
                 }
                 if (item.origin == (SuppliedView:LoanSource) || item.origin == (LiveSlot:LoanSource) ||
-                    item.origin == (SuppliedRule:LoanSource)) {
+                    item.origin == (SuppliedRule:LoanSource) || item.origin == (SuppliedBuilder:LoanSource)) {
                     case item.origin of {
                         LiveSlot -> { numbered(out, "\n  %slot", item.binder) }
+                        SuppliedBuilder -> { numbered(out, "\n  %builder", item.binder) }
                         SuppliedRule -> { numbered(out, "\n  %supply", item.binder) }
                         _ -> { numbered(out, "\n  %view", item.binder) }
                     }
