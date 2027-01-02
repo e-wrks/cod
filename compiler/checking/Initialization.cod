@@ -874,16 +874,29 @@ func fixed_source(env:const Environment in N, expr:const Expression in N)
     }
 }
 
+# A made product supplies the offset of the existing target.
+# Its allocation must also belong to the enclosing sum's owner.
+export func made_link(ctx:Context in N, env:Environment in N, dest:const ProductField in N,
+    owner_input:const CallInput in N, expr:const Expression in N) -> ptr CheckedValue in N ∀[owner N] {
+    case fixed_build(env) of {
+        null -> { return null in N }
+        ref build:const RecordBuild in N -> { return record_link(ctx, env, dest, owner_input, expr, build) }
+    }
+}
+
+func record_link(ctx:Context in N, env:Environment in N, dest:const ProductField in N, owner_input:const CallInput in N,
+    expr:const Expression in N, source:const RecordBuild in N) -> ptr CheckedValue in N ∀[owner N] {
+    if (!shares_owner(ctx, source.anchor, owner_input) || !links_to(dest, source.fields.product.key)) return null in N
+    return read_record(ctx, env, source, expr, dest.target)
+}
+
 # The destination may itself be a record allocated through a
 # parameter. Compare the grants here, keeping both targets distinct.
 func fixed_link(ctx:Context in N, env:Environment in N, dest:const ProductField in N, owner_input:const CallInput in N,
     expr:const Expression in N, input:const CallInput in N) -> ptr CheckedValue in N ∀[owner N] {
     case input.record of {
         null -> {}
-        ref source:const RecordBuild in N -> {
-            if (!shares_owner(ctx, source.anchor, owner_input) || !links_to(dest, source.fields.product.key)) return null in N
-            return read_record(ctx, env, source, expr, dest.target)
-        }
+        ref source:const RecordBuild in N -> { return record_link(ctx, env, dest, owner_input, expr, source) }
     }
     case input.loan of {
         null -> { return null in N }
@@ -948,6 +961,16 @@ export func assign_record(ctx:Context in N, check:Checking in N, env:Environment
                 return case dest.field.target of {
                     ProductType { const ref key = product } -> assigned_make(ctx, check, env, expr, key, grant)
                     _ -> false
+                }
+            }
+            if (expr.kind == (Call:ExpressionKind)) {
+                case dest.field.target of {
+                    ArrayType { const ref shape = shape } -> {
+                        if (dest.field.declaration.mode != (Nullable:FieldMode)) return false
+                        case dest.field.declaration.readonly of { null -> { return false }; _ -> {} }
+                        return case placed_array(ctx, check, env, grant, expr, shape) of { null -> false; _ -> true }
+                    }
+                    _ -> {}
                 }
             }
             return case product_link(ctx, check, env, dest.field, grant, expr) of {

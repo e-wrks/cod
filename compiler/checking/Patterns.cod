@@ -12,7 +12,7 @@ using "./../formation" { ArrayShape, octets, MethodType { BoolType, ArrayType, P
 using "./Calls.cod" { CallInput, Computation, ValueAction, SumBuild, FieldWrite, same_scalar, SumMatch, ArmPattern, ReceivedField, CheckedValue }
 using "./Construction.cod" { named_field, plain, marked, written, all_written }
 using "./Links.cod" placed_link
-using "./Initialization.cod" { admits_loan, placed_array, placed_sum_link }
+using "./Initialization.cod" { admits_loan, made_link, placed_array, placed_sum_link }
 using "./Entries.cod" Checking
 using "./Locals.cod" { Environment, destination_input }
 using "./Scalars.cod" { Context, checked_operand, record }
@@ -247,6 +247,7 @@ func link_input(ctx:Context in N, check:Checking in N, env:Environment in N,
         }
         _ -> { if (!payload_link(field)) return null in N }
     }
+    if (arg.value.kind == (Name:ExpressionKind)) return made_link(ctx, env, field, owner_input, arg.value)
     case placed_link(ctx, check, env, owner_input, arg.value) of {
         null -> { return null in N }
         ref placed:const CheckedValue in N -> {

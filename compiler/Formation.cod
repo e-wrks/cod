@@ -5626,8 +5626,8 @@ func copy_signature(dest:Bindings in W, original:const SymbolSignature in O)
     return contract
 }
 
-func copy_role(dest:Bindings in W, role:const OwnerRole in O) -> ref OwnerRole in W ∀[owner W, const owner O] {
-    const ref spelling = copy(dest, role.name, 0:ByteOffset, role.name.size)
+func copy_role(role:const OwnerRole in O) -> ref OwnerRole in W ∀[owner W, const owner O] {
+    const ref spelling = copy_bytes(role.name) where [W -> S]
     return make OwnerRole in W { name = spelling; readonly <- role.readonly }
 }
 
@@ -5640,23 +5640,23 @@ func copy_contract(dest:Bindings in W, source:const Contract in O)
             return make PlainValue in W { spelling = copy_bytes(name) where [W -> S] }
         };
         Borrowed { const ref target = target } -> {
-            const ref spelling = copy(dest, target.type_name, 0:ByteOffset, target.type_name.size)
+            const ref spelling = copy_bytes(target.type_name) where [W -> S]
             const ref borrow = make BorrowedTarget in W {
-                type_name = spelling; role = copy_role(dest, target.role)
+                type_name = spelling; role = copy_role(target.role) where [W -> W]
                 nullable <- target.nullable; readonly <- target.readonly
             }
             return make Borrowed in W { target = borrow }
         };
         FunctionHolder { const ref fn = value } -> {
-            const ref output = copy(dest, fn.output, 0:ByteOffset, fn.output.size)
+            const ref output = copy_bytes(fn.output) where [W -> S]
             const ref value = make FunctionValue in W { input = null; output = output; receiver = null }
             case fn.input of {
                 null -> {};
-                ref ty:const SourceBytes in O -> { value.input = copy(dest, ty, 0:ByteOffset, ty.size) }
+                ref ty:const SourceBytes in O -> { value.input = copy_bytes(ty) where [W -> S] }
             }
             case fn.receiver of {
                 null -> {};
-                ref role:const OwnerRole in O -> { value.receiver = copy_role(dest, role) }
+                ref role:const OwnerRole in O -> { value.receiver = copy_role(role) where [W -> W] }
             }
             return make FunctionHolder in W { value = value }
         };
