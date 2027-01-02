@@ -497,6 +497,43 @@ func operation(ctx:Context in N, expr:const Expression in N, op:const Operation 
     }
 }
 
+# Only a required field or an incoming loan supplies a stored
+# tag here. Immediate calls have separate payload receipts.
+func stored_sum(value:const CheckedValue in N) -> bool ∀[const owner N] {
+    case value.operation_kind of {
+        ReadField -> {
+            return case value.projection of {
+                null -> false
+                ref source:const Projection in N -> source.field.declaration.mode == (Required:FieldMode)
+            }
+        }
+        ReadSlot -> {
+            return case value.slot of {
+                null -> false
+                ref slot:const ValueSlot in N -> case slot.input of { null -> false; _ -> true }
+            }
+        }
+        _ -> { return false }
+    }
+}
+
+func pass_link(ctx:const Context in N, inputs:CallInputs in N, value:const CheckedValue in N,
+    source:const Projection in N) -> bool ∀[owner N] {
+    const ref arg = supply(inputs, value.expression, LinkInput:InputForm)
+    arg.computed = value
+    case scope(ctx) of {
+        null -> {}
+        ref env:const Environment in N -> {
+            # A formal field already supplies its owner. For a
+            # local record retain the input behind its placement
+            # without changing the base of the projection.
+            ptr owner_input:const CallInput in N = field_owner(env, source.owner_input)
+            if (owner_input is not source.owner_input) { arg.link_owner = owner_input }
+        }
+    }
+    return true
+}
+
 func relay_slot(ptr caller:const Application in N, inputs:CallInputs in N, value:const CheckedValue in N)
     -> bool ∀[owner N] {
     case value.slot of {
@@ -597,6 +634,13 @@ export func argument(ctx:Context in N, inputs:CallInputs in N, value:const Check
             }
         }
         RunePredicate -> { return relay_slot(null in N, inputs, value) }
+        SumType -> {
+            if (!stored_sum(value)) return false
+            return case value.projection of {
+                null -> relay_slot(null in N, inputs, value)
+                ref source:const Projection in N -> pass_link(ctx, inputs, value, source)
+            }
+        }
         ProductType -> {
             if (copy_source(value)) {
                 if (!word_product(ctx.entry, value.target)) return false
@@ -614,19 +658,7 @@ export func argument(ctx:Context in N, inputs:CallInputs in N, value:const Check
                         return true
                     }
                     if (source.field.declaration.mode != (Nullable:FieldMode) && source.field.declaration.mode != (Required:FieldMode)) return false
-                    const ref arg = supply(inputs, value.expression, LinkInput:InputForm)
-                    arg.computed = value
-                    case scope(ctx) of {
-                        null -> {}
-                        ref env:const Environment in N -> {
-                            # A formal field already supplies its owner. For a
-                            # local record retain the input behind its placement
-                            # without changing the base of the projection.
-                            ptr owner_input:const CallInput in N = field_owner(env, source.owner_input)
-                            if (owner_input is not source.owner_input) { arg.link_owner = owner_input }
-                        }
-                    }
-                    return true
+                    return pass_link(ctx, inputs, value, source)
                 }
             }
         }
@@ -1350,7 +1382,7 @@ func exhaustive(ptr choices:const ScalarArm in N, size:EnumSize) -> bool ∀[con
 }
 
 func direct_pattern(ctx:const Context in N, names:const EntryNames in N, subject:const CheckedValue in N,
-    site:const CaseArm in N, ptr first:const ScalarArm in N, item:ScalarArm in N) -> bool ∀[owner N] {
+    ptr domain:const SumSchema in N, site:const CaseArm in N, ptr first:const ScalarArm in N, item:ScalarArm in N) -> bool ∀[owner N] {
     if (named(ctx.source, site.head.first, site.head.past, "_")) {
         return case site.next of { null -> true; _ -> false }
     }
@@ -1358,7 +1390,7 @@ func direct_pattern(ctx:const Context in N, names:const EntryNames in N, subject
         SumType -> {
             # Without a wildcard we would need a coverage decision.
             case site.next of { null -> { return false }; _ -> {} }
-            case subject.alternatives of {
+            case domain of {
                 null -> { return false }
                 ref schema:const SumSchema in N -> {
                     case selected_case(ctx.source, names, schema, site.head) of {
@@ -1394,6 +1426,18 @@ func direct_pattern(ctx:const Context in N, names:const EntryNames in N, subject
 func direct_choice(ctx:Context in N, names:const EntryNames in N, expr:const Expression in N,
     subject:const CheckedValue in N, arm:const CaseArm in N)
     -> ptr const CheckedValue in N ∀[owner N] {
+    ptr domain:const SumSchema in N = null
+    case subject.target of {
+        SumType { const ref key = domain } -> {
+            if (!stored_sum(subject)) return null in N
+            domain = declared_sum(ctx.entry, key)
+            case domain of {
+                null -> { return null in N }
+                ref schema:const SumSchema in N -> { if (!byte_tags(schema)) return null in N }
+            }
+        }
+        _ -> {}
+    }
     # One comparison keeps evaluation of the subject in the graph.
     case arm.next of { null -> { return null in N }; _ -> {} }
     ptr cursor:const CaseArm in N = arm
@@ -1430,7 +1474,7 @@ func direct_choice(ctx:Context in N, names:const EntryNames in N, expr:const Exp
                         const ref item = make ScalarArm in N { code <- 0; answer = answer.expression; next = null }
                         case last of { null -> { first = item }; ref tail:ScalarArm in N -> { tail.next = item } }
                         last = item
-                        if (!direct_pattern(ctx, names, subject, site, first, item)) return null in N
+                        if (!direct_pattern(ctx, names, subject, domain, site, first, item)) return null in N
                     }
                 }
                 cursor = site.next
@@ -1447,14 +1491,7 @@ func select_answer(ctx:Context in N, names:const EntryNames in N, expr:const Exp
         ref arm:const CaseArm in N -> {
             case value.target of {
                 EnumType -> { return direct_choice(ctx, names, expr, value, arm) }
-                SumType -> {
-                    if (value.operation_kind != (ReadField:ValueAction)) return null in N
-                    case value.alternatives of {
-                        null -> { return null in N }
-                        ref schema:const SumSchema in N -> { if (!byte_tags(schema)) return null in N }
-                    }
-                    return direct_choice(ctx, names, expr, value, arm)
-                }
+                SumType -> { return direct_choice(ctx, names, expr, value, arm) }
                 _ -> {}
             }
             case binding_for(names.presence, arm) of {
@@ -1624,12 +1661,6 @@ func read_projection(ctx:Context in N, expr:const Expression in N, source:const 
     -> ref const CheckedValue in N ∀[owner N] {
     const ref read = record(ctx, expr, ReadField:ValueAction, source.field.target)
     read.projection = source
-    if (source.field.declaration.mode == (Required:FieldMode)) {
-        case source.field.target of {
-            SumType { const ref key = domain } -> { read.alternatives = declared_sum(ctx.entry, key) }
-            _ -> {}
-        }
-    }
     return read
 }
 

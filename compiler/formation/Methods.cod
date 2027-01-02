@@ -627,6 +627,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
                 case ty.owner_name of { null -> { return false }; _ -> {} }
                 case target of {
                     ProductType -> {}; ArrayType -> {}
+                    SumType -> { if (nullable) return false }
                     UInt64Type -> { if (nullable) return false }
                     UInt64Brand -> { if (nullable) return false }
                     EnumType -> { if (nullable) return false }
@@ -687,6 +688,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
                         # an owner witness and no disposal obligation.
                         HandleType -> { if (!handle || readonly || allocates) return false }
                         ArrayType -> {}
+                        SumType -> { if (!readonly || allocates) return false }
                         StringType -> { if (!readonly || allocates) return false }
                         CStringType -> { if (!readonly || allocates) return false }
                         _ -> { return false }

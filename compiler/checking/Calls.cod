@@ -7,7 +7,7 @@ using "bytes" { ByteOffset, ByteLength }
 using "cod/operators" (==)
 using "./../Syntax.cod" { Member, FieldMode, CaseArm, Receiver, CallbackLiteral, CallbackHead, CallbackParameter, Expression, ExpressionKind, Operation, Argument, Statement, CallClause }
 using "./../Formation.cod" { SumCase, SumSchema, EffectRead, ExitInstallation, ValueInstallation, ViewInstallation, ViewSchema, Facility, ProductSlot, ArraySlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, SuppliedGroup, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
-using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { ParameterLoan, WordReference, ViewResult, RunePredicate, RuneType, HereType, RequiredProduct, NullableProduct, HandleType, ArrayType, ArrayReference, ProductType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
+using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { ParameterLoan, WordReference, ViewResult, RunePredicate, RuneType, HereType, RequiredProduct, NullableProduct, HandleType, ArrayType, ArrayReference, ProductType, SumType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
@@ -849,11 +849,22 @@ func grants(input:const CallInput in N, slot:const FormalInput in N) -> bool ∀
 export func accepts_field(source:const Projection in N, target:const DefinitionKey in N,
     slot:const FormalInput in N, ptr owner_input:const CallInput in N) -> bool ∀[const owner N] {
     case slot.target of {
-        ProductType -> { if (source.field.declaration.mode != (Required:FieldMode)) return false }
-        _ -> { if (source.field.declaration.mode != (Nullable:FieldMode)) return false }
+        SumType -> {
+            if (!slot.readonly || slot.requires_allocation || source.field.declaration.mode != (Required:FieldMode)) return false
+            case source.field.target of {
+                SumType { const ref key = domain } -> { if (!same_key(key, target)) return false }
+                _ -> { return false }
+            }
+        }
+        ProductType -> {
+            if (source.field.declaration.mode != (Required:FieldMode) || !links_to(source.field, target)) return false
+        }
+        NullableProduct -> {
+            if (source.field.declaration.mode != (Nullable:FieldMode) || !links_to(source.field, target)) return false
+        }
+        _ -> { return false }
     }
     if (source.readonly && !slot.readonly) return false
-    if (!links_to(source.field, target)) return false
     return case owner_input of {
         null -> false
         ref origin:const CallInput in N -> grants(origin, slot)
@@ -1596,6 +1607,10 @@ func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:
             if (arg.form == (RecordLoan:InputForm) || arg.form == (RequiredLoanInput:InputForm)) {
                 if (!product_input(arg, target, slot)) return false
             } else { if (!link_input(arg, target, slot)) return false }
+            if (!loan_owner(header, inputs, slot, arg)) return false
+        }
+        SumType { const ref target = domain } -> {
+            if (!link_input(arg, target, slot)) return false
             if (!loan_owner(header, inputs, slot, arg)) return false
         }
         ProductType { const ref target = product } -> {
