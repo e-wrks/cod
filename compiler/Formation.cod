@@ -698,7 +698,7 @@ func field_type(scope:const Bindings in W, source:const SourceBytes in N, name:B
                         return make ArrayType in N { shape = copy_array(vector) where [N -> W] }
                     }
                 }
-                if (mode == (Nullable:FieldMode) && head.nominal_form == (PlainSum:NominalForm) && plain_nominal(head)) {
+                if (head.nominal_form == (PlainSum:NominalForm) && plain_nominal(head)) {
                     return make SumType in N { domain = retained_key(head) where [N -> D] }
                 }
                 if (!plain_product(head)) return null in N

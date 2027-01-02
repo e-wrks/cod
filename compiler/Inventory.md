@@ -13,6 +13,54 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Read past required sum links
+
+[ArrayShape](formation/Methods.cod#L19-L26) stores the array key
+beside separate required links to its axis and element. Both
+targets have the nominal sum type `MethodType`. A reader that
+needs only the key still needs a description of this record.
+A reader of [FormalInput.readonly](formation/Methods.cod#L65-L68)
+needs the width of the preceding link as well.
+
+At [e687da0a](https://github.com/e-wrks/cod/commit/e687da0a1454a3d5366a87dc1d4ec315257e131d)
+[field_type](Formation.cod#L693-L706) retains the selected plain
+sum's defining key for either link mode. The field declaration
+keeps its mode. Under CoD v0.14.0
+[Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#stored-fields)
+each link occupies [one edge](ProductStorage.cod#L20-L36) of the
+containing owner. Only a nullable field admits a
+[null initializer](checking/Construction.cod#L89-L92).
+[Product matching](Formation.cod#L654-L660) still requires a product.
+
+In the [shortened copy](#keep-both-declaring-names) a disposable
+arm copied `imported_shape.head` through the binding's otherwise
+empty handle key. With the declared layout, with the key moved
+after both links and with the region field branch restored,
+each variant passed 896 calls and 13,440 allocation interruptions
+at each of `-O0` and `-O2`. The copies retained package, filename
+and original spelling after donor retirement or shared owner growth.
+
+A second observation followed the first free method into its
+[header](formation/Methods.cod#L70-L81). A test assertion on
+a present departure fired 192 times in 896 calls per level.
+Testing the first formal's readonly flag fired 128 times in 896.
+The two paths passed 11,232 and 11,296 allocation interruptions
+respectively. At #1485 the method and header matches alone saved,
+but reading these later fields and copying the array key withheld
+output. The observations replace the body of `copy_methods`.
+Its final match on a nullable formal remains open, as do matching
+the array element in `octets` and copying either `MethodType`
+value in [copy_array](formation/Methods.cod#L126-L132).
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `ca3ce64f` and cod `7561dbd9` at packaged `-O2`.
+Both launch suites passed. Each read 137 sources including 24 pcl files through EOF,
+2,606,607 and 2,606,589 bytes respectively. Preparation stopped
+with status 1, empty stdout and no successor. The 44 project
+and 32 transfer reads matched #1485. Seven observed images matched
+cfe across fifteen shortened variants. Each entry passed 2,247
+diagnostic and 96 delivery checks.
+
 ### Keep both declaring names
 
 [copy_binding](Formation.cod#L1627-L1654) can receive a reduction
@@ -101,8 +149,9 @@ interruptions per level. Empty arms passed 320 and 3,040. Both the
 forwarded path and the copy arm had withheld images at #1483 on
 identical inputs. Changing the nominal array or owner, requesting
 writable access or matching a required field withheld output.
-[Rebinding both nullable pointers](Formation.cod#L1627-L1649),
-merging the view and completing publication remain open.
+At #1484 rebinding both nullable pointers was still open.
+[Both names now copy](#keep-both-declaring-names). Merging
+the view and completing publication remain open.
 
 The [verified seed](../translator/README.md#replay-symbolic-bindings)
 built cfe `1ad43633` and cod `f07f63d3` at packaged `-O2`.
