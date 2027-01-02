@@ -236,20 +236,17 @@ export data Statement {
     ptr group:const Block, ptr alternative:const Block, ptr arms:const CaseItems, ptr handlers:const HandlerList, ptr cause:const CauseClause, ptr fresh:const FreshRegion, ptr fields:const ByteSpan, ptr next:Statement,
 }
 
-# A symbol can have an owning or applied result. Keep the whole
-# written output for forwarding and the actual head for validation.
-export data FunctionOutput { ptr mode:const ByteSpan, const ref target:const TypeUse }
-
-# No input link means (). An empty site at the comma keeps the
-# missing input in (,) distinct from an empty list.
+# Function types keep the written extents for forwarding. A positional
+# parameter owns even a missing type at the comma. Only () has no input.
 export data FunctionType {
     inputs:ByteSpan, arrow:ByteSpan, output:ByteSpan,
-    ptr input:const ByteSpan, ptr result:const FunctionOutput, ptr exits:const ContractSet,
+    ptr input:const Parameter, const ref result:const ResultContract, ptr exits:const ContractSet,
 }
 export func output_head(fn:const FunctionType in N) -> val ByteSpan ∀[const owner N] {
-    case fn.result of {
-        null -> { return fn.output };
-        ref detail:const FunctionOutput in N -> { return detail.target.type_name }
+    const ref result = fn.result
+    case result.target of {
+        null -> { assert false; return fn.output }
+        ref target:const TypeUse in N -> { return target.type_name }
     }
 }
 

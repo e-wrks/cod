@@ -2,10 +2,11 @@
 default {}
 
 using "cod/operators" (==)
+using "bytes" ByteOffset
 using "pcl" { ByteSpan, SourceBytes }
 using "./../../Lexer.cod" { Lexeme, scan, spells }
 using "./../../TokenReader.cod" { new_lexeme, identifier }
-using "./../../Syntax.cod" { Expression, ExpressionKind, Argument, TypeUse, FunctionOutput, Quantity, UnitConversion, UnitStep }
+using "./../../Syntax.cod" { Expression, ExpressionKind, Argument, TypeUse, Parameter, ResultContract, Quantity, UnitConversion, UnitStep }
 using "./../../Grouping.cod" { Arguments, leaf }
 using "./../heads" { element_mode, followed_by_name }
 using "./../reader" { Reader, saved }
@@ -15,6 +16,28 @@ enum TypeSite:UInt8 {
     FormalType, PossibleContract, ViewAnnotation, ValueAnnotation, LocalAnnotation, ReferenceAnnotation, DirectResult, FieldResult, HolderAnnotation, CatchTarget, AliasTarget, PayloadType,
 }
 
+
+export func plain_type_use(site:ByteSpan) -> ref TypeUse in N ∀[owner N] {
+    return make TypeUse in N {
+        operator_name <- false; symbolic_owner <- false; type_name <- site; past <- site.past
+        brackets = null; arguments = null; readonly = null; owner_name = null; function = null; quantity = null
+    }
+}
+
+# Named types may themselves contain function types. Build the common
+# children here without calling back into the named type reader.
+export func positional_parameter(first:ByteOffset) -> ref Parameter in N ∀[owner N] {
+    return make Parameter in N {
+        place = null; raw = null; demand = null; ellipsis = null; mode = null; default_value = null
+        name <- make ByteSpan { first <- first; past <- first }
+        target = null; callback = null; contract = null; next = null
+    }
+}
+
+export func typed_result(ptr marker:const ByteSpan in N, target:const TypeUse in N)
+    -> ref const ResultContract in N ∀[owner N] {
+    return make ResultContract in N { marker = marker; target = target; invocation = null }
+}
 
 proc unit_name(view r:Reader[I,P,L]) -> val ByteSpan ∀[const owner I, owner P, const owner L] {
     if (r.at(")") || r.at("*") || r.at("<-")) return r.missing("unit name")
@@ -118,22 +141,14 @@ proc type_arguments(view r:Reader[I,P,L], site:ArgumentSite, args:Arguments in N
     }}
 }
 
-# A variable's receiver follows the result. Stop before its in O.
-export proc symbol_output(view r:Reader[I,P,L], ptr mode:const ByteSpan in N,
-    ptr qualifier:const ByteSpan in N, head:ByteSpan)
-    -> ref const FunctionOutput in N ∀[owner N, const owner I, owner P, const owner L] {
-    const ref target = make TypeUse in N {
-        operator_name <- false; symbolic_owner <- false; type_name <- head; past <- head.past
-        readonly = qualifier; brackets = null; arguments = null; owner_name = null; function = null; quantity = null
-    }
-    if (r.at("[")) {
-        const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
-        const ref extent = saved(type_arguments(r, NestedArgument:ArgumentSite, args)) where [N -> N]
-        target.brackets = extent
-        target.arguments = args.first
-        target.past <- extent.past
-    }
-    return make FunctionOutput in N { mode = mode; target = target }
+# A variable's receiver follows the applied result. Stop before its in O.
+export proc symbol_application(view r:Reader[I,P,L], target:TypeUse in N)
+    -> void ∀[owner N, const owner I, owner P, const owner L] {
+    const ref args = make Arguments in N { first = null; last = null; label = null; clause = null; trailing = null; access = null }
+    const ref extent = saved(type_arguments(r, NestedArgument:ArgumentSite, args)) where [N -> N]
+    target.brackets = extent
+    target.arguments = args.first
+    target.past <- extent.past
 }
 
 # Only a bare name and an exact ellipsis at an argument boundary

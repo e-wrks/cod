@@ -11,7 +11,7 @@ using "./../../TokenReader.cod" { new_lexeme, identifier, reject }
 using "./../../Syntax.cod" { Parameter, ArgumentDemand, InitialPlace, HereInput, HereReference, ThrowsClause, SymbolHead }
 using "./../reader" { Reader, saved }
 using "./../heads" { named_head, place_mode, parameter_mark, followed_by_name, formal_delimiter }
-using "./../types" ClauseSite
+using "./../types" { ClauseSite, positional_parameter }
 using "./../targets" plain_type_use
 using "./actions" input_tail
 
@@ -206,12 +206,8 @@ proc exit_input(view r:Reader[I,P,L], decided:bool, head:SymbolHead in N, inputs
     if (positional) {
         formal_position(r, inputs)
         val site <- r.take()
-        const ref ty = plain_type_use(site) where [N -> N]
-        const ref item = make Parameter in N {
-            place = null; raw = null; demand = null; ellipsis = null; mode = null; default_value = null
-            name <- make ByteSpan { first <- first; past <- first }
-            target = ty; callback = null; contract = null; next = null
-        }
+        const ref item = positional_parameter(first) where [N -> N]
+        item.target = plain_type_use(site) where [N -> N]
         append_parameter(inputs, item)
     } else {
         parameter(r, inputs):void

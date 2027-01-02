@@ -5,8 +5,8 @@ using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
 using "./../../Lexer.cod" { Lexeme, scan, spells }
 using "./../../TokenReader.cod" { new_lexeme, identifier }
-using "./../../Syntax.cod" { ContractSet, FunctionType, FunctionOutput, TypeUse }
-using "./Applications.cod" symbol_output
+using "./../../Syntax.cod" { ContractSet, FunctionType, Parameter }
+using "./Applications.cod" { plain_type_use, positional_parameter, typed_result, symbol_application }
 using "./../heads" { term_name, formal_delimiter, member_delimiter, owner_clause_start, quantifier, NameRun, target_follows }
 using "./../reader" { Reader, saved }
 
@@ -161,11 +161,13 @@ func exception_result(source:const SourceBytes in I, token:const Lexeme in L)
 proc function_type(view r:Reader[I,P,L], site:ClauseSite)
     -> ref const FunctionType in N ∀[owner N, const owner I, owner P, const owner L] {
     val opening <- r.expect("(")
-    ptr input:const ByteSpan in N = null
+    ptr input:const Parameter in N = null
     if (!r.at(")")) {
         val ty <- if (lone_input_gap(r.source, r.token)) { r.missing("function input type") }
             else { r.name() }
-        input = saved(ty) where [N -> N]
+        const ref item = positional_parameter(ty.first) where [N -> N]
+        item.target = plain_type_use(ty) where [N -> N]
+        input = item
         r.accept(",")
     }
     val closing <- r.expect(")")
@@ -185,13 +187,11 @@ proc function_type(view r:Reader[I,P,L], site:ClauseSite)
     val name <- if (function_result_gap(site, r.source, r.token)) {
         r.missing("function result")
     } else { r.name() }
-    val output <- make ByteSpan { first <- first; past <- name.past }
-    ptr result:const FunctionOutput in N = null
-    if (owning || (symbol && r.at("["))) {
-        const ref detail = symbol_output(r, mode, qualifier, name)
-        result = detail
-        output.past <- detail.target.past
-    }
+    const ref target = plain_type_use(name) where [N -> N]
+    target.readonly = qualifier
+    if (symbol && r.at("[")) { symbol_application(r, target) }
+    const ref result = typed_result(mode, target)
+    val output <- make ByteSpan { first <- first; past <- target.past }
     const ref fn = make FunctionType in N {
         inputs <- make ByteSpan { first <- opening.first; past <- closing.past }
         input = input; arrow <- arrow; output <- output; result = result

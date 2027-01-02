@@ -17126,11 +17126,12 @@ An absent type after either mode stays empty at a body opener or a
 procedural symbol family terminator. The mode and arrow remain available.
 A [function-valued variable](https://github.com/e-wrks/cod-lang/blob/v0.11.0/spec/Calls.md#declaring-a-symbol-by-kind-or-by-type)
 uses a different type reader. Both [free spellings](../workloads/projects/README.md#keep-the-result-on-a-function-variable)
-keep the entire written output for the contract copy. For an applied
-type or `exception :` result, `FunctionOutput` also keeps a located
-`TypeUse` and any owning mode. `output_head` gives the actual name for
-checking and for `complete_function`, including a gap before `;` or
-a functor receiver. A plain output still needs only its span.
+keep the entire written output for the contract copy. The
+[shared result](../design/Parsing.md#retain-the-functions-positional-input)
+keeps a located `TypeUse` for plain and applied results and the
+`exception :` marker when written. `output_head` gives the actual name
+for checking and for `complete_function`, including a gap before `;`
+or a functor receiver.
 This is a spelling projection. It establishes no structural equality
 of types. Function inputs still admit zero or one plain name. This
 extension does not cover function types in fields or formal parameters.
