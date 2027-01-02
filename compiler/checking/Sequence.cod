@@ -689,11 +689,10 @@ func arm_body(ctx:Context in N, check:Checking in N, env:Environment in N, names
                                     ref link:const ProductReceipt in N -> { return return_link(ctx, env, expr, link) }
                                 }
                             }
+                            if (constructs(expr)) return constructed_result(ctx, check, env, names, expr)
                             case ctx.result of {
                                 RequiredProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
                                     if (expr.kind == (Name:ExpressionKind)) return return_record(ctx, check, env, expr, key, role, readonly)
-                                    if (expr.kind == (BareMake:ExpressionKind) || expr.kind == (Construction:ExpressionKind) ||
-                                        expr.kind == (FieldWrites:ExpressionKind)) return build_result(ctx, check, env, names, expr)
                                     return forwarded_return(ctx, check, env, expr)
                                 }
                                 ProductType -> { return bits_return(ctx, check, env, expr) }
@@ -1493,10 +1492,20 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
     }
 }
 
+func constructs(expr:const Expression in N) -> bool ∀[const owner N] {
+    return expr.kind == (BareMake:ExpressionKind) || expr.kind == (Construction:ExpressionKind) ||
+        expr.kind == (FieldWrites:ExpressionKind)
+}
+
 # A direct make belongs to this return, including in a nested arm.
 # It writes in the selected owner without an intermediate binding.
-func build_result(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
+func constructed_result(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
     expr:const Expression in N) -> bool ∀[owner N] {
+    case ctx.result of {
+        ProductType -> { return bits_return(ctx, check, env, expr) }
+        SumType -> { return sum_return(ctx, check, env, expr) }
+        _ -> {}
+    }
     case direct_result(ctx, check, env, env.caller, names, expr) of {
         null -> { return false }
         ref build:const ResultBuild in N -> {
@@ -1732,20 +1741,13 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                         }
                         ref expr:const Expression in N -> {
                             if (item.kind == (Return:StatementKind) &&
-                                (expr.kind == (BareMake:ExpressionKind) || expr.kind == (Construction:ExpressionKind) || expr.kind == (FieldWrites:ExpressionKind) ||
-                                 expr.kind == (NamedReturn:ExpressionKind))) {
+                                (constructs(expr) || expr.kind == (NamedReturn:ExpressionKind))) {
                                 case item.next of { null -> {}; _ -> { return null in N } }
                                 if (expr.kind == (NamedReturn:ExpressionKind)) {
                                     components = view_return(ctx.entry, ctx.source, env, ctx.result, expr)
                                     case components of { null -> { return null in N }; _ -> {} }
                                 } else {
-                                    case ctx.result of {
-                                        ProductType -> { if (!bits_return(ctx, check, env, expr)) return null in N }
-                                        SumType -> { if (!sum_return(ctx, check, env, expr)) return null in N }
-                                        _ -> {
-                                            if (!build_result(ctx, check, env, names, expr)) return null in N
-                                        }
-                                    }
+                                    if (!constructed_result(ctx, check, env, names, expr)) return null in N
                                 }
                             } else {
                                 val group <- case expr.literal of {

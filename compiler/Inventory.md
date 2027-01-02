@@ -13,6 +13,89 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Construct the declaration note in the selected arm
+
+[The registered denial](Project.cod#L270-L293) needs two distinct
+links. The inner match supplies the provider, the outer match the
+access. A present result must construct a new note in S even though
+the same routine can return absence. See CoD v0.13.1
+[Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#owner-qualified-construction).
+
+[An arm](checking/Sequence.cod#L684-L704) and
+[the enclosing sequence](checking/Sequence.cod#L1741-L1752) now
+[check a direct construction](checking/Sequence.cod#L1495-L1531)
+with the same result operation. Bits and sums keep their own rules.
+A required or nullable loan uses the existing placement and field
+checks. The note is constructed directly in its result owner.
+A change to the target type or to placement in P withheld output.
+
+At [9b6d2197](https://github.com/e-wrks/cod/tree/9b6d219703bae3273b96d1792f2ae0f29f3a096e)
+the [provider lookup](#find-the-provider-in-the-reached-list) saved
+but returning the new note stopped preparation.
+At [632ce506](https://github.com/e-wrks/cod/tree/632ce5068821884601d2f8bcec276205fb329126)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `09820a53` and cod `4cd669a3`.
+Both read 137 sources including 24 pcl through EOF, 2,558,408
+and 2,558,390 bytes respectively. Both stopped in preparation
+with status 1, empty stdout and no successor. Eleven project cases
+agreed before and after for both commands in 44 runs. Each entry
+saved six variants of the [shortened reader](#identify-the-registered-diagnostic)
+with 32-bit owners and passed 414 runs.
+
+In the note comparison the only omission in `link_declaration`
+was [recording the conflict](Project.cod#L341-L388). At each of
+packaged `-O0` and `-O2`, 343,980 calls covered 61,740 notes,
+61,740 interrupted note reservations, 79,380 missing providers
+for a registered issue and 141,120 unregistered issues at the same
+site. Moving S on growth preserved both selected offsets.
+
+Through [keep_finding](Project.cod#L295-L310), the observer varied
+both list lengths from zero to six, all eight starting residues
+and the presence of a prior finding. After retiring the parse input
+it followed both payload lists and the note in 784 successes per
+level. Each of 11,760 interrupted calls left the previous findings
+unchanged, including 784 failures reserving the note after both
+lists. The complete conflict walk, rendering and a separate named
+local for the new note still need work.
+
+### Check the two Rune selections through preparation
+
+At [b56bfe82](https://github.com/e-wrks/cod/tree/b56bfe8215543851b23c9e5d3983009252bdfb88)
+the [shared function type](../design/CoDIR.md#follow-a-function-type-through-preparation)
+reached the [production scanner](Lexer.cod#L158-L180) in a shortened
+reader built by cfe `c1f8e094`. See CoD v0.13.1
+[Callable selection and storage](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#callable-selection-and-storage)
+and [Rune predicates and lexemes](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/Parser.md#rune-predicates-and-lexemes).
+
+[Formation](formation/Methods.cod#L485-L540) resolves the nested
+Rune and Boolean targets locally before recording a closed predicate.
+[Selection](checking/Calls.cod#L1699-L1732) retains each written use
+and method. [Invocation](checking/Scalars.cod#L877-L899) follows the
+formal slot. [Preparation](Values.cod#L396-L409) can omit that runtime
+slot because the input already supplies its selection. The two
+[uses](../bundled/pcl/RuneInput.cod#L10-L20) still need separate
+formal links even when both select `following`.
+
+Six private comparisons followed these links and the selected
+method sites, including through a forwarding routine. The instrumented
+saves matched the corresponding emission observer's binaries byte for
+byte. Each variant had 1,776 invocation bindings. The four direct
+cases each had 24 closed inputs and 24 corresponding preparation
+observations. The two relays each had 48 of each. These are visits
+during compilation.
+
+At packaged `-O0` and `-O2`, the emitted scanner and its selected
+`rune_end` bodies preserved the actual character classes. Scanning
+`a9界!` ended at 5, `@9界!` at 1 and `@a9界!` at 6. Separately,
+using the two [Spelling bodies](../workloads/predicates/Spelling.cod)
+in the symbol branch gave exclusive ends 12, 1 and 4 over
+`!界🚀🚀界` from byte 1 to 15 for written, exchanged and repeated
+initial predicates. Forwarding the written pair gave 12. The scanner
+control used `@` at byte zero to enter that branch. This covers the
+bounded lexer path. The original Spelling driver and the separate
+predicate overload of [token](../bundled/pcl/Parsing.cod#L224-L245)
+remain outside this execution comparison.
+
 ### Find the provider in the reached list
 
 [The denial](Project.cod#L270-L293) identifies a file by package
