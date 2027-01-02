@@ -609,7 +609,7 @@ func receive_fields(ctx:Context in N, pattern:const ArmPattern in N, subject:con
         case cursor of {
             null -> { return true }
             ref received:const ReceivedField in N -> {
-                if (subject.operation_kind == (ReadSlot:ValueAction)) {
+                if (subject.operation_kind == (ReadSlot:ValueAction) && received.field.declaration.mode == (Required:FieldMode)) {
                     case subject.slot of {
                         null -> { return false }
                         ref base:const ValueSlot in N -> {

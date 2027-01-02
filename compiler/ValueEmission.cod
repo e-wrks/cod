@@ -1127,7 +1127,8 @@ func receive(out:StringBuilder in O, answer:const Term in G, ptr cursor:const Re
                             null -> { assert false }
                             ref subject:const Term in G -> {
                                 field_read(out, slot.id, subject.binder, false, subject.id, cell)
-                                bind_target(out, slot.binder, subject.binder, slot.id)
+                                if (slot.link) { bind_target(out, slot.binder, subject.binder, slot.id) }
+                                else { store(out, slot.id, slot.binder) }
                             }
                         }
                     }
