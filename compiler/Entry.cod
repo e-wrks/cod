@@ -11,6 +11,16 @@ using "./Syntax.cod" { Unit, InstallationSite, InstallationInputs, RegionOptions
 using "./ByteCopy.cod" resolve_copy
 export EntryNames
 
+# The grouped span includes both words. In “is not” the negation
+# ends the span. In “not in” it starts the span.
+export func identity_operator(source:const SourceBytes in N, op:const Operation in N)
+    -> bool ∀[const owner N] {
+    return case op.negation of {
+        null -> named(source, op.first, op.past, "is")
+        ref word:const ByteSpan in N -> word.past == op.past
+    }
+}
+
 # Keep sites in source order. Evaluation order belongs to preparation.
 # The first gap stops resolution before any unhandled binder can shadow
 # a free name. Only a complete result can supply the next operation.
@@ -175,7 +185,7 @@ func operand(names:EntryNames in N, scope:const Bindings in W, source:const Sour
                     return operand(names, scope, source, locals, op.left) &&
                         (named(source, op.first, op.past, "||") || named(source, op.first, op.past, "or") ||
                             named(source, op.first, op.past, "&&") || named(source, op.first, op.past, "and") ||
-                            named(source, op.first, op.past, "..") ||
+                            named(source, op.first, op.past, "..") || identity_operator(source, op) ||
                             bind(names, scope, source, value.kind, op.first, op.past)) &&
                         operand(names, scope, source, locals, op.right)
                 }
