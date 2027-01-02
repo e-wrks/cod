@@ -13,6 +13,56 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Place a diagnostic returned by a method
+
+[The project visitor](Project.cod#L99-L111) receives a diagnostic in
+the parse run. [The finding](Project.cod#L295-L309) must keep its own
+copy after that run retires. The receiver identifies what to read.
+The clause `where [S -> N]` supplies the document owner S for the
+[method’s result](../bundled/pcl/DiagnosticStorage.cod#L97-L110).
+Using the receiver as the destination would leave a dangling link.
+See CoD v0.13.1 § [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#declaration-and-call-clauses)
+and [Member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#member-selection-and-receiver-access).
+
+For a [named loan](checking/Sequence.cod#L466-L481), the checker now
+[admits the clause](checking/Entries.cod#L519-L549) on a member binding
+without a callback literal. It checks the [selected application](checking/Entries.cod#L553-L595)
+before recording the member. Only a [required product](checking/Calls.cod#L1782-L1786)
+takes this route. The [existing placement check](checking/Entries.cod#L639-L683)
+matches the result binder and checks the actual allocator. A lexical
+`here` placement cannot supply the document grant.
+
+At [9415518e](https://github.com/e-wrks/cod/tree/9415518e407db0428c2d5f77038ba191e5f8f422),
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `45d79b0f` and cod `65dab9c7`.
+Both read 137 sources including 24 pcl through EOF at 2,540,596
+and 2,540,578 bytes respectively. Both stopped in preparation
+with status 1, empty stdout and no successor. The protected saves
+passed. The two commands before and after agreed with the expected
+results in 44 runs across eleven project cases.
+
+In the [shortened reader](#keep-the-reached-path-before-publishing-its-text)
+the visitor bound the copy before constructing the finding. The
+two detail lists and the declaration note were null. Earlier cfe
+`525a2258` withheld both named variants, returning the copy directly
+or linking it into a finding. It saved the explicit construction
+control unchanged. The new commands each saved seven programs that
+passed 483 runs per command and 504 additional file checks across
+both. All 33,356 generated calls matched their signatures. Changing
+the result label or using the parse run, a lexical destination or
+no clause withheld the finding. The inline initializer, nested calls
+returning null lists and complete list copies remain separate stops.
+
+Six variants at packaged `-O0` and `-O2` passed 6,936 observations
+including 5,820 allocation refusals. They changed formal order,
+renamed both owner roles and made a second copy before or after
+the chosen one. Each call received the current report’s diagnostic.
+Of 2,772 calls, 2,676 delivered copies with the same offset, unexpected
+kind and past position. All 1,606 linked findings kept the selected
+copy and client after movement. The 96 failed copies and 60 failed
+finding reservations left the list unchanged, 72 times with a prior
+finding. This comparison ends before rendering.
+
 ### Keep the reached path before publishing its text
 
 Before [visiting reports](Project.cod#L89-L110), [keep_text](Project.cod#L164-L173)
@@ -166,7 +216,7 @@ and released acquired storage.
 
 [Load](Project.cod#L118-L130) notifies discovery before passing the
 bytes to analysis. Reading a cached address after that notification
-could use retired storage. The [selected call](checking/Entries.cod#L708-L746)
+could use retired storage. The [selected call](https://github.com/e-wrks/cod/blob/b85b9d8e6c8c5d7cbbe8d477b9be946d5a01e247/compiler/checking/Entries.cod#L708-L746)
 already has a body demand. For a procedure returning a Boolean in
 the present arm, [checking](checking/Scalars.cod#L2323-L2358)
 keeps that application for ordinary preparation. This preserves its
