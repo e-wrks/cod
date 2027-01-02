@@ -22,7 +22,7 @@ using "./checking/Definitions.cod" { selected_file, declared_product, definition
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
 using "./checking/Locals.cod" { loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_slot, borrowed_word, reference_origin }
-using "./checking/Calls.cod" { local_record, InstalledValue, Acquisition, result_source, Substitution, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, ArrayMatch, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { local_record, InstalledValue, Acquisition, result_source, Substitution, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, ArrayMatch, departure, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -1862,6 +1862,19 @@ func answer_binding(result:Term in G, facts:const Computation in N,
 func ancestor_target(graph:const Functions in G, call:const Application in N,
     target:const Actions in N, edge:ByteLength, result:ResultForm)
     -> ptr const Function in G ∀[const owner G, const owner N] {
+    # The incoming demands are final only after checking all groups.
+    # A new analysis has its own installations and no outside provider.
+    case departure(call) of {
+        null -> {}
+        _ -> {
+            if (!graph.protected_input || result != (ScalarResult:ResultForm)) return null in G
+            case target.facts.installation of { null -> {}; _ -> { return null in G } }
+            case target.facts.value_provider of { null -> {}; _ -> { return null in G } }
+            case target.facts.supply of { null -> {}; _ -> { return null in G } }
+            case target.handler of { null -> {}; _ -> { return null in G } }
+            case target.outward of { null -> {}; _ -> { return null in G } }
+        }
+    }
     case call.method of {
         null -> { return null in G }
         ref method:const FreeMethod in N -> {
