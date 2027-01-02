@@ -13,6 +13,71 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Copy the selected domain
+
+In [copy_type](formation/Methods.cod#L174-L258), the arm
+`SumType { const ref key = domain }` reads the domain of the
+selected type. The copy in W needs a new key with the same package,
+filename and original spelling. Under CoD v0.14.0
+[Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Source.md#matching-and-control)
+only the taken arm receives the field. The [stored link](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#stored-fields)
+belongs to the owner of that sum. A fixed binding and readonly
+access to its target are separate facts.
+
+At [6d7e17f1](https://github.com/e-wrks/cod/commit/6d7e17f17e8c2b44fa8da07aca682772f890523e)
+[reception](checking/Patterns.cod#L22-L78) selects a required
+readonly product field. Its [slot](checking/Scalars.cod#L36-L39)
+keeps the incoming owner. The [direct argument](checking/Calls.cod#L877-L914)
+must supply the declared product key with readonly access and
+no allocation grant. Forwarding this receipt through another
+formal remains untested. Immediate pairs still receive words.
+
+The [arm](ValueEmission.cod#L1110-L1140) uses the subject offset
+already evaluated for the tag. It binds the loaded field offset
+under that same controller. The [initializer](checking/Patterns.cod#L166-L191)
+checks the result key and placement of the copy. One
+[layout walk](ProductStorage.cod#L205-L249) supplies field positions
+and the full extent. [Stores](Values.cod#L3836-L3899) follow written
+order and use the current backing after each nested call.
+
+The [shortened match](#return-from-a-stored-sum-match) kept the
+twelve empty cases and all seven single-key arms. At each of
+`-O0` and `-O2`, each row below passed 2,888 copies per variant.
+Axis and element used distinct keys, including an empty name,
+an interior zero and multibyte text. A second copy followed
+donor retirement or further movement in the same owner.
+
+| Change to the shortened caller | Interrupted allocations per variant |
+| --- | ---: |
+| Original, renamed receipts, reversed arms, exchanged returned tags or a fresh result case with its own product key | 28,044 |
+| Keep only SumType among the seven | 22,572 |
+| Declare domain second and copy it first, before a different key | 28,956 |
+
+The last comparison reread the first completed key on later failure.
+A different product with identical layout could supply its own new
+case. Returning it to the original field withheld output, as did
+a missing label or placing the key in the input owner. All seven
+successful variants withheld output at #1491.
+
+Adding just the original `ArrayType` arm or just `RegionType`
+also saved. Each passed 192 copies per level at depths one through
+six. The nested arrays passed 8,064 interruptions and the linked
+region fields 6,816. These used the observed reader separately.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `6255c2ea` and cod `4759e589` at packaged `-O2`.
+Each read 137 sources including 24 pcl files through EOF,
+2,636,562 and 2,636,544 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor.
+Both launch suites passed. The 44 project and 32 transfer
+comparisons agreed with #1491.
+Fourteen observed images matched cfe across nineteen shortened inputs.
+Each shortened command passed 4,494 diagnostic and 96 delivery
+checks. Cycle and failed-child comparisons passed 201 and 410
+interruptions per level. Adding `WordReference`, `NamedResult`
+or `ViewResult` individually still withheld output. The complete
+match, full publication and wider continuation remain open.
+
 ### Return from a stored sum match
 
 [copy_type](formation/Methods.cod#L174-L258) selects a constructor
@@ -67,8 +132,8 @@ comparisons agreed with #1490.
 Eleven observed images matched cfe across nineteen shortened inputs.
 Each shortened command passed 3,531 diagnostic and 96 delivery
 checks. Cycle and failed-child comparisons passed 201 and 410
-interruptions per level. The complete match with received fields,
-full publication and wider continuation remain open.
+interruptions per level. At #1491 stored receipts remained open.
+[Product links](#copy-the-selected-domain) followed separately.
 
 ### Place an empty alternative in the receiving owner
 

@@ -204,17 +204,21 @@ func layout(product:const RootProduct in N, selected:const ProductField in N, ed
 
 # Every variant starts after the tag. Even an empty case reserves
 # the largest extent with the strongest alignment in the declaration.
-export func tag_location(schema:const SumSchema in N, edge:ByteLength)
+# A null selection requests the tag itself.
+export func sum_location(schema:const SumSchema in N, ptr selected:const ProductField in N, edge:ByteLength)
     -> ptr const FieldLocation in G ∀[const owner N, owner G] {
     if (edge != 4:ByteLength && edge != 8:ByteLength) return null in G
+    val offset <- 0:ByteOffset
+    val size <- case selected of { null -> 1:ByteLength; _ -> 0:ByteLength }
     val alignment <- 1:ByteLength
     val past <- 1:ByteOffset
     ptr cursor:const SumCase in N = schema.first
     while (true) {
         case cursor of {
             null -> {
+                if (size == 0:ByteLength) return null in G
                 return make FieldLocation in G {
-                    at <- 0:ByteOffset; width <- 1:ByteLength; alignment <- alignment
+                    at <- offset; width <- size; alignment <- alignment
                     extent <- byte_distance(0:ByteOffset, aligned(past, alignment))
                 }
             }
@@ -229,7 +233,9 @@ export func tag_location(schema:const SumSchema in N, edge:ByteLength)
                             val count <- width(field, edge)
                             if (count == 0:ByteLength) return null in G
                             if (count > alignment) { alignment <- count }
-                            at <- aligned(at, count) + count
+                            at <- aligned(at, count)
+                            if (field is selected) { offset <- at; size <- count }
+                            at <- at + count
                             fields = field.next
                         }
                     }

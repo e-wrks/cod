@@ -16,7 +16,7 @@ using "./Formation.cod" { ValueInstallation, RegionLocal, LocalUse, BuilderLocal
 using "./formation" { RegionField, DefinitionKey, ArrayShape, octets, BodyOrdinal, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { RuneType, HereType, EnumType, BoolType, RequiredProduct, ViewResult, NamedResult, SumType, RunePredicate, UInt8Type, UInt64Brand, UInt64Type, ProductType, NullableProduct, SumReference, ArrayReference, VoidType, BottomType, StringType, ArrayType } }
 using "./RegionStorage.cod" { region_storage, root_position }
 using "./Tree.cod" TreeLayout
-using "./ProductStorage.cod" { FieldLocation, tag_location, locate, stored_field, projected_position, scalar_fields }
+using "./ProductStorage.cod" { FieldLocation, sum_location, locate, stored_field, projected_position, scalar_fields }
 using "./Project.cod" reached_file
 using "./checking/Definitions.cod" { selected_file, declared_product, definition_body }
 using "./Entry.cod" { first_arm, grouped_write }
@@ -62,7 +62,9 @@ export data Function {
 # declaration position separately for the return.
 export data Component { second:bool, const ref value:const Term, ptr next:Component }
 export data PlainResult { ptr saved:const Term, variant:AlternativeIndex, ptr first:Component }
-export data ReceiptSlot { id:ValueId, second:bool, binder:ByteOffset, ptr next:ReceiptSlot }
+# A stored receipt reads its selected field from the saved subject.
+# An immediate receipt selects a word from the delivered pair.
+export data ReceiptSlot { ptr payload:const FieldLocation, id:ValueId, second:bool, binder:ByteOffset, ptr next:ReceiptSlot }
 export data ChoiceArm {
     id:ValueId, fallback:bool, variant:AlternativeIndex, ptr first:ReceiptSlot, ptr body:Step, ptr next:ChoiceArm,
 }
@@ -1218,6 +1220,7 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
                         return result
                     }
                     case slot.matched_field of { null -> {}; _ -> { result.managed <- true } }
+                    case slot.payload_owner of { null -> {}; _ -> { result.managed <- true } }
                     case slot.input of { null -> {}; _ -> { result.managed <- managed(slot.target, edge) } }
                     # Binding a component already selected its slot. The
                     # record name under the field has no separate value.
@@ -1486,17 +1489,24 @@ func answer(graph:Functions in G, entry:const ReachedText in N, source:const Sou
     }
 }
 
-func receive_fields(arm:ChoiceArm in G, graph:Functions in G, selected:const SumCase in N,
+func receive_fields(arm:ChoiceArm in G, graph:Functions in G, subject:const Term in G,
+    schema:const SumSchema in N, edge:ByteLength, selected:const SumCase in N,
     ptr cursor:const ReceivedField in N) -> bool ∀[owner G, const owner N] {
     ptr last:ReceiptSlot in G = null
     while (true) {
         case cursor of {
             null -> { return true }
             ref field:const ReceivedField in N -> {
-                val part <- position(selected.first, field.field)
-                if (part == (OutsidePair:Part)) return false
                 const ref slot = make ReceiptSlot in G {
-                    id <- fresh(graph); second <- part == (SecondWord:Part); binder <- field.site.name.first; next = null
+                    id <- fresh(graph); second <- false; payload = null; binder <- field.site.name.first; next = null
+                }
+                if (subject.operation_kind == (ReadField:ValueAction)) {
+                    slot.payload = sum_location(schema, field.field, edge) where [G -> G]
+                    case slot.payload of { null -> { return false }; _ -> {} }
+                } else {
+                    val part <- position(selected.first, field.field)
+                    if (part == (OutsidePair:Part)) return false
+                    slot.second <- part == (SecondWord:Part)
                 }
                 case last of {
                     null -> { arm.first = slot }
@@ -1529,7 +1539,12 @@ func alternatives(step:Step in G, graph:Functions in G, entry:const ReachedText 
                     }
                     ref selected:const SumCase in N -> {
                         arm.variant <- variant_index(schema, selected)
-                        if (!receive_fields(arm, graph, selected, pattern.first)) return false
+                        case step.value of {
+                            null -> { return false }
+                            ref subject:const Term in G -> {
+                                if (!receive_fields(arm, graph, subject, schema, edge, selected, pattern.first)) return false
+                            }
+                        }
                     }
                 }
                 case pattern.arm.body of {
@@ -1582,7 +1597,7 @@ func receive_words(step:Step in G, graph:Functions in G, entry:const ReachedText
                             null -> { more <- false }
                             ref field:const Destination in N -> {
                                 step.received = make ReceiptSlot in G {
-                                    id <- fresh(graph); second <- field.second; binder <- field.binder.first; next = step.received
+                                    id <- fresh(graph); payload = null; second <- field.second; binder <- field.binder.first; next = step.received
                                 }
                                 fields = field.next
                             }
@@ -2390,7 +2405,7 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
                         case value.target of {
                             SumReference -> {
                                 if (result != (PlacedResult:ResultForm)) return false
-                                step.value = placed_sum(graph, value, fn.site.first, fn.storage_edge)
+                                step.value = placed_sum(graph, entry, source, facts, edge, value, fn.site.first, fn.storage_edge)
                                 return case step.value of { null -> false; _ -> true }
                             }
                             _ -> {}
@@ -3818,9 +3833,45 @@ func field_value(graph:Functions in G, entry:const ReachedText in N, source:cons
     }
 }
 
+func field_store(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
+    facts:const Computation in N, edge:ByteLength, result:const Term in G, write:const FieldWrite in N,
+    cell:const FieldLocation in G) -> ptr Store in G ∀[owner G, const owner N] {
+    case field_value(graph, entry, source, facts, edge, result.edge, result.binder, write) of {
+        null -> { return null in G }
+        ref value:const Term in G -> { return make Store in G { cell = cell; value = value; next = null } }
+    }
+}
+
+# Each initializer runs in written order. Its field position comes
+# from the declaration, even when the writes are reversed.
+func store_payload(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
+    facts:const Computation in N, edge:ByteLength, result:const Term in G, schema:const SumSchema in N,
+    ptr cursor:const FieldWrite in N, tag:Store in G) -> bool ∀[owner G, const owner N] {
+    ref last = tag
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref write:const FieldWrite in N -> {
+                case sum_location(schema, write.field, result.edge) where [G -> G] of {
+                    null -> { return false }
+                    ref cell:const FieldLocation in G -> {
+                        case field_store(graph, entry, source, facts, edge, result, write, cell) of {
+                            null -> { return false }
+                            ref next:Store in G -> { last.next = next; last = next }
+                        }
+                    }
+                }
+                cursor = write.next
+            }
+        }
+    }
+    return false
+}
+
 # Reuse the record reservation and its ordered stores. For an
 # empty alternative the tag is the only initialized cell.
-func placed_sum(graph:Functions in G, value:const CheckedValue in N, binder:ByteOffset, edge:ByteLength)
+func placed_sum(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
+    facts:const Computation in N, edge:ByteLength, value:const CheckedValue in N, binder:ByteOffset, storage_edge:ByteLength)
     -> ptr Term in G ∀[owner G, const owner N] {
     case value.alternatives of {
         null -> { return null in G }
@@ -3828,15 +3879,17 @@ func placed_sum(graph:Functions in G, value:const CheckedValue in N, binder:Byte
             case value.variant of {
                 null -> { return null in G }
                 ref build:const SumBuild in N -> {
-                    case tag_location(schema, edge) where [G -> G] of {
+                    case sum_location(schema, null in N, storage_edge) where [G -> G] of {
                         null -> { return null in G }
                         ref cell:const FieldLocation in G -> {
                             const ref tag = operation(graph, Number:ValueAction)
                             tag.magnitude <- variant_index(schema, build.selected):UInt64
                             const ref result = operation(graph, NewRecord:ValueAction)
                             result.binder <- binder
-                            result.edge <- edge
-                            result.writes = make Store in G { cell = cell; value = tag; next = null }
+                            result.edge <- storage_edge
+                            const ref first = make Store in G { cell = cell; value = tag; next = null }
+                            result.writes = first
+                            if (!store_payload(graph, entry, source, facts, edge, result, schema, build.first, first)) return null in G
                             return result
                         }
                     }
@@ -3877,10 +3930,9 @@ func store_fields(graph:Functions in G, entry:const ReachedText in N, source:con
                         if (write.field.declaration.mode == (Plain:FieldMode)) { inline_fields = write.nested }
                         case inline_fields of {
                             null -> {
-                                case field_value(graph, entry, source, facts, edge, result.edge, result.binder, write) of {
+                                case field_store(graph, entry, source, facts, edge, result, write, cell) of {
                                     null -> { return null in G }
-                                    ref value:const Term in G -> {
-                                        const ref step = make Store in G { cell = cell; value = value; next = null }
+                                    ref step:Store in G -> {
                                         case last of {
                                             null -> { result.writes = step }
                                             ref prior:Store in G -> { prior.next = step }

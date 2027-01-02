@@ -67,6 +67,8 @@ export data FieldMatch {
     const ref owner_input:const CallInput,
 }
 export data ValueSlot {
+    # A required readonly product received from a stored sum.
+    ptr payload_owner:const CallInput,
     ptr matched_field:const FieldMatch,
     ptr component:const ViewLoan,
     ptr initializer:const CheckedValue,
@@ -883,9 +885,20 @@ func link_input(arg:const CallInput in N, target:const DefinitionKey in N, slot:
         ref value:const CheckedValue in N -> {
             case value.projection of {
                 null -> {
-                    case slot.target of { NullableProduct -> {}; _ -> { return false } }
                     case value.target of {
+                        ProductType { const ref key = product } -> {
+                            case slot.target of { ProductType -> {}; _ -> { return false } }
+                            if (!slot.readonly || slot.requires_allocation || !same_key(key, target)) return false
+                            return case value.slot of {
+                                null -> false
+                                ref local:const ValueSlot in N -> case local.payload_owner of {
+                                    null -> false
+                                    ref origin:const CallInput in N -> origin is arg.link_owner && grants(origin, slot)
+                                }
+                            }
+                        }
                         NullableProduct { const ref key = product, val readonly <-, } -> {
+                            case slot.target of { NullableProduct -> {}; _ -> { return false } }
                             if (!same_key(key, target) || (readonly && !slot.readonly)) return false
                         }
                         _ -> { return false }
