@@ -513,17 +513,20 @@ func fixed(ctx:Context in N, check:Checking in N, env:Environment in N, names:co
             case selected_result(call) of {
                 null -> { return false }
                 ref result:const MethodType in N -> {
+                    ptr input:const CallInput in N = null
                     case result of {
                         RequiredProduct { const ref name = role } -> {
-                            ptr input:const CallInput in N = product_owner(call, name)
+                            input = product_owner(call, name)
                             case input of {
                                 null -> { case call.placement of { null -> { return false }; _ -> {} } }
                                 _ -> {}
                             }
-                            env.loan = make RequiredLoan in N {
-                                lexical = ctx.facts; declaration = item; source = call; owner_input = input; prior = env.loan
+                        }
+                        SumReference -> {
+                            case call.destination of {
+                                null -> { return false }
+                                ref grant:const ResultOwner in N -> { input = grant.allocator }
                             }
-                            return true
                         }
                         ArrayReference -> {
                             env.bytes = array_receipt(item, call, env.bytes)
@@ -531,6 +534,10 @@ func fixed(ctx:Context in N, check:Checking in N, env:Environment in N, names:co
                         }
                         _ -> { return false }
                     }
+                    env.loan = make RequiredLoan in N {
+                        lexical = ctx.facts; declaration = item; source = call; owner_input = input; prior = env.loan
+                    }
+                    return true
                 }
             }
         }

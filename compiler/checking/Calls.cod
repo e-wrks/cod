@@ -7,7 +7,7 @@ using "bytes" { ByteOffset, ByteLength }
 using "cod/operators" (==)
 using "./../Syntax.cod" { Member, FieldMode, CaseArm, Receiver, CallbackLiteral, CallbackHead, CallbackParameter, Expression, ExpressionKind, Operation, Argument, Statement, CallClause }
 using "./../Formation.cod" { SumCase, SumSchema, EffectRead, ExitInstallation, ValueInstallation, ViewInstallation, ViewSchema, Facility, ProductSlot, ArraySlot, ByteCopy, ScalarAnnotation, FreeRole, FreeUse, SuppliedGroup, LocalUse, MethodBody, RegionLocal, BuilderLocal, CatchBinding, PresenceBinding, RootProduct, ProductField, links_to, same_key }
-using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { ParameterLoan, WordReference, ViewResult, RunePredicate, RuneType, HereType, RequiredProduct, NullableProduct, HandleType, ArrayType, ArrayReference, ProductType, SumType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
+using "./../formation" { ViewRole, ArrayShape, octets, FreeMethods, FreeMethod, MemberMethod, ReceiverMethods, BodySignature, MethodHeader, FormalInput, DefinitionKey, RegionField, MethodType { SumReference, ParameterLoan, WordReference, ViewResult, RunePredicate, RuneType, HereType, RequiredProduct, NullableProduct, HandleType, ArrayType, ArrayReference, ProductType, SumType, UInt8Type, UInt64Brand, EnumType, UInt64Type, Int32Type, BoolType, VoidType, StringType, CStringType } }
 using "./Launch.cod" LaunchRead
 
 # Both text sources supply readonly loans. A widened CString still
@@ -231,7 +231,7 @@ export data OwnerArgument {
 # A selected Boolean call can forward a locally placed array to a
 # returned application. Its callee still has a separate body demand.
 export data PredicateBody { const ref bytes:const ArrayLoan, const ref result:const Application }
-# A required product returned under an input role can be lent without a new placement.
+# A required result keeps its selected call and owner next to the binding.
 export data RequiredLoan {
     const ref lexical:const Computation,
     ptr prior:const RequiredLoan,
@@ -938,6 +938,36 @@ func link_input(arg:const CallInput in N, target:const DefinitionKey in N, slot:
             return case origin.formal of {
                 null -> false
                 ref role:const FormalInput in N -> !slot.requires_allocation || role.requires_allocation
+            }
+        }
+    }
+}
+
+# A fixed sum can pass on its placement grant. The target stays
+# readonly, including when the new formal can allocate beside it.
+func sum_input(arg:const CallInput in N, target:const DefinitionKey in N, slot:const FormalInput in N)
+    -> bool ∀[const owner N] {
+    if (arg.form != (RequiredLoanInput:InputForm)) return link_input(arg, target, slot)
+    if (!slot.readonly) return false
+    case arg.forwarded of {
+        null -> {}
+        ref prior:const CallInput in N -> { if (!grants(prior, slot)) return false }
+    }
+    case arg.loan of {
+        null -> { return false }
+        ref loan:const RequiredLoan in N -> {
+            case loan.source.destination of {
+                null -> { return false }
+                ref grant:const ResultOwner in N -> { if (grant.allocator is not loan.owner_input) return false }
+            }
+            case selected_result(loan.source) of {
+                null -> { return false }
+                ref result:const MethodType in N -> {
+                    return case result of {
+                        SumReference { const ref key = domain } -> same_key(target, key)
+                        _ -> false
+                    }
+                }
             }
         }
     }
@@ -1655,7 +1685,7 @@ func accepts(header:const MethodHeader in N, inputs:const CallInputs in N, slot:
             if (!loan_owner(header, inputs, slot, arg)) return false
         }
         SumType { const ref target = domain } -> {
-            if (!link_input(arg, target, slot)) return false
+            if (!sum_input(arg, target, slot)) return false
             if (!loan_owner(header, inputs, slot, arg)) return false
         }
         ProductType { const ref target = product } -> {
