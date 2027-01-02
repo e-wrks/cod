@@ -547,6 +547,11 @@ export func assign_local(ctx:Context in N, check:Checking in N, env:Environment 
     dest:const ProductReceipt in N, left:const Expression in N, expr:const Expression in N)
     -> bool ∀[owner N] {
     if (left.kind != (Name:ExpressionKind)) return false
+    # The first use of a captured pointer may replace it. Its initializer
+    # can still read the previous target through the same slot.
+    if (dest.lexical is not ctx.facts && explicit_make(expr)) {
+        case expose_link(ctx, dest) of { null -> { return false }; _ -> {} }
+    }
     case checked_operand(ctx, check, env, left) of {
         null -> { return false }
         ref place:const CheckedValue in N -> {
