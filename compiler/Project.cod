@@ -163,8 +163,9 @@ data Reached {
 # reaches the same revision through the stored route.
 func keep_text(reached:Reached in N, path:const String in T, role:SourceRole, revision:const Revision in N)
     -> ref const ReachedText in N ∀[owner N, const owner T] {
+    const ref spelling = text_bytes(path) where [N -> W]
     const ref client = make ReachedText in N {
-        role <- role; path = text_bytes(path) where [N -> W]
+        role <- role; path = spelling
         revision = revision; requests = null; next = reached.first
     }
     reached.first = client
