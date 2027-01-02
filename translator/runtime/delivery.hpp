@@ -5,6 +5,8 @@
 #include <list>
 #include <functional>
 #include <variant>
+#include <type_traits>
+#include <initializer_list>
 #include <vector>
 
 inline NativeInput borrow(RegionalBytes bytes) {
@@ -43,30 +45,99 @@ inline Resource acquire(NativeStatus (*open)(void **), void (*dispose)(void *), 
     return Resource(payload, dispose);
 }
 
-// The active slot belongs to this program. Nested installations restore
-// their predecessor before the resource member releases the borrow.
-class Installation {
-    Resource resource;
-    void *&slot;
-    void *previous;
-public:
-    Installation(void *&target, Resource acquired)
-        : resource(std::move(acquired)), slot(target), previous(target) {
-        slot = resource.get();
+// One standard-layout object per defining symbol. The target ABI sets
+// its alignment, tail padding and stride. Only this complete object
+// (including presence) can be named as a copy range.
+template<class T> struct Slot {
+    T payload{};
+    bool present{};
+    T& read() {
+        if (!present) throw BoundaryFailure{};
+        return payload;
     }
-    ~Installation() { slot = previous; }
 };
 
-// Each list node keeps a stable descriptor. Its payload can move.
-class BitsInstallation {
-    Location value;
-    Location *&slot;
-    Location *previous;
+// A transient projection into fixed storage. Only the inline bytes
+// belong to TLS. The layout check excludes width-dependent offsets.
+struct FieldsAt {
+    std::byte *bytes;
+    FieldsAt part(Measure at) const { return {bytes + at.narrow}; }
+    template<class T> T get(Measure at) const {
+        T value;
+        std::memcpy(&value, bytes + at.narrow, sizeof value);
+        return value;
+    }
+    template<class T> void put(Measure at, T value) const {
+        std::memcpy(bytes + at.narrow, &value, sizeof value);
+    }
+};
+
+template<std::size_t Size, std::size_t Alignment> struct alignas(Alignment) Bits {
+    static_assert(Size % Alignment == 0);
+    std::byte bytes[Size]{};
+    FieldsAt fields() { return {bytes}; }
+};
+
+// Each range addresses fixed TLS in this thread. Pointers *in* a slot
+// designate stable descriptors owned outside the saved bytes.
+class Range {
+    void *base;
+    std::size_t size;
 public:
-    BitsInstallation(Location *&target, Location ready)
-        : value(ready), slot(target), previous(target) { slot = &value; }
-    BitsInstallation(const BitsInstallation&) = delete;
-    ~BitsInstallation() { slot = previous; }
+    template<class T> Range(Slot<T>& slot) : base(&slot), size(sizeof slot) {
+        static_assert(std::is_standard_layout_v<Slot<T>>);
+        static_assert(std::is_trivially_copyable_v<Slot<T>>);
+    }
+    struct Saved {
+        void *target;
+        std::vector<std::byte> image;
+        void restore() const noexcept { std::memcpy(target, image.data(), image.size()); }
+    };
+    Saved save() const {
+        Saved result{base, std::vector<std::byte>(size)};
+        std::memcpy(result.image.data(), base, size);
+        return result;
+    }
+};
+
+class Installation {
+    Range::Saved previous;
+public:
+    template<class T> Installation(Slot<T>& slot, T value) : previous(Range(slot).save()) {
+        slot = {value, true};
+    }
+    Installation(const Installation&) = delete;
+    ~Installation() { previous.restore(); }
+};
+
+class Snapshot {
+    std::vector<Range::Saved> saved;
+public:
+    explicit Snapshot(const std::vector<Range>& ranges) {
+        for (const auto& range : ranges) saved.push_back(range.save());
+    }
+    void restore() const noexcept {
+        for (const auto& slot : saved) slot.restore();
+    }
+};
+
+template<class Function> struct Handler {
+    Function method;
+    std::vector<Range> ranges;
+    Snapshot captured;
+    Handler(Function method, std::initializer_list<Range> required)
+        : method(method), ranges(required), captured(ranges) {}
+};
+
+// Prepare *all* backups before the first change. A failed allocation
+// leaves the caller untouched. Nested calls save their own live image.
+class Replay {
+    Snapshot caller;
+public:
+    template<class Function> explicit Replay(const Handler<Function>& handler)
+        : caller(handler.ranges) { handler.captured.restore(); }
+    Replay(const Replay&) = delete;
+    ~Replay() { caller.restore(); }
 };
 
 // A bottom-returning here body with a constant Boolean return only
@@ -79,25 +150,6 @@ struct BoolReturn { const Activation *target; bool answer; };
     throw current;
 }
 
-template<class T> class ScopedSupply {
-    T& slot;
-    T previous;
-public:
-    ScopedSupply(T& target, T source)
-        : slot(target), previous(target) { slot = source; }
-    ScopedSupply(const ScopedSupply&) = delete;
-    ~ScopedSupply() { slot = previous; }
-};
-
-// These pointers designate fixed lexical slots, never region payloads.
-using ViewInstallation = ScopedSupply<const Location *>;
-using ExitInstallation = ScopedSupply<BoolReturn>;
-
-inline const Location *active_view(const Location *slot) {
-    if (!slot) throw BoundaryFailure{};
-    return slot;
-}
-
 // A routine or double-brace callback with cleanup has its own activation
 // on each invocation. Branches and supplied single-brace groups register
 // in their enclosing full scope. A C++ block only limits the spelling
@@ -105,7 +157,7 @@ inline const Location *active_view(const Location *slot) {
 class Activation {
     using Tree = std::unique_ptr<Region>;
     using Slots = std::vector<Location>;
-    using Entry = std::variant<Installation, BitsInstallation, ViewInstallation, ExitInstallation, Slots, Resource, Tree, std::uint64_t, bool, Location>;
+    using Entry = std::variant<Installation, std::shared_ptr<const void>, Slots, Resource, Tree, std::uint64_t, bool, Location>;
     std::list<Entry> live;
     std::list<std::function<void()>> delayed;
 public:
@@ -121,21 +173,33 @@ public:
     void defer(std::function<void()> action) {
         delayed.push_front(std::move(action));
     }
-    void install(void *&slot, Resource value) {
-        live.emplace_back(std::in_place_type<Installation>, slot, std::move(value));
+    template<class T> void bind(Slot<T>& slot, T value) {
+        live.emplace_back(std::in_place_type<Installation>, slot, value);
+    }
+    void install(Slot<void *>& slot, Resource value) {
+        bind(slot, keep(std::move(value)).get());
+    }
+    template<class Function> void install(Slot<const Handler<Function> *>& slot,
+                                           Function method, std::initializer_list<Range> required) {
+        auto ready = std::make_shared<const Handler<Function>>(method, required);
+        live.emplace_back(std::in_place_type<std::shared_ptr<const void>>, ready);
+        bind(slot, ready.get());
     }
     template<class Fields> const Location *hold(const Fields& fields) {
         return std::get<Slots>(live.emplace_back(std::in_place_type<Slots>,
                                                 fields.begin(), fields.end())).data();
     }
-    void supply(BoolReturn& slot, bool answer) {
-        live.emplace_back(std::in_place_type<ExitInstallation>, slot, BoolReturn{this, answer});
+    void supply(Slot<BoolReturn>& slot, bool answer) {
+        bind(slot, BoolReturn{this, answer});
     }
-    void borrow(const Location *&slot, const Location *source) {
-        live.emplace_back(std::in_place_type<ViewInstallation>, slot, source);
+    void borrow(Slot<const Location *>& slot, const Location *source) {
+        bind(slot, source);
     }
-    void publish(Location *&slot, Location ready) {
-        live.emplace_back(std::in_place_type<BitsInstallation>, slot, ready);
+    template<std::size_t N, std::size_t A>
+    void publish(Slot<Bits<N,A>>& slot, Location source) {
+        Bits<N,A> ready;
+        std::memcpy(ready.bytes, source.owner.range(source.offset, N), N);
+        bind(slot, ready);
     }
     template<class T> T& keep(T value) {
         return std::get<T>(live.emplace_back(std::in_place_type<T>, std::move(value)));
@@ -144,13 +208,3 @@ public:
 
 // A synchronous supplier remains on the stack through nested calls.
 struct VoidReturn { const Activation *target; };
-
-inline Location installed(const Location *slot) {
-    if (!slot) throw BoundaryFailure{};
-    return *slot;
-}
-
-inline void *current(void *slot) {
-    if (!slot) throw BoundaryFailure{};
-    return slot;
-}

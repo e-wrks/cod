@@ -1276,6 +1276,17 @@ repository root. The [rate reader](symbols/rate/__main__.cod) checks
 20, 10 and 20. The [two-module client](symbols/__main__.cod) checks
 that replay keeps debug enabled and preserves both updates to the
 counter. Each entry calls a named procedure and exits 86 after its
-assertions. With seed `bde5ba90`, translation still stops at the
-rate declaration. The [engineering record](../design/HaskellSeed.md#replay-the-required-symbols)
-separates the intended native results from current coverage.
+assertions. Seed `bde5ba90` stopped at the rate declaration.
+With the [revised seed](../translator/README.md#replay-symbolic-bindings),
+run both entries and the [related comparisons](../translator/check-symbols.py)
+at `-O0` and `-O2` from the repository root.
+
+```sh
+exe="$(translator/toolchain path --local-install-root)/bin/cod-seed-translator"
+python3 -EB translator/check-symbols.py "$exe"
+```
+
+Each executable must exit 86 with empty output and error streams.
+The [uncalled overload](../design/HaskellSeed.md#follow-an-uncalled-method-to-its-cleanup)
+distinguishes a local installation guaranteed at cleanup from one
+that an earlier departure can bypass.

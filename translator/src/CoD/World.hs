@@ -6,7 +6,7 @@ module CoD.World
   , at, lookupName, alternativeOf, infixRank, builtinType, contributions, formClosure
   , Unit, withUnit, Body(..), withBodies, inspectUnit, Definitions
   , Storage(..), storageOf
-  , isFamily, symbolBinding, capBindings, methodHeader, methodThrows, functionLink, selectedLink, memberFamily, familyMethods, Interpretation(..), interpretation
+  , isFamily, symbolBinding, procedureBinding, familyLinks, methodHeader, methodThrows, functionLink, selectedLink, memberFamily, familyMethods, Interpretation(..), interpretation
   ) where
 
 import CoD.Body (Item(..), readBody, RefBinding(..), refBinding)
@@ -63,6 +63,21 @@ symbolBinding :: Head w -> Maybe C.Binding
 symbolBinding (SymbolHead (Local (Origin source name))) = Just (C.Binding source name)
 symbolBinding _ = Nothing
 
+-- A procedure selector brings both the symbol and its named family.
+-- Renames change lookup spelling only.
+procedureBinding :: Head w -> Maybe C.Binding
+procedureBinding (Family (Local (Origin source name))) | "@" `B.isPrefixOf` name = Just (C.Binding source name)
+procedureBinding _ = Nothing
+
+-- Keep the complete admitted family at the use. An ordinary call can
+-- still translate when another overload has no executable body.
+familyLinks :: Scope w -> Method w -> Either String [C.Link]
+familyLinks scope (Method (DefinitionKey _ key _)) = traverse (selectedLink scope) $ case key of
+  Named h -> [m | Free m <- contributions scope h]
+  OnType h label -> familyMethods scope h (Just label)
+  Acquisition h -> familyMethods scope h Nothing
+familyLinks _ _ = Left "unsupported required family"
+
 data Rebinding = Fixed | Rebindable deriving (Eq, Generic, NFData)
 data SlotType h = PointerSlot Access h | RefSlot Rebinding Access h | Inline h
   deriving (Eq, Functor, Generic, NFData)
@@ -74,7 +89,7 @@ data Part h m = Free m | Member ByteString m | Constructor m
               | PrivateView ByteString h h [(ByteString,Authority)]
               | ViewFields [ByteString] [(ByteString, Access, ByteString, h)]
               | RequiredRoots [(ByteString, h)] | ProductFields [(ByteString, SlotType h)]
-              | ByteEnum [ByteString] | NativeHandle | OwnsHandle h | WordBrand | ArrayStorage h (Elements h)
+              | ByteEnum [ByteString] | NativeHandle | OwnsHandle h | SymbolBits h | SymbolRef h | WordBrand | ArrayStorage h (Elements h)
               deriving (Eq, Functor, Foldable, Traversable, Generic, NFData)
 
 -- Explicitly reconnect every head-bearing edge. The second argument maps
@@ -97,6 +112,8 @@ connect f g part = case part of
   ProductFields fields -> ProductFields [(name, fmap f slot) | (name,slot) <- fields]
   ByteEnum names' -> ByteEnum names'
   NativeHandle -> NativeHandle
+  SymbolBits h -> SymbolBits (f h)
+  SymbolRef h -> SymbolRef (f h)
   OwnsHandle h -> OwnsHandle (f h)
   WordBrand -> WordBrand
   ArrayStorage h e -> ArrayStorage (f h) (fmap f e)
@@ -364,13 +381,18 @@ admit site key (Offer _ destination ancestry storage contents) state = do
 receive :: Source -> PublicationMap -> Formation w -> (Request, Provider) -> Either String (Formation w)
 receive caller published initial (Request (Written _ mode) path selection, source) = do
   Exports public private <- provider published path source
-  let choose state (Selector Nothing key@(Written site text) rename modes) = do
+  let choose state (Selector marker key@(Written site text) rename modes) = do
         let offered
               | Map.notMember text public && not ("(" `B.isPrefixOf` text)
               , parentRequest caller path source, ordinaryMode mode = private
               | otherwise = public
         entry@(Offer raw _ _ _ added) <- maybe (at key ("unavailable selection " ++ show text)) Right
           (Map.lookup text offered)
+        case (marker, raw) of
+          (Nothing, _) -> pure ()
+          (Just (Written _ "var"), SymbolHead{}) -> pure ()
+          (Just (Written _ "proc"), Family{}) -> pure ()
+          _ -> at key "unsupported symbolic selection"
         let name@(Written _ spelling) = fromMaybe key rename
             headValue = fmap Local raw
             adapt = case mode of
@@ -407,7 +429,6 @@ receive caller published initial (Request (Written _ mode) path selection, sourc
             pure $ if adapt
               then received {imported = Set.union selectedMethods (imported state)}
               else received {preserved = Set.insert headValue (preserved state)}
-      choose _ other = at (selected other) "unsupported selector"
       ordinaryMode Use = True
       ordinaryMode Extend = True
       ordinaryMode _ = False
@@ -434,18 +455,7 @@ add state key public value = state
   , shared = if public then include (shared state) else shared state }
   where include = Map.insertWith (flip union) key [value]
 
-capBindings :: Scope w -> Name -> [C.Supply]
-capBindings scope name = [slot | Right key <- [lookupName scope name]
-                              , part <- contributions scope key
-                              , Just slot <- [supply part]]
-  where
-    supply (PrivateValue _ sym _) = C.BitsSlot <$> symbolBinding sym
-    supply (BottomHere _ sym) = C.ExitSlot <$> symbolBinding sym
-    supply (PrivateView _ sym _ _) = C.ViewSlot <$> symbolBinding sym
-    supply _ = Nothing
-
--- Collect type heads first. A forward reference in a method signature
--- needs no layout or body at this point.
+-- Collect type heads before forming the method headers.
 declare :: Formation w -> (Int, Item) -> Either String (Formation w)
 declare state (_, item) = case item of
   Binding name _ -> introduceLocal state name (Slot (declarationName state name)) False
@@ -595,6 +605,15 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
         key <- localHead state name
         target <- localHead state ty
         pure (add state key True (OwnsHandle target))
+  Symbol _ name (Written _ bytes)
+    | Just ty <- parseMaybe ordinary bytes -> do
+        key <- localHead state name
+        target <- fieldHead ty
+        pure (add state key True (SymbolBits target))
+    | Just ty <- parseMaybe referenceTarget bytes
+    , Right target <- localHead state ty -> do
+        key <- localHead state name
+        pure (add state key True (SymbolRef target))
   Nominal _ name (Brand ty@(Written _ "UInt64")) | builtinType local ty -> do
     key <- localHead state name
     pure (add state key True WordBrand)
@@ -669,6 +688,8 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
         (fail "unsupported view symbol roles")
       pure (LocalView member ty [(r,grant) | r <- names', Just grant <- [lookup r roles]])
     privateValue = (,) <$> (word "val" *> symbol) <*> (punct ":" *> ordinary)
+    referenceTarget = ordinary <* word "in" <* ordinary <* quantifier
+      <* punct "[" <* optional (word "const") <* word "owner" <* ordinary <* punct "]"
     fieldType = do
       kind <- optional (PointerSlot <$ word "ptr"
                         <|> RefSlot Fixed <$ (word "const" *> word "ref")
@@ -678,17 +699,18 @@ contribute state (_, Define (Declaration _ _ def)) = case def of
         Nothing -> pure Inline
         Just link -> link <$> (ReadonlyTarget <$ word "const" <|> pure WritableTarget)
       (label, slot,) <$> ordinary
-    resolveField (label, slot, ty@(Written _ "Rune"))
-      | builtinType local ty = pure (label, slot (Builtin RuneType))
-    resolveField (label, slot, ty@(Written _ "bool"))
-      | builtinType local ty = pure (label, slot (Builtin BooleanType))
-    resolveField (label, slot, ty@(Written _ "UInt8"))
-      | builtinType local ty = pure (label, slot (Builtin UInt8))
-    resolveField (label, slot, ty@(Written _ "Int32"))
-      | builtinType local ty = pure (label, slot (Builtin Int32Type))
-    resolveField (label, slot, ty@(Written _ "UInt64"))
-      | builtinType local ty = pure (label, slot (Builtin UInt64))
-    resolveField (label, slot, ty) = (label,) . slot <$> localHead state ty
+    resolveField (label, slot, ty) = (label,) . slot <$> fieldHead ty
+    fieldHead ty@(Written _ "Rune")
+      | builtinType local ty = pure (Builtin RuneType)
+    fieldHead ty@(Written _ "bool")
+      | builtinType local ty = pure (Builtin BooleanType)
+    fieldHead ty@(Written _ "UInt8")
+      | builtinType local ty = pure (Builtin UInt8)
+    fieldHead ty@(Written _ "Int32")
+      | builtinType local ty = pure (Builtin Int32Type)
+    fieldHead ty@(Written _ "UInt64")
+      | builtinType local ty = pure (Builtin UInt64)
+    fieldHead ty = localHead state ty
     root = (,) <$> (word "ref" *> ordinary) <*> (punct ":" *> ordinary)
     intrinsic name@(Written _ spelling) key
       | Map.member spelling (names state) = pure state
@@ -780,6 +802,8 @@ requiredStorage scope parts = visit Map.empty (concatMap needed parts)
     needed (ViewFields _ fields) = [h | (_,_,_,h) <- fields]
     needed (ArrayStorage _ (Records h)) = [h]
     needed (RequiredRoots roots) = map snd roots
+    needed (SymbolBits h) = [h]
+    needed (SymbolRef h) = [h]
     needed (ProductFields fields) = concatMap fieldStorage fields
     needed part = foldMap signatureStorage part
     signatureStorage method = case methodHeader scope method of
