@@ -11,8 +11,8 @@ using "./Calls.cod" { copied_product, Computation, Application, RequiredLoan, Pr
 using "./Locals.cod" { Environment, local_owner, reference_origin, loan_anchor, field_owner, bound_value, fixed_at, fixed_input, record_at }
 using "./Entries.cod" { Checking, allocator }
 using "./Scalars.cod" { Context, nullable_call, checked_operand, boolean_test, choice, pair_source, record, save_value, word_product, word_pair, cell_literal }
-using "./Records.cod" selected_product
-using "./Construction.cod" field_writes
+using "./Definitions.cod" selected_product
+using "./Construction.cod" { field_writes, initializers }
 using "./Links.cod" { selected_link, expose_link, assign_source, shares_owner, placed_link, read_slot }
 
 func byte_result(output:const MethodType in N, expected:const ArrayShape in N) -> bool ∀[const owner N] {
@@ -378,16 +378,23 @@ func local_record(ctx:Context in N, check:Checking in N, env:Environment in N, n
     item:const Statement in N, product:const RootProduct in N, expr:const Expression in N) -> ptr const RecordBuild in N ∀[owner N] {
     const ref ty = make ProductType in N { product = product.key }
     ptr owner_input:const CallInput in N = null
+    ptr checked:const Initializers in N = null
     case expr.placement of {
         null -> {
-            if (item.kind != (FixedReference:StatementKind) || !word_product(ctx.entry, ty)) return null in N
+            if (item.kind != (FixedReference:StatementKind)) return null in N
+            # A lexical table can start with null links. As with the
+            # document root, every such initializer must be explicit.
+            if (word_product(ctx.entry, ty)) {
+                checked = initialized(ctx, check, env, names, null in N, product, expr)
+            } else { checked = initializers(ctx.source, product, expr) }
         }
         _ -> {
             owner_input = placement(ctx, env, expr)
             case owner_input of { null -> { return null in N }; _ -> {} }
+            checked = initialized(ctx, check, env, names, owner_input, product, expr)
         }
     }
-    case initialized(ctx, check, env, names, owner_input, product, expr) of {
+    case checked of {
         null -> { return null in N }
         ref fields:const Initializers in N -> {
             const ref build = make RecordBuild in N {

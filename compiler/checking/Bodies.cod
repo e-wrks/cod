@@ -8,7 +8,6 @@ using "./Definitions.cod" { declared_body, member_body, selected_file, Active, e
 using "./Sequence.cod" { actions, group_actions }
 using "./Views.cod" checked_installation
 using "./Effects.cod" needs_value
-using "./Records.cod" call_prefix
 using "./Scalars.cod" { check_values }
 using "./Regions.cod" { status_body, predicate_body }
 using "./Append.cod" append_effect
@@ -19,7 +18,7 @@ using "./../formation" { ArrayShape, octets, FreeMethod, MemberMethod, MethodHea
 using "./../Revision.cod" { Revision, ReachedText }
 using "./../Project.cod" reached_file
 using "./../Spelling.cod" same_word
-using "./Calls.cod" { Application, Computation, ViewLoan, ViewAccess { InstalledView }, ValueSlot, ExitUse, ExitHandler, BodyInvocation, CallInput, CallInputs, InputForm, Actions, CallPrefix, PredicateBody, covered, departure, selected_result, same_array, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
+using "./Calls.cod" { Application, Computation, ViewLoan, ViewAccess { InstalledView }, ValueSlot, ExitUse, ExitHandler, BodyInvocation, CallInput, CallInputs, InputForm, Actions, PredicateBody, covered, departure, selected_result, same_array, same_scalar, MemberCall, Delivery, TextReturn, CallCheck, StatusBody, RegionReturn, EarlyReturn, ProtectedTest, returns_status }
 using "./Entries.cod" { EntryChecks, new_checks, select_calls }
 
 # A placed result alone says nothing about the bytes. Retain a copy
@@ -122,26 +121,20 @@ func check_predicate(entry:const ReachedText in N, call:Application in N, body:c
     case body.names of {
         null -> {}
         ref names:const EntryNames in N -> {
+            # Check the whole activation, including any work after
+            # the Boolean receipt, before choosing a storage layout.
+            case names.records of {
+                null -> {}
+                _ -> {
+                    const ref path = make Active in N { caller = call; installed = null; body = body; parent = null }
+                    follow_actions(entry, call, path, null in N)
+                    return
+                }
+            }
             case selected_file(entry, call) of {
                 null -> {}
                 ref file:const ReachedText in N -> {
                     const ref nested = new_checks() where [N -> N]
-                    case names.records of {
-                        null -> {}
-                        _ -> {
-                            case call_prefix(entry, file.revision.source, call, body, names, nested) of {
-                                null -> {}
-                                ref prefix:const CallPrefix in N -> {
-                                    link_calls(entry, nested)
-                                    if (nested.outcome == (Accepted:CallCheck)) {
-                                        call.prefix = prefix
-                                        check_actions(entry, nested.calls, null in N, null in N)
-                                    }
-                                }
-                            }
-                            return
-                        }
-                    }
                     case predicate_body(file.revision.source, call, body, names, nested) of {
                         null -> {}
                         ref checked:const PredicateBody in N -> {

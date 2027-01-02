@@ -1241,9 +1241,10 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                             tag(out, "\ntest", step.id)
                             out.append(":\n")
                         }
-                        val local_record <- value.operation_kind == (NewRecord:ValueAction) && !value.managed &&
+                        val local_storage <- !value.managed &&
+                            (value.operation_kind == (NewRecord:ValueAction) || value.operation_kind == (CopyText:ValueAction)) &&
                             (step.kind == (ReferenceAssignment:StatementKind) || step.kind == (FixedReference:StatementKind))
-                        if (local_record) {
+                        if (local_storage) {
                             if (step.kind == (FixedReference:StatementKind)) {
                                 numbered(out, "  %data", step.binder)
                                 out.append(" = getelementptr i8, ptr %scratch, i64 0\n")
@@ -1306,7 +1307,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                             }
                             FixedReference -> {
                                 if (value.operation_kind != (BeginBuilder:ValueAction) && value.operation_kind != (SnapshotText:ValueAction)) {
-                                    if (!local_record) {
+                                    if (!local_storage) {
                                         numbered(out, "  %data", step.binder)
                                         out.append(" = getelementptr i8, ")
                                         controller(out, value)

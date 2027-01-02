@@ -9,7 +9,8 @@ using "./Syntax.cod" { StatementKind, Statement, Expression, Block, Routine }
 using "./Formation.cod" { BuilderLocal, MethodBody }
 using "./Revision.cod" { Revision, ReachedText }
 using "./checking" { Actions, Application, CallInput, CallInputs, MemberCall, InputForm, Workspace }
-using "./checking/Calls.cod" ValueSlot
+using "./checking/Calls.cod" { ValueSlot, CheckedValue, ValueAction }
+using "./formation" MethodType { EnumType }
 using "./checking/Definitions.cod" selected_file
 using "./Launch.cod" { parameter, ArgumentLoad }
 using "./Values.cod" { Functions, Function, ValueId, decision, LiteralData, fresh }
@@ -246,6 +247,17 @@ export func filename(graph:Functions in G, entry:const ReachedText in N, caller:
     loads:const ArgumentLoad in G, load:const Application in N, steps:const Actions in N,
     role:const CallInput in N, builder:const Workspace in N, join:const Application in N)
     -> ptr const Filename in G ∀[owner G, const owner N] {
+    # The ordinary checker keeps the selected enum code on the
+    # expression. No other computation may be skipped here.
+    val code <- 0:UInt64
+    case role.computed of {
+        null -> { return null in G }
+        ref value:const CheckedValue in N -> {
+            if (value.expression is not role.expression || value.operation_kind != (Number:ValueAction)) return null in G
+            case value.target of { EnumType -> {}; _ -> { return null in G } }
+            code <- value.magnitude
+        }
+    }
     case first_statement(load) of {
         null -> { return null in G }
         ref item:const Statement in N -> {
@@ -263,7 +275,7 @@ export func filename(graph:Functions in G, entry:const ReachedText in N, caller:
                                         null -> { return null in G }
                                         ref actions:const Actions in N -> {
                                             return joining(graph, entry, caller, loads, builder, join, actions,
-                                                arg, role.magnitude, demand)
+                                                arg, code, demand)
                                         }
                                     }
                                 }

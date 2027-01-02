@@ -9,10 +9,9 @@ using "./../Entry.cod" { first_arm, binding_for, grouped_write }
 using "./../Formation.cod" { ScalarAnnotation, ProductField, Facility, LocalUse, ViewInstallation, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
 using "./../formation" { FormalInput, ViewRole, ArrayShape, octets, MethodType { NullableProduct, UInt8Type, RuneType, EnumType, UInt64Brand, UInt64Type, BoolType, ProductType, NamedResult, SumType, ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType, BottomType } }
 using "./../Revision.cod" ReachedText
-using "./Definitions.cod" Active
+using "./Definitions.cod" { Active, declared_product, selected_product }
 using "./Effects.cod" departure
 using "./Views.cod" { view_return, forwarded_view, installation_site }
-using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, received_loan, bound_invocation, assignment, exit_handler }
 using "./Results.cod" { named_return, receive_words }

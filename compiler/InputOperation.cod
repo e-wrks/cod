@@ -40,7 +40,7 @@ export func invokes(item:const Statement in N, call:const Application in N) -> b
 
 # The checked operator consumes the actual local, not another slot
 # of the same type or a replacement literal.
-func reads(facts:const Computation in N, expr:const Expression in N, origin:const Statement in N)
+export func reads(facts:const Computation in N, expr:const Expression in N, origin:const Statement in N)
     -> bool ∀[const owner N] {
     case fact(facts, expr) of {
         null -> { return false }
@@ -51,7 +51,7 @@ func reads(facts:const Computation in N, expr:const Expression in N, origin:cons
                 ref slot:const ValueSlot in N -> {
                     case origin.binding of {
                         null -> { return false }
-                        ref name:const ByteSpan in N -> { return name.first == slot.binder.first }
+                        ref name:const ByteSpan in N -> { return name.first == slot.binder.first && name.past == slot.binder.past }
                     }
                 }
             }

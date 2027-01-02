@@ -2989,10 +2989,13 @@ func reporting(graph:Functions in G, fn:const Function in G, registration:Step i
 # A binder identifies local storage only in the placing activation.
 # A callback must use its captured loan instead.
 func local_loan(facts:const Computation in N, loan:const RequiredLoan in N) -> bool ∀[const owner N] {
-    case loan.source.placement of {
+    return loan.lexical is facts && local_placement(facts, loan.source)
+}
+
+func local_placement(facts:const Computation in N, call:const Application in N) -> bool ∀[const owner N] {
+    case call.placement of {
         null -> { return false }
         ref place:const OwnerArgument in N -> {
-            if (loan.lexical is not facts) return false
             case place.invocation of {
                 null -> {
                     return case place.activation.actions of {
@@ -3825,14 +3828,24 @@ func snapshot_read(graph:Functions in G, facts:const Computation in N, copy:cons
 
 # Copy the counted bytes from the formal or the local snapshot.
 # The checked placement determines the owner of the new array.
-func placed_copy(graph:Functions in G, facts:const Computation in N, edge:ByteLength, copy:const Application in N)
+func placed_copy(graph:Functions in G, facts:const Computation in N, edge:ByteLength,
+    copy:const Application in N, item:const Statement in N, fn:Function in G)
     -> ptr Term in G ∀[owner G, const owner N] {
     case copy.byte_copy of { null -> { return null in G }; _ -> {} }
     const ref result = operation(graph, CopyText:ValueAction)
     result.edge <- edge
     case copy.destination of {
-        null -> { return null in G }
+        null -> {
+            if (!local_placement(facts, copy)) return null in G
+            case item.binding of {
+                null -> { return null in G }
+                ref name:const ByteSpan in N -> { result.binder <- name.first }
+            }
+            fn.storage <- LexicalStorage:StorageUse
+            result.edge <- 4:ByteLength
+        }
         ref dest:const ResultOwner in N -> {
+            result.managed <- true
             case formal(facts, dest.allocator) of {
                 null -> { return null in G }
                 ref slot:const ValueSlot in N -> { result.binder <- slot.binder.first }
@@ -4196,7 +4209,7 @@ func construction(graph:Functions in G, entry:const ReachedText in N, source:con
                 const ref call = bytes.source
                 case call.byte_copy of {
                     null -> {}
-                    _ -> { return placed_copy(graph, actions.facts, storage_edge, call) }
+                    _ -> { return placed_copy(graph, actions.facts, storage_edge, call, item, fn) }
                 }
                 # The source can share the destination's owner. Pass the
                 # selected operands and save the producer's returned offset.
@@ -4225,6 +4238,9 @@ func construction(graph:Functions in G, entry:const ReachedText in N, source:con
                             if (build.declaration is not item) return null in G
                             case build.anchor of {
                                 null -> {
+                                    # A lexical link needs the same width through
+                                    # later loans. Only words are layout independent.
+                                    if (edge != 4:ByteLength && !scalar_fields(build.fields.product)) return null in G
                                     # This fact belongs to the creating body. A captured
                                     # reference keeps the supplying body's controller.
                                     case item.binding of {

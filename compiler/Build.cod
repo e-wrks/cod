@@ -12,7 +12,6 @@ using "./Launch.cod" ArgumentLoad
 using "./Predicate.cod" Predicate
 using "./InputEmission.cod" input_operation
 using "./ReadEmission.cod" { read_input }
-using "./ProjectInput.cod" ProjectInput
 using "./Tree.cod" TreeLayout
 using "./ValueEmission.cod" { functions, rejected }
 using "./TreeEmission.cod" { decimal, numbered, acquire, parameters }

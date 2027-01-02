@@ -13,6 +13,62 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Continue the read after load
+
+A missing entry and a damaged entry can both give false. Only
+the former needs a missing-entry message. The [reader](Project.cod#L135-L155)
+must inspect the current revision after either normal result.
+A departing read skips this decision. See CoD v0.14.0
+[Scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/ResultsAndCleanup.md#scalar-result-reception)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Regions.md#graph-edges-and-backing-movement).
+
+At [183f70d8](https://github.com/e-wrks/cod/commit/183f70d8fa7ec2ce06bf5a751cbf6cbeb1da9c54)
+[checking](checking/Bodies.cod#L115-L147) follows one ordinary
+body through its final return. This removes the separate prefix
+checker. With matching 32-bit layouts, [prepare that body](ProjectInput.cod#L20-L105)
+with the selected launch arguments, live document and message
+builder. The [local table](checking/Initialization.cod#L377-L409)
+starts with explicit null links. Its owner lives through the
+continuation. For [report_path](Formation.cod#L1940-L1945) the
+[checked copy](Values.cod#L3831-L3879) uses its own activation's
+lexical storage. The [report](ReadEmission.cod#L225-L240)
+takes the current message backing after the call.
+
+The [actual commands](Command.cod#L144-L157) construct 64-bit
+documents. The private prototype
+reserved four bytes for the lexical head but selected an eight-byte store in
+the notification. For unequal widths [project only the direct
+return](ProjectInput.cod#L257-L348) from the same checked body.
+Require consecutive builds, the checked invocation and a final
+read of its exact slot. The [filename](Filename.cod#L246-L265)
+uses the checked enum code. An intervening append, a changed or
+negated answer and a revision match all withheld output. A renamed
+receipt still worked. A full continuation needs the layout of
+each supplied owner.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `4b3f5b31` and cod `2b9392c2` at packaged `-O2`. Both
+read 137 inputs including 24 pcl files through EOF, 2,589,880 and
+2,589,862 bytes respectively. Both stopped at preparation with
+status 1, empty stdout and no successor. The two commands here
+and at #1469 matched eleven projects in 44 runs. Across fourteen
+variants per entry the six observed images matched cfe. Each
+saved entry passed 642 diagnostic comparisons and 144 checks of
+root choice, delivery and closed stderr. A directory took the read
+handler. A later append followed the diagnostic and a changed
+final false result rejected even a clean file.
+
+At each of `-O0` and `-O2`, always moving storage, three 32-bit
+versions each passed 48 calls with four root offsets. The ordinary
+and renamed versions each passed 172 allocation interruptions.
+The later append version passed 174. Refusal in that last append
+kept the already published links. After parse retirement the saved
+finding rendered again from the document. The [earlier read](#render-the-complete-diagnostic-in-the-visitor)
+still supplies the shortened grammar and revision. The new
+comparison keeps the three document stores and omits
+[request linking](Project.cod#L200-L234) and [conflict reporting](Project.cod#L421-L433).
+It does not yet complete source publication or build a successor.
+
 ### Render the complete diagnostic in the visitor
 
 The [rank function](../bundled/pcl/Diagnostics.cod#L76-L88) matches
@@ -1284,7 +1340,7 @@ finishing the bundle had missed that terminal error.
 The [entry load](Project.cod#L135-L141) and a [requested load](Project.cod#L45-L60)
 select the same procedure at different sites. Stopping at the first
 repeated definition loses the ordinary child load. The entry uses a
-[protected read](FileResponse.cod#L358-L381) and starts ordinary
+[protected read](https://github.com/e-wrks/cod/blob/73964e7f8c5ea1bab3b6265b5fc661ef85a8b455/compiler/FileResponse.cod#L358-L381) and starts ordinary
 preparation at `analyze`. The child must [read its own file](Project.cod#L112-L131)
 before it can enter that analysis again.
 
@@ -1595,7 +1651,7 @@ Even an empty file must finish successfully. Each successful
 acquisition entails one disposal. See CoD v0.13.1
 § [Native handles](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/NativeInterop.md#native-handles).
 
-[Analysis](FileResponse.cod#L357-L376) gives its calls an
+[Analysis](https://github.com/e-wrks/cod/blob/73964e7f8c5ea1bab3b6265b5fc661ef85a8b455/compiler/FileResponse.cod#L357-L376) gives its calls an
 [additional argument](https://github.com/e-wrks/cod/blob/bb8561a923074c4c5ca888fac38f1989ff579e58/compiler/ValueEmission.cod#L234-L247) for the
 native status of this protected invocation. The probe uses
 [the local snapshot](https://github.com/e-wrks/cod/blob/121c1ed4390fe887d4dadc0dd09e48a3e10a2c53/compiler/Values.cod#L1108-L1126).
@@ -1609,7 +1665,7 @@ See § [Deferred failures and return state](https://github.com/e-wrks/cod-lang/b
 
 On failure the probe saves the [native status](ImageAbi.c#L18-L26)
 and takes the ordinary failure path without delivering a Boolean.
-After the local drains, [the protected caller](ReadEmission.cod#L196-L218)
+After the local drains, [the protected caller](https://github.com/e-wrks/cod/blob/73964e7f8c5ea1bab3b6265b5fc661ef85a8b455/compiler/ReadEmission.cod#L196-L218)
 frees the filename and current Sources and messages backings.
 Only status 1 reaches the [literal handler](Command.cod#L126-L130).
 An ordinary failure with no saved status still gives 2. The
@@ -2303,8 +2359,8 @@ and [signature](https://github.com/e-wrks/cod/blob/29a17fcf6c7580f1f989677e3714f
 The [creating activation](https://github.com/e-wrks/cod/blob/29a17fcf6c7580f1f989677e3714f9e5809bbcc5/compiler/ValueEmission.cod#L1439-L1449) releases
 the current backing on either exit.
 
-The [file read](FileResponse.cod#L314-L334) supplies the exact
-rejection workspace to `analyze`. [Pass it](ReadEmission.cod#L167-L187)
+The [file read](https://github.com/e-wrks/cod/blob/73964e7f8c5ea1bab3b6265b5fc661ef85a8b455/compiler/FileResponse.cod#L314-L334) supplies the exact
+rejection workspace to `analyze`. [Pass it](https://github.com/e-wrks/cod/blob/73964e7f8c5ea1bab3b6265b5fc661ef85a8b455/compiler/ReadEmission.cod#L167-L187)
 independently of the joined filename. This caller exposed two
 mistakes in private comparisons. Saving a product offset in the
 callback descriptor referenced a nonexistent slot. [Skip that
@@ -2585,7 +2641,7 @@ activation and its allocator must be one of the relay inputs.
 [Preparation](https://github.com/e-wrks/cod/blob/1554ad98dd59abbeee6dd684d98a84b17ceda039/compiler/Values.cod#L2284-L2317) checks the identical field
 read on the received input. [Invocation](https://github.com/e-wrks/cod/blob/1554ad98dd59abbeee6dd684d98a84b17ceda039/compiler/Values.cod#L2436-L2455)
 passes the current offset once with its controller.
-[Ordinary analysis](FileResponse.cod#L290-L296) already requires
+[Ordinary analysis](https://github.com/e-wrks/cod/blob/73964e7f8c5ea1bab3b6265b5fc661ef85a8b455/compiler/FileResponse.cod#L290-L296) already requires
 matching document and lexical widths. It now records the document
 width [while preparing that call](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/FileResponse.cod#L356-L372)
 and restores the prior width before inspecting the result.
@@ -12342,7 +12398,7 @@ including 24 pcl, with 1,524,677 bytes for `cfe` and 1,524,659 for
 After the [entry guard](../design/Building.md#run-the-entry-name-check),
 [compile](Command.cod) protects its call to [read_project](Project.cod).
 At [94c9d6bd](https://github.com/e-wrks/cod/tree/94c9d6bd600f04b315cd8eecbfc8c1ac9063da6b)
-the checked application has a [prefix](checking/Records.cod) ending at
+the checked application has a [prefix](https://github.com/e-wrks/cod/blob/94c9d6bd600f04b315cd8eecbfc8c1ac9063da6b/compiler/checking/Records.cod) ending at
 the binding of `clean`. The call to `load` can propagate an `IOException`
 to the protected caller. A normal false result still leaves the
 `dest.revision` decision to the continuation.

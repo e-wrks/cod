@@ -1,38 +1,131 @@
-"""Prepare the protected project call through a returned file decision."""
+"""Prepare the selected project read with the caller’s document and messages."""
 default {}
 
 using "bytes" { ByteOffset, ByteLength }
 using "cod/operators" (==)
-using "pcl" ByteSpan
-using "./Syntax.cod" { StatementKind, Statement, CaseArm }
+using "./Syntax.cod" { StatementKind, Statement, Expression }
 using "./Revision.cod" ReachedText
 using "./Formation.cod" { PresenceBinding, BuilderLocal, CatchBinding }
-using "./checking" { Application, CallInput, CallInputs, InputForm, Workspace, CallPrefix, RecordBuild,
+using "./checking" { Application, CallInput, CallInputs, InputForm, Workspace, RecordBuild,
     Actions, ArrayMatch, ArrayLoan, TextCopy, TextReturn, ProtectedTest, Condition { Negated, PredicateCall } }
 using "./FileResponse.cod" { Response, response }
-using "./Values.cod" Functions
 using "./Filename.cod" { Filename, filename }
-using "./InputOperation.cod" { file_input, begins, invokes, follows }
+using "./InputOperation.cod" { file_input, begins, invokes, follows, reads }
 using "./Tree.cod" { TreeLayout, storage }
 using "./Launch.cod" { ArgumentLoad, ArgumentSource, parameter }
+using "./Values.cod" { Functions, Slot, Passing, ValueSupply, active_result, Function, ValueId, fresh }
+using "./checking/Calls.cod" selected_result
+using "./formation" MethodType { BoolType }
 
-export data ProjectInput {
+export data ProjectInput =
+    OrdinaryRead { const ref routine:const Function, const ref first:const ArgumentValue }
+  | SplitRead { const ref parts:const ReadParts }
+export data Operand =
+    TextInput { const ref text:const ArgumentLoad }
+  | DocumentInput { const ref document:const ArgumentLoad }
+  | MessagesInput {}
+export data ArgumentValue { id:ValueId, const ref operand:const Operand, ptr next:ArgumentValue }
+
+func operand(caller:const Application in N, loads:const ArgumentLoad in G, arg:const CallInput in N,
+    slot:const Slot in G, messages:const Workspace in N) -> ptr const Operand in G ∀[owner G, const owner N] {
+    if (!slot.parameter || slot.pair) return null in G
+    if (arg.form == (BuilderLoan:InputForm)) {
+        if (slot.passing != (BuilderSlot:Passing) || arg.workspace is not messages) return null in G
+        return make MessagesInput in G {}
+    }
+    if (slot.passing != (OrdinarySlot:Passing)) return null in G
+    case parameter(caller, arg, loads) of {
+        null -> { return null in G }
+        ref source:const ArgumentLoad in G -> {
+            if (arg.form == (LaunchText:InputForm) && !slot.managed && slot.counted && source.source != (FromRoot:ArgumentSource)) {
+                return make TextInput in G { text = source }
+            }
+            if (arg.form == (RootLoan:InputForm) && slot.managed && !slot.counted && source.source == (FromRoot:ArgumentSource)) {
+                return make DocumentInput in G { document = source }
+            }
+            return null in G
+        }
+    }
+}
+
+func project(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
+    loads:const ArgumentLoad in G, edge:ByteLength, call:const Application in N, messages:const Workspace in N)
+    -> ptr const ProjectInput in G ∀[owner G, const owner N] {
+    case selected_result(call) of {
+        null -> { return null in G }
+        ref result:const MethodType in N -> { case result of { BoolType -> {}; _ -> { return null in G } } }
+    }
+    # Supplied bodies and the document share this layout. A false
+    # answer still reaches the continuation inside the prepared call.
+    val previous <- graph.captured_edge
+    val protected <- graph.protected_input
+    graph.protected_input <- true
+    graph.captured_edge <- edge
+    ptr prepared:const Function in G = active_result(graph, entry, call, edge, null in N)
+    graph.protected_input <- protected
+    graph.captured_edge <- previous
+    case prepared of {
+        null -> { return null in G }
+        ref fn:const Function in G -> {
+            if (!fn.protected_input || fn.installed || fn.transfer || fn.value_supply != (NoBinding:ValueSupply)) return null in G
+            ptr first:const ArgumentValue in G = null
+            ptr last:ArgumentValue in G = null
+            ptr formal:const Slot in G = fn.slots
+            ptr cursor:const CallInput in N = call.inputs.first
+            while (true) {
+                case cursor of {
+                    null -> {
+                        case formal of { null -> {}; ref extra:const Slot in G -> { if (extra.parameter) return null in G } }
+                        case first of {
+                            null -> { return null in G }
+                            ref start:const ArgumentValue in G -> {
+                                return make OrdinaryRead in G { routine = fn; first = start }
+                            }
+                        }
+                    }
+                    ref arg:const CallInput in N -> {
+                        case formal of {
+                            null -> { return null in G }
+                            ref slot:const Slot in G -> {
+                                case operand(caller, loads, arg, slot, messages) of {
+                                    null -> { return null in G }
+                                    ref value:const Operand in G -> {
+                                        const ref item = make ArgumentValue in G { id <- fresh(graph); operand = value; next = null }
+                                        case last of { null -> { first = item }; ref prior:ArgumentValue in G -> { prior.next = item } }
+                                        last = item
+                                    }
+                                }
+                                formal = slot.next
+                            }
+                        }
+                        cursor = arg.next
+                    }
+                }
+            }
+        }
+    }
+    return null in G
+}
+
+# Until every managed formal carries its own layout, keep the
+# independent lexical and document widths for a direct file answer.
+export data ReadParts {
     const ref sources:const TreeLayout, const ref reached:const TreeLayout, const ref document:const ArgumentLoad,
     const ref name:const Filename, const ref absent:const Response, const ref present:const Response,
 }
 
 func responses(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
-    loads:const ArgumentLoad in G, prefix:const CallPrefix in N, first:const RecordBuild in N, messages:const Workspace in N,
+    loads:const ArgumentLoad in G, load:const Application in N, first:const RecordBuild in N,
     steps:const Actions in N, binding:const PresenceBinding in N,
     name:const Filename in G, sources:const TreeLayout in G, reached:const TreeLayout in G,
-    document:const ArgumentLoad in G) -> ptr const ProjectInput in G ∀[const owner N, owner G] {
-    case response(graph, entry, caller, loads, prefix.call, first, prefix.records, messages, steps, binding.arm, sources.edge, reached.edge, steps.matched) of {
+    document:const ArgumentLoad in G) -> ptr const ReadParts in G ∀[const owner N, owner G] {
+    case response(graph, entry, caller, loads, load, first, steps, binding.arm, sources.edge, reached.edge, steps.matched) of {
         null -> { return null in G }
         ref yes:const Response in G -> {
-            case response(graph, entry, caller, loads, prefix.call, first, prefix.records, messages, steps, binding.absent, sources.edge, reached.edge, null in N) of {
+            case response(graph, entry, caller, loads, load, first, steps, binding.absent, sources.edge, reached.edge, null in N) of {
                 null -> { return null in G }
                 ref no:const Response in G -> {
-                    return make ProjectInput in G {
+                    return make ReadParts in G {
                         sources = sources; reached = reached; document = document; name = name
                         absent = no; present = yes
                     }
@@ -80,7 +173,7 @@ func enum_input(load:const Application in N) -> ptr const CallInput in N ∀[con
             null -> { return role }
             ref item:const CallInput in N -> {
                 case item.form of {
-                    EnumLiteral -> {
+                    Computed -> {
                         case role of { null -> {}; _ -> { return null in N } }
                         role = item
                     }
@@ -121,9 +214,9 @@ func joined(graph:Functions in G, entry:const ReachedText in N, caller:const App
 # The array and the second build must use the same existing document,
 # even when a null receipt keeps either one from being inspected.
 func arrange(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
-    loads:const ArgumentLoad in G, layout:const TreeLayout in G, prefix:const CallPrefix in N, messages:const Workspace in N,
+    loads:const ArgumentLoad in G, layout:const TreeLayout in G, load:const Application in N, reached_record:const RecordBuild in N,
     first:const RecordBuild in N, doc:const CallInput in N, steps:const Actions in N)
-    -> ptr const ProjectInput in G ∀[owner G, const owner N] {
+    -> ptr const ReadParts in G ∀[owner G, const owner N] {
     case steps.matched of {
         null -> { return null in G }
         ref selection:const ArrayMatch in N -> {
@@ -135,7 +228,7 @@ func arrange(graph:Functions in G, entry:const ReachedText in N, caller:const Ap
                 null -> { return null in G }
                 ref document:const ArgumentLoad in G -> {
                     if (document.source != (FromRoot:ArgumentSource)) return null in G
-                    case joined(graph, entry, caller, loads, prefix.call, steps, selection) of {
+                    case joined(graph, entry, caller, loads, load, steps, selection) of {
                         null -> { return null in G }
                         ref name:const Filename in G -> {
                             # read_project uses the default lexical format, independent of N.
@@ -143,10 +236,10 @@ func arrange(graph:Functions in G, entry:const ReachedText in N, caller:const Ap
                                 null -> { return null in G }
                                 ref sources:const TreeLayout in G -> {
                                     val offset <- layout.extent:UInt64
-                                    case storage(prefix.records.fields, layout.edge, offset:ByteOffset) where [G -> G] of {
+                                    case storage(reached_record.fields, layout.edge, offset:ByteOffset) where [G -> G] of {
                                         null -> { return null in G }
                                         ref reached:const TreeLayout in G -> {
-                                            return responses(graph, entry, caller, loads, prefix, first, messages, steps, selection.binding, name, sources, reached, document)
+                                            return responses(graph, entry, caller, loads, load, first, steps, selection.binding, name, sources, reached, document)
                                         }
                                     }
                                 }
@@ -159,22 +252,70 @@ func arrange(graph:Functions in G, entry:const ReachedText in N, caller:const Ap
     }
 }
 
-func project(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
-    loads:const ArgumentLoad in G, layout:const TreeLayout in G, call:const Application in N, messages:const Workspace in N,
-    prefix:const CallPrefix in N) -> ptr const ProjectInput in G ∀[owner G, const owner N] {
-    case prefix.returned of { null -> { return null in G }; _ -> {} }
-    case prefix.records.previous of {
+# Use the checked slot of the final return. A different expression
+# or even one intervening statement needs ordinary execution.
+func direct_answer(actions:const Actions in N, binding:const Statement in N) -> bool ∀[const owner N] {
+    if (binding.kind != (ValueBinding:StatementKind)) return false
+    case binding.target of { null -> {}; _ -> { return false } }
+    case actions.returned of {
+        null -> { return false }
+        ref last:const Statement in N -> {
+            if (last.kind != (Return:StatementKind) || !follows(last, binding)) return false
+            case last.next of { null -> {}; _ -> { return false } }
+            return case last.value of {
+                null -> false
+                ref expr:const Expression in N -> reads(actions.facts, expr, binding)
+            }
+        }
+    }
+}
+
+func split(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
+    loads:const ArgumentLoad in G, layout:const TreeLayout in G, call:const Application in N,
+    actions:const Actions in N, records:const RecordBuild in N, load:const Application in N)
+    -> ptr const ReadParts in G ∀[owner G, const owner N] {
+    case records.declaration.next of {
+        null -> { return null in G }
+        ref binding:const Statement in N -> {
+            if (!invokes(binding, load) || !direct_answer(actions, binding)) return null in G
+        }
+    }
+    case records.previous of {
         null -> { return null in G }
         ref first:const RecordBuild in N -> {
-            if (!begins(call, first.declaration) || !follows(prefix.records.declaration, first.declaration) ||
-                !follows(prefix.binding, prefix.records.declaration)) return null in G
+            if (first.declaration.kind != (FixedReference:StatementKind) ||
+                records.declaration.kind != (FixedReference:StatementKind)) return null in G
+            if (!begins(call, first.declaration) || !follows(records.declaration, first.declaration)) return null in G
             case first.anchor of { null -> {}; _ -> { return null in G } }
-            case prefix.records.anchor of {
+            case records.anchor of {
                 null -> { return null in G }
                 ref doc:const CallInput in N -> {
-                    case prefix.call.actions of {
+                    case load.actions of {
                         null -> { return null in G }
-                        ref steps:const Actions in N -> { return arrange(graph, entry, caller, loads, layout, prefix, messages, first, doc, steps) }
+                        ref steps:const Actions in N -> {
+                            return arrange(graph, entry, caller, loads, layout, load, records, first, doc, steps)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+func mixed_read(graph:Functions in G, entry:const ReachedText in N, caller:const Application in N,
+    loads:const ArgumentLoad in G, layout:const TreeLayout in G, call:const Application in N)
+    -> ptr const ReadParts in G ∀[owner G, const owner N] {
+    case call.actions of {
+        null -> { return null in G }
+        ref actions:const Actions in N -> {
+            case actions.records of {
+                null -> { return null in G }
+                ref records:const RecordBuild in N -> {
+                    case actions.calls of {
+                        null -> { return null in G }
+                        ref load:const Application in N -> {
+                            return split(graph, entry, caller, loads, layout, call, actions, records, load)
+                        }
                     }
                 }
             }
@@ -193,9 +334,12 @@ export func project_input(graph:Functions in G, entry:const ReachedText in N, ca
                         null -> { return null in G }
                         ref handler:const CatchBinding in N -> { if (handler is not branch.handler) return null in G }
                     }
-                    case call.prefix of {
+                    if (layout.edge == 4:ByteLength) {
+                        return project(graph, entry, caller, loads, layout.edge, call, branch.taken.text.source)
+                    }
+                    case mixed_read(graph, entry, caller, loads, layout, call) of {
                         null -> { return null in G }
-                        ref prefix:const CallPrefix in N -> { return project(graph, entry, caller, loads, layout, call, branch.taken.text.source, prefix) }
+                        ref parts:const ReadParts in G -> { return make SplitRead in G { parts = parts } }
                     }
                 }
                 _ -> { return null in G }
