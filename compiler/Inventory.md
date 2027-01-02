@@ -13,6 +13,66 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Resume a parent after loading a dependency
+
+The [entry load](Project.cod#L135-L141) and a [requested load](Project.cod#L45-L60)
+select the same procedure at different sites. Stopping at the first
+repeated definition loses the ordinary child load. The entry uses a
+[protected read](FileResponse.cod#L358-L381) and starts ordinary
+preparation at `analyze`. The child must [read its own file](Project.cod#L112-L131)
+before it can enter that analysis again.
+
+For an unplaced Boolean procedure with a checked departure and no
+local catch, [checking](checking/Bodies.cod#L244-L277) distinguishes
+the written calls. [Reentry](checking/Bodies.cod#L525-L576) requires
+the nearest active body to match the site, departure and inputs.
+A more distant match cannot supply the target. The [counted inputs](checking/Bodies.cod#L410-L419)
+can include a filename snapshot owned by the live request. Each
+invocation passes its own actuals.
+
+The [interrupted path](checking/Bodies.cod#L633-L665) can have a
+live parsing view, progress flags and a synchronous exit handler.
+The child needs no incoming provider or exit from them. Check that
+on the [completed target](Values.cod#L1862-L1903) after group and
+effect checking. Preparation requires the protected status channel
+and compatible storage widths. Each run [restores its own cuts](../bundled/pcl/Parsing.cod#L43-L50).
+See CoD v0.13.1 § [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#incoming-bindings-and-checked-departures).
+
+At [5e23f115](https://github.com/e-wrks/cod/tree/5e23f1154df5f818d8909b8706a40db8f655d818)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `6ca70a0f` and cod `62138e23`.
+Both read 137 files including 24 pcl through 2,539,732 and
+2,539,714 bytes respectively. Both stopped in preparation with
+status 1 and no successor. The [protected comparisons](../design/Building.md#run-the-protected-project-read)
+passed.
+
+In a private 32-bit project the original request and load ran with
+the selection reader, both collection callbacks and discovery.
+Declaration reading was limited to requests. The module used empty
+bindings and finished diagnostics before publication. Analysis tested
+only whether its own bundle was empty. A malformed child answered
+false and the parent continued to its sibling. A later malformed
+parent request changed the saved program's status from 37 to 1.
+A directory at the child path instead reported the read error and
+skipped the sibling. These results precede project diagnostic delivery.
+
+The previous cfe withheld this recursive program. Six programs per
+new command passed 414 executions each, including the prior
+nonrecursive control. Five recursive variants passed another 360
+checks across both commands with UTF-8 paths and separate roots.
+All 28,542 generated calls matched their signatures. Six controls
+withheld output, including a separate copy of the loading procedure,
+a changed joined builder in the shared load and a 64-bit run beside
+a 32-bit document.
+
+Across the original service, a later edit to the request builder
+and a renamed present binding, packaged `-O0` and `-O2` passed
+2,428 observations including 1,960 allocation refusals. All 1,630
+child entries preserved the suspended run's bytes and progress
+fields. All 3,314 parsing scopes restored their cut counts. Forced
+file failures at either dependency depth skipped the pending work
+and released acquired storage.
+
 ### Pass the present file to a Boolean procedure
 
 [Load](Project.cod#L118-L130) notifies discovery before passing the
@@ -24,10 +84,10 @@ keeps that application for ordinary preparation. This preserves its
 checked departure and the caller's result type. The native binding
 path is unchanged.
 
-The [direct loan](Values.cod#L4236-L4260) must belong to the
+The [direct loan](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/Values.cod#L4236-L4260) must belong to the
 receiving activation and the exact match on its allocator. The
 [present arm](ValueEmission.cod#L832-L874) supplies the controller
-and offset. A [forwarded loan](Values.cod#L4209-L4235) instead
+and offset. A [forwarded loan](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/Values.cod#L4209-L4235) instead
 reads the immediate formal. The [parameter](Values.cod#L695-L736)
 determines whether to pass the managed pair or read a counted span.
 See CoD v0.13.1 § [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#incoming-bindings-and-checked-departures).
@@ -63,12 +123,12 @@ a fresh run before testing the length. It did not recurse.
 
 The [loader](Project.cod#L112-L131) must distinguish a missing file
 from a readable file of length zero. The [checked match](checking/Sequence.cod#L774-L799)
-identifies the receipt and allocator. [Preparation](Values.cod#L3083-L3094)
+identifies the receipt and allocator. [Preparation](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/Values.cod#L3083-L3094)
 reserves separate slots for the nullable offset and the present binding.
-The [read](Values.cod#L1932-L1971) takes the local filename snapshot
-and the selected product formal's controller. The [match](Values.cod#L1974-L1994)
+The [read](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/Values.cod#L1932-L1971) takes the local filename snapshot
+and the selected product formal's controller. The [match](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/Values.cod#L1974-L1994)
 tests the delivered offset. Only the present arm gets the controller.
-Both arms return through the [scalar cleanup](Values.cod#L2974-L2990).
+Both arms return through the [scalar cleanup](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/Values.cod#L2974-L2990).
 
 The [selected file operation](InputOperation.cod#L272-L337) checks
 the calls through [read_bytes](Files.cod#L25-L30) and the
@@ -2005,7 +2065,7 @@ keeps the selected installation with its constructor writes.
 The [dynamic walk](checking/Effects.cod#L33-L80) finds the nearest
 matching activation. Its product determines the [Boolean field](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Scalars.cod#L1407-L1445).
 Writes still require a [nonfixed field](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Scalars.cod#L1954-L1961).
-[Callers](checking/Bodies.cod#L754-L773) retain that provider
+[Callers](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L754-L773) retain that provider
 separately from the parser’s installed view.
 
 Two private 129-source observers checked the following paths.
@@ -2093,7 +2153,7 @@ At [20838cc4](https://github.com/e-wrks/cod/commit/20838cc43adeec3e86312e5f6bc40
 [checking](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/checking/Sequence.cod#L1906-L1960) admits a void
 single-brace body containing only named calls with one positional
 name or field on a name. It still checks each call. Once the
-[callee effects](checking/Bodies.cod#L800-L839) are known,
+[callee effects](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L800-L839) are known,
 [preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2187-L2195) withholds this form if it
 needs an outward transfer. Otherwise the existing
 [call result](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L267-L277) propagates failure.
@@ -2609,7 +2669,7 @@ wrapper expressions stopped checking at the inner combine. Treating
 every new activation as distinct could expand a recursive call forever.
 
 At [4dc8ec44](https://github.com/e-wrks/cod/commit/4dc8ec44fe411d343e2b22800b2f88b3d158f837)
-[the recursion check](checking/Bodies.cod#L181-L264) starts from
+[the recursion check](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L181-L264) starts from
 the supplier of the matching expression. [Supplying](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/checking/Entries.cod#L237-L258)
 records the enclosing activation and [forwarding](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/checking/Locals.cod#L641-L685)
 retains it. Follow each wrapper's leading group until reaching a
@@ -3061,7 +3121,7 @@ uses that byte position to avoid reporting the same malformed token
 twice. A different malformed token still needs its own finding.
 
 [Supply](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/checking/Entries.cod#L237-L256) saves the visible slots and
-the enclosing invocation. [Checking the group](checking/Bodies.cod#L806-L828)
+the enclosing invocation. [Checking the group](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L806-L828)
 installs its scope before following nested calls. [Local lookup](checking/Locals.cod#L162-L208)
 uses the visible declaration only when it is the received loan
 parameter of that exact invocation with the same supplier.
@@ -4921,9 +4981,9 @@ In `throw Outer() from make exception E() from root ;`, the
 a saved local instead. The two keyword spans are [14,18) and [38,42).
 A comment after the first keyword can move only the second one.
 
-[Reentry](checking/Bodies.cod#L325) compares the formals in the selected
+[Reentry](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L325) compares the formals in the selected
 declaration, including access and owner requirements. On this
-required-result path, [each actual](checking/Bodies.cod#L299) must
+required-result path, [each actual](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L299) must
 supply a direct literal for the readonly text or a copied value for
 the ownerless product of the same key. Each invocation supplies its
 own bytes or span. A forwarded text descriptor alone cannot establish
@@ -4973,7 +5033,7 @@ boundary. Reusing the outer close would change even the bare `k()`.
 
 Under [CoD v0.13.1, Units and nominal scalar domains](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#units-and-nominal-scalar-domains),
 a shared word representation does not establish the result type.
-[Reentry](checking/Bodies.cod#L449) compares the defining key of the
+[Reentry](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L449) compares the defining key of the
 `ByteOffset` result via [same_scalar](checking/Calls.cod#L1092).
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L946) uses the checked ancestor and the
 current call's arguments. The path, installation and exit checks
@@ -5029,9 +5089,9 @@ The former inline call inside the supplied group needed access to
 the supplier's result-only grant. That capture remains unsupported.
 No search through earlier local records is needed here.
 
-[Reentry](checking/Bodies.cod#L429) requires the same active body,
+[Reentry](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L429) requires the same active body,
 placement form, inputs and result contract, including access and the
-role of the declaration. [Ordinary reuse](checking/Bodies.cod#L353)
+role of the declaration. [Ordinary reuse](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L353)
 still excludes a placed call. Each [invocation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2933)
 carries its own arguments. Forwarding a result destination checks
 [the current activation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2870). The [lookahead](grammar/signatures/actions/Action.cod#L26)
@@ -5300,16 +5360,16 @@ The intact commands also grew during checking. We stopped concurrent
 runs. The private address-space allowance was 7,400,000 KiB.
 
 At [ea11e49b](https://github.com/e-wrks/cod/commit/ea11e49b2efba76b5161996ffa0e305ab1f75789)
-the [completed checks](checking/Bodies.cod#L1066) include ordinary
+the [completed checks](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L1066) include ordinary
 procedures and [member calls](checking/Bodies.cod#L234). Keep the
 selected body, header, member and input forms together. A parent
-needs [positive evidence](checking/Bodies.cod#L1091) that its member
+needs [positive evidence](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L1091) that its member
 calls completed. The receiver still comes first on each call. A new
-[installation](checking/Bodies.cod#L393) separates its children's
+[installation](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L393) separates its children's
 checks so that a previously selected rejection destination remains
 valid. The caller still joins that effect at every use.
 
-For two [void calls in the same parent](checking/Bodies.cod#L1156),
+For two [void calls in the same parent](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L1156),
 the path to each active ancestor is identical. The first visit has
 already joined that path. Header copies must agree under the recursive
 call checks, including the domains, owner sites, grants and access.
@@ -5390,7 +5450,7 @@ enters it again. Each invocation answers whether its own caller needs
 to report gaps. The inner list reports the comma at byte 11 before
 the outer one reports byte 8. The semicolon remains current.
 
-The [recursive check](checking/Bodies.cod#L405) accepts a Boolean
+The [recursive check](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L405) accepts a Boolean
 answer from an ordinary ancestor after checking the selected body,
 both result types, the ordered inputs and the path between invocations.
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L922) uses the same ancestor lookup as for
@@ -5554,10 +5614,10 @@ grouping. Preserve each call's ordered inputs and fresh invocation.
 See CoD v0.13.1 [Callable selection and storage](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#callable-selection-and-storage)
 and [Scalar result reception](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#scalar-result-reception).
 
-[Checking](checking/Bodies.cod#L405) now admits matching nullable results
+[Checking](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L405) now admits matching nullable results
 and ordinary void calls back to an ancestor. Check the product key,
 result role and access separately from nullability. Keep the selected
-body, formal correspondence and [path checks](checking/Bodies.cod#L477).
+body, formal correspondence and [path checks](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L477).
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L1476) finds that ancestor with its own result
 form, storage width and required installation and departure inputs.
 A void call can occur inside a routine that returns a link.
@@ -5827,12 +5887,12 @@ added case, qualification or make separately. Each reached only
 190–196 distinct bodies. About 8,800 checks were of `read_rune`.
 
 At [9373931a](https://github.com/e-wrks/cod/tree/9373931a4e231103e75b7c18253bfc01ba0f614b),
-siblings [within one demand](checking/Bodies.cod#L384) can share
-[completed checks](checking/Bodies.cod#L1039). Keep the [selected
+siblings [within one demand](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L384) can share
+[completed checks](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L1039). Keep the [selected
 arguments](../design/Checking.md#receive-each-argument-under-its-formal)
 and their grants on each call. For example, the two predicates of
 `rune_end` affect scanning even though they have no runtime slots.
-The [ordinary inputs](checking/Bodies.cod#L994) exclude them. See
+The [ordinary inputs](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L994) exclude them. See
 CoD v0.13.1 [callable selection and storage](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#callable-selection-and-storage).
 
 The conditional comparison completed with 6,561 fresh checks and
@@ -5916,7 +5976,7 @@ CoD v0.13.1 [expected enum members](https://github.com/e-wrks/cod-lang/blob/v0.1
 and [typed enum domains](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#typed-enum-domains).
 
 The [current record](Parser.cod#L3351) supplies a present target to
-the nullable formal. [Reentry](checking/Bodies.cod#L296) checks the
+the nullable formal. [Reentry](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L296) checks the
 formal role, key, access and grant. Each invocation passes its own
 controller and offset. The earlier entrance with an absent statement
 cannot supply this call's target.
@@ -5950,9 +6010,9 @@ and [effect installations in callbacks](https://github.com/e-wrks/cod-lang/blob/
 
 A list element can reenter the seven-input expression reader. A
 [callback name](Parser.cod#L1089) can also reach the six-input reader
-that called it. Keep each call's own target. [Join the waiting scopes](checking/Bodies.cod#L428)
+that called it. Keep each call's own target. [Join the waiting scopes](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L428)
 at the outermost active root, including earlier siblings. No scope on
-the path may introduce a handler or installation. [Gather and distribute](checking/Bodies.cod#L518)
+the path may introduce a handler or installation. [Gather and distribute](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L518)
 the installed record and rejection destination, requiring agreement
 on each. A missing name at a comma returns before acquiring lookahead.
 A written name can [save the pair](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L899) across
@@ -6411,7 +6471,7 @@ head U, that span and the first inner link to [type_operand](grammar/types/Appli
 The new Expression retains the label U and the list containing V.
 W follows U in the outer list.
 
-The [recursive call check](checking/Bodies.cod#L330) compares the
+The [recursive call check](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L330) compares the
 selected product and the [ordered Reader roles](checking/Bodies.cod#L231)
 within the same interpretation. The [active function](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L1348)
 must deliver the immediate result. Each call retains its own arguments
@@ -6494,7 +6554,7 @@ record’s anchor in the current activation, including at [assignment](checking/
 The [two rules](grammar/types/Applications.cod#L114) supplied to
 squares use the same Reader and immutable ArgumentSite. The
 [close test](grammar/reader/Reader.cod#L165) after a comma can
-invoke outside from inside another full group. [Checking](checking/Bodies.cod#L607)
+invoke outside from inside another full group. [Checking](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L607)
 follows each site with the current installation. The [environment](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2937)
 carries the enum value and the pointer for the [selected niladic
 formal](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/GroupCalls.cod#L149) at separate positions. The [callee](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L1114)
@@ -6601,7 +6661,7 @@ used. Requiring equal widths again on unused document inputs broke
 the crossed-width declarations comparison at `e2a45328`.
 
 The return to primary now crosses [round and commas](checking/Bodies.cod#L184).
-Member and free calls in one [invocation](checking/Bodies.cod#L554)
+Member and free calls in one [invocation](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L554)
 share its checking path. This keeps the existing free ancestor
 available without admitting recursive member selection. See CoD
 v0.13.1 [direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
@@ -6713,7 +6773,7 @@ for the step, then attaches it. In `- make T {a,;}` the step stays
 linked with no operand. The rejection skips the outer attachment
 as well. A reservation failure before rejection still fails the call.
 
-[Bodies](checking/Bodies.cod#L287) matches the active method body,
+[Bodies](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L287) matches the active method body,
 its formal roles and access, and the required result's nominal key,
 role and access. It records the intervening scopes, including the
 supplied element. After the remaining calls have been checked, a
@@ -6898,7 +6958,7 @@ UInt8 arguments, including the expected byte of finish_error.
 
 A caller can need the record even when it reads no fields itself.
 [Effects](checking/Effects.cod) resolves the cap and member on the
-invocation path. After linking the calls, [Bodies](checking/Bodies.cod#L370)
+invocation path. After linking the calls, [Bodies](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L370)
 collects the installing scope required by direct reads, free calls
 and methods. A supplied body contributes its demand after its own
 check. The demand stops at the installer. In this path delivered
@@ -8337,7 +8397,7 @@ The view cases and each scratch allocation failure also passed.
 
 Separate selections of `symbol_definition`, `begins_binding` and
 `declaration_start` reached [`name_run`](grammar/heads/Heads.cod#L115).
-[Checking](checking/Bodies.cod#L283) compares each selected formal's
+[Checking](https://github.com/e-wrks/cod/blob/9ea7494b89632426dd4ad5f7e5f699d537606d7a/compiler/checking/Bodies.cod#L283) compares each selected formal's
 role, type and access on a direct self call. [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L985)
 allows that edge in a condition of the same computation. It uses the
 current function's slots while preparing the steps and restores the
