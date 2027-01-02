@@ -4,6 +4,7 @@ module CoD.Calls
   , inspect, condition, suppliedCondition, scalarReturn, bindValue, bindAlias, bindScalarRef, assignValue
   , bindPointer, returnNull
   , acquire, buildRegion, bindRecord, rebind, setField
+  , supplies, procedureAt, bindBits, bindReference
   , initialize, installView, updateInstalled, initializerBody, checkIOException, ownHandle, install, hereInvocation, suppliedCall, bindSupplied, external
   , invocation, deferredCall, inlineCall, hasInline, construct, appendPiece, textInput, unshadowed, scalarInput
   ) where
@@ -816,7 +817,7 @@ receiveScopes scope locals output receipt name clause args check full = do
   let i = Map.size locals
       receive dest@(Written _ key) local link values = do
         unless (Map.notMember key locals) (at dest "unsupported shadowing")
-        pure (Map.insert key local locals, C.Let i (C.Called (C.Invoke link C.MayFail values)))
+        pure (Map.insert key local locals, C.Let i (C.Called (C.Invoke (C.Direct link (Right [link])) C.MayFail values)))
       prepare result HereReader{} (InlineBody [] (Written _ (FullBody body))) = check result body
       prepare _ (HereInputs answer ps) (InlineBody names (Written _ (FullBody body)))
         | length ps == length names = do
@@ -858,7 +859,7 @@ forwardScopes scope locals output name inputs@(Written _ args) clause = do
       actual <- traverse (argument scope locals) args
       values <- maybe (at inputs "unsupported forwarded inputs") pure (matchInputs ps actual)
       prepared <- operands scope name sig values
-      pure (C.ReturnLoan (C.Called (C.Invoke link C.MayFail ((C.BackingRef,C.Destination):prepared))))
+      pure (C.ReturnLoan (C.Called (C.Invoke (C.Direct link (Right [link])) C.MayFail ((C.BackingRef,C.Destination):prepared))))
     _ -> at name "unsupported forwarded result"
 
 viewOf :: Scope w -> Head w -> [Owner (Head w)] -> Maybe (View (Head w))
@@ -1045,7 +1046,7 @@ resolveCall scope name inputs placement actual (m, sig@(Signature _ formals (Jus
   let supplied = case (destinationRole output,placement) of
         (Just _,Just (Placement _ _ backing')) -> (C.BackingRef,backing') : prepared
         _ -> prepared
-  pure (C.Invoke link (if throws then C.MayFail else C.NoCheckedFailure) supplied, resolved)
+  pure (C.Invoke (C.Direct link (familyLinks scope m)) (if throws then C.MayFail else C.NoCheckedFailure) supplied, resolved)
 resolveCall _ name _ _ _ (_, Signature _ _ Nothing) = at name "unsupported selected result"
 
 -- Selection can request only candidate contracts. Body links and result
@@ -1192,14 +1193,24 @@ loan scope _ (Installed cap member field@(Written _ label)) =
       (base, pos) <- installedField scope cap member field
       pure (scalar Boolean (C.Read C.Logical pos base))
 loan scope _ (Supply name) = do
-  (sym, slot, target) <- handleSlot scope name
-  pure (Loan (HandleLoan target) (Installation sym) (C.Current slot))
+  (h,slot) <- symbolAt scope name
+  case contributions scope h of
+    [SymbolBits target]
+      | Just (cell,_) <- bitsCell target ->
+          pure (scalar (storedScalar target cell) (C.Read cell (C.Measure 0 0) (C.Installed slot)))
+      | otherwise -> do
+          (fields,value) <- copyWords scope name target (C.Installed slot)
+          pure (scalar (WordProduct target fields) value)
+    [SymbolRef target] -> pure (Loan (ProductLoan target WritableTarget BorrowOnly) (Installation h) (C.Borrowed slot))
+    _ -> do
+      (sym, _, target) <- handleSlot scope name
+      pure (Loan (HandleLoan target) (Installation sym) (C.Current slot))
 loan _ locals (Local name@(Written _ key)) =
   maybe (at name "expected a text parameter") Right (Map.lookup key locals)
 loan _ _ (Numeral n Nothing) = literalValue SignedValue n
 loan _ _ (Numeral n _) = at n "unsupported invocation input"
 loan scope locals (Field source name@(Written site label)) = do
-  receiver@(Loan kind owner value) <- loan scope locals source
+  receiver@(Loan kind owner value) <- fieldReceiver scope locals source
   let property = "@" <> label
       accessor methods = do
         (inv,result') <- apply scope locals (Written site property) (Written site []) [receiver] methods Nothing
@@ -1230,7 +1241,11 @@ loan scope locals (Field source name@(Written site label)) = do
       L.Field _ slot storage pos <- fieldAt members name
       case storage of
         L.Embedded{} | Inline h <- slot ->
-          pure (Loan (ProductLoan h access authority) owner (C.Part value pos))
+          case value of
+            C.Installed{} -> do
+              (fields,saved) <- copyWords scope name h (C.Part value pos)
+              pure (scalar (WordProduct h fields) saved)
+            _ -> pure (Loan (ProductLoan h access authority) owner (C.Part value pos))
         L.Embedded{} -> at name "expected an inline product"
         L.Direct cell -> do
           let readValue = C.Read cell pos value
@@ -1262,6 +1277,18 @@ loan _ _ Flag{} = Left "unsupported Boolean loan"
 loan _ _ Negate{} = Left "unsupported prefix loan"
 loan scope locals method@Dotted{} = operand scope locals method
 loan scope locals call@Call{} = operand scope locals call
+loan scope locals call@Dispatch{} = operand scope locals call
+
+-- A field of an installed bits value is accessible in place. Do not
+-- offer that transient place as a regional argument or retained loan.
+fieldReceiver :: Scope w -> Parameters w -> Expr -> Either String (Loan w)
+fieldReceiver scope locals source@(Supply name) = do
+  (h,slot) <- symbolAt scope name
+  case contributions scope h of
+    [SymbolBits target] -> pure (Loan (ProductLoan target WritableTarget BorrowOnly)
+                                    (Installation h) (C.Installed slot))
+    _ -> loan scope locals source
+fieldReceiver scope locals source = loan scope locals source
 
 bounded :: forall a. (Bounded a, Integral a) => Written Integer -> Either String a
 bounded literal@(Written _ n)
@@ -1518,6 +1545,10 @@ type Operand w = Scope w -> Parameters w -> Expr -> Either String (Loan w)
 
 operand :: Operand w
 operand scope locals expr = case expr of
+  Dispatch replay name inputs -> do
+    (inv,result') <- invocation scope locals name inputs
+    selected <- dispatch scope name replay inv
+    called inputs selected result'
   Make ty Nothing entries -> do
     h <- lookupName scope ty
     fields <- maybe (at ty "unsupported copied product") pure (wordFields scope ty h)
@@ -1684,7 +1715,7 @@ binary scope locals op@(Written _ spelling) args@[left, right]
         Just (m, sig@(Signature _ _ (Just (Copied ty))), values) -> do
           link <- linkAt op scope m
           prepared <- operands scope op sig values
-          pure (scalar ty (C.Called (C.Invoke link C.MayFail prepared)))
+          pure (scalar ty (C.Called (C.Invoke (C.Direct link (familyLinks scope m)) C.MayFail prepared)))
         Just _ -> at op "unsupported operator result"
         Nothing -> intrinsic key
       if spelling == "!="
@@ -1901,6 +1932,12 @@ suppliedValue :: Scope w -> Parameters w -> (Name -> Full w) -> Expr -> Either S
 suppliedValue scope locals check = value
   where
     value (Choose test yes no) = choose scope locals value test yes no
+    value (Dispatch replay f args) | hasInline args = do
+      (inv,result) <- inlineCall scope locals Nothing f args Nothing (check f)
+      selected <- dispatch scope f replay inv
+      case result of
+        Copied ty -> pure (scalar ty (C.Called selected))
+        _ -> at f "expected a copied symbolic result"
     value (Call f args) | hasInline args = call Nothing f args
     value (Dotted receiver f args) | hasInline args = call (Just (Local receiver)) f args
     value other = operand scope locals other
@@ -2095,6 +2132,91 @@ installView scope locals cap member src = do
           pure (C.BorrowView slot value)
     _ -> at member "unsupported lexical record installation"
 
+-- Only fixed, pointer-free fields can go into a copied value slot.
+-- Products use the same target offsets and padded stride as their
+-- ordinary constructors. A loan has a separate descriptor slot.
+bitsCell :: Head w -> Maybe (C.Cell, Integer)
+bitsCell (Builtin UInt64) = Just (C.WordCell, 8)
+bitsCell (Builtin BooleanType) = Just (C.Logical, 1)
+bitsCell (Builtin UInt8) = Just (C.Octet, 1)
+bitsCell (Builtin Int32Type) = Just (C.SignedCell, 4)
+bitsCell _ = Nothing
+
+bitsSlot :: Scope w -> Name -> C.Binding -> Head w -> Either String C.Supply
+bitsSlot scope name key h
+  | Just (_,n) <- bitsCell h = pure (C.BitsSlot key n n)
+  | Just (L.Layout (C.Measure size wide) (C.Measure align other) fields) <- L.layout scope h
+  , size == wide, align == other, all fixed fields = pure (C.BitsSlot key size align)
+  | otherwise = at name "unsupported installed bits layout"
+  where
+    fixed (L.Field _ Inline{} (L.Direct cell) _) = cell /= C.Link
+    fixed (L.Field _ Inline{} (L.Embedded (L.Layout _ _ fields')) _) = all fixed fields'
+    fixed _ = False
+
+supplies :: Scope w -> Definition -> Either String [C.Supply]
+supplies scope (Symbol _ name _) = do
+  (h,slot) <- symbolAt scope name
+  case contributions scope h of
+    [SymbolBits target] -> (:[]) <$> bitsSlot scope name slot target
+    [SymbolRef _] -> pure [C.ReferenceSlot slot]
+    [OwnsHandle _] -> pure [C.HandleSlot slot]
+    _ -> pure []
+supplies scope (Nominal _ name Capability{}) = do
+  h <- lookupName scope name
+  let one (PrivateValue _ sym target) | Just slot <- symbolBinding sym =
+        (:[]) <$> bitsSlot scope name slot target
+      one (BottomHere _ sym) | Just slot <- symbolBinding sym = pure [C.ExitSlot slot]
+      one (PrivateView _ sym _ _) | Just slot <- symbolBinding sym = pure [C.ViewSlot slot]
+      one _ = pure []
+  concat <$> traverse one (contributions scope h)
+supplies _ _ = pure []
+
+symbolAt :: Scope w -> Name -> Either String (Head w, C.Binding)
+symbolAt scope name = do
+  h <- lookupName scope name
+  maybe (at name "expected a symbolic variable") (pure . (h,)) (symbolBinding h)
+
+procedureAt :: Scope w -> Name -> Either String (C.Binding, C.Link)
+procedureAt scope name = do
+  h <- lookupName scope name
+  case (procedureBinding h, contributions scope h) of
+    (Just slot, [Free m]) -> do
+      (_,result) <- selectedMethod scope m
+      case result of
+        Copied{} -> (slot,) <$> linkAt name scope m
+        _ -> at name "expected a copied symbolic result"
+    _ -> at name "expected a single symbolic procedure"
+
+dispatch :: Scope w -> Name -> Bool -> C.Invocation -> Either String C.Invocation
+dispatch scope name replay (C.Invoke (C.Direct chosen _) failure args) = do
+  (slot,declared) <- procedureAt scope name
+  unless (declared == chosen) (at name "unsupported symbolic target")
+  pure (C.Invoke (C.Handler slot replay) failure args)
+dispatch _ name _ _ = at name "expected a named procedure"
+
+bindBits :: Scope w -> Parameters w -> Name -> Expr -> Either String C.Statement
+bindBits scope locals name expr = do
+  (h,slot) <- symbolAt scope name
+  case contributions scope h of
+    [SymbolBits target]
+      | Just (cell,_) <- bitsCell target -> do
+          value <- scalarInput scope locals (storedScalar target cell) expr
+          pure (C.BindBits slot [C.Write cell (C.Measure 0 0) value])
+      | Make ty Nothing fields <- expr, lookupName scope ty == Right target -> do
+          L.Layout _ _ members <- layoutOf scope target ty
+          onceEach ty (length members) fields
+          C.BindBits slot <$> traverse (writeField scope locals Lexical Nothing members True) fields
+    _ -> at name "unsupported installed value"
+
+bindReference :: Scope w -> Parameters w -> Name -> Expr -> Either String C.Statement
+bindReference scope locals name expr = do
+  (h,slot) <- symbolAt scope name
+  Loan kind _ target <- loan scope locals expr
+  case (contributions scope h, kind) of
+    ([SymbolRef expected], ProductLoan actual WritableTarget _) | actual == expected ->
+      pure (C.BindReference slot target)
+    _ -> at name "expected a product reference"
+
 privateValue :: Scope w -> Name -> Name -> Either String (C.Binding, Head w)
 privateValue scope cap member@(Written _ label) = do
   key <- lookupName scope cap
@@ -2130,7 +2252,7 @@ initialize scope locals cap member inputs@(Written _ args) = do
     Just (m, sig@(Signature _ _ (Just (Initialized h))), values) | h == target -> do
       link <- linkAt member scope m
       prepared <- operands scope member sig values
-      pure (C.Initialize slot (C.Invoke link C.MayFail ((C.BackingRef, C.LexicalBacking) : prepared)))
+      pure (C.Initialize slot (C.Invoke (C.Direct link (familyLinks scope m)) C.MayFail ((C.BackingRef, C.LexicalBacking) : prepared)))
     _ -> at inputs "unsupported bits initializer"
 
 -- The arm receives by position. Only a body consisting entirely of
@@ -2490,7 +2612,7 @@ newRecord scope locals owner storage target ty fields = do
 
 setField :: Scope w -> Parameters w -> Expr -> Initial -> Either String C.Statement
 setField scope locals expr field@(Initial dest transfer rhs) = do
-  Loan kind owner base <- loan scope locals expr
+  Loan kind owner base <- fieldReceiver scope locals expr
   case kind of
     WordProduct _ fields
       | AssignValue <- transfer, Local{} <- expr, Written _ label <- dest

@@ -86,10 +86,10 @@ declaration = do
     handle = Nominal <$> (word "handle" <* word "type") <*> ordinary <*> pure Handle
     -- In pcl, export symbol publishes the ordinary name.
     symbolDef = Symbol
-      <$> try ((Just <$> word "ref" <|> Nothing <$ word "symbol") <* lookAhead (string "@"))
+      <$> try ((Just <$> (word "ref" <|> word "val") <|> Nothing <$ word "symbol") <* lookAhead (string "@"))
       <*> (symbol <* punct ":")
       <*> slice (word "own" *> word "handle" *> void identifier
-             <|> ordinary *> word "in" *> ordinary *> quantifier *> void bracket)
+             <|> ordinary *> optional (word "in" *> ordinary *> quantifier *> bracket) *> pure ())
 
 quantifier :: Parser ()
 quantifier = punct (encodeUtf8 "∀") <|> void (word "forall")

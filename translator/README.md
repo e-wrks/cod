@@ -46,10 +46,80 @@ Follow the [review guidance](../design/HaskellSeed.md#decide-in-cod-before-gener
 when an operation needed for the build is missing. Raise a concrete
 obstacle early and continue work on the actual caller.
 
+## Replay symbolic bindings
+
+At [20e098ee](https://github.com/e-wrks/cod/commit/20e098eee9366e1b3e01f83ccc7a2e640452e912)
+two independent clean source archives built with `translator/toolchain build`
+on x86-64 Linux, Stack 3.11.1, LTS 25.3, GHC 9.12.5 and the packaged
+LLVM 23.1.7 produced identical executables. The SHA256 was
+`714517d5ffd26ece697a2ced2679fa6698a46955f2a282d386582daa5ae2dcd1`.
+Both ran [source discovery](check-sources.py) and
+[the symbolic comparisons](check-symbols.py). To repeat in each archive
+after [preparing GHC](#prepare-ghc), use a fresh output directory.
+
+```sh
+translator/toolchain build
+exe="$(translator/toolchain path --local-install-root)/bin/cod-seed-translator"
+python3 -EB translator/check-sources.py "$exe"
+python3 -EB translator/check-symbols.py "$exe"
+python3 -EB translator/build-commands.py "$exe" .build/readers -O2
+```
+
+The [rate and callback clients](../workloads/README.md#check-symbolic-replay)
+and 16 related inputs each exited 86 with empty streams at both
+`-O0` and `-O2`. The rate went from 20 to 10 and back to 20.
+The later callback observed true and its counter reached one under
+`perform` and two after `behave`. Other comparisons cover renamed
+bindings, transitive overloads, local supplies at cleanup, nested
+replay, embedded records, borrowed targets and checked I/O failure.
+See [the supported contracts](../design/HaskellSeed.md#keep-replay-within-the-supported-contracts)
+before extending this to another family. A separate installation
+of `@read` with both Boolean and `UInt64` methods stopped at
+`effect proc @read` with no generated tree.
+
+In the generated callback client, the installation names just the
+`@rate` slot. Both callers prepare the supplied body before entry.
+Only `perform` constructs a replay guard. A separate two-thread native
+probe of [the runtime](runtime/delivery.hpp) used a Boolean, an octet
+and a 64-bit word. The word began at byte 8, presence at 16 and the
+next slot at 24. At both optimization levels a lexical return through
+replay ran callee cleanup first, restored the prior binding and left
+a neighboring update intact. The reference followed its original
+target across backing growth at both owner widths.
+
+The [meaning](check-meaning.py), [launch](check-launch.py) and
+[delivery](check-delivery.py) comparisons passed on the first clean
+executable at the same revision.
+The delivery probe cuts `analyze` at its revision branch. The previous
+`val rendered` anchor had moved to a different procedure. The probe
+still reads the selected source and checks the retained parse state
+for both project and bundled roots.
+
+[2de34579](https://github.com/e-wrks/cod/commit/2de345796e7b64886b3ca20ec8911c40dee1bbc0)
+includes [#1465](https://github.com/e-wrks/cod/pull/1465) with unchanged
+translator, tools and symbolic clients. Both executables rebuilt both
+commands there using [the same build operation](units.py) at `-O2`.
+Each pair matched across 139 C++ files, the launch header, the image
+include and the linked executable. Each entry selected 138 sources
+including 24 pcl files.
+
+| Entry | Input bytes | Executable SHA256 |
+| --- | ---: | --- |
+| `cfe` | 2,588,635 | `909872e7d6e0efe2b602a50424c51e3953957151e00c7df72ead223d9c5889e8` |
+| `cod` | 2,588,617 | `def7c0c88608801fa143f0afffc97495579b1323e7b8fdd918010018810a80bc` |
+
+Reading their own sources, both reached `error: program preparation is not implemented`
+on stderr with status 1 and empty stdout. No successor was created.
+The [command comparisons](../workloads/launch/commands.py) reused
+the first pair of binaries. Both passed changed dependencies, failed
+diagnostic writes, protection of prior output, checked exits and usage.
+The [independent build](../design/Bootstrap.md#what-each-build-establishes)
+remains open.
+
 ## Read Boolean slots at cleanup
 
 At [d228d313](https://github.com/e-wrks/cod/commit/d228d31306db559895a3b93a41c4363e747e8427)
-the [resolver](src/CoD/Resolve.hs#L265-L301) follows the same slot reads
+the [resolver](https://github.com/e-wrks/cod/blob/d228d31306db559895a3b93a41c4363e747e8427/translator/src/CoD/Resolve.hs#L265-L301) follows the same slot reads
 for a Boolean argument as for a word in a delayed group. The
 [continuation](../bundled/pcl/Choice.cod#L58-L81) needs to remember
 whether an earlier hint was live at entry. Passing that saved Boolean
@@ -58,9 +128,9 @@ argument by value at registration would lose later writes to a live flag.
 
 Under CoD v0.13.1 [Deferred registration and execution](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#deferred-registration-and-execution),
 `defer { observe(run, live, saved) }` evaluates the call at exit. The
-[emitter](src/CoD/Cpp.hs#L379-L390) keeps the two
-[retained locals](src/CoD/Cpp.hs#L97-L108) in distinct
-[activation slots](runtime/delivery.hpp#L111-L142) through the drain.
+[emitter](https://github.com/e-wrks/cod/blob/d228d31306db559895a3b93a41c4363e747e8427/translator/src/CoD/Cpp.hs#L379-L390) keeps the two
+[retained locals](https://github.com/e-wrks/cod/blob/d228d31306db559895a3b93a41c4363e747e8427/translator/src/CoD/Cpp.hs#L97-L108) in distinct
+[activation slots](https://github.com/e-wrks/cod/blob/d228d31306db559895a3b93a41c4363e747e8427/translator/runtime/delivery.hpp#L111-L142) through the drain.
 The ordinary call must still return void and have no checked failure.
 This change does not extend deferred exception handling or the separate
 form that prepares call arguments at registration.
