@@ -3831,9 +3831,15 @@ func snapshot_read(graph:Functions in G, facts:const Computation in N, copy:cons
     }
 }
 
-# Copy the counted bytes from the formal or the local snapshot.
+# A direct literal belongs to the source containing this call.
+# A forwarded text value instead reads the supplying slot.
+func literal_input(arg:const CallInput in N) -> bool ∀[const owner N] {
+    return arg.form == (ImageText:InputForm) && arg.expression.kind == (Text:ExpressionKind)
+}
+
+# Copy the counted bytes from the selected text operand.
 # The checked placement determines the owner of the new array.
-func placed_copy(graph:Functions in G, facts:const Computation in N, edge:ByteLength,
+func placed_copy(graph:Functions in G, source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength,
     copy:const Application in N, item:const Statement in N, fn:Function in G)
     -> ptr Term in G ∀[owner G, const owner N] {
     case copy.byte_copy of { null -> { return null in G }; _ -> {} }
@@ -3863,12 +3869,13 @@ func placed_copy(graph:Functions in G, facts:const Computation in N, edge:ByteLe
             case arg.forwarded of {
                 null -> {
                     case arg.text of {
-                        null -> { return null in G }
-                        ref text:const TextCopy in N -> {
-                            result.first = snapshot_read(graph, facts, text)
-                            case result.first of { null -> { return null in G }; _ -> { return result } }
+                        null -> {
+                            if (!literal_input(arg)) return null in G
+                            result.first = text_term(graph, source, arg.expression)
                         }
+                        ref text:const TextCopy in N -> { result.first = snapshot_read(graph, facts, text) }
                     }
+                    case result.first of { null -> { return null in G }; _ -> { return result } }
                 }
                 ref original:const CallInput in N -> {
                     case formal(facts, original) of {
@@ -4235,7 +4242,7 @@ func construction(graph:Functions in G, entry:const ReachedText in N, source:con
                     const ref call = bytes.source
                     case call.byte_copy of {
                         null -> {}
-                        _ -> { return placed_copy(graph, actions.facts, storage_edge, call, item, fn) }
+                        _ -> { return placed_copy(graph, source, actions.facts, storage_edge, call, item, fn) }
                     }
                     # The source can share the destination's owner. Pass the
                     # selected operands and save the producer's returned offset.
@@ -5158,7 +5165,7 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
         }
         _ -> {}
     }
-    if (arg.form == (ImageText:InputForm) && arg.expression.kind == (Text:ExpressionKind)) {
+    if (literal_input(arg)) {
         return text_term(graph, source, arg.expression)
     }
     return loan_input(graph, facts, arg)
