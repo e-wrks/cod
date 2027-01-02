@@ -7,7 +7,7 @@ using "./../Syntax.cod" { Argument, Receipt, Member, FieldMode, CallbackHead, Ca
 using "./../Spelling.cod" { named, same_word }
 using "./../Entry.cod" { first_arm, binding_for, grouped_write }
 using "./../Formation.cod" { ScalarAnnotation, ProductField, Facility, LocalUse, ViewInstallation, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
-using "./../formation" { FormalInput, ViewRole, ArrayShape, octets, MethodType { NullableProduct, UInt8Type, RuneType, EnumType, UInt64Brand, UInt64Type, BoolType, ProductType, NamedResult, SumType, ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType, BottomType } }
+using "./../formation" { FormalInput, ViewRole, ArrayShape, octets, MethodType { NullableProduct, UInt8Type, RuneType, EnumType, UInt64Brand, UInt64Type, BoolType, ProductType, NamedResult, SumType, ViewResult, RequiredProduct, SumReference, ArrayReference, ArrayPointer, VoidType, BottomType } }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" { Active, declared_product, selected_product }
 using "./Effects.cod" departure
@@ -1552,6 +1552,7 @@ func constructed_result(ctx:Context in N, check:Checking in N, env:Environment i
     expr:const Expression in N) -> bool ∀[owner N] {
     case ctx.result of {
         ProductType -> { return bits_return(ctx, check, env, expr) }
+        SumReference -> { return sum_return(ctx, check, env, expr) }
         SumType -> { return sum_return(ctx, check, env, expr) }
         _ -> {}
     }

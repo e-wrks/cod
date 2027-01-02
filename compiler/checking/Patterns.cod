@@ -3,15 +3,16 @@ default {}
 
 using "cod/operators" (==)
 using "pcl" { SourceBytes, ByteSpan }
-using "./../Spelling.cod" named
+using "./../Spelling.cod" { named, same_word }
 using "./../Syntax.cod" { CaseItems, CaseArm, Receipt, Receiver, Statement, Expression, ExpressionKind, Argument }
 using "./../Formation.cod" { SumSchema, SumCase, ProductField, EntryNames, selected_case, same_key }
-using "./Definitions.cod" immediate_sum
-using "./../formation" MethodType { SumType }
+using "./Definitions.cod" { immediate_sum, declared_sum }
+using "./../ResultSlots.cod" byte_tags
+using "./../formation" MethodType { SumType, SumReference }
 using "./Calls.cod" { Computation, ValueAction, SumBuild, FieldWrite, same_scalar, SumMatch, ArmPattern, ReceivedField, CheckedValue }
 using "./Construction.cod" { named_field, plain, marked, written, all_written }
 using "./Entries.cod" Checking
-using "./Locals.cod" Environment
+using "./Locals.cod" { Environment, destination_input }
 using "./Scalars.cod" { Context, checked_operand, record }
 
 # In val next <- past the binder is next. Only an omitted label
@@ -181,10 +182,26 @@ export func sum_return(ctx:Context in N, check:Checking in N, env:Environment in
     } else {
         if (!plain(expr)) return false
     }
-    case expr.placement of { null -> {}; _ -> { return false } }
     case expr.options of { null -> {}; _ -> { return false } }
     case ctx.result of {
+        SumReference { const ref key = domain, const ref binder = role } -> {
+            case expr.placement of {
+                null -> { return false }
+                ref site:const ByteSpan in N -> {
+                    if (!same_word(ctx.source, site.first, site.past, binder.first, binder.past)) return false
+                    case destination_input(ctx.source, env.caller, site) of { null -> { return false }; _ -> {} }
+                }
+            }
+            case declared_sum(ctx.entry, key) of {
+                null -> { return false }
+                ref schema:const SumSchema in N -> {
+                    if (!byte_tags(schema)) return false
+                    return build_result(ctx, check, env, schema, expr)
+                }
+            }
+        }
         SumType { const ref key = domain } -> {
+            case expr.placement of { null -> {}; _ -> { return false } }
             case immediate_sum(ctx.entry, key) of {
                 null -> { return false }
                 ref schema:const SumSchema in N -> { return build_result(ctx, check, env, schema, expr) }
@@ -203,8 +220,16 @@ func build_result(ctx:Context in N, check:Checking in N, env:Environment in N,
                 null -> { return false }
                 ref part:const SumCase in N -> {
                     const ref build = make SumBuild in N { selected = part; first = null }
-                    if (!payload(ctx, check, env, build, expr)) return false
-                    const ref value = record(ctx, expr, BuildSum:ValueAction, ctx.result)
+                    val kind <- BuildSum:ValueAction
+                    case ctx.result of {
+                        SumReference -> {
+                            case part.first of { null -> {}; _ -> { return false } }
+                            case expr.arguments of { null -> {}; _ -> { return false } }
+                            kind <- NewRecord:ValueAction
+                        }
+                        _ -> { if (!payload(ctx, check, env, build, expr)) return false }
+                    }
+                    const ref value = record(ctx, expr, kind, ctx.result)
                     value.alternatives = schema
                     value.variant = build
                     return true

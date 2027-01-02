@@ -58,6 +58,8 @@ export data MethodType =
   | RequiredProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan, const ref label:const SourceBytes, readonly:bool }
   | NullableProduct { const ref product:const DefinitionKey, const ref role:const ByteSpan, const ref label:const SourceBytes, readonly:bool }
   | CheckedType { const ref exception:const DefinitionKey }
+  | SumReference { const ref domain:const DefinitionKey,
+        const ref role:const ByteSpan, const ref label:const SourceBytes }
   | UnsupportedType {}
 
 # Only a loan has an owner binder. Distinct binders can receive
@@ -210,6 +212,12 @@ export func copy_type(ty:const MethodType in N) -> ref const MethodType in W ∀
         ArrayType { const ref vector = shape } -> {
             return make ArrayType in W {
                 shape = copy_array(vector) where [W -> W]
+            }
+        }
+        SumReference { const ref key = domain, const ref site = role, const ref name = label } -> {
+            return make SumReference in W {
+                domain = copy_identity(key) where [W -> W]
+                role = copy_role(site) where [W -> W]; label = copy_bytes(name) where [W -> S]
             }
         }
         ArrayReference { const ref vector = shape, const ref site = role, const ref name = label } -> {
@@ -724,6 +732,7 @@ func used_owner(header:const MethodHeader in W, binder:ByteSpan) -> bool ∀[con
         }
         RequiredProduct { const ref name = role } -> { if (name.first == binder.first) return true }
         NullableProduct { const ref name = role } -> { if (name.first == binder.first) return true }
+        SumReference { const ref name = role } -> { if (name.first == binder.first) return true }
         ArrayReference { const ref name = role } -> { if (name.first == binder.first) return true }
         ArrayPointer { const ref name = role } -> { if (name.first == binder.first) return true }
         _ -> {}
@@ -806,6 +815,13 @@ func reference_result(mode:ByteSpan, routine:const Routine in N, source:const So
                             if (!named(source, mode.first, mode.past, "ptr")) return null in W
                             return make NullableProduct in W {
                                 product = key; role = copy_role(binder.name) where [W -> W]; readonly <- readonly
+                                label = copy_span(source, binder.name.first, binder.name.past) where [W -> S]
+                            }
+                        }
+                        SumType { const ref key = domain } -> {
+                            if (!readonly || binder.kind != (Owner:BinderKind) || !named(source, mode.first, mode.past, "ref")) return null in W
+                            return make SumReference in W {
+                                domain = key; role = copy_role(binder.name) where [W -> W]
                                 label = copy_span(source, binder.name.first, binder.name.past) where [W -> S]
                             }
                         }

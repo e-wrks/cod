@@ -6,7 +6,7 @@ default {}
 using "cod/operators" { (==), (>), (%), (-) }
 using "bytes" { ByteLength, ByteOffset, (+), byte_distance }
 using "./Syntax.cod" { Member, FieldMode }
-using "./Formation.cod" { ProductField, RootProduct }
+using "./Formation.cod" { SumSchema, SumCase, ProductField, RootProduct }
 using "./formation" MethodType { SumType, BoolType, UInt8Type, UInt64Type, UInt64Brand, EnumType, ProductType, ArrayType }
 
 using "./Revision.cod" ReachedText
@@ -196,6 +196,46 @@ func layout(product:const RootProduct in N, selected:const ProductField in N, ed
                 }
                 at <- at + count
                 cursor = field.next
+            }
+        }
+    }
+    return null in G
+}
+
+# Every variant starts after the tag. Even an empty case reserves
+# the largest extent with the strongest alignment in the declaration.
+export func tag_location(schema:const SumSchema in N, edge:ByteLength)
+    -> ptr const FieldLocation in G ∀[const owner N, owner G] {
+    if (edge != 4:ByteLength && edge != 8:ByteLength) return null in G
+    val alignment <- 1:ByteLength
+    val past <- 1:ByteOffset
+    ptr cursor:const SumCase in N = schema.first
+    while (true) {
+        case cursor of {
+            null -> {
+                return make FieldLocation in G {
+                    at <- 0:ByteOffset; width <- 1:ByteLength; alignment <- alignment
+                    extent <- byte_distance(0:ByteOffset, aligned(past, alignment))
+                }
+            }
+            ref part:const SumCase in N -> {
+                val at <- 1:ByteOffset
+                ptr fields:const ProductField in N = part.first
+                val more <- true
+                while (more) {
+                    case fields of {
+                        null -> { more <- false }
+                        ref field:const ProductField in N -> {
+                            val count <- width(field, edge)
+                            if (count == 0:ByteLength) return null in G
+                            if (count > alignment) { alignment <- count }
+                            at <- aligned(at, count) + count
+                            fields = field.next
+                        }
+                    }
+                }
+                if (at > past) { past <- at }
+                cursor = part.next
             }
         }
     }
