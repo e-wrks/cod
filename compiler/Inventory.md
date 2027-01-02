@@ -13,6 +13,70 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Render conflicts after publication
+
+The [project reader](Project.cod#L135-L155) publishes the text,
+finding and conflict heads before rendering conflicts. A later
+interruption must leave those heads available to [document replay](Project.cod#L443-L457).
+Each [conflict](Project.cod#L405-L426) includes the first request
+in a diagnostic at the declaration. Further sites follow it in
+request order. Replaying the document must also include the
+earlier findings, exactly once and before the conflicts.
+
+At [535dfe07](https://github.com/e-wrks/cod/commit/535dfe079c2d89c18dd3e20af78eb80e5a6eaf58)
+the caller holds a builder and its counted snapshot. A [helper](Project.cod#L390-L403)
+borrows the snapshot and owns the temporary diagnostic. The
+[custom failure](../bundled/pcl/WorkingDiagnostics.cod#L295-L309)
+allocates its byte array and message in the issue owner before
+linking the message. The issue keeps its offset through growth.
+On success or interruption the helper releases its storage
+before the caller releases the snapshot and builder. Each
+activation uses its existing storage layout. See CoD v0.14.0
+[Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Regions.md#graph-edges-and-backing-movement)
+and [Building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/libraries/String.md#building-and-rendering).
+
+One [initialization walk](checking/Initialization.cod#L344-L405)
+handles the lexical record's inline offsets, enum and null links.
+[Field matching](checking/Construction.cod#L75-L149) already checks
+each explicit null against the mode and target. This removes
+a second walk that required null in every field. A null offset,
+a missing link initializer and an unresolved placement each
+withheld output. Reversing the order of the link initializers
+and moving the last offset after them preserved the result.
+
+The [shortened reader](#link-the-recorded-requests) keeps
+the whole project operation at 32 bits. Its grammar, revision,
+empty binding table and final command cut remain bounded. The
+comparison supplied rows by setting only the initial conflict
+edge of the private reached set in the observed program. It
+did not form them from requests. A second program supplied
+the original replay operation. After the read retired its
+temporary owners, replay used the published document alone.
+
+At each of `-O0` and `-O2` with moving storage, both initializer
+orders passed 24 reads each with one or two providers and one,
+two or five requests. The message included a zero followed by
+a multibyte scalar in the long case. Expected bytes covered
+qualified paths, the diagnostic line, the first client and
+later sites. Of 918 interrupted allocations per version and
+level, 762 occurred after publication. Those retained all four
+document fields, left a prefix of the output and replayed the
+complete bytes. The original and reordered versions also
+passed 48 root calls and 179 interruptions each, and the cyclic
+and failed child checks with 191 and 225 interruptions.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `1c566884` and cod `869d887b` at packaged `-O2`.
+Each read 137 files including 24 pcl sources through EOF,
+2,590,462 and 2,590,444 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor. Both
+commands here and at #1472 matched eleven projects in 44 runs.
+Five observed images matched cfe across ten variants. Each
+shortened entry passed 642 diagnostic and 96 delivery checks.
+The direct return kept the lexical table at both document
+widths. A mixed-width continuation and an extra local builder
+inside the acquired parse run still withheld output.
+
 ### Link the recorded requests
 
 When a client requests A, B and A, [link_requests](Project.cod#L213-L234)
@@ -71,7 +135,7 @@ product both withheld output. Each shortened entry passed 963
 diagnostic and 96 delivery checks. Four versions each passed 48
 root calls per level with 179 interruptions, or 181 with a later
 append. The [shortened revision and empty table](#complete-the-selected-source-row)
-remain. [Conflict reporting](Project.cod#L390-L433) and the
+remain. [Conflict reporting](Project.cod#L390-L440) and the
 mixed-width continuation still withheld output.
 
 ### Complete the selected source row
@@ -179,7 +243,7 @@ kept the already published links. After parse retirement the saved
 finding rendered again from the document. The [earlier read](#render-the-complete-diagnostic-in-the-visitor)
 still supplies the shortened grammar and revision. The new
 comparison keeps the three document stores and omits
-[request linking](Project.cod#L200-L234) and [conflict reporting](Project.cod#L421-L433).
+[request linking](Project.cod#L200-L234) and [conflict reporting](Project.cod#L428-L440).
 It does not yet complete source publication or build a successor.
 
 ### Render the complete diagnostic in the visitor

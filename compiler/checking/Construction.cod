@@ -147,25 +147,3 @@ export func field_writes(source:const SourceBytes in N, product:const RootProduc
     if (!writes(source, fields, value)) return null in N
     return fields
 }
-
-# The initial tree and the plain records placed before load still
-# require a null link in every slot.
-export func initializers(source:const SourceBytes in N, product:const RootProduct in N, value:const Expression in N)
-    -> ptr const Initializers in N ∀[owner N] {
-    case field_writes(source, product, value) of {
-        null -> { return null in N }
-        ref fields:const Initializers in N -> {
-            ptr cursor:const FieldWrite in N = fields.first
-            while (true) {
-                case cursor of {
-                    null -> { return fields }
-                    ref write:const FieldWrite in N -> {
-                        if (write.input.value.kind != (NullLiteral:ExpressionKind)) return null in N
-                        cursor = write.next
-                    }
-                }
-            }
-        }
-    }
-    return null in N
-}

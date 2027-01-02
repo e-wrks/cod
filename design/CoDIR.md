@@ -693,7 +693,7 @@ Use [two distinct issues at one offset](../compiler/Inventory.md#identify-the-re
 Check bundle order, terminal failure first on a tie, then newer
 registrations before older ones. Only the matching registration gets
 the note. After P retires, inspect the [retained lists](../compiler/Inventory.md#retain-both-diagnostic-lists)
-and [render from the document](../compiler/Project.cod#L436-L450).
+and [render from the document](../compiler/Project.cod#L443-L457).
 
 Separately set the middle issue's `unexpected_past` beyond the source
 size. When rendering starts, the current finding is already linked.
@@ -710,8 +710,11 @@ findings after P retires and observes the refusal prefix inside the
 visitor. The [source-line comparison](../compiler/Inventory.md#pass-the-selected-line-start-to-the-renderer)
 continues through the visible bytes and newline. The [list comparison](../compiler/Inventory.md#render-distinct-custom-messages)
 also renders the custom messages. The [complete diagnostic](../compiler/Inventory.md#render-the-complete-diagnostic-in-the-visitor)
-keeps the original expected-item walk and both newline sites. Project
-publication and complete command delivery remain open.
+keeps the original expected-item walk and both newline sites.
+[Document replay](../compiler/Inventory.md#render-conflicts-after-publication)
+now delivers the retained findings followed by supplied conflict
+rows after the parse owner retires. Formation of those rows in
+the full reader and complete command delivery remain open.
 The [joint design](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#share-semantic-callable-signatures)
 and any reference proofs add no bootstrap prerequisite.
 
