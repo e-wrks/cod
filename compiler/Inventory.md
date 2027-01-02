@@ -13,6 +13,50 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the reached path before publishing its text
+
+Before [visiting reports](Project.cod#L89-L110), [keep_text](Project.cod#L164-L173)
+now names the result of [text_bytes](Spelling.cod#L73-L78).
+The [required array field](checking/Initialization.cod#L161-L192)
+already takes that checked loan. This avoids a second way to prepare
+the nested initializer. Both allocations still use the document owner.
+The [new order](../design/Ownership.md#two-destinations-for-text_bytes)
+lets the record reservation move the completed spelling. If either
+reservation fails, the revision can already be visible on its document
+but the list head must remain unchanged. See CoD v0.13.1 §
+[Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#owner-qualified-construction)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Regions.md#graph-edges-and-backing-movement).
+
+At [f496c6a8](https://github.com/e-wrks/cod/tree/f496c6a823b54db82c44d163aea11e28bc651856)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `525a2258` and cod `1db3b49b`.
+Both read 137 files including 24 pcl through 2,540,200 and
+2,540,182 bytes respectively. Both stopped in preparation with
+status 1 and no successor. The [protected comparisons](../design/Building.md#run-the-protected-project-read)
+passed. Across this build and [6d7f3d68](#read-the-revision-published-by-the-module)
+44 command checks matched ten [project diagnostic cases](../workloads/projects/__main__.cod)
+and a valid reader input. These included provider conflicts and the
+declaration notes for private inputs.
+
+In the [shortened module](#read-the-revision-published-by-the-module)
+with a 32-bit run and document, analysis kept its complete revision
+case. The visitor read the error offset. Seven saved programs per
+command passed 483 runs each and another 360 file checks across
+both commands. All 33,338 generated calls matched their signatures.
+The earlier nested initializer, direct append through the captured
+builder, full finding and complete callback still withheld output.
+
+Five variants at packaged `-O0` and `-O2` gave 4,334 runs including
+3,554 allocation refusals. Of 1,890 insertions attempted, 80 failed
+on the spelling and 144 later. All 224 preserved the earlier head,
+140 with a nonempty list. Every published node survived movement
+between copying the spelling and completing the node. All 1,666
+visits received the same client, session and bundle. The 1,072
+callback reads matched the error linked from the current entry.
+These checks include extra reservations before and after the node
+and reversed field writes. They precede retaining and rendering
+the diagnostic.
+
 ### Read the revision published by the module
 
 [Analysis](Project.cod#L81-L98) calls `read_module` with a writable

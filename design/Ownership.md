@@ -39,7 +39,7 @@ Apply this rule during [initialization and indexed receipt](Construction.md) and
 
 ## Two destinations for `text_bytes`
 
-[`Spelling.text_bytes`](../compiler/Spelling.cod#L67-L72) returns readonly
+[`Spelling.text_bytes`](../compiler/Spelling.cod#L73-L78) returns readonly
 access to bytes allocated in the supplied owner `W`. The callers
 below need different lifetimes.
 
@@ -52,12 +52,14 @@ below need different lifetimes.
   belongs with the source list. A second allocation there can move both
   the list and the bytes. Pass a controller reference and an offset in a
   descriptor, keeping the controller itself in its original owner.
-* [`Project.keep_text`](../compiler/Project.cod#L164-L172) supplies `N -> W`.
-  It stores the resulting path in a `ReachedText` node in `N`. The path
-  must still be readable after `keep_text` returns. A local vector would
-  die too soon. Allocating the path in `N` can also move the unfinished
-  node. Retain the node's offset and use the current base when storing
-  the path edge. The node and bytes stay in `N`.
+* [`Project.keep_text`](../compiler/Project.cod#L164-L173) supplies `N -> W`.
+  It copies the spelling into the document owner before allocating
+  the `ReachedText` node. That reservation can move the finished bytes,
+  the revision and the previous head. Keep their offsets and resolve
+  the current backing when linking the node. Publish the head last.
+  If either reservation fails, readers still see the previous list.
+  The owner keeps any bytes already allocated and the document can
+  already have a revision.
 
 In [`Revision.copy_sites`](../compiler/Revision.cod#L95-L109), copying
 `path` and then `head` can move the destination twice. Keep both the

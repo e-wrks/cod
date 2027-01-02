@@ -997,7 +997,7 @@ emission.
 [Discovery.note_source](../compiler/Discovery.cod#L68-L91) calls
 `text_bytes(path) where [D -> W]`. D comes from the writable source
 list. The input text can belong to another owner. Both this call and
-`report` use the same [producer](../compiler/Spelling.cod#L67-L72).
+`report` use the same [producer](../compiler/Spelling.cod#L73-L78).
 A [placed result](src/CoD/Calls.hs) passes the backing selected by the
 owner argument. The return carries the same controller and a positive
 array offset. Optional results can also return offset zero. Resolve byte
@@ -2460,7 +2460,7 @@ Separate private clients returned 73 at -O0 and -O2.
   retained even after unlinking. This client substituted a ByteSpan for
   the unread `MethodHeader.result` target. Constructing a stored
   `MethodType` remained open at this pin.
-* [reached_file](../compiler/Project.cod#L181-L195) distinguished Project
+* [reached_file](../compiler/Project.cod#L182-L196) distinguished Project
   and Bundled at the same path `界.cod` with query bytes in another
   owner. A changed final byte, Builtin and an absent first text missed.
 * A readonly input's required reference carried its caller's allocation
@@ -2516,7 +2516,7 @@ Private clients at -O0 and -O2 returned 73.
   The headerless second method retained its own [13,17) name.
 * The original `check_result` returned false for absence and true for
   `Int32Type` and `ArrayReference`. The region arm called
-  [reached_file](../compiler/Project.cod#L181-L195). A missing file
+  [reached_file](../compiler/Project.cod#L182-L196). A missing file
   returned false. A temporary `check_construction` grew N and returned
   the selected field's readonly flag, which changed between calls.
   The largest alternative retained all four links through reordered
@@ -2691,9 +2691,9 @@ The result was `OutsideSubset` with the integer expression as its gap.
 
 [DeclarationConflict](../compiler/Revision.cod#L49-L53) has two required
 links. Both permit writing through to the request. Only `last` permits
-rebinding. [add_request](../compiler/Project.cod#L342-L350) links the new
+rebinding. [add_request](../compiler/Project.cod#L343-L351) links the new
 request through the old tail before replacing that slot.
-[record_conflict](../compiler/Project.cod#L354-L387) copies the declaration
+[record_conflict](../compiler/Project.cod#L355-L388) copies the declaration
 from the access record into the new row. The word snapshot used for a
 bits argument also prepares this initializer before either field is stored.
 See [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#binding-access-and-placement)
@@ -2785,14 +2785,18 @@ A host allocation exception propagates separately. These checks follow
 the earlier [valid_span comparison](https://github.com/e-wrks/cod/blob/9bf9628ac8fc7543f678946bfef8bcc8cffc5249/Seed/Runtime.lean#L284-L295).
 They do not establish the endpoint rules for slicing an existing String.
 
-[keep_text](../compiler/Project.cod#L164-L172) starts a `ReachedText` in N.
+The earlier [keep_text](https://github.com/e-wrks/cod/blob/009cc9b45a944d61b25126f3195059bf2f65ed0b/compiler/Project.cod#L150-L158) starts a `ReachedText` in N.
 The field initializer uses the same explicit placement operation as a
-nested argument. [text_bytes](../compiler/Spelling.cod#L67-L72) receives
+nested argument. [text_bytes](https://github.com/e-wrks/cod/blob/009cc9b45a944d61b25126f3195059bf2f65ed0b/compiler/Spelling.cod#L67-L72) receives
 N as W and returns the readonly target in that owner. The parent keeps
 its controller and offset until the array is ready. It stores the path,
 revision and previous head before publishing the new head. See v0.12.1
 [Owner-qualified construction](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Storage.md#owner-qualified-construction)
 and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.12.1/spec/Regions.md#graph-edges-and-backing-movement).
+
+The [current caller](../compiler/Project.cod#L164-L173) names the
+[text bytes](../compiler/Spelling.cod#L73-L78) first. Its [allocation order](../design/Ownership.md#two-destinations-for-text_bytes)
+lets the record reservation move the bytes before publication.
 
 At [009cc9b4](https://github.com/e-wrks/cod/tree/009cc9b45a944d61b25126f3195059bf2f65ed0b/translator)
 three private clients changed publication only and returned 73 at -O0 and
@@ -2816,7 +2820,7 @@ column 49 on the placement of the diagnostic copy.
 
 ### Retain both diagnostic lists in the document
 
-[keep_finding](../compiler/Project.cod#L294-L309) must keep an issue after
+[keep_finding](../compiler/Project.cod#L295-L310) must keep an issue after
 the parse run ends. Its unexpected span refers to bytes in the client's
 revision. The two lists and their byte arrays still belong to the parser.
 [retain_diagnostic](../bundled/pcl/DiagnosticStorage.cod#L99-L109) receives
