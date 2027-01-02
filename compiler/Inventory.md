@@ -13,6 +13,51 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Read the revision published by the module
+
+[Analysis](Project.cod#L81-L98) calls `read_module` with a writable
+document. Its revision can still be null at call entry. Reading that
+field before the call would miss a publication. The [sequence check](checking/Sequence.cod#L1857-L1881)
+now proceeds to a match after the fixed loan introduced by that
+statement. The [ordinary match](checking/Sequence.cod#L1703-L1723)
+checks the subject and arms. It leaves any unfinished work pending.
+The real absent arm asserts and the following `return false` remains
+in the caller. A match with two returning arms was checked separately.
+See CoD v0.13.1 § [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#incoming-bindings-and-checked-departures).
+
+At [6d7f3d68](https://github.com/e-wrks/cod/tree/6d7f3d681b8f87981278e049b2e0bd6a8daef8c3)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `b95b3e0f` and cod `0e440e9b`.
+Both read 137 files including 24 pcl through 2,540,166 and
+2,540,148 bytes respectively. Both reached pending preparation
+with status 1 and no successor. The [protected comparisons](../design/Building.md#run-the-protected-project-read)
+passed.
+
+In the [shortened recursive reader](#resume-a-parent-after-loading-a-dependency)
+a private module now finishes its diagnostic bundle and makes a
+[revision](Revision.cod#L20-L26) in the document owner with the
+source, lines, unit, final count, cursor and completion test.
+The other links start null. It publishes through `dest.revision`
+before returning the bundle in the run owner. The matched arm uses
+[parsed_cleanly](Revision.cod#L77-L79) before that run retires.
+
+The prior cfe withheld the new match. Ten programs per entry passed
+690 executions each. Two revisions in either order let the same
+document publish the successful one or a different failed one.
+Five variants passed another 360 file checks across the two commands.
+All 47,586 generated calls agreed with their signatures. The full
+visit, `keep_text`, the call to `retain` in a shortened module and a
+direct comparison with `run.session.state.offset` still withheld.
+
+With 32-bit owners and packaged `-O0` and `-O2`, 4,158 private
+comparisons included 3,378 allocation refusals. All 1,512 observed
+present arms received the exact revision, 616 after movement.
+The source, lines and cursor agreed with the live inputs. The
+stored error count agreed with the [finished bundle](../bundled/pcl/DiagnosticBundles.cod#L108-L115).
+For all 844 visits on the five bytes `using`, completion was false
+and the count was one. Using only the registration count before
+finishing the bundle had missed that terminal error.
+
 ### Resume a parent after loading a dependency
 
 The [entry load](Project.cod#L135-L141) and a [requested load](Project.cod#L45-L60)
@@ -526,7 +571,7 @@ covers checked I/O failure on a probe. A nested read remains open.
 
 The [callback in analyze](https://github.com/e-wrks/cod/blob/a89936850a033e74ace55d80f0cd5bec01ce0d11/compiler/Project.cod#L74-L81) calls a service
 with the query and several enclosing values. The
-[ordinary relay](checking/Sequence.cod#L2003-L2064) used to
+[ordinary relay](https://github.com/e-wrks/cod/blob/66a2fc276ca91350a4729ba171c2db6d60ab3dd5/compiler/checking/Sequence.cod#L2003-L2064) used to
 require a single argument. It now checks every argument of a
 nonempty list with the [same positional rule](checking/Scalars.cod#L541-L546).
 Each must name a binding or select one field on a name.
