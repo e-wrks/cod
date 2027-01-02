@@ -1,22 +1,45 @@
-"""Receive and rebind nullable product loans. Absence keeps the selected owner."""
+"""Match nullable fields and rebind product loans. Absence keeps the selected owner."""
 default {}
 
 using "cod/operators" (==)
 using "pcl" ByteSpan
 using "./../Spelling.cod" { named, same_word, copy_span }
-using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Statement, Member }
+using "./../Syntax.cod" { FieldMode, Argument, Expression, ExpressionKind, Statement, Member }
 using "./../Formation.cod" { same_key, DefinitionKey, ProductSlot, ProductField, PresenceBinding, LocalUse }
-using "./../formation" { FormalInput, MethodType { RequiredProduct, NullableProduct, ProductType } }
-using "./Calls.cod" { copied_product, Substitution, ProductReceipt, ProductMatch, FieldMatch, Projection, Computation, ValueSlot, ValueAction, Application, ResultOwner, CallInput, CheckedValue, selected_result }
+using "./../formation" { FormalInput, ArrayShape, MethodType { ArrayType, RequiredProduct, NullableProduct, ProductType } }
+using "./Calls.cod" { array_arm, copied_product, Substitution, ProductReceipt, ProductMatch, FieldMatch, Projection, Computation, ValueSlot, ValueAction, Application, ResultOwner, CallInput, CheckedValue, selected_result }
 using "./Entries.cod" { Checking, allocator }
-using "./Locals.cod" { Environment, same_formal_owner, borrow_owner, bound_slot, matches_local_role, link_at, local_owner, bound_value }
+using "./Locals.cod" { Environment, field_owner, same_formal_owner, borrow_owner, bound_slot, matches_local_role, link_at, local_owner, bound_value }
 using "./Regions.cod" result_input
 using "./Scalars.cod" { Context, nullable_field, matched_slot, nullable_call, placed_value, checked_operand, slot as local_slot, record }
+
+# The field supplies the offset and the enclosing loan supplies its
+# owner. A call receipt has its own match and placement.
+func stored_array(env:const Environment in N, value:const CheckedValue in N, binding:const PresenceBinding in N)
+    -> ptr const CallInput in N ∀[const owner N] {
+    case value.projection of {
+        null -> { return null in N }
+        ref link:const Projection in N -> {
+            if (link.field.declaration.mode != (Nullable:FieldMode)) return null in N
+            case link.field.target of {
+                ArrayType { const ref shape = shape } -> { if (!array_arm(binding, shape)) return null in N }
+                _ -> { return null in N }
+            }
+            return field_owner(env, link.owner_input)
+        }
+    }
+}
 
 # A nullable parameter supplies its own role even on absence.
 # A field uses the receiver's owner and a call uses its selected argument.
 func source_owner(facts:const Computation in N, env:const Environment in N, value:const CheckedValue in N,
-    target:const DefinitionKey in N, limited:bool, matching:bool) -> ptr const CallInput in N ∀[const owner N] {
+    target:const DefinitionKey in N, limited:bool, ptr binding:const PresenceBinding in N) -> ptr const CallInput in N ∀[const owner N] {
+    case binding of {
+        null -> {}
+        ref arm:const PresenceBinding in N -> {
+            case arm.axis of { null -> {}; _ -> { return stored_array(env, value, arm) } }
+        }
+    }
     case value.projection of {
         null -> {}
         ref link:const Projection in N -> { return nullable_field(env, link, target, limited) }
@@ -34,7 +57,8 @@ func source_owner(facts:const Computation in N, env:const Environment in N, valu
                 # A pointer can start on a required input. A presence
                 # test still needs a nullable subject.
                 ProductType { const ref key = product } -> {
-                    if (matching || copied_product(prior) || !same_key(key, target)) return null in N
+                    case binding of { null -> {}; _ -> { return null in N } }
+                    if (copied_product(prior) || !same_key(key, target)) return null in N
                     case prior.matched_field of {
                         null -> {}
                         ref match:const FieldMatch in N -> {
@@ -65,8 +89,7 @@ func link_source(ctx:Context in N, check:Checking in N, env:Environment in N,
     case checked_operand(ctx, check, env, expr) of {
         null -> { return null in N }
         ref value:const CheckedValue in N -> {
-            val matching <- case binding of { null -> false; _ -> true }
-            case source_owner(ctx.facts, env, value, target, readonly, matching) of {
+            case source_owner(ctx.facts, env, value, target, readonly, binding) of {
                 null -> { return null in N }
                 ref input:const CallInput in N -> {
                     if (!matches_local_role(ctx.facts, ctx.source, input, role)) return null in N
@@ -91,7 +114,6 @@ func slot_source(ctx:Context in N, check:Checking in N, env:Environment in N,
 
 export func bind_subject(ctx:Context in N, check:Checking in N, env:Environment in N,
     expr:const Expression in N, binding:const PresenceBinding in N) -> bool ∀[owner N] {
-    case binding.axis of { null -> {}; _ -> { return false } }
     return case link_source(ctx, check, env, expr, binding.target, binding.owner_name, binding.readonly, binding) of {
         null -> false
         _ -> true

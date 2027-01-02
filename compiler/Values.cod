@@ -2490,7 +2490,8 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
             # An empty array is present. Test the stored link before
             # any access to the count at the selected offset.
             if (item.kind == (Match:StatementKind) && input.counted) {
-                return step.kind == (Branch:StatementKind) && managed_offset(input)
+                if (step.kind == (Branch:StatementKind)) return managed_offset(input)
+                return step.kind == (Match:StatementKind) && input.operation_kind == (ReadField:ValueAction) && managed_offset(input)
             }
             return true
         }
@@ -4402,7 +4403,7 @@ func loan_input(graph:Functions in G, facts:const Computation in N, arg:const Ca
             case arg.forwarded of {
                 null -> {
                     const ref read = slot_read(graph, slot.binder.first)
-                    case slot.matched_field of { null -> {}; _ -> { read.managed <- true } }
+                    case slot.matched_field of { null -> {}; _ -> { read.managed <- true; read.counted <- counted(slot.target) } }
                     return read
                 }
                 _ -> {}
