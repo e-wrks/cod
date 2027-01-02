@@ -5210,6 +5210,22 @@ func statement_call(graph:Functions in G, entry:const ReachedText in N, source:c
     return null in G
 }
 
+# Each earlier pointer must have its own initialized slot with
+# an input owner. Lexical pointers have no such input.
+func ordinary_links(first:const ProductReceipt in N) -> bool ∀[const owner N] {
+    ptr cursor:const ProductReceipt in N = first
+    while (true) {
+        case cursor of {
+            null -> { return true }
+            ref link:const ProductReceipt in N -> {
+                case link.owner_input of { null -> { return false }; _ -> {} }
+                cursor = link.prior
+            }
+        }
+    }
+    return false
+}
+
 func lookup_call(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N, actions:const Actions in N,
     item:const Statement in N, edge:ByteLength) -> ptr Term in G ∀[owner G, const owner N] {
     ptr cursor:const ProductReceipt in N = actions.link
@@ -5228,15 +5244,12 @@ func lookup_call(graph:Functions in G, entry:const ReachedText in N, source:cons
                                     return anchored_call(graph, entry, source, actions.facts, call, dest.allocator, edge)
                                 }
                             }
-                            # An earlier ordinary pointer has its own initialized
-                            # slot. This path supplies no captured or lexical storage.
                             case link.prior of {
                                 null -> {}
                                 ref prior:const ProductReceipt in N -> {
                                     case actions.facts.supply of { null -> {}; _ -> { return null in G } }
-                                    case prior.prior of { null -> {}; _ -> { return null in G } }
-                                    case prior.owner_input of { null -> { return null in G }; _ -> {} }
                                     case call.substitution of { null -> {}; _ -> { return null in G } }
+                                    if (!ordinary_links(prior)) return null in G
                                 }
                             }
                             case call.substitution of {
