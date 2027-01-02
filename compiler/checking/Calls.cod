@@ -60,7 +60,7 @@ export data CallInputs { ptr first:CallInput, ptr last:CallInput }
 # the operations, including conditional evaluation of a right operand.
 export enum ValueAction:UInt8 {
     BuildBits, DecodeRune, BuildSum, Number, Choice, ChooseBits, Truth, Complement, TextLiteral, ReadSlot, PassSlot, PassBuilder, RelayBuilder, BuildSupply, SupplyGroup, RelayView, RelayGroup, ReadCapture, ReadBits, ReadPart, LoadByte, ElementPlace, BytePlace, FixedBytePlace, Grouping, Conversion,
-    Add, AddToSlot, Subtract, Multiply, Divide, Remainder, AtLeast, AtMost, Less, Greater, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, NewRecord, NewWords, NewBytes, CopyText, NullLink, ClearLink, ReadField, PendingCall, ElementCount, Accessor, CaseAnswer, BeginBuilder, SnapshotText, AppendString, AppendRange, SubjectWord, InstalledField, ProbeFile, ReadFile, LoadWord,
+    Add, AddToSlot, Subtract, Multiply, Divide, Remainder, AtLeast, AtMost, Less, Greater, Equal, Unequal, Both, Either, Invoke, TextLength, TextByteAt, ReadRecord, NewRecord, NewWords, NewBytes, CopyText, NullLink, ClearLink, ReadField, PendingCall, ElementCount, Accessor, CaseAnswer, BeginBuilder, SnapshotText, AppendString, AppendRange, SubjectWord, InstalledField, ProbeFile, ReadFile, LoadWord, BuildNamed,
 }
 export data FieldMatch {
     const ref subject:const CheckedValue, const ref binding:const PresenceBinding,
@@ -93,7 +93,14 @@ export data ScalarArm {
     code:UInt64, const ref answer:const Expression, ptr next:ScalarArm,
 }
 
+# A producer writes each part once in operand order. A receiving
+# list may name the same source several times, or none at all.
+export data NamedValue { second:bool, const ref value:const CheckedValue, ptr next:NamedValue }
+export data Destination { const ref site:const Receiver, binder:ByteSpan, second:bool, ptr next:Destination }
+export data WordReceipt { const ref producer:const CheckedValue, ptr first:const Destination, ptr previous:const WordReceipt }
+
 export data CheckedValue {
+    ptr outputs:const NamedValue,
     ptr buffer:const ArrayAllocation,
     ptr choices:const ScalarArm,
     ptr result_build:const ResultBuild,
@@ -103,6 +110,7 @@ export data CheckedValue {
     ptr presence:const PresenceBinding, ptr record:const RecordBuild, ptr loan:const RequiredLoan, ptr member:const MemberCall, ptr projection:const Projection, ptr part:const ProductField, ptr alternatives:const SumSchema, magnitude:UInt64, ptr slot:const ValueSlot, ptr call:const Application, ptr next:const CheckedValue,
 }
 export data Computation {
+    ptr deliveries:const WordReceipt,
     # Only this activation opens the region. A supplied group can
     # have an enclosing acquisition without acquiring one itself.
     ptr acquired:const Acquisition,

@@ -1289,6 +1289,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                                 case step.destination of { null -> { store(out, value.id, step.binder) }; _ -> {} }
                             }
                             Assertion -> { branch(out, step, value.id, hold):void }
+                            Reception -> { receive(out, value.id, step.received) }
                             ValueBinding -> { store_value(out, step.binder, value) }
                             ValueTransfer -> {
                                 case step.destination of { null -> { store_value(out, step.binder, value) }; _ -> {} }

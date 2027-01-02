@@ -9,7 +9,7 @@ using "./../Entry.cod" { grouped_write, binding_for, identity_operator }
 using "./Runes.cod" { scalar_literal, decode_inputs, append_inputs }
 using "./../Syntax.cod" { Expression, ExpressionKind, CaseItems, CaseArm, Alternatives, Operation, Argument, Statement, StatementKind, PlaceAliasSite, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
 using "./../Formation.cod" { ArraySlot, EffectRead, links_to, CaseCandidate, selected_pattern, inferred_members, same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
-using "./../formation" { BodySignature, DefinitionKey, ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { WordReference, NullableProduct, RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
+using "./../formation" { BodySignature, DefinitionKey, ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { WordReference, NullableProduct, RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, NamedResult, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Effects.cod" { effect_read, installing_scope, needs_value }
@@ -125,6 +125,7 @@ func family(ctx:Context in N, first:ByteOffset, past:ByteOffset) -> ptr const Fr
 export func record(ctx:Context in N, expr:const Expression in N, operation_kind:ValueAction, target:const MethodType in N)
     -> ref CheckedValue in N ∀[owner N] {
     const ref checked = make CheckedValue in N {
+        outputs = null;
         buffer = null;
         choices = null; result_build = null; invocation = null; bits = null; variant = null; expression = expr; operation_kind <- operation_kind; target = target; magnitude <- 0; presence = null; record = null; loan = null; member = null; projection = null; part = null; alternatives = null; slot = null; call = null; next = ctx.facts.values
     }
@@ -654,7 +655,7 @@ func text_byte(inputs:const CallInputs in N) -> bool ∀[const owner N] {
 # Their statements are a separate demand from the use of the result.
 func sequence_result(ctx:Context in N, call:Application in N, header:const MethodHeader in N)
     -> ptr const CheckedValue in N ∀[owner N] {
-    case header.result of { RequiredProduct -> {}; NullableProduct -> {}; VoidType -> {}; BoolType -> {}; EnumType -> {}; ProductType -> {}; SumType -> {}; _ -> { if (!word(header.result)) return null in N } }
+    case header.result of { RequiredProduct -> {}; NullableProduct -> {}; VoidType -> {}; BoolType -> {}; EnumType -> {}; ProductType -> {}; NamedResult -> {}; SumType -> {}; _ -> { if (!word(header.result)) return null in N } }
     case ctx.sequence_check of {
         null -> { return null in N }
         ref check:Checking in N -> {
@@ -1033,6 +1034,7 @@ func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse 
                         }
                         ProductType -> { return sequence_result(ctx, call, header) }
                         NullableProduct -> { return sequence_result(ctx, call, header) }
+                        NamedResult -> { return sequence_result(ctx, call, header) }
                         SumType -> { return sequence_result(ctx, call, header) }
                         _ -> {}
                     }
@@ -2473,7 +2475,7 @@ func statements(ctx:Context in N, block:const Block in N, outer:bool) -> bool �
 export func value_context(entry:const ReachedText in N, inputs:const CallInputs in N, path:const Active in N,
     names:const EntryNames in N, source:const SourceBytes in N, result:const MethodType in N)
     -> ptr Context in N ∀[owner N] {
-    const ref facts = make Computation in N { acquired = null; borrowed = null; destination = null; supply = null; parameter = null; installation = null; value_provider = null; decisions = null; values = null; slots = null }
+    const ref facts = make Computation in N { deliveries = null; acquired = null; borrowed = null; destination = null; supply = null; parameter = null; installation = null; value_provider = null; decisions = null; values = null; slots = null }
     if (!parameters(facts, path.body.routine, inputs)) return null in N
     return make Context in N {
         sequence_check = null; current = null; first_site = null; last_site = null;
