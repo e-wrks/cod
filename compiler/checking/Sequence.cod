@@ -1854,8 +1854,9 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                             }
                         }
                     }
-                    # After the line table, check one fixed receipt and
-                    # its terminal return. Leave other consumers pending.
+                    # A module read can publish a revision. After its
+                    # fixed receipt, let the ordinary match check the
+                    # subject and arms against the updated document.
                     case env.acquired of {
                         null -> {}
                         _ -> {
@@ -1865,9 +1866,15 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                     case item.next of {
                                         null -> {}
                                         ref next:const Statement in N -> {
-                                            more <- next.kind == (Return:StatementKind) ||
-                                                (next.kind == (FixedReference:StatementKind) &&
-                                                    case env.loan of { null -> true; _ -> false })
+                                            more <- case next.kind of {
+                                                Return -> true
+                                                FixedReference -> case env.loan of { null -> true; _ -> false }
+                                                Match -> case env.loan of {
+                                                    null -> false
+                                                    ref loan:const RequiredLoan in N -> loan.declaration is item
+                                                }
+                                                _ -> false
+                                            }
                                         }
                                     }
                                 }
