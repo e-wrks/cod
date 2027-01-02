@@ -7,7 +7,7 @@ using "./../Spelling.cod" { named, same_word, copy_span }
 using "./../Syntax.cod" { Argument, Expression, ExpressionKind, Statement, Member }
 using "./../Formation.cod" { same_key, DefinitionKey, ProductSlot, ProductField, PresenceBinding, LocalUse }
 using "./../formation" { FormalInput, MethodType { RequiredProduct, NullableProduct, ProductType } }
-using "./Calls.cod" { copied_product, Substitution, ProductReceipt, ProductMatch, Projection, Computation, ValueSlot, ValueAction, Application, ResultOwner, CallInput, CheckedValue, selected_result }
+using "./Calls.cod" { copied_product, Substitution, ProductReceipt, ProductMatch, FieldMatch, Projection, Computation, ValueSlot, ValueAction, Application, ResultOwner, CallInput, CheckedValue, selected_result }
 using "./Entries.cod" { Checking, allocator }
 using "./Locals.cod" { Environment, same_formal_owner, borrow_owner, bound_slot, matches_local_role, link_at, local_owner, bound_value }
 using "./Regions.cod" result_input
@@ -35,6 +35,13 @@ func source_owner(facts:const Computation in N, env:const Environment in N, valu
                 # test still needs a nullable subject.
                 ProductType { const ref key = product } -> {
                     if (matching || copied_product(prior) || !same_key(key, target)) return null in N
+                    case prior.matched_field of {
+                        null -> {}
+                        ref match:const FieldMatch in N -> {
+                            if (match.binding.readonly && !limited) return null in N
+                            return match.owner_input
+                        }
+                    }
                     case prior.input of {
                         null -> { return null in N }
                         ref arg:const CallInput in N -> {
@@ -468,6 +475,13 @@ export func rebind(ctx:Context in N, check:Checking in N, env:Environment in N, 
             }
         }
     }
+    return assign_source(ctx, check, env, link, expr)
+}
+
+# The destination is already read. A present arm supplies its saved
+# target even after a later assignment changes the original pointer.
+export func assign_source(ctx:Context in N, check:Checking in N, env:Environment in N,
+    link:const ProductReceipt in N, expr:const Expression in N) -> bool ∀[owner N] {
     return case slot_source(ctx, check, env, link.slot, expr) of {
         null -> false
         ref source:const CallInput in N -> shares_owner(ctx, local_owner(link), source)

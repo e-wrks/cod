@@ -13,6 +13,82 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Insert a declaration conflict
+
+[The denial walk](Project.cod#L270-L293) has selected a provider.
+[Insertion](Project.cod#L353-L388) needs the first later declaration
+for that provider and the row immediately preceding the insertion
+point. A different provider can have the same declaration range.
+The preceding row can belong to either file. See CoD v0.13.1
+[Reference identity](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#reference-identity)
+and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#stored-fields).
+
+[The identity check](checking/Scalars.cod#L377-L443) now follows a
+required stored link and a formal receiving a matched nullable
+result. The field supplies the stored provider offset. The other
+operand gets the offset returned by [declared_in](Project.cod#L177-L180).
+Both still require the [same owner and nonempty product](#identify-the-registered-diagnostic).
+An inline field cannot stand in for a stored reference.
+
+[Assignment](checking/Initialization.cod#L624-L646) uses the existing
+[link source](checking/Links.cod#L18-L60) for a present binding.
+The destination receives the offset saved by the match. In
+particular, advancing `cursor` before assigning `before = row`
+must preserve the previous row. The checks retain the declared
+target, access and [actual owner](checking/Links.cod#L478-L489).
+
+At [20b0551f](https://github.com/e-wrks/cod/tree/20b0551fae4ae7427870731b720b809f86a62374)
+the shortened walk saved with both the provider comparison and
+the previous row assignment omitted. Restoring either stopped
+preparation. At [f7b65bcd](https://github.com/e-wrks/cod/tree/f7b65bcd68711458fda320009cd490d3a295b672)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `02906727` and cod `fe62bc35`. Each
+read 137 sources including 24 pcl through EOF, 2,560,292 and 2,560,274
+bytes respectively. Both stopped in preparation with status 1,
+empty stdout and no successor. Both commands before and after
+matched eleven project cases in 44 runs. Each entry saved ten
+variants of the [shortened reader](#construct-the-declaration-note-in-the-selected-arm)
+with 32-bit owners and passed 690 runs.
+
+For this comparison the existing row with matching provider and
+range returned without calling [add_request](Project.cod#L341-L351).
+At packaged `-O0` and `-O2`, lists of zero through twelve rows
+interleaved providers with identical contents and equal ranges.
+Each level covered 2,208 head, 3,344 internal and 11,920 tail
+insertions, plus 1,248 matches. Interrupting either reservation
+left the old storage contents unchanged in 34,944 calls. The same
+counts passed with the identity operands reversed, a negated
+`is not` and the cursor advanced first. A different owner role,
+wrong target or assigning a readonly row to a writable pointer
+withheld output.
+
+Through [keep_finding](Project.cod#L295-L310), each level also
+passed 784 successes and 13,328 interruptions per variant with
+moving storage. When note allocation failed after insertion the
+completed conflict row remained linked. No interrupted finding
+was published. Updating an existing row and rendering remain ahead.
+
+### Follow both recovery callbacks
+
+At [cddd5b5f](https://github.com/e-wrks/cod/tree/cddd5b5f900d58999fe292c3ddfe694065f9f9e2)
+the [joint comparison](../design/CoDIR.md#follow-a-producer-through-request-recovery)
+used [read_request](grammar/Selections.cod#L358-L381) and both
+[recovery procedures](../bundled/pcl/Parsing.cod#L167-L199).
+The niladic producer promises a required target. Recovery can
+deliver absence after synchronizing. The two supply records come
+from the same activation of `read_request`. Forwarding preserves
+that activation and the outer rejection destination.
+
+The bounded reader saved by cfe `e5f489a4` matched the previous
+image byte for byte and passed 69 runs. At each of packaged
+`-O0` and `-O2`, 105 comparisons followed the live slot, original
+offset and transfers. Design compared offsets in another 54 per
+level. Between two successes each synchronized group delivered
+zero. The second target matched its own producer and differed
+from the first. EOF refusal took both rejection transfers without
+another normal delivery. The [adapted seed client](../design/CoDIR.md#follow-a-producer-through-request-recovery)
+separately checks a failed outcome after a normal producer return.
+
 ### Construct the declaration note in the selected arm
 
 [The registered denial](Project.cod#L270-L293) needs two distinct

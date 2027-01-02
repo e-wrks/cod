@@ -13,7 +13,7 @@ using "./Entries.cod" { Checking, allocator }
 using "./Scalars.cod" { Context, nullable_call, checked_operand, boolean_test, choice, copy_source, record, save_value, word_product, word_pair, cell_literal }
 using "./Records.cod" selected_product
 using "./Construction.cod" field_writes
-using "./Links.cod" { selected_link, expose_link, shares_owner, placed_link, read_slot }
+using "./Links.cod" { selected_link, expose_link, assign_source, shares_owner, placed_link, read_slot }
 
 func byte_result(output:const MethodType in N, expected:const ArrayShape in N) -> bool ∀[const owner N] {
     return case output of {
@@ -632,7 +632,7 @@ export func assign_local(ctx:Context in N, check:Checking in N, env:Environment 
                             }
                         }
                         case record_at(env.records, use.binder) of {
-                            null -> { return false }
+                            null -> { return assign_source(ctx, check, env, dest, expr) }
                             ref build:const RecordBuild in N -> {
                                 if (build.activation is not env.caller || !same_key(build.fields.product.key, dest.slot.target)) return false
                                 if (build.anchor is not dest.owner_input) return false
