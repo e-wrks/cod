@@ -16,7 +16,7 @@ using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, received_loan, bound_invocation, assignment, exit_handler }
 using "./Results.cod" { named_return, receive_words }
 using "./Patterns.cod" { match_subject, sum_return }
-using "./Initialization.cod" { placement as record_owner, initialized, plain_value, read_loan, bind_reference, rebind_reference, construct_local, field_destination, assign_record, admits_loan, assign_local, builds_value, local_bits, bits_return }
+using "./Initialization.cod" { placement as record_owner, empty_array_link, initialized, plain_value, read_loan, bind_reference, rebind_reference, construct_local, field_destination, assign_record, admits_loan, assign_local, builds_value, local_bits, bits_return }
 using "./Calls.cod" { local_record, InstalledValue, FieldMatch, copied_product, Projection, InputForm, supply, ValueAction, MemberUse, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, TextCopy, Application, OwnerArgument, ResultOwner, selected_result, array_arm, same_array, same_scalar }
 using "./Entries.cod" { Checking, EntryChecks, annotation_at, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation, selected_member }
 using "./Substitution.cod" { local_sites, group_result }
@@ -1378,6 +1378,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                     return case env.link of { null -> false; _ -> true }
                 }
             }
+            if (expr.kind == (NullLiteral:ExpressionKind)) return empty_array_link(ctx, env, names, item, expr)
             case names.pointer of {
                 null -> { return false }
                 ref slot:const ArraySlot in N -> { return slot.declaration is item && receive(check, env, slot, expr) }

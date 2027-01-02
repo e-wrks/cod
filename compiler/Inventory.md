@@ -13,10 +13,60 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep both declaring names
+
+[copy_binding](Formation.cod#L1627-L1654) can receive a reduction
+with a declaring name and a separate name on the binding. It
+copies the nested name before the head and family keys, then the
+outer name before the owned handle. Both whole names use
+[copy_bytes](Spelling.cod#L101-L103) in W. Neither copy requires
+a range chosen by the caller. Under CoD v0.14.0
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#binding-access-and-placement),
+the pointer can be rebound while the bytes stay readonly. The slot
+retains its owner even when absent.
+
+At [f171ded9](https://github.com/e-wrks/cod/commit/f171ded957fa2093105ca9108d8dced81eeff58e)
+[formation](Formation.cod#L1108-L1178) keeps these declarations
+separate from the single pointer received from a call.
+[Initialization](checking/Initialization.cod#L18-L90) selects each
+declaration by its statement, records its array shape and local role
+and starts it at offset zero. The [assignment](checking/Initialization.cod#L598-L628)
+checks the current grant and the [placed result](checking/Initialization.cod#L98-L109).
+The copy must succeed before the slot receives its new offset.
+Only a nullable field can take this [optional value](checking/Initialization.cod#L236-L249).
+A present empty array still has a nonzero offset.
+
+The [shortened binding copy](#copy-definition-keys-into-the-receiving-world)
+ran with and without a reduction. It varied both names independently,
+including unequal suffixes after zero, equal multibyte names,
+absence and empty arrays. At each of `-O0` and `-O2` the two slots
+passed 896 calls and 12,768 allocation interruptions with shared
+and separate moving owners. On 2,640 interruptions after completing
+the reduction its selected name and both keys remained readable
+in the receiver. Successful separate copies survived donor retirement.
+
+Renaming the outer slot, adding a second writable role supplied
+by the same table, and reaching [forwarded publication](#match-a-stored-declaring-name)
+each passed the same counts. Changing the placement, the slot or
+both to that second role withheld output. So did a different
+nominal array, an optional slot in a required field, or the
+earlier range call for either name. The comparison still omits
+method and array shape transfer, the type slot loop and later
+publication work. The wider continuation remains open.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `72bdd2af` and cod `08d143fb` at packaged `-O2`.
+Both launch suites passed. Each read 137 sources including 24 pcl files through EOF,
+2,606,639 and 2,606,621 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor. The
+44 project and 32 transfer reads matched #1484. Five images
+matched cfe across fourteen shortened variants. Each entry
+passed 1,284 diagnostic and 96 delivery checks.
+
 ### Match a stored declaring name
 
-[Forwarded publication](Formation.cod#L1904-L1925) can encounter
-the same visible spelling twice. [same_head](Formation.cod#L1536-L1559)
+[Forwarded publication](Formation.cod#L1923-L1944) can encounter
+the same visible spelling twice. [same_head](Formation.cod#L1555-L1578)
 first compares kind, package, filename and original name. A member
 then needs the same declaring name. Two absent names leave the type
 argument to compare. CoD v0.14.0 [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Source.md#matching-and-control)
@@ -51,7 +101,7 @@ interruptions per level. Empty arms passed 320 and 3,040. Both the
 forwarded path and the copy arm had withheld images at #1483 on
 identical inputs. Changing the nominal array or owner, requesting
 writable access or matching a required field withheld output.
-[Rebinding both nullable pointers](Formation.cod#L1608-L1630),
+[Rebinding both nullable pointers](Formation.cod#L1627-L1649),
 merging the view and completing publication remain open.
 
 The [verified seed](../translator/README.md#replay-symbolic-bindings)
@@ -65,7 +115,7 @@ Each entry passed 1,284 diagnostic and 96 delivery checks.
 
 ### Copy definition keys into the receiving world
 
-The [binding copy](Formation.cod#L1593-L1635) can carry a type
+The [binding copy](Formation.cod#L1612-L1654) can carry a type
 argument, rule cap, prerequisite and owned handle. A receiving
 spelling cannot identify the declarations behind these links.
 In this project representation the [key](formation/Paths.cod#L11-L17)
@@ -75,7 +125,7 @@ This comparison concerns those three fields only.
 
 At [e12a1af6](https://github.com/e-wrks/cod/commit/e12a1af6714a8e84762c01f641428a1537bb394f)
 the four copies, both keys in a reduction and the
-[cap layer](Formation.cod#L5643-L5649) use the same
+[cap layer](Formation.cod#L5662-L5668) use the same
 [copy_identity](formation/Methods.cod#L120-L124) as method headers.
 Each removed anchor was the local `dest` in W. The explicit
 placement supplies W directly. The helper takes the package first,
@@ -122,10 +172,10 @@ and [Visibility and family identity](https://github.com/e-wrks/cod-lang/blob/v0.
 
 At [94844b94](https://github.com/e-wrks/cod/commit/94844b948dd80bfe7d4e713131016018ada5d276)
 the [shortened insertion](#keep-the-original-name-and-filename-separate)
-runs the [fixity choice](Formation.cod#L1582-L1592).
-[copy_row](Formation.cod#L1439-L1443) copies the existing digits
+runs the [fixity choice](Formation.cod#L1601-L1611).
+[copy_row](Formation.cod#L1458-L1462) copies the existing digits
 into the receiving owner and preserves direction. For a transfer
-alias, [transfer_rank](Formation.cod#L1433-L1437) supplies the
+alias, [transfer_rank](Formation.cod#L1452-L1456) supplies the
 literal `"100"` to `text_bytes`. [Preparation](Values.cod#L3834-L3885)
 reads a direct literal from the source of the call using the same
 counted text operation as an ordinary argument. A forwarded value
@@ -134,7 +184,7 @@ still reads the supplier’s slot. A local snapshot keeps its own bytes.
 Direct calls to the emitted `copy_binding` compared the alias, fixed
 spelling, two ordinary rows with different ranks and directions, and
 a name without a row. A private binding retained its row while the
-visible head stayed unchanged. [operator_row](Formation.cod#L1412-L1422)
+visible head stayed unchanged. [operator_row](Formation.cod#L1431-L1441)
 links a visible row before the binding allocation. Interrupting that
 allocation left the completed row ahead of the previous head.
 
@@ -161,9 +211,9 @@ delivery checks.
 
 ### Keep the original name and filename separate
 
-[copy_binding](Formation.cod#L1578-L1582) receives the selected
+[copy_binding](Formation.cod#L1597-L1601) receives the selected
 spelling from its caller. It copies the original name first and
-the filename second. The [record](Formation.cod#L1650-L1660) uses
+the filename second. The [record](Formation.cod#L1669-L1679) uses
 the spelling, then the filename, then the original. Selecting the
 last receipt for both fields would lose the original even if the
 bytes happened to agree. See CoD v0.14.0 [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#stored-fields)
@@ -196,8 +246,8 @@ moving owners and again with one shared owner. Identical bytes
 still occupied distinct offsets. All earlier insertions survived
 each interruption. The separate destination remained readable
 after the source owner retired. Auxiliary links remain empty in
-this comparison. Next retain [operator fixity](Formation.cod#L1582-L1592)
-including the [rank of a transfer alias](Formation.cod#L1433-L1443).
+this comparison. Next retain [operator fixity](Formation.cod#L1601-L1611)
+including the [rank of a transfer alias](Formation.cod#L1452-L1462).
 
 The [verified seed](../translator/README.md#replay-symbolic-bindings)
 built cfe `fdf4d5e7` and cod `18b2e20c` at packaged `-O2`.

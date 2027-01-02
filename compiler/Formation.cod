@@ -332,6 +332,7 @@ export data ScalarAnnotation {
     code:UInt64, ptr next:const ScalarAnnotation,
 }
 export data ArraySlot {
+    ptr prior:const ArraySlot,
     const ref declaration:const Statement, const ref shape:const ArrayShape, const ref owner_name:const ByteSpan,
 }
 export data ProductSlot {
@@ -390,7 +391,10 @@ export data EntryNames {
     ptr delayed:const Statement,
     ptr installation:const ValueInstallation,
     ptr groups:const SuppliedGroup, ptr handle:const DefinitionKey,
-    ptr allocated:const ArraySlot, ptr pointer:const ArraySlot, ptr link:const ProductSlot, ptr records:const RecordLocal, ptr parameters:const ReceiverParameter,
+    # A call receipt keeps its own delivery. Null-initialized pointers
+    # have independent local slots, including inside a match.
+    ptr allocated:const ArraySlot, ptr pointer:const ArraySlot, ptr optional_arrays:const ArraySlot,
+    ptr link:const ProductSlot, ptr records:const RecordLocal, ptr parameters:const ReceiverParameter,
     ptr annotations:const ScalarAnnotation,
     ptr byte_copy:const ByteCopy,
     ptr presence:PresenceBinding, ptr last_presence:PresenceBinding,
@@ -404,7 +408,7 @@ export data MethodBody {
 export data Bodies { ptr first:MethodBody, ptr last:MethodBody }
 
 export func empty_names() -> ref EntryNames in N ∀[owner N] {
-    return make EntryNames in N { parameter_result = null; parameter_sites = null; receivers = null; candidates = null; handler_site = null; installed = null; views = null; values = null; exits = null; delayed = null; installation = null; groups = null; handle = null; allocated = null; pointer = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
+    return make EntryNames in N { parameter_result = null; parameter_sites = null; receivers = null; candidates = null; handler_site = null; installed = null; views = null; values = null; exits = null; delayed = null; installation = null; groups = null; handle = null; allocated = null; pointer = null; optional_arrays = null; link = null; records = null; parameters = null; annotations = null; byte_copy = null; presence = null; last_presence = null; handler = null; text = null; first = null; last = null; gap = null; locals = null; last_local = null; regions = null; builder = null; constructed = null }
 }
 
 func keep_body(bodies:Bodies in N, routine:const Routine in N) -> ref MethodBody in N ∀[owner N] {
@@ -1133,8 +1137,17 @@ export func pointer_slot(names:EntryNames in N, scope:const Bindings in W,
                     return true
                 }
             }
-            case names.link of { null -> {}; _ -> { return false } }
             if (!readonly) return false
+            case item.value of {
+                null -> { return false }
+                ref expr:const Expression in N -> {
+                    if (expr.kind == (NullLiteral:ExpressionKind)) {
+                        names.optional_arrays = array_site(scope, source, item, ty.type_name, role, names.optional_arrays)
+                        return case names.optional_arrays of { null -> false; ref slot:const ArraySlot in N -> octets(slot.shape) }
+                    }
+                }
+            }
+            case names.link of { null -> {}; _ -> { return false } }
             names.pointer = array_target(scope, source, item, ty.type_name, role)
             return case names.pointer of { null -> false; ref slot:const ArraySlot in N -> octets(slot.shape) }
         }
@@ -1144,6 +1157,12 @@ export func pointer_slot(names:EntryNames in N, scope:const Bindings in W,
 export func array_target(scope:const Bindings in W, source:const SourceBytes in N,
     item:const Statement in N, word:ByteSpan, role:const ByteSpan in N)
     -> ptr const ArraySlot in N ∀[owner N, const owner W] {
+    return array_site(scope, source, item, word, role, null in N)
+}
+
+func array_site(scope:const Bindings in W, source:const SourceBytes in N,
+    item:const Statement in N, word:ByteSpan, role:const ByteSpan in N, ptr prior:const ArraySlot in N)
+    -> ptr const ArraySlot in N ∀[owner N, const owner W] {
     case lookup(scope, source, word.first, word.past) of {
         null -> { return null in N }
         ref head:const Binding in W -> {
@@ -1151,7 +1170,7 @@ export func array_target(scope:const Bindings in W, source:const SourceBytes in 
                 null -> { return null in N }
                 ref vector:const ArrayShape in W -> {
                     return make ArraySlot in N {
-                        declaration = item; shape = copy_array(vector) where [N -> W]; owner_name = role
+                        prior = prior; declaration = item; shape = copy_array(vector) where [N -> W]; owner_name = role
                     }
                 }
             }
@@ -1612,7 +1631,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
             ptr parent:const SourceBytes in W = null
             case rule.declaring of {
                 null -> {};
-                ref parent_name:const SourceBytes in O -> { parent = copy(dest, parent_name, 0:ByteOffset, parent_name.size) }
+                ref parent_name:const SourceBytes in O -> { parent = copy_bytes(parent_name) where [W -> S] }
             }
             const ref relation = make Reduction in W {
                 head = copy_identity(rule.head) where [W -> W]
@@ -1626,7 +1645,7 @@ func copy_binding(visible:bool, dest:Bindings in W, name:const SourceBytes in W,
     ptr declaring:const SourceBytes in W = null
     case origin.declaring of {
         null -> {};
-        ref declaring_name:const SourceBytes in O -> { declaring = copy(dest, declaring_name, 0:ByteOffset, declaring_name.size) }
+        ref declaring_name:const SourceBytes in O -> { declaring = copy_bytes(declaring_name) where [W -> S] }
     }
     ptr resource:const DefinitionKey in W = null
     case origin.owned_handle of {
