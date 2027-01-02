@@ -2552,7 +2552,7 @@ func producer_receipt(scope:const Actions in N, supply:const CallInput in N, inp
     if (captures_result(supply)) {
         case scope.facts.destination of {
             null -> { return false }
-            ref grant:const ResultOwner in N -> { return grant.allocator is input && placed_receipt(scope) }
+            ref grant:const ResultOwner in N -> { return grant.allocator is input && placed_return(scope, scope.returned) }
         }
     }
     case scope.borrowed of { null -> {}; _ -> { return false } }
@@ -3987,8 +3987,62 @@ func placed_call(facts:const Computation in N, call:const Application in N, read
     }
 }
 
+func placed_arm(actions:const Actions in N, arm:const CaseArm in N) -> bool ∀[const owner N] {
+    case arm.body of {
+        null -> { return false }
+        ref block:const Block in N -> {
+            case block.last of {
+                null -> { return false }
+                ref last:const Statement in N -> { return last.kind == (Return:StatementKind) && placed_return(actions, last) }
+            }
+        }
+    }
+}
+
 func placed_receipt(actions:const Actions in N) -> bool ∀[const owner N] {
-    case returned_value(actions.facts, actions.returned) of {
+    case actions.returned of {
+        null -> { return false }
+        ref last:const Statement in N -> {
+            if (last.kind != (Match:StatementKind)) return placed_return(actions, last)
+            case returned_value(actions.facts, last) of {
+                null -> { return false }
+                ref subject:const CheckedValue in N -> {
+                    if (subject.operation_kind == (ReadSlot:ValueAction)) {
+                        case subject.slot of {
+                            null -> { return false }
+                            ref slot:const ValueSlot in N -> {
+                                # A local already has a checked grant. Its arm can
+                                # return the selected target or reread the slot.
+                                case slot.input of {
+                                    null -> { return placed_pointer(actions, subject) }
+                                    ref input:const CallInput in N -> { return placed_formal(actions, subject, input) }
+                                }
+                            }
+                        }
+                    }
+                    return placed_return(actions, last)
+                }
+            }
+        }
+    }
+}
+
+# The input selects the arm. Each arm supplies its own result under
+# the destination grant, which may belong to a different owner.
+func placed_formal(actions:const Actions in N, subject:const CheckedValue in N, input:const CallInput in N)
+    -> bool ∀[const owner N] {
+    case subject.target of { NullableProduct -> {}; _ -> { return false } }
+    case match_for(actions.facts, subject) of {
+        null -> { return false }
+        ref match:const FieldMatch in N -> {
+            if (input is not match.owner_input) return false
+            return placed_arm(actions, match.binding.absent) && placed_arm(actions, match.binding.arm)
+        }
+    }
+}
+
+func placed_return(actions:const Actions in N, ptr item:const Statement in N) -> bool ∀[const owner N] {
+    case returned_value(actions.facts, item) of {
         null -> { return false }
         ref read:const CheckedValue in N -> {
             case read.result_build of { null -> {}; _ -> { return true } }

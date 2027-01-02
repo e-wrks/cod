@@ -715,7 +715,8 @@ func arm_body(ctx:Context in N, check:Checking in N, env:Environment in N, names
                                     return forwarded_return(ctx, check, env, expr)
                                 }
                                 ProductType -> { return bits_return(ctx, check, env, expr) }
-                                NullableProduct -> {
+                                NullableProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
+                                    if (expr.kind == (Name:ExpressionKind)) return return_record(ctx, check, env, expr, key, role, readonly)
                                     if (expr.kind == (PlacedNull:ExpressionKind)) return return_absence(ctx, env, expr)
                                     return forwarded_return(ctx, check, env, expr)
                                 }
@@ -761,7 +762,7 @@ func arm_body(ctx:Context in N, check:Checking in N, env:Environment in N, names
                             _ -> { return false }
                         }
                         # The final link match can itself finish this arm.
-                        if (terminal && item.kind == (Match:StatementKind) && returns_from_match(ctx, names, item, expr)) {
+                        if (terminal && item.kind == (Match:StatementKind) && returns_from_match(ctx, env, names, item, expr)) {
                             return step(ctx, check, env, names, item, expr, true)
                         }
                         if (!step(ctx, check, env, names, item, expr, false)) return false
@@ -1134,6 +1135,12 @@ func return_record(ctx:Context in N, check:Checking in N, env:Environment in N, 
             case record_at(env.records, use.binder) of {
                 null -> { return forwarded_return(ctx, check, env, expr) }
                 ref build:const RecordBuild in N -> {
+                    # A nullable return can name a fresh record inside a
+                    # match. A captured creation belongs to its supplier.
+                    case ctx.result of {
+                        NullableProduct -> { if (!local_record(ctx.facts, build)) return false }
+                        _ -> {}
+                    }
                     if (!same_key(build.fields.product.key, key) || !bound_value(env, build.declaration, expr)) return false
                     case build.anchor of {
                         null -> { return false }
@@ -1171,6 +1178,7 @@ func nullable_parameter(ctx:const Context in N, env:const Environment in N, expr
     case env.current of {
         null -> { return false }
         ref use:const LocalUse in N -> {
+            if (use.site.first != expr.first || use.site.past != expr.past) return false
             case bound_slot(ctx.facts.slots, use.binder) of {
                 null -> { return false }
                 ref slot:const ValueSlot in N -> {
@@ -1191,11 +1199,11 @@ func terminal_link(ctx:const Context in N, item:const Statement in N) -> bool âˆ
 
 # A final link match can return a predicate, branded word or link.
 # Each arm must then finish the function on its own.
-func returns_from_match(ctx:const Context in N, names:const EntryNames in N, item:const Statement in N, expr:const Expression in N)
+func returns_from_match(ctx:const Context in N, env:const Environment in N, names:const EntryNames in N, item:const Statement in N, expr:const Expression in N)
     -> bool âˆ€[const owner N] {
     case item.next of { null -> {}; _ -> { return false } }
     if (expr.kind != (Field:ExpressionKind)) {
-        if (expr.kind != (Call:ExpressionKind)) return false
+        if (expr.kind != (Call:ExpressionKind) && !nullable_parameter(ctx, env, expr)) return false
         case binding_at(names.presence, item) of { null -> { return false }; _ -> {} }
     }
     return case ctx.result of { BoolType -> true; UInt64Brand -> true; NullableProduct -> true; RequiredProduct -> true; _ -> false }
@@ -1264,7 +1272,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
         }
         OwnedHandle -> { return own_resource(ctx, check, env, names, item, expr) }
         Match -> {
-            val terminal <- outer && returns_from_match(ctx, names, item, expr)
+            val terminal <- outer && returns_from_match(ctx, env, names, item, expr)
             case binding_at(env.bindings, item) of {
                 null -> {
                     if (expr.kind == (Call:ExpressionKind)) return match_call(ctx, check, env, item, expr)
@@ -1422,10 +1430,7 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                                 }
                                 case record_at(env.records, use.binder) of {
                                     null -> {}
-                                    ref build:const RecordBuild in N -> {
-                                        if (!local_record(ctx.facts, build)) return false
-                                        return return_record(ctx, check, env, expr, key, role, readonly)
-                                    }
+                                    _ -> { return return_record(ctx, check, env, expr, key, role, readonly) }
                                 }
                             }
                         }
@@ -1749,8 +1754,9 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                             if (!incomplete_match(names, item) &&
                                 (subject.kind == (Call:ExpressionKind) || subject.kind == (Field:ExpressionKind) ||
                                     nullable_parameter(ctx, env, subject))) {
+                                # Remember the terminal match before step consumes its subject.
+                                if (returns_from_match(ctx, env, names, item, subject)) { returned = item }
                                 if (!step(ctx, check, env, names, item, subject, true)) return null in N
-                                if (returns_from_match(ctx, names, item, subject)) { returned = item }
                                 case env.pending of {
                                     null -> { cursor = item.next }
                                     ref pending:const Statement in N -> { cursor = pending; more <- false }
@@ -1869,9 +1875,8 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                             more <- false
                                         }
                                         _ -> {
+                                            if (matches && returns_from_match(ctx, env, names, item, expr)) { returned = item }
                                             if (!step(ctx, check, env, names, item, expr, true)) return null in N
-                                            # A field can finish both arms even with other pointers in scope.
-                                            if (matches && returns_from_match(ctx, names, item, expr)) { returned = item }
                                         }
                                     }
                                 }
