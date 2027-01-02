@@ -356,6 +356,7 @@ func received_formal(input:const CallInput in N, owner_input:const CallInput in 
             case body.first of {
                 null -> { return null in N }
                 ref arg:const FormalInput in N -> {
+                    case arg.next of { null -> {}; _ -> { return null in N } }
                     ptr role:const ByteSpan in N = owner_role(owner_input)
                     case role of { null -> { return null in N }; _ -> {} }
                     return make FormalInput in N {
@@ -518,6 +519,7 @@ func supplied_call(ctx:Context in N, env:Environment in N, item:const Statement 
                     env.current = local.next
                 }
                 ref formal:const FormalInput in N -> {
+                    case formal.next of { null -> {}; _ -> { return null in N } }
                     if (receives) return null in N
                     case local.next of {
                         null -> { return null in N }

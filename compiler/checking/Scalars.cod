@@ -895,6 +895,7 @@ func body_answer(ctx:Context in N, expr:const Expression in N, input:const CallI
     case body.first of {
         null -> { case expr.arguments of { null -> {}; _ -> { return null in N } } }
         ref formal:const FormalInput in N -> {
+            case formal.next of { null -> {}; _ -> { return null in N } }
             case formal.target of { UInt64Brand -> {}; _ -> { return null in N } }
             case sole_argument(expr) of {
                 null -> { return null in N }

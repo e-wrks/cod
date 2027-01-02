@@ -264,13 +264,15 @@ func copy_formal(slot:const FormalInput in N) -> ref FormalInput in W ∀[const 
     return new_formal(label, target, slot.readonly, slot.requires_allocation, binder)
 }
 
-func copy_parameter(ptr original:const FormalInput in N) -> ptr const FormalInput in W ∀[const owner N, owner W] {
+# Copy the entire signature even when the receiving caller can
+# invoke only a niladic or unary body.
+func copy_parameter(ptr original:const FormalInput in N) -> ptr FormalInput in W ∀[const owner N, owner W] {
     case original of {
         null -> { return null in W }
         ref slot:const FormalInput in N -> {
-            # callback_input rejects a second parameter before publishing the header.
-            case slot.next of { null -> {}; _ -> { assert false } }
-            return copy_formal(slot) where [W -> W]
+            const ref fresh = copy_formal(slot) where [W -> W]
+            fresh.next = copy_parameter(slot.next) where [W -> W]
+            return fresh
         }
     }
 }
