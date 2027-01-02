@@ -3789,6 +3789,10 @@ func copy_pair(step:Step in G, graph:Functions in G, entry:const ReachedText in 
 func pair_input(graph:Functions in G, input:Term in G) -> ptr Term in G ∀[owner G] {
     if (immediate(input)) return input
     if (input.operation_kind != (Add:ValueAction)) return null in G
+    return read_pair(graph, input)
+}
+
+func read_pair(graph:Functions in G, input:Term in G) -> ref Term in G ∀[owner G] {
     const ref copy = operation(graph, ReadBits:ValueAction)
     copy.first = input
     copy.binder <- input.binder
@@ -5149,6 +5153,24 @@ func actual_term(graph:Functions in G, entry:const ReachedText in N, source:cons
                 const ref pass = operation(graph, PassSlot:ValueAction)
                 pass.binder <- slot.binder.first
                 return pass
+            }
+        }
+    }
+    # Commit the copy at this operand, before evaluating a later
+    # argument. A relay takes this read from its own slot.
+    if (arg.form == (BitsInput:InputForm)) {
+        case arg.pair_read of {
+            null -> {}
+            ref read:const CheckedValue in N -> {
+                if (captured || edge == 0:ByteLength || read.expression is not arg.expression) return null in G
+                case result_binder(graph) of { null -> {}; _ -> { return null in G } }
+                case term(graph, entry, source, facts, edge, read.expression) of {
+                    null -> { return null in G }
+                    ref input:Term in G -> {
+                        if (!managed_offset(input)) return null in G
+                        return read_pair(graph, input)
+                    }
+                }
             }
         }
     }
