@@ -13,6 +13,57 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Keep the enum domain on a binding's slot array
+
+To walk [ordinary bindings](Formation.cod#L1885-L1898), the compiler
+needs the layout of [Binding](Formation.cod#L154-L175) even if
+`type_slots` is null. [TypeSlots](Formation.cod#L41-L43) has
+ParameterIndex as its axis and SlotRole as its element. Replacing the
+element by UInt8 let the walk run but lost the declared domain.
+See CoD v0.14.0 [Typed enum domains](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Source.md#typed-enum-domains)
+and [Array size and index type](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/libraries/Collections.md#array-size-and-index-type).
+
+At [3ca26f05](https://github.com/e-wrks/cod/commit/3ca26f05dead4948deaa5da5f145824f501cb18b)
+[array formation](Formation.cod#L8067-L8119) retains the selected
+EnumType when the same binding has a [complete implicit byte
+table](Formation.cod#L661-L676). The [copy](formation/Methods.cod#L126-L132)
+keeps all three keys. [Comparison](checking/Calls.cod#L1049-L1051)
+checks the array declaration, axis and element in the receiving world.
+
+A disposable observer read three files and inspected the product
+after world retirement. Nine pairs of renamings kept the same
+TypeSlots and SlotRole through selection and a further copy.
+Holding head and axis fixed, substituting another enum with the
+same codes or the underlying byte changed the comparison. In 27
+further reads an explicit first code or a wider base left the
+product unavailable. An explicit final code also withheld the
+shortened command. [Byte operations](formation/Methods.cod#L25-L27),
+[indexed reads](checking/Scalars.cod#L1185-L1208) and
+[stores](Values.cod#L1328-L1341) retain their restrictions.
+The [allocation and transfer](Formation.cod#L1677-L1685) of the
+actual slot values remain open.
+
+The [shortened reader](#return-the-table-allocated-beside-its-operator-rows)
+now runs all three publication loops. With stops on nonempty rows,
+the earlier moving table, defaults and dependency comparisons passed
+again. A further comparison retained [parent eligibility](Formation.cod#L1862-L1870)
+and stopped only at the four publication calls and the default
+entry check. At each of `-O0` and `-O2`, 768 direct cases and 1,536
+allocation interruptions covered two local operations, two ordinary
+rows, optional forwarding and both usability outcomes. A published
+second row reached the stop even when the first row was private.
+Private parent eligibility mattered only for a usable module.
+The next step is copying the spelling in [publish_item](Formation.cod#L1935-L1938).
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `f55c29b6` and cod `c1946669` at packaged `-O2`.
+Both launch suites passed. Each read 137 sources including 24 pcl
+files through EOF, 2,596,034 and 2,596,016 bytes respectively.
+Both stopped at preparation with status 1, empty stdout and no
+successor. Eleven projects matched in 44 runs against #1477.
+Across twelve shortened variants seven observed images matched
+cfe. Each command passed 1,926 diagnostic and 96 delivery checks.
+
 ### Return the table allocated beside its operator rows
 
 [read_module](Revision.cod#L138-L148) gives [public_bindings](Formation.cod#L1831-L1840)
