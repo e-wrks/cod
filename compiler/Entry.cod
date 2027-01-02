@@ -489,14 +489,14 @@ export func first_arm(item:const Statement in N) -> ptr const CaseArm in N ∀[c
     case item.arms of { null -> { return null in N }; ref arms:const CaseItems in N -> { return arms.first } }
 }
 
-# These arms have direct answers, no pattern bindings and one final
-# wildcard. The subject supplies the domain later in checking.
+# The subject supplies the domain later. Keep every named answer
+# for checking, with a wildcard allowed only in final position.
 func direct_arms(names:EntryNames in N, scope:const Bindings in W, source:const SourceBytes in N,
     ptr locals:const Local in N, first:const CaseArm in N) -> bool ∀[owner N, const owner W] {
     ptr cursor:const CaseArm in N = first
     while (true) {
         case cursor of {
-            null -> { return false }
+            null -> { return true }
             ref arm:const CaseArm in N -> {
                 case arm.guard of { null -> {}; _ -> { return false } }
                 case arm.receipt of { null -> {}; _ -> { return false } }

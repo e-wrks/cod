@@ -8,7 +8,7 @@ using "./../Spelling.cod" { named, matches }
 using "./../Entry.cod" { grouped_write, binding_for, identity_operator }
 using "./Runes.cod" { scalar_literal, decode_inputs, append_inputs }
 using "./../Syntax.cod" { Expression, ExpressionKind, CaseItems, CaseArm, Alternatives, Operation, Argument, Statement, StatementKind, PlaceAliasSite, Block, Member, FieldMode, TypeUse, Parameter, Routine, Transfer }
-using "./../Formation.cod" { ArraySlot, EffectRead, links_to, CaseCandidate, selected_pattern, inferred_members, same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
+using "./../Formation.cod" { ArraySlot, EffectRead, links_to, EnumSize, CaseCandidate, selected_pattern, inferred_members, same_key, MethodBody, SumSchema, ProductField, RootProduct, ReceiverParameter, PresenceBinding, EntryNames, LocalUse, ScalarAnnotation, FreeUse, FreeRole, Facility }
 using "./../formation" { BodySignature, DefinitionKey, ArrayShape, octets, MemberMethod, ReceiverMethods, FreeMethod, FreeMethods, MethodHeader, FormalInput, MethodType { WordReference, NullableProduct, RequiredProduct, ViewResult, RunePredicate, UInt32Type, RuneType, NamedResult, SumType, VoidType, HereType, UInt8Type, UInt64Type, UInt64Brand, EnumType, BoolType, ProductType, ArrayType, StringType } }
 using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_sum, declared_body, member_body, selected_file, Active, entered }
@@ -1288,52 +1288,113 @@ export func nullable_call(facts:const Computation in N, value:const CheckedValue
     }
 }
 
-# Direct answers keep written order and a final wildcard. A nullable
-# slot or field tests its whole offset against zero without a binding.
-func scalar_arms(ctx:Context in N, names:const EntryNames in N, ptr domain:const DefinitionKey in N,
-    arm:const CaseArm in N, target:const MethodType in N) -> ptr ScalarArm in N ∀[owner N] {
-    case arm.guard of { null -> {}; _ -> { return null in N } }
-    case arm_value(ctx, arm) of {
-        null -> { return null in N }
-        ref answer:const CheckedValue in N -> {
-            if (!same_scalar(target, answer.target)) return null in N
-            const ref item = make ScalarArm in N { code <- 0; answer = answer.expression; next = null }
-            case arm.next of {
-                null -> { if (!named(ctx.source, arm.head.first, arm.head.past, "_")) return null in N }
-                ref following:const CaseArm in N -> {
-                    case domain of {
-                        null -> {
-                            if (!named(ctx.source, arm.head.first, arm.head.past, "null")) return null in N
-                            case following.next of { null -> {}; _ -> { return null in N } }
-                        }
-                        ref key:const DefinitionKey in N -> {
-                            case selected_pattern(names, arm.head, key) of {
-                                null -> { return null in N }
-                                ref member:const CaseCandidate in N -> { item.code <- member.code }
-                            }
-                        }
-                    }
-                    item.next = scalar_arms(ctx, names, domain, following, target)
-                    case item.next of { null -> { return null in N }; _ -> {} }
+func repeated_code(arm:const ScalarArm in N) -> bool ∀[const owner N] {
+    ptr later:const ScalarArm in N = arm.next
+    while (true) {
+        case later of {
+            null -> { return false }
+            ref other:const ScalarArm in N -> {
+                if (arm.code == other.code) return true
+                later = other.next
+            }
+        }
+    }
+    return false
+}
+
+# The last answer becomes unconditional only after the preceding
+# tests fail. Compare codes in the checked subject's domain, including
+# the last named pattern. A repeated code cannot fill a missing case.
+func exhaustive(ptr choices:const ScalarArm in N, size:EnumSize) -> bool ∀[const owner N] {
+    if (size == 0:EnumSize) return false
+    ptr first:const ScalarArm in N = choices
+    val seen <- 0:EnumSize
+    while (true) {
+        case first of {
+            null -> { return seen == size }
+            ref arm:const ScalarArm in N -> {
+                if (repeated_code(arm)) return false
+                seen <- seen + 1:EnumSize
+                first = arm.next
+            }
+        }
+    }
+    return false
+}
+
+func direct_pattern(ctx:const Context in N, names:const EntryNames in N, ptr domain:const DefinitionKey in N,
+    site:const CaseArm in N, ptr first:const ScalarArm in N, item:ScalarArm in N) -> bool ∀[owner N] {
+    if (named(ctx.source, site.head.first, site.head.past, "_")) {
+        return case site.next of { null -> true; _ -> false }
+    }
+    case domain of {
+        null -> {
+            # A nullable subject has just null and a wildcard.
+            if (!named(ctx.source, site.head.first, site.head.past, "null")) return false
+            return case site.next of {
+                null -> false
+                ref other:const CaseArm in N -> named(ctx.source, other.head.first, other.head.past, "_")
+            }
+        }
+        ref key:const DefinitionKey in N -> {
+            case selected_pattern(names, site.head, key) of {
+                null -> { return false }
+                ref member:const CaseCandidate in N -> {
+                    item.code <- member.code
+                    return case site.next of { null -> exhaustive(first, member.size); _ -> true }
                 }
             }
-            return item
         }
     }
 }
 
 func direct_choice(ctx:Context in N, names:const EntryNames in N, expr:const Expression in N,
-    ptr domain:const DefinitionKey in N, arm:const CaseArm in N, target:const MethodType in N)
+    ptr domain:const DefinitionKey in N, arm:const CaseArm in N)
     -> ptr const CheckedValue in N ∀[owner N] {
+    # One comparison keeps evaluation of the subject in the graph.
     case arm.next of { null -> { return null in N }; _ -> {} }
-    case scalar_arms(ctx, names, domain, arm, target) of {
-        null -> { return null in N }
-        ref choices:const ScalarArm in N -> {
-            const ref result = record(ctx, expr, Choice:ValueAction, target)
-            result.choices = choices
-            return result
+    ptr cursor:const CaseArm in N = arm
+    ptr first:ScalarArm in N = null
+    ptr last:ScalarArm in N = null
+    ptr target:const MethodType in N = null
+    while (true) {
+        case cursor of {
+            null -> {
+                case target of {
+                    null -> { return null in N }
+                    ref joined:const MethodType in N -> {
+                        const ref result = record(ctx, expr, Choice:ValueAction, joined)
+                        result.choices = first
+                        return result
+                    }
+                }
+            }
+            ref site:const CaseArm in N -> {
+                case site.guard of { null -> {}; _ -> { return null in N } }
+                case arm_value(ctx, site) of {
+                    null -> { return null in N }
+                    ref answer:const CheckedValue in N -> {
+                        case target of {
+                            null -> {
+                                case domain of {
+                                    null -> { case answer.target of { BoolType -> {}; _ -> { return null in N } } }
+                                    _ -> {}
+                                }
+                                target = answer.target
+                            }
+                            ref prior:const MethodType in N -> { if (!same_scalar(prior, answer.target)) return null in N }
+                        }
+                        const ref item = make ScalarArm in N { code <- 0; answer = answer.expression; next = null }
+                        case last of { null -> { first = item }; ref tail:ScalarArm in N -> { tail.next = item } }
+                        last = item
+                        if (!direct_pattern(ctx, names, domain, site, first, item)) return null in N
+                    }
+                }
+                cursor = site.next
+            }
         }
     }
+    return null in N
 }
 
 func select_answer(ctx:Context in N, names:const EntryNames in N, expr:const Expression in N,
@@ -1342,14 +1403,14 @@ func select_answer(ctx:Context in N, names:const EntryNames in N, expr:const Exp
         null -> { return null in N }
         ref arm:const CaseArm in N -> {
             case value.target of {
-                EnumType { const ref key = domain } -> { return direct_choice(ctx, names, expr, key, arm, value.target) }
+                EnumType { const ref key = domain } -> { return direct_choice(ctx, names, expr, key, arm) }
                 _ -> {}
             }
             case binding_for(names.presence, arm) of {
                 null -> {
                     if (value.operation_kind == (ReadSlot:ValueAction)) {
                         case value.target of { NullableProduct -> {}; _ -> { return null in N } }
-                        return direct_choice(ctx, names, expr, null in N, arm, make BoolType in N {})
+                        return direct_choice(ctx, names, expr, null in N, arm)
                     }
                     if (value.operation_kind != (ReadField:ValueAction)) return null in N
                     case value.projection of {
@@ -1357,7 +1418,7 @@ func select_answer(ctx:Context in N, names:const EntryNames in N, expr:const Exp
                         ref link:const Projection in N -> {
                             if (link.field.declaration.mode != (Nullable:FieldMode)) return null in N
                             case link.field.target of { ProductType -> {}; _ -> { return null in N } }
-                            return direct_choice(ctx, names, expr, null in N, arm, make BoolType in N {})
+                            return direct_choice(ctx, names, expr, null in N, arm)
                         }
                     }
                 }
@@ -1464,12 +1525,7 @@ func conditional(ctx:Context in N, expr:const Expression in N, test:const Expres
                 ref yes:const CheckedValue in N -> {
                     case operand(ctx, arms.no) of {
                         null -> { return null in N }
-                        ref no:const CheckedValue in N -> {
-                            if (yes.operation_kind == (TextLiteral:ValueAction) && no.operation_kind == (TextLiteral:ValueAction)) {
-                                return record(ctx, expr, Choice:ValueAction, yes.target)
-                            }
-                            return choice(ctx, expr, yes, no)
-                        }
+                        ref no:const CheckedValue in N -> { return choice(ctx, expr, yes, no) }
                     }
                 }
             }
