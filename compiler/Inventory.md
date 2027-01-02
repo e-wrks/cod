@@ -13,6 +13,65 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Copy Boolean fields alongside links
+
+[ParameterLoan](formation/Methods.cod#L235-L241) carries two
+binder spans, two counted labels and two independent flags.
+Under CoD v0.14.0 [Matching and control](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Source.md#matching-and-control)
+and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#stored-fields),
+`val readonly <-` receives the Boolean from that field.
+Using receipt order for the layout would exchange the flags
+if only the two receipts changed places.
+
+At [c37f4b94](https://github.com/e-wrks/cod/commit/c37f4b945ebf05bcca28ab96dbd7885cbc5855a9)
+[checking](checking/Patterns.cod#L22-L90) selects the declaration
+before checking the marker. A stored plain Boolean gets an
+[ordinary value slot](checking/Sequence.cod#L606-L629).
+[Preparation](Values.cod#L1491-L1518) uses the same layout walk
+for both kinds of field. On the [selected arm](ValueEmission.cod#L1110-L1140)
+only the required link takes the subject's controller. The Boolean
+read stores the value alone. [Initialization](checking/Patterns.cod#L183-L222)
+checks the scalar type and keeps written order. Immediate results
+continue to use their two word positions.
+
+The [two product arms](formation/Methods.cod#L242-L255) now
+call the existing [copy_role](formation/Methods.cod#L149-L151)
+after the label, key and flag. Both span words come from the
+selected binder before the new allocation. Restoring only the
+inline span construction in either arm withheld output.
+
+The shortened reader added each arm to the [key cases](#copy-the-selected-domain).
+At both `-O0` and `-O2`, `ParameterLoan` passed 192 copies
+and 960 interruptions per level. Reversing the two receipts,
+reversing only the writes or exchanging the input values each
+repeated those counts. Only the exchange changed unequal
+flags. `RequiredProduct` and `NullableProduct` each passed
+96 copies and 576 interruptions. The observer varied both flags
+where present, distinct high span offsets, synthetic counted
+arrays, eight starting alignments and shared or separate moving
+owners. It checked completed fields on later failure and copied
+the result again after donor retirement.
+
+A combined version kept all thirty other arms of `copy_type`
+and replaced `HereType` with a final wildcard returning `BoolType`.
+The three new cases passed 384 copies and 2,112 interruptions
+per level in that image. The isolated `HereType` arm and the
+complete method still withheld output. At #1495 all eleven
+new inputs withheld output.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `38f7cf95` and cod `d4595108` at packaged `-O2`.
+Each read 137 sources including 24 pcl files through EOF,
+2,643,959 and 2,643,941 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor.
+Both launch suites passed. The 44 project and 32 transfer
+comparisons matched #1495.
+Seventeen observed images matched cfe across 23 shortened
+inputs. Each shortened command passed 5,457 diagnostic and
+96 delivery checks. Cycle and failed-child projects passed
+201 and 410 interruptions per level. Copying the callback
+signature, full publication and wider continuation remain open.
+
 ### Copy a counted label from a stored sum
 
 The [three arms of copy_type](formation/Methods.cod#L217-L234)
@@ -70,9 +129,8 @@ comparisons matched #1494.
 Fifteen observed images matched cfe across twenty shortened
 inputs. Each shortened command passed 4,815 diagnostic and
 96 delivery checks. Cycle and failed-child cases passed 201
-and 410 interruptions per level. Mixing Boolean fields with
-links in `ParameterLoan`, full publication and the wider
-continuation remain open.
+and 410 interruptions per level. At #1495 mixing [Boolean fields with
+links](#copy-boolean-fields-alongside-links) in `ParameterLoan` still stopped the copy.
 
 ### Read both binder offsets at the argument
 
