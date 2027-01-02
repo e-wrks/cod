@@ -13,6 +13,59 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Copy a symbol signature in order
+
+In [Quotes.cod](../workloads/projects/writers/Quotes.cod),
+`@trace` and `@reject` both take `site:UInt64` and have no result
+spelling in the stored signature. Only the second is a HereExit.
+The written `void` on `@flush` must survive as a spelling.
+A [niladic exit](../workloads/projects/writers/Exits.cod) uses
+EmptyExit. See [cap requirements](Formation.cod#L6300-L6337)
+and CoD v0.14.0 [Symbol declarations and installations](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Calls.md#symbol-declarations-and-installations).
+
+At [863bb95b](https://github.com/e-wrks/cod/commit/863bb95bcd98ead893277d2f1551d3da9e7605b1)
+[copy_signature](Formation.cod#L5609-L5628) creates the receiving
+signature with its kind, copies the result when present and walks
+inputs in order. Like [record_input](Formation.cod#L6130-L6138),
+[copy_input](Formation.cod#L5599-L5607) names the type spelling
+before calling [add_input](Formation.cod#L5588-L5597). Formation
+takes a range of the source. Transfer copies the whole stored name.
+A label comes last. If its copy departs, the new last input is
+already linked with a null label. The incomplete signature has
+not reached the outer requirement.
+
+[copy_contract](Formation.cod#L5637-L5672) and its signature
+copy receive W explicitly. The signature supplies W to the
+input copy. [copy_member](Formation.cod#L5674-L5680) still
+receives the destination table as its allocation witness.
+Removing that argument or nesting the placed type copy inside
+`add_input` still withheld the shortened reader in separate probes.
+
+The shortened binding copy retained five named arms with a
+disposable fallback for LexicalView. At each of `-O0` and
+`-O2`, constructed descriptions of the four Quotes members
+and the niladic exit passed 80 copies and 640 interruptions.
+Separate two- and three-input lists passed 48 copies and 624
+interruptions, including repeated types with different labels
+and an absent middle label. Checks covered first, last, every
+successor, the intermediate label failure, movement under
+shared and separate owners and a second copy after donor
+retirement. This exercises the copy on supplied descriptions.
+It does not establish signature formation or invocation.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `1558621d` and cod `d6debf5a` at packaged `-O2`.
+Both read 137 sources including 24 pcl files through EOF,
+2,655,306 and 2,655,288 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor.
+Both launch suites passed. The 44 project and 32 transfer
+comparisons matched #1502. Six of ten shortened variants
+saved and matched the cfe observer. The #1502 reader produced
+the same six images from those inputs. Each shortened entry
+passed 1,926 diagnostic and 96 delivery checks. The cycle and
+failed child runs passed 201 and 410 interruptions per level.
+LexicalView, full ceilings and publication remain open.
+
 ### Copy a borrowed target or function value
 
 [copy_contract](Formation.cod#L5636-L5668) receives a BorrowedTarget
