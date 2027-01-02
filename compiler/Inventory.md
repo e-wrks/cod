@@ -13,6 +13,76 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Copy denial sites before retention
+
+[Reading a module](Revision.cod#L139-L165) selects bindings in
+its private world W. The revision in N needs the list at
+`scope.denied` after W retires. [Each copy](Revision.cod#L86-L113)
+keeps the registration, use and declaration spans, package and
+two counted spellings. The nullable result is the head even when
+a later allocation has moved N. An interrupted copy must leave
+retention unentered.
+
+At [4c0264a0](https://github.com/e-wrks/cod/commit/4c0264a07ae7cfba22aba26fe4d4bd68d258a6ff)
+the selected `rows` argument of `parse_source` supplies the owner
+through `world.operators`. A [forwarded formal](checking/Locals.cod#L304-L325)
+still takes precedence. [Field checking](checking/Calls.cod#L835-L861)
+uses the selected grant, field key and access through the readonly
+result. [Preparation](Values.cod#L4913-L4944) reads the field at
+the offset of the returned bindings. Using the offset of the root
+would read a different object. The list is borrowed under W and
+all copies use the separate placement in N. See CoD v0.14.0
+[Root access and owner roles](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Regions.md#root-access-and-owner-roles)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Regions.md#graph-edges-and-backing-movement).
+
+[copy_bytes](Spelling.cod#L93-L103) forwards the entire range to
+`copy_span`. The [return](checking/Sequence.cod#L1391-L1420) uses
+the same [placed call](checking/Links.cod#L435-L455) as a stored
+link. Formation admits the [readonly reference](formation/Methods.cod#L790-L805).
+The [array comparison](checking/Calls.cod#L1049-L1051) preserves
+the nominal head, axis and element. The [forwarded destination](Values.cod#L3887-L3911)
+must still belong to this invocation.
+
+The [shortened reader](#retain-a-revision) now executes both the
+copy and the retention call. It still starts with empty bindings.
+A disposable observer supplied two rows to the returned scope
+before its field read. They had distinct registrations and sites,
+one declaration and identical spellings containing zero. After
+world retirement, each revision held two distinct records in
+order and four separate arrays. At each of `-O0` and `-O2`, 12
+reads passed per version. The six reservations per read each
+interrupted before retention. Interrupting the next reservation
+entered retention without publishing the revision. The original,
+reversed local declarations, renamed receiving owner, interior
+range and empty range at the endpoint all passed. This supplied
+list leaves discovery of actual denials outstanding.
+
+Direct calls at each level exercised both emitted range copies
+on every interval of eight bytes and on empty input. Both whole
+copies ran with the original and renamed destination. With
+separate owners and a shared moving owner at all eight starting
+residues, 1,536 calls and their 1,536 interruptions passed per
+version and level. The source bytes survived movement. Requesting
+writable access to the list, returning a mutable array, placing
+in the readonly input owner or restoring the mixed-width
+continuation each withheld output. In the placement contrast N
+is both const and different from S. This leaves two writable
+roles untested. A separate request for allocation in N at
+`copy_sites` also withheld the image.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `993e7a61` and cod `7bd204ba` at packaged `-O2`.
+Both launch suites passed.
+Each read 137 files including 24 pcl sources through EOF,
+2,592,746 and 2,592,728 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor.
+Both commands here and at #1474 matched eleven projects in
+44 runs. Across eleven variants seven observed images matched
+cfe. Each shortened entry passed 1,926 diagnostic and 96
+delivery checks. At both levels the ordinary read also passed
+48 moving calls, 181 interruptions, both nested project cases
+and conflict replay.
+
 ### Retain a revision
 
 The [revision operation](Revision.cod#L115-L126) publishes a
