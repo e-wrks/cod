@@ -2531,6 +2531,20 @@ func supplied_function(graph:Functions in G, entry:const ReachedText in N, site:
     }
 }
 
+# A projected word such as original.offset has no incoming loan.
+# Only the checked link argument in full_group passes its controller.
+func field_argument(facts:const Computation in N, value:Term in G) -> bool ∀[const owner N, const owner G] {
+    case facts.parameter of {
+        null -> { return false }
+        ref param:const ValueSlot in N -> {
+            return case param.input of {
+                null -> !value.managed && !value.counted
+                ref input:const CallInput in N -> input.form == (LinkInput:InputForm) && managed_offset(value)
+            }
+        }
+    }
+}
+
 func invoke_body(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N, facts:const Computation in N, site:const BodyInvocation in N,
     ptr target:const Handler in G, edge:ByteLength, ptr provider:const Actions in N) -> ptr Term in G ∀[owner G, const owner N] {
     case site.scope of {
@@ -2564,7 +2578,8 @@ func invoke_body(graph:Functions in G, entry:const ReachedText in N, source:cons
                             case invoke.first of {
                                 null -> { return null in G }
                                 ref term_value:Term in G -> {
-                                    if (actual.operation_kind == (ReadField:ValueAction) && !managed_offset(term_value)) return null in G
+                                    if (actual.operation_kind == (ReadField:ValueAction) &&
+                                        !field_argument(scope.facts, term_value)) return null in G
                                 }
                             }
                         }
