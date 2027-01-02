@@ -39,10 +39,10 @@ acquisition entails one disposal. See CoD v0.13.1
 native status of this protected invocation. The probe uses
 [the local snapshot](Values.cod#L1108-L1126).
 [Recursive edges](Values.cod#L1865-L1911) and
-[reused bodies](Values.cod#L3326-L3341) must agree on that
+[reused bodies](Values.cod#L3341-L3356) must agree on that
 argument. A deferred report could itself fail during unwinding.
-[Preparation](Values.cod#L2950-L2972) therefore
-[withholds this route](Values.cod#L3055-L3066) throughout such
+[Preparation](Values.cod#L2965-L2987) therefore
+[withholds this route](Values.cod#L3070-L3081) throughout such
 a body. The existing checked restoration of a field is safe.
 See § [Deferred failures and return state](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#deferred-failures-and-return-state).
 
@@ -54,11 +54,20 @@ Only status 1 reaches the [literal handler](Command.cod#L126-L130).
 An ordinary failure with no saved status still gives 2. The
 [outer boundary](Build.cod#L327-L330) distinguishes 2 and 3.
 
-At [f87cd796](https://github.com/e-wrks/cod/tree/f87cd796fc015c177605e1f6d88676c4a20e9a54)
+The same images exercise [synchronization](../bundled/pcl/Parsing.cod#L186).
+Review of [the first comparison](https://github.com/e-wrks/cod/tree/f87cd796fc015c177605e1f6d88676c4a20e9a54)
+exposed an earlier error. Passing a controller before the scalar
+`original.offset` gave the synchronizer the pointer bits as its
+offset. The [checked parameter](Values.cod#L2401-L2432) now
+[determines](Values.cod#L2534-L2546) whether a projected field
+[passes a controller](Values.cod#L2575-L2586). See CoD v0.13.1
+§ [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#incoming-bindings-and-checked-departures).
+
+At [ee82f511](https://github.com/e-wrks/cod/tree/ee82f511e1909715e4d327655d283e1e4ac09cf5)
 the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
-and packaged `-O2` built cfe `f3b56ed3` and cod `0dd6b6e2`.
-Both read 137 files including 24 pcl to EOF (2,529,366 and
-2,529,348 bytes), stopped in preparation with status 1 and
+and packaged `-O2` built cfe `97e6fae4` and cod `9bb6335c`.
+Both read 137 files including 24 pcl to EOF (2,530,014 and
+2,529,996 bytes), stopped in preparation with status 1 and
 wrote no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
 
 Seventeen shortened saves per entry passed 1,173 executions
@@ -68,6 +77,18 @@ finish and substituting a literal path. Six probe variants
 covered the original provider, renaming, aliasing IOException,
 reordering arguments, exchanging roots and appending to the
 builder after saving the filename.
+
+All 80,658 calls to generated functions in the 17 modules
+agreed with their signatures. Each module changed only by
+dropping that extra controller. At both packaged levels on
+32-bit owners, inserting byte 0xff at offset 15 in
+`using "a" { x,  }; import "z" x` registered 15 once.
+With another malformed byte at 17, registration order before
+sorting was 17 then 15. The earlier modules repeated 15 in both
+cases. A missing close at 16 refused synchronization. Two
+[statement projections](Parser.cod#L5156) still delivered
+both the controller and the selected target, visiting 44 and
+24 or the reverse when the links were reversed.
 
 At packaged `-O0` and `-O2`, 8,228 observations on 32-bit
 owners included 2,504 interrupted requests, 1,592 during
