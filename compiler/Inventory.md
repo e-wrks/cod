@@ -13,6 +13,76 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Read the line starts for a diagnostic
+
+[Line lookup](../bundled/pcl/IndexedSource.cod#L20-L34) must read
+the initial zero and the next line start. The [search](../bundled/pcl/SourceStorage.cod#L22-L40)
+also reads a changing middle index. A byte load loses high bits.
+Selecting the array again after an index call can change the target.
+See CoD v0.13.1 [Values and member types](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#values-and-member-types),
+[Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication)
+and [Overload resolution](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#overload-resolution).
+
+* At [90e6c822](https://github.com/e-wrks/cod/tree/90e6c82290693695b5a825b812fd6ccf9c7a82ec)
+  [checking](checking/Scalars.cod#L1111-L1172) retains the axis
+  check and the declared element type. [Preparation](Values.cod#L1288-L1299)
+  accepts the word read on a managed counted slot.
+  [Reads and writes](ValueEmission.cod#L41-L68) save the selected
+  offset, evaluate the index once and resolve the current base
+  before the bounds test. A write still reloads after evaluating
+  its right operand.
+* At [5c44b1c9](https://github.com/e-wrks/cod/tree/5c44b1c9d3560d8961827eef761e4a2477268875)
+  [method formation](Formation.cod#L7915-L7967) uses an established
+  local array synonym only when the visible binding and the resolved
+  target name the same declaration. In the declaring file, replacing
+  only `SourceBytes` with `Bytes` previously let a two-write control
+  save. Now a renamed selection and a second synonym work too.
+  A distinct array with identical element and axis, its synonym,
+  a shadowing declaration and an unresolved synonym withheld output.
+* At [df2090eb](https://github.com/e-wrks/cod/tree/df2090eb67e89ccd6429526d426fce5c3c5eff97)
+  a [writable word](checking/Scalars.cod#L920-L939) requests the
+  callee's statements even without another product argument.
+  [try_line_past](../bundled/pcl/IndexedSource.cod#L37-L41)
+  now forwards the caller's slot through the search.
+* At [69a89105](https://github.com/e-wrks/cod/tree/69a89105cf6d7a846d49d89445d245c72d6c993a)
+  the [uncontested literal](checking/Scalars.cod#L309-L356) in
+  `(high - low) / 2` takes the UInt64 operand type. Beforehand,
+  annotating just the divisor saved the loop. A possible declared
+  candidate still prevents contextual conversion. [Binary selection](checking/Scalars.cod#L262-L305)
+  precedes intrinsic division.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` produced cfe `bc795cc2` and cod `cc810762`.
+The build started at 82e53036. Reapplying on [#1460](https://github.com/e-wrks/cod/pull/1460)
+changed only the board and signature decision. Both entries read
+137 sources including 24 pcl to EOF, 2,566,075 and 2,566,057 bytes
+respectively. Preparation stopped with status 1, empty stdout and
+no successor. Both commands before and after matched eleven project
+cases in 44 runs. Each shortened entry saved 18 variants and
+passed 828 ordinary runs and 84 targeted runs with 16 expected
+terminations. An out-of-bounds departure skips the assertion.
+Normal rendering refusal reaches it.
+
+At packaged `-O0` and `-O2`, six direct index variants each passed
+10,032 calls per level with source and lines at different offsets
+in one controller. Two moved the backing in the index call. Each
+observed one call and 10,032 moves. A wrong index brand or reading
+the result directly as an unbranded word withheld output.
+
+The [named pair](../bundled/pcl/SourceStorage.cod#L37) still stops
+preparation. With its two coordinates computed inline, the original
+search loop and `try_locate_line` passed 50,704 successes, 2,640
+early refusals and 512 late refusals at each level. A linear walk
+supplied the expected results. For 18 bytes and offset 9, starts
+`[0, 7, 18]` gave line 2, column 3 and past 17. With last start
+19 the point changed but past stayed untouched. Offset 19 left
+both untouched. The same counts passed with the renamed selection,
+a chain of synonyms, inline difference arithmetic and through
+`try_line_past` for the past offset. A zero divisor interrupted
+49,632 loop entries per level. The original pair delivery and the
+[visitor comparison](../design/CoDIR.md#follow-a-diagnostic-through-a-visitor)
+remain separate.
+
 ### Lend the local source position and past offset
 
 [Rendering a diagnostic](../bundled/pcl/Diagnostics.cod#L212-L223)
