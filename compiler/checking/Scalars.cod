@@ -610,7 +610,12 @@ export func argument(ctx:Context in N, inputs:CallInputs in N, value:const Check
             }
         }
         ViewResult -> {}
-        StringType -> {}
+        StringType -> {
+            if (value.operation_kind == (Choice:ValueAction)) {
+                supply(inputs, value.expression, CountedText:InputForm):void
+                return true
+            }
+        }
         ArrayType -> {
             case value.projection of {
                 null -> {}
@@ -1418,6 +1423,11 @@ func arm_value(ctx:Context in N, arm:const CaseArm in N) -> ptr const CheckedVal
 
 export func choice(ctx:Context in N, expr:const Expression in N,
     yes:const CheckedValue in N, no:const CheckedValue in N) -> ptr const CheckedValue in N ∀[owner N] {
+    # Literal arms select one immutable span. The join carries both
+    # its pointer and count to the selected text append.
+    if (yes.operation_kind == (TextLiteral:ValueAction) && no.operation_kind == (TextLiteral:ValueAction)) {
+        return record(ctx, expr, Choice:ValueAction, yes.target)
+    }
     if (same_scalar(yes.target, no.target)) return record(ctx, expr, Choice:ValueAction, yes.target)
     # A product result is a copy. Two loans with the
     # same target type do not establish such a value.
@@ -1454,7 +1464,12 @@ func conditional(ctx:Context in N, expr:const Expression in N, test:const Expres
                 ref yes:const CheckedValue in N -> {
                     case operand(ctx, arms.no) of {
                         null -> { return null in N }
-                        ref no:const CheckedValue in N -> { return choice(ctx, expr, yes, no) }
+                        ref no:const CheckedValue in N -> {
+                            if (yes.operation_kind == (TextLiteral:ValueAction) && no.operation_kind == (TextLiteral:ValueAction)) {
+                                return record(ctx, expr, Choice:ValueAction, yes.target)
+                            }
+                            return choice(ctx, expr, yes, no)
+                        }
                     }
                 }
             }
