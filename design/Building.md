@@ -360,6 +360,14 @@ returned 1 at preparation with no successor.
 
 ## Run the protected project read
 
+[After load](../compiler/Inventory.md#continue-the-read-after-load),
+the 32-bit reader can continue in the same activation. The ordinary
+call now includes joining the filename, reading, notifying and
+analyzing. The command keeps the document and diagnostic builder
+live throughout. The mixed-width comparison below uses only an
+immediate return of the file decision. Its lexical table retains
+32-bit links even when the document uses 64.
+
 The [saved-command comparison](../workloads/launch/commands.py#L550-L635)
 keeps both source notifications and the acquired run. In addition to
 the literal return below, it ends `analyze` with
