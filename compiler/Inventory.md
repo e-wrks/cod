@@ -13,6 +13,53 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Initialize nullable links from placed calls
+
+[Retaining a diagnostic](../bundled/pcl/DiagnosticStorage.cod#L97-L109)
+calls two list producers. Either may return null successfully. A
+failed call must interrupt construction even if the first call
+has already produced a target. See CoD v0.13.1 §
+[Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#binding-access-and-placement).
+
+[Target lookup](Formation.cod#L645-L651) accepts both required and
+nullable fields. The [initializer](checking/Initialization.cod#L199-L218)
+checks the field mode separately for a nullable result, then shares
+the product key and access checks with required results.
+[Placement](checking/Links.cod#L427-L446) still requires the same
+owner. No new representation or delivery path is needed.
+
+At [0d3bf12e](https://github.com/e-wrks/cod/tree/0d3bf12e0613a898530acec207057f1206014e0f)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `738fe8a7` and cod `4695c8d6`.
+They read all 137 sources including 24 pcl through EOF at 2,541,604
+and 2,541,586 bytes respectively. Both stopped in preparation with
+status 1, empty stdout and no successor. Protected saves passed.
+Both commands before and after matched eleven project cases in 44
+executions.
+
+With the [shortened reader](#initialize-the-finding-with-the-selected-method),
+each command saved eleven programs and passed 759 executions,
+plus 792 file checks across both. All 52,449 calls matched their
+signatures. A nullable result for a required field and a wrong
+product key both withheld output.
+
+At packaged `-O0` and `-O2`, 12,910 observations included 10,864
+allocation refusals. Four variants kept one or both list calls,
+inline or named, with callees returning null. In 4,616 runs the
+1,932 calls received the original heads, including 966 nonzero
+expected-item heads. Another 1,154 runs used plain null fields.
+
+Six private controls added a [registration](../bundled/pcl/Session.cod#L8-L11)
+before the finding. They supplied both fields by placed calls,
+changed their order and built a nested prior entry. In 7,140 runs
+the producers delivered 4,250 nonzero offsets and 1,728 nulls.
+There were 2,204 completed registrations and 144 interrupted
+constructions, 60 after the other field had received a nonzero
+target. None of the interruptions published the finding.
+These controls do not copy the real lists. Their bodies and a
+shortened producer allocating bytes before returning a message
+still withheld output.
+
 ### Initialize the finding with the selected method
 
 [The written initializer](Project.cod#L295-L310) reserves a finding
@@ -28,7 +75,7 @@ with the member binding rule. Both forms now read the
 [member activation](checking/Entries.cod#L553-L560) after successful
 selection. Reading the last free call could select a different
 producer. The [destination check](checking/Links.cod#L427-L446)
-and [target and access checks](checking/Initialization.cod#L236-L247)
+and [target and access checks](https://github.com/e-wrks/cod/blob/1c4973b20e25b3087ed81f95182d67edc10562ce/compiler/checking/Initialization.cod#L236-L247)
 still precede preparation. The [store](ValueEmission.cod#L505-L518)
 reads the current base after the method returns.
 
@@ -802,8 +849,8 @@ and [Reference assignment and swap](https://github.com/e-wrks/cod-lang/blob/v0.1
 
 After [selecting the declaration](https://github.com/e-wrks/cod/blob/493333a3488b5dfd4919116562f5a55e96e014d4/compiler/checking/Sequence.cod#L1331-L1351),
 [expose its slot](checking/Links.cod#L108-L149) before checking
-the left operand of a [captured pointer assignment](checking/Initialization.cod#L546-L558)
-from an explicit make. The [construction](checking/Initialization.cod#L517-L539)
+the left operand of a [captured pointer assignment](https://github.com/e-wrks/cod/blob/1c4973b20e25b3087ed81f95182d67edc10562ce/compiler/checking/Initialization.cod#L546-L558)
+from an explicit make. The [construction](https://github.com/e-wrks/cod/blob/1c4973b20e25b3087ed81f95182d67edc10562ce/compiler/checking/Initialization.cod#L517-L539)
 checks the allocator against the pointer owner and checks the
 record type and fields. [Preparation](https://github.com/e-wrks/cod/blob/29a17fcf6c7580f1f989677e3714f9e5809bbcc5/compiler/Values.cod#L1592-L1606)
 uses the checked anchor. The [store](https://github.com/e-wrks/cod/blob/29a17fcf6c7580f1f989677e3714f9e5809bbcc5/compiler/ValueEmission.cod#L1234-L1236)
