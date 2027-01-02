@@ -4233,6 +4233,31 @@ func loan_input(graph:Functions in G, facts:const Computation in N, arg:const Ca
             }
         }
     }
+    # Only the receiving arm has this slot. A later relay has already
+    # taken its own formal above, even when it carries the same match.
+    if (arg.form == (MatchedArray:InputForm)) {
+        case arg.matched of {
+            null -> { return null in G }
+            ref match:const ArrayMatch in N -> {
+                case match.subject.source.destination of {
+                    null -> { return null in G }
+                    ref grant:const ResultOwner in N -> {
+                        if (match.owner_input is not grant.allocator) return null in G
+                        case grant.caller.actions of {
+                            null -> { return null in G }
+                            ref scope:const Actions in N -> {
+                                if (scope.facts is not facts || match is not scope.matched) return null in G
+                            }
+                        }
+                    }
+                }
+                const ref read = slot_read(graph, match.binding.name.first)
+                read.managed <- true
+                read.counted <- true
+                return read
+            }
+        }
+    }
     case arg.loan of { null -> {}; _ -> { return received_input(graph, facts, arg) } }
     case arg.record of { null -> {}; _ -> { return received_input(graph, facts, arg) } }
     case arg.bytes of {

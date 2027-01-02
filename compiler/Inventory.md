@@ -13,6 +13,52 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Pass the present file to a Boolean procedure
+
+[Load](Project.cod#L118-L130) notifies discovery before passing the
+bytes to analysis. Reading a cached address after that notification
+could use retired storage. The [selected call](checking/Entries.cod#L708-L746)
+already has a body demand. For a procedure returning a Boolean in
+the present arm, [checking](checking/Scalars.cod#L2323-L2358)
+keeps that application for ordinary preparation. This preserves its
+checked departure and the caller's result type. The native binding
+path is unchanged.
+
+The [direct loan](Values.cod#L4236-L4260) must belong to the
+receiving activation and the exact match on its allocator. The
+[present arm](ValueEmission.cod#L832-L874) supplies the controller
+and offset. A [forwarded loan](Values.cod#L4209-L4235) instead
+reads the immediate formal. The [parameter](Values.cod#L695-L736)
+determines whether to pass the managed pair or read a counted span.
+See CoD v0.13.1 § [Incoming bindings and checked departures](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#incoming-bindings-and-checked-departures).
+
+At [9f9fc77c](https://github.com/e-wrks/cod/tree/9f9fc77c1685dc843445dac6e92e56bfeb7be967)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `d1fb92ac` and cod `82d9e2ea`.
+Both read 137 files including 24 pcl to EOF (2,537,209 and
+2,537,191 bytes). Both stopped in preparation with status 1 and
+no successor. The [protected comparisons](../design/Building.md#run-the-protected-project-read) passed.
+
+With the [private loader](#receive-a-nested-file-before-notifying-discovery)
+twelve programs per entry passed 828 runs each and another 144
+file comparisons across both entries. All 57,085 generated calls
+agreed with their signatures. Five programs withheld output.
+A writable byte parameter, a function caller and an omitted
+departure are refusal controls. Earlier procedure calls can also
+prevent the last two. The direct `source.size` expression in the
+arm and recursive load remain separate stops.
+
+Eleven variants at packaged `-O0` and `-O2` with 32-bit owners
+gave 12,800 observations. Of 5,012 interruptions in the loader,
+792 followed a read whose finish failed before publication.
+Allocation failed after receipt in 832 runs. The consuming procedure
+ran in 964 cases, including 40 failures inside it. Empty present
+files entered and absent files skipped it. The count and fifth byte
+distinguished the answers after movement. Reversed formal order,
+a second relay, another destination and inverted results preserved
+the loan. One callee took all nine analysis arguments and acquired
+a fresh run before testing the length. It did not recurse.
+
 ### Receive a nested file before notifying discovery
 
 The [loader](Project.cod#L112-L131) must distinguish a missing file
