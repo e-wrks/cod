@@ -13,6 +13,52 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Replace a captured pointer with a new record
+
+The [request callback](Revision.cod#L188-L211) prepends a
+[failed request](formation/Requests.cod#L14-L15) to the list in
+`parse_source`. The initializer reads the old head. Even if the
+assignment is the first use of `failed` inside the callback, the
+supplier must see the new head after success and keep the old one
+on failure. See CoD v0.13.1 § [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
+and [Reference assignment and swap](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#reference-assignment-and-swap).
+
+After [selecting the declaration](checking/Sequence.cod#L1331-L1351),
+[expose its slot](checking/Links.cod#L108-L149) before checking
+the left operand of a [captured pointer assignment](checking/Initialization.cod#L546-L558)
+from an explicit make. The [construction](checking/Initialization.cod#L517-L539)
+checks the allocator against the pointer owner and checks the
+record type and fields. [Preparation](Values.cod#L1592-L1606)
+uses the checked anchor. The [store](ValueEmission.cod#L1234-L1236)
+follows successful initialization.
+
+At [b5be4b2c](https://github.com/e-wrks/cod/tree/b5be4b2c2382afa86fbcd97cc2c11251e5733098)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `d7688379` and cod `dd71f099`.
+Each read 137 sources including 24 pcl to EOF (2,518,653 and
+2,518,635 bytes), stopped in preparation with status 1 and
+wrote no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
+
+The [shortened reader](#supply-the-filename-array-to-discovery)
+kept `Discovery.cod` intact. Five variants saved per entry and
+passed 345 executions each. They used a private full callback
+and a procedure comparing the outcome to choose the progress
+note and whether to add the request. The bounded service used
+one launch argument as the only dependency filename.
+
+Across packaged `-O0` and `-O2`, 4,192 checks on 32-bit owners
+observed the live slot, request offsets and progress flags.
+Two requests for the same file remained distinct, including
+with a `std:bytes` request between them. Growth moved storage.
+In 24 refused insertions with a prior head the old list survived
+unchanged. Renaming the pointer and exchanging the unit and
+body formals retained the chain.
+
+Moving only the allocation or only the pointer to D withheld
+output. A second unused pointer in either order, the written
+single-brace callback and its enum case in a full scope also
+remain pending. The production callback is unchanged here.
+
 ### Retain the project path on a provider conflict
 
 [Discovery](Discovery.cod#L317-L335) has two providers with the
