@@ -38,6 +38,35 @@ func bounds(out:StringBuilder in O, id:ValueId, count:ValueId, index:ValueId) ->
     succeed(out, id)
 }
 
+# A loan selects the array before evaluating the index. Index
+# evaluation can move the backing, so resolve the base afterwards.
+func select_element(out:StringBuilder in O, array:const Term in G, index:const Term in G)
+    -> void ∀[owner O, const owner G] {
+    val id <- array.id
+    tag(out, "  %offset", id)
+    if (array.operation_kind == (FixedBytePlace:ValueAction)) {
+        numbered(out, " = add i64 0, %ref", array.binder)
+    } else {
+        numbered(out, " = load i64, ptr %slot", array.binder)
+    }
+    out.append("\n")
+    evaluate(out, index)
+    base(out, id, array.binder)
+    array_value(out, id)
+    bounds(out, id, id, index.id)
+}
+
+func read_word(out:StringBuilder in O, id:ValueId, array:const Term in G, index:const Term in G)
+    -> void ∀[owner O, const owner G] {
+    select_element(out, array, index)
+    tag(out, "  %at", id)
+    tag(out, " = getelementptr i64, ptr %p", array.id)
+    tag(out, ", i64 %v", index.id)
+    tag(out, "\n  %v", id)
+    tag(out, " = load i64, ptr %at", id)
+    out.append("\n")
+}
+
 func read_byte(out:StringBuilder in O, id:ValueId, bytes:ValueId, index:ValueId) -> void ∀[owner O] {
     bounds(out, id, bytes, index)
     tag(out, "  %at", id)
@@ -748,6 +777,13 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
             out.append("\n")
         }
         ref left:const Term in G -> {
+            if (kind == (LoadWord:ValueAction)) {
+                case left.next of {
+                    null -> { assert false }
+                    ref index:const Term in G -> { read_word(out, id, left, index) }
+                }
+                return
+            }
             evaluate(out, left)
             if (kind == (ReadPart:ValueAction)) {
                 tag(out, "  %v", id)
@@ -890,17 +926,7 @@ func branch(out:StringBuilder in O, step:const Step in G, condition:ValueId, hol
 func write_element(out:StringBuilder in O, dest:const Term in G, index:const Term in G, value:const Term in G)
     -> void ∀[owner O, const owner G] {
     val id <- dest.id
-    tag(out, "  %offset", id)
-    if (dest.operation_kind == (FixedBytePlace:ValueAction)) {
-        numbered(out, " = add i64 0, %ref", dest.binder)
-    } else {
-        numbered(out, " = load i64, ptr %slot", dest.binder)
-    }
-    out.append("\n")
-    evaluate(out, index)
-    base(out, id, dest.binder)
-    array_value(out, id)
-    bounds(out, id, id, index.id)
+    select_element(out, dest, index)
     evaluate(out, value)
     tag(out, "  %current", id)
     numbered(out, " = load ptr, ptr %data", dest.binder)
