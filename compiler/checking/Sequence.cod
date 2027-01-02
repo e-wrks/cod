@@ -3,11 +3,11 @@ default {}
 
 using "cod/operators" { (==), (<=), (<) }
 using "pcl" { SourceBytes, ByteSpan }
-using "./../Syntax.cod" { Argument, Member, FieldMode, CallbackHead, CallbackParameter, CallbackLiteral, BlockForm, Block, CaseArm, Receiver, Statement, StatementKind, Routine, Operation, Transfer, Expression, ExpressionKind }
+using "./../Syntax.cod" { Argument, Receipt, Member, FieldMode, CallbackHead, CallbackParameter, CallbackLiteral, BlockForm, Block, CaseArm, Receiver, Statement, StatementKind, Routine, Operation, Transfer, Expression, ExpressionKind }
 using "./../Spelling.cod" { named, same_word }
 using "./../Entry.cod" { first_arm, binding_for, grouped_write }
 using "./../Formation.cod" { ScalarAnnotation, ProductField, Facility, LocalUse, ViewInstallation, SuppliedGroup, RegionLocal, EntryNames, RootProduct, ProductSlot, PresenceBinding, MethodBody, ArraySlot, same_key, FreeUse, DefinitionKey }
-using "./../formation" { FormalInput, ViewRole, ArrayShape, octets, MethodType { NullableProduct, UInt8Type, RuneType, EnumType, UInt64Brand, UInt64Type, BoolType, ProductType, SumType, ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType, BottomType } }
+using "./../formation" { FormalInput, ViewRole, ArrayShape, octets, MethodType { NullableProduct, UInt8Type, RuneType, EnumType, UInt64Brand, UInt64Type, BoolType, ProductType, NamedResult, SumType, ViewResult, RequiredProduct, ArrayReference, ArrayPointer, VoidType, BottomType } }
 using "./../Revision.cod" ReachedText
 using "./Definitions.cod" Active
 using "./Effects.cod" departure
@@ -15,6 +15,7 @@ using "./Views.cod" { view_return, forwarded_view, installation_site }
 using "./Records.cod" { declared_product, selected_product }
 using "./RegionResults.cod" product_fields
 using "./Installations.cod" { initialize_value, invocation_site, received_loan, bound_invocation, assignment, exit_handler }
+using "./Results.cod" { named_return, receive_words }
 using "./Patterns.cod" { match_subject, sum_return }
 using "./Initialization.cod" { placement as record_owner, initialized, plain_value, read_loan, bind_reference, rebind_reference, construct_local, field_destination, assign_record, admits_loan, assign_local, builds_value, local_bits, bits_return }
 using "./Calls.cod" { local_record, InstalledValue, FieldMatch, copied_product, Projection, InputForm, supply, ValueAction, MemberUse, Computation, SumMatch, ArmPattern, ReceivedField, CapturedSlots, ViewLoan, BodyInvocation, ExitUse, ExitHandler, ViewReturn, ViewInput, ViewReceipt, Actions, ResultBuild, Initializers, Substitution, RecordBuild, RequiredLoan, ValueSlot, CallInputs, CallInput, ProductMatch, ProductReceipt, ArrayMatch, CheckedValue, ArrayAllocation, LocalHandle, application, CallCheck, ArrayLoan, TextCopy, Application, OwnerArgument, ResultOwner, selected_result, same_array, same_scalar }
@@ -1744,8 +1745,15 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                 (constructs(expr) || expr.kind == (NamedReturn:ExpressionKind))) {
                                 case item.next of { null -> {}; _ -> { return null in N } }
                                 if (expr.kind == (NamedReturn:ExpressionKind)) {
-                                    components = view_return(ctx.entry, ctx.source, env, ctx.result, expr)
-                                    case components of { null -> { return null in N }; _ -> {} }
+                                    case ctx.result of {
+                                        NamedResult { const ref first = first } -> {
+                                            if (!named_return(ctx, check, env, first, expr)) return null in N
+                                        }
+                                        _ -> {
+                                            components = view_return(ctx.entry, ctx.source, env, ctx.result, expr)
+                                            case components of { null -> { return null in N }; _ -> {} }
+                                        }
+                                    }
                                 } else {
                                     if (!constructed_result(ctx, check, env, names, expr)) return null in N
                                 }
@@ -1774,6 +1782,14 @@ func sequence(ctx:Context in N, dynamic:const Active in N, caller:const Applicat
                                     }
                                 } else {
                                     case item.kind of {
+                                        Reception -> {
+                                            case item.receipt of {
+                                                null -> { return null in N }
+                                                ref list:const Receipt in N -> {
+                                                    if (!receive_words(ctx, check, env, list, expr)) return null in N
+                                                }
+                                            }
+                                        }
                                         PlaceAlias -> {
                                             case item.next of {
                                                 null -> { return null in N }

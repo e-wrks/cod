@@ -1,0 +1,181 @@
+"""Match structural word results and receiving lists to the selected header."""
+default {}
+
+using "cod/operators" (==)
+using "pcl" { SourceBytes, ByteSpan }
+using "./../Syntax.cod" { Argument, Receipt, Receiver, Expression, ExpressionKind }
+using "./../Spelling.cod" { named, same_word, matches }
+using "./../Formation.cod" LocalUse
+using "./../formation" { ResultPart, MethodType { NamedResult, UInt64Type } }
+using "./Calls.cod" { Computation, NamedValue, WordReceipt, Destination, ValueAction, ValueSlot, CheckedValue, same_scalar }
+using "./Entries.cod" Checking
+using "./Locals.cod" { Environment, bound_slot }
+using "./Scalars.cod" { Context, slot, record, checked_operand }
+
+func result_part(source:const SourceBytes in N, first:const ResultPart in N, name:ByteSpan)
+    -> ptr const ResultPart in N ∀[const owner N] {
+    if (matches(first.label, source, name.first, name.past)) return first
+    case first.next of {
+        null -> {}
+        ref second:const ResultPart in N -> {
+            if (matches(second.label, source, name.first, name.past)) return second
+        }
+    }
+    return null in N
+}
+
+export func named_return(ctx:Context in N, check:Checking in N, env:Environment in N,
+    first:const ResultPart in N, expr:const Expression in N) -> bool ∀[owner N] {
+    ptr cursor:const Argument in N = expr.arguments
+    ptr head:NamedValue in N = null
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref arg:const Argument in N -> {
+                case arg.label of {
+                    null -> { return false }
+                    ref name:const ByteSpan in N -> {
+                        case result_part(ctx.source, first, name) of {
+                            null -> { return false }
+                            ref part:const ResultPart in N -> {
+                                case checked_operand(ctx, check, env, arg.value) of {
+                                    null -> { return false }
+                                    ref value:const CheckedValue in N -> {
+                                        if (!same_scalar(value.target, part.target)) return false
+                                        const ref write = make NamedValue in N { second <- part is not first; value = value; next = null }
+                                        case head of {
+                                            null -> { head = write }
+                                            ref prior:NamedValue in N -> {
+                                                if (prior.second == write.second) return false
+                                                case prior.next of { null -> {}; _ -> { return false } }
+                                                prior.next = write
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                cursor = arg.next
+            }
+        }
+    }
+    case head of {
+        null -> { return false }
+        ref output:const NamedValue in N -> {
+            case first.next of { null -> {}; _ -> { case output.next of { null -> { return false }; _ -> {} } } }
+            const ref result = record(ctx, expr, BuildNamed:ValueAction, ctx.result)
+            result.outputs = output
+            return true
+        }
+    }
+}
+
+# Existing destinations must already be writable local words. The
+# caller's lexical slot is stable across evaluation of the producer.
+func destination(ctx:Context in N, env:Environment in N, field:const Receiver in N)
+    -> ptr Destination in N ∀[owner N] {
+    case field.qualifier of { null -> {}; _ -> { return null in N } }
+    case field.type_name of { null -> {}; _ -> { return null in N } }
+    case field.marker of {
+        null -> { return null in N }
+        ref marker:const ByteSpan in N -> { if (!named(ctx.source, marker.first, marker.past, "<-")) return null in N }
+    }
+    val binder <- field.name
+    case field.mode of {
+        null -> {
+            case env.current of {
+                null -> { return null in N }
+                ref use:const LocalUse in N -> {
+                    if (use.site.first != field.name.first || use.site.past != field.name.past) return null in N
+                    case bound_slot(ctx.facts.slots, use.binder) of {
+                        null -> { return null in N }
+                        ref local:const ValueSlot in N -> {
+                            if (!local.writable) return null in N
+                            case local.input of { null -> {}; _ -> { return null in N } }
+                            case local.target of { UInt64Type -> {}; _ -> { return null in N } }
+                            binder <- local.binder
+                        }
+                    }
+                    env.current = use.next
+                }
+            }
+        }
+        ref mode:const ByteSpan in N -> { if (!named(ctx.source, mode.first, mode.past, "val")) return null in N }
+    }
+    return make Destination in N { site = field; binder <- binder; second <- false; next = null }
+}
+
+# A label names the source field independently of the selected slot.
+# Fresh names enter the caller only once the producer has been checked.
+func select_fields(ctx:Context in N, first:const ResultPart in N, ptr pending:Destination in N)
+    -> bool ∀[owner N] {
+    while (true) {
+        case pending of {
+            null -> { return true }
+            ref dest:Destination in N -> {
+                val name <- dest.site.name
+                case dest.site.label of { null -> {}; ref label:const ByteSpan in N -> { name <- label } }
+                case result_part(ctx.source, first, name) of {
+                    null -> { return false }
+                    ref part:const ResultPart in N -> {
+                        dest.second <- part is not first
+                        case dest.site.mode of {
+                            null -> {}
+                            _ -> { slot(ctx.facts, dest.binder, part.target, null in N, true) }
+                        }
+                    }
+                }
+                pending = dest.next
+            }
+        }
+    }
+    return false
+}
+
+export func receive_words(ctx:Context in N, check:Checking in N, env:Environment in N,
+    list:const Receipt in N, expr:const Expression in N) -> bool ∀[owner N] {
+    if (expr.kind != (Call:ExpressionKind)) return false
+    ptr cursor:const Receiver in N = list.items
+    ptr head:Destination in N = null
+    val more <- true
+    while (more) {
+        case cursor of {
+            null -> { more <- false }
+            ref field:const Receiver in N -> {
+                ptr prior:const Destination in N = head
+                val scanning <- true
+                while (scanning) {
+                    case prior of {
+                        null -> { scanning <- false }
+                        ref other:const Destination in N -> {
+                            if (same_word(ctx.source, field.name.first, field.name.past,
+                                other.site.name.first, other.site.name.past)) return false
+                            prior = other.next
+                        }
+                    }
+                }
+                case destination(ctx, env, field) of {
+                    null -> { return false }
+                    ref dest:Destination in N -> { dest.next = head; head = dest }
+                }
+                cursor = field.next
+            }
+        }
+    }
+    case checked_operand(ctx, check, env, expr) of {
+        null -> { return false }
+        ref producer:const CheckedValue in N -> {
+            case producer.target of {
+                NamedResult { const ref first = first } -> {
+                    if (!select_fields(ctx, first, head)) return false
+                    ctx.facts.deliveries = make WordReceipt in N { producer = producer; first = head; previous = ctx.facts.deliveries }
+                    return true
+                }
+                _ -> { return false }
+            }
+        }
+    }
+}

@@ -13,7 +13,7 @@ using "./Spelling.cod" { text_bytes, copy_bytes, same }
 using "./Syntax.cod" { CallbackLiteral, BlockForm, Member, FieldMode, Routine, Block, CaseArm, Receiver, Statement, StatementKind, Transfer, Expression, Argument, ExpressionKind, Operation, Alternatives }
 using "./Revision.cod" { ReachedText, Revision }
 using "./Formation.cod" { ValueInstallation, RegionLocal, LocalUse, BuilderLocal, ViewInstallation, ViewSchema, SuppliedGroup, EntryNames, ExitInstallation, SumSchema, SumCase, MethodBody, ArraySlot, ProductSlot, PresenceBinding, ProductField, RootProduct, Package }
-using "./formation" { RegionField, DefinitionKey, ArrayShape, octets, BodyOrdinal, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { RuneType, HereType, EnumType, BoolType, RequiredProduct, ViewResult, SumType, RunePredicate, UInt8Type, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, BottomType, StringType, ArrayType } }
+using "./formation" { RegionField, DefinitionKey, ArrayShape, octets, BodyOrdinal, FreeMethod, MemberMethod, MethodHeader, FormalInput, MethodType { RuneType, HereType, EnumType, BoolType, RequiredProduct, ViewResult, NamedResult, SumType, RunePredicate, UInt8Type, UInt64Brand, UInt64Type, ProductType, NullableProduct, ArrayReference, VoidType, BottomType, StringType, ArrayType } }
 using "./RegionStorage.cod" { region_storage, root_position }
 using "./Tree.cod" TreeLayout
 using "./ProductStorage.cod" { FieldLocation, locate, stored_field, projected_position, scalar_fields }
@@ -22,7 +22,7 @@ using "./checking/Definitions.cod" { selected_file, declared_product, definition
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
 using "./checking/Locals.cod" { link_at, result_anchor, local_owner, loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_slot, borrowed_word, reference_origin }
-using "./checking/Calls.cod" { same_array, local_record, InstalledValue, Acquisition, result_source, Substitution, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, ArrayMatch, departure, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
+using "./checking/Calls.cod" { NamedValue, WordReceipt, Destination, same_array, local_record, InstalledValue, Acquisition, result_source, Substitution, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, ArrayMatch, departure, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
 
@@ -74,6 +74,7 @@ export data LoanSlot {
     id:ValueId, index:ComponentIndex, binder:ByteOffset, ptr next:LoanSlot,
 }
 export data Step {
+    ptr received:ReceiptSlot,
     ptr layout:const TreeLayout,
     ptr match_owner:const ByteSpan,
     ptr loans:LoanSlot,
@@ -1355,6 +1356,14 @@ func element(graph:Functions in G, entry:const ReachedText in N, source:const So
     case place.first of { null -> { return null in G }; _ -> { return place } }
 }
 
+func add_component(result:PlainResult in G, field:const Term in G, second:bool) -> void ∀[owner G] {
+    const ref item = make Component in G { second <- second; value = field; next = null }
+    case result.first of {
+        null -> { result.first = item }
+        ref prior:Component in G -> { prior.next = item }
+    }
+}
+
 func components(result:PlainResult in G, graph:Functions in G, entry:const ReachedText in N,
     source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength,
     ptr fields:const ProductField in N, ptr writes:const FieldWrite in N) -> bool ∀[owner G, const owner N] {
@@ -1370,13 +1379,7 @@ func components(result:PlainResult in G, graph:Functions in G, entry:const Reach
                         case term(graph, entry, source, facts, edge, value.expression) of {
                             null -> { return false }
                             ref field:const Term in G -> {
-                                const ref item = make Component in G {
-                                    second <- part == (SecondWord:Part); value = field; next = null
-                                }
-                                case result.first of {
-                                    null -> { result.first = item }
-                                    ref prior:Component in G -> { prior.next = item }
-                                }
+                                add_component(result, field, part == (SecondWord:Part))
                             }
                         }
                     }
@@ -1395,6 +1398,21 @@ func answer(graph:Functions in G, entry:const ReachedText in N, source:const Sou
         null -> { return null in G }
         ref value:const CheckedValue in N -> {
             const ref result = make PlainResult in G { saved = null; variant <- 0:AlternativeIndex; first = null }
+            if (value.operation_kind == (BuildNamed:ValueAction)) {
+                ptr cursor:const NamedValue in N = value.outputs
+                while (true) {
+                    case cursor of {
+                        null -> { return result }
+                        ref output:const NamedValue in N -> {
+                            case term(graph, entry, source, facts, edge, output.value.expression) of {
+                                null -> { return null in G }
+                                ref field:const Term in G -> { add_component(result, field, output.second) }
+                            }
+                            cursor = output.next
+                        }
+                    }
+                }
+            }
             case value.slot of {
                 null -> {}
                 ref slot:const ValueSlot in N -> {
@@ -1504,9 +1522,8 @@ func alternatives(step:Step in G, graph:Functions in G, entry:const ReachedText 
     return false
 }
 
-func match_call(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
-    source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N,
-    fn:Function in G, item:const Statement in N, subject:const CheckedValue in N, schema:const SumSchema in N)
+func immediate_call(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
+    source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, subject:const CheckedValue in N)
     -> bool ∀[owner G, const owner N] {
     case subject.call of {
         null -> { return false }
@@ -1518,6 +1535,45 @@ func match_call(step:Step in G, graph:Functions in G, entry:const ReachedText in
             case step.value of { null -> { return false }; _ -> {} }
         }
     }
+    return true
+}
+
+func receive_words(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
+    source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, expr:const Expression in N)
+    -> bool ∀[owner G, const owner N] {
+    ptr cursor:const WordReceipt in N = facts.deliveries
+    while (true) {
+        case cursor of {
+            null -> { return false }
+            ref list:const WordReceipt in N -> {
+                if (list.producer.expression is expr) {
+                    ptr fields:const Destination in N = list.first
+                    val more <- true
+                    while (more) {
+                        case fields of {
+                            null -> { more <- false }
+                            ref field:const Destination in N -> {
+                                step.received = make ReceiptSlot in G {
+                                    id <- fresh(graph); second <- field.second; binder <- field.binder.first; next = step.received
+                                }
+                                fields = field.next
+                            }
+                        }
+                    }
+                    return immediate_call(step, graph, entry, source, facts, edge, list.producer)
+                }
+                cursor = list.previous
+            }
+        }
+    }
+    return false
+}
+
+func match_call(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
+    source:const SourceBytes in N, facts:const Computation in N, edge:ByteLength, ptr routine:const Actions in N,
+    fn:Function in G, item:const Statement in N, subject:const CheckedValue in N, schema:const SumSchema in N)
+    -> bool ∀[owner G, const owner N] {
+    if (!immediate_call(step, graph, entry, source, facts, edge, subject)) return false
     ptr cursor:const SumMatch in N = facts.decisions
     while (true) {
         case cursor of {
@@ -2351,6 +2407,9 @@ func operand(step:Step in G, graph:Functions in G, entry:const ReachedText in N,
             return true
         }
         ref expr:const Expression in N -> {
+            if (item.kind == (Reception:StatementKind)) {
+                return receive_words(step, graph, entry, source, facts, edge, expr)
+            }
             # Build the same immediate value for a local initializer or a return.
             val immediate <- item.kind == (Return:StatementKind) && result == (ImmediateResult:ResultForm)
             if (item.kind == (ValueBinding:StatementKind) || item.kind == (FixedValue:StatementKind)) {
@@ -2737,7 +2796,7 @@ func steps(graph:Functions in G, entry:const ReachedText in N, source:const Sour
             null -> { return first }
             ref item:const Statement in N -> {
                 const ref step = make Step in G {
-                    layout = null; match_owner = null; loans = null; arms = null; answer = null; kind <- item.kind; id <- fresh(graph); binder <- 0:ByteOffset; value = null; limit = null
+                    received = null; layout = null; match_owner = null; loans = null; arms = null; answer = null; kind <- item.kind; id <- fresh(graph); binder <- 0:ByteOffset; value = null; limit = null
                     destination = null; group = null; alternative = null; next = null
                 }
                 case invoked_site(routine, item) of {
@@ -3598,7 +3657,7 @@ export func decision(graph:Functions in G, entry:const ReachedText in N, call:co
                                 result <- ScalarResult:ResultForm; site <- make ByteSpan { first <- expr.first; past <- expr.past }
                                 storage_edge <- 0:ByteLength; result_binder = null; closed = null; storage <- NoStorage:StorageUse; owns_region <- false; protected_input <- graph.protected_input; transfer <- false; installed <- false; value_supply <- NoBinding:ValueSupply; cleanup = null; handler = null; captures = null; slots = make Slot in G { passing <- OrdinarySlot:Passing; pair <- false; binder <- binder; parameter <- true; managed <- false; counted <- false; next = null }
                                 body = make Step in G {
-                                    layout = null; match_owner = null; loans = null; arms = null; answer = null; kind <- Return:StatementKind; id <- fresh(graph); binder <- 0:ByteOffset; value = value
+                                    received = null; layout = null; match_owner = null; loans = null; arms = null; answer = null; kind <- Return:StatementKind; id <- fresh(graph); binder <- 0:ByteOffset; value = value
                                     limit = null; destination = null; group = null; alternative = null; next = null
                                 }
                                 next = null
@@ -5223,7 +5282,7 @@ export func plain_result(graph:Functions in G, entry:const ReachedText in N, cal
     case selected_result(call) of {
         null -> { return null in G }
         ref result:const MethodType in N -> {
-            case result of { ProductType -> {}; SumType -> {}; _ -> { return null in G } }
+            case result of { ProductType -> {}; NamedResult -> {}; SumType -> {}; _ -> { return null in G } }
         }
     }
     return routine_body(graph, entry, call, edge, ImmediateResult:ResultForm, null in N)
