@@ -579,6 +579,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
                 case target of {
                     ProductType -> {}; ArrayType -> {}
                     UInt64Type -> { if (nullable) return false }
+                    UInt64Brand -> { if (nullable) return false }
                     EnumType -> { if (nullable) return false }
                     StringType -> { if (nullable) return false }
                     _ -> { return false }
@@ -620,6 +621,7 @@ func typed_input(here resolve(name:ByteSpan) -> ref const MethodType in W, heade
                     val readonly <- case ty.readonly of { null -> false; _ -> true }
                     val scalar <- case target of {
                         UInt64Type -> true
+                        UInt64Brand -> !allocates
                         EnumType -> !allocates
                         _ -> false
                     }

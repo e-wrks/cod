@@ -376,22 +376,27 @@ export func initialized(ctx:Context in N, check:Checking in N, env:Environment i
 
 func local_record(ctx:Context in N, check:Checking in N, env:Environment in N, names:const EntryNames in N,
     item:const Statement in N, product:const RootProduct in N, expr:const Expression in N) -> ptr const RecordBuild in N ∀[owner N] {
-    case placement(ctx, env, expr) of {
+    const ref ty = make ProductType in N { product = product.key }
+    ptr owner_input:const CallInput in N = null
+    case expr.placement of {
+        null -> {
+            if (item.kind != (FixedReference:StatementKind) || !word_product(ctx.entry, ty)) return null in N
+        }
+        _ -> {
+            owner_input = placement(ctx, env, expr)
+            case owner_input of { null -> { return null in N }; _ -> {} }
+        }
+    }
+    case initialized(ctx, check, env, names, owner_input, product, expr) of {
         null -> { return null in N }
-        ref owner_input:const CallInput in N -> {
-            case initialized(ctx, check, env, names, owner_input, product, expr) of {
-                null -> { return null in N }
-                ref fields:const Initializers in N -> {
-                    const ref build = make RecordBuild in N {
-                        declaration = item; fields = fields; activation = env.caller
-                        anchor = owner_input; previous = env.records
-                    }
-                    const ref ty = make ProductType in N { product = product.key }
-                    const ref creation = record(ctx, expr, NewRecord:ValueAction, ty)
-                    creation.record = build
-                    return build
-                }
+        ref fields:const Initializers in N -> {
+            const ref build = make RecordBuild in N {
+                declaration = item; fields = fields; activation = env.caller
+                anchor = owner_input; previous = env.records
             }
+            const ref creation = record(ctx, expr, NewRecord:ValueAction, ty)
+            creation.record = build
+            return build
         }
     }
 }

@@ -1183,7 +1183,13 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                             tag(out, "\ntest", step.id)
                             out.append(":\n")
                         }
-                        if (step.kind == (ReferenceAssignment:StatementKind) && value.operation_kind == (NewRecord:ValueAction) && !value.managed) {
+                        val local_record <- value.operation_kind == (NewRecord:ValueAction) && !value.managed &&
+                            (step.kind == (ReferenceAssignment:StatementKind) || step.kind == (FixedReference:StatementKind))
+                        if (local_record) {
+                            if (step.kind == (FixedReference:StatementKind)) {
+                                numbered(out, "  %data", step.binder)
+                                out.append(" = getelementptr i8, ptr %scratch, i64 0\n")
+                            }
                             acquire_scratch(out, value.id)
                         }
                         if (step.kind == (ViewBinding:StatementKind)) {
@@ -1242,10 +1248,13 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                             }
                             FixedReference -> {
                                 if (value.operation_kind != (BeginBuilder:ValueAction) && value.operation_kind != (SnapshotText:ValueAction)) {
-                                    numbered(out, "  %data", step.binder)
-                                    out.append(" = getelementptr i8, ")
-                                    controller(out, value)
-                                    numbered(out, ", i64 0\n  %ref", step.binder)
+                                    if (!local_record) {
+                                        numbered(out, "  %data", step.binder)
+                                        out.append(" = getelementptr i8, ")
+                                        controller(out, value)
+                                        out.append(", i64 0\n")
+                                    }
+                                    numbered(out, "  %ref", step.binder)
                                     tag(out, " = add i64 0, %v", value.id)
                                     out.append("\n")
                                 }
