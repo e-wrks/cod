@@ -13,9 +13,58 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Record request outcomes during collection
+
+The [request callback](Revision.cod#L183-L215) now owns a full
+scope. The old body had no return, loop transfer or deferred
+cleanup to direct to the supplier. The existing single-brace
+relay checks ordinary calls only, and the statement match on an
+enum field also remained pending in a full group. A procedure
+can read the outcome once and decide both the progress note
+and whether to withhold names. The callback keeps the original
+request and the previous list head. See CoD v0.13.1
+§ [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
+
+A [resource request](formation/Requests.cod#L9-L12) has no
+route and bypasses the procedure. An available route changes
+neither flag. A failed provider sets the dependency flag. All
+other outcomes set the local flag. Neither operation clears
+[earlier progress](grammar/Progress.cod#L24-L35). Only a failed
+provider or a conflict adds a list entry.
+
+At [230e913c](https://github.com/e-wrks/cod/tree/230e913c1b2131dd0235897b484e7372c7cb99cc)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `34a561cd` and cod `4875e6db`.
+Both read 137 sources including 24 pcl to EOF (2,518,656 and
+2,518,638 bytes), stopped in preparation with status 1 and
+wrote no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
+
+Both commands before and after the change matched the
+[project expectations](../workloads/projects/__main__.cod#L23-L42)
+in 64 checks. The eight entries used LF and CRLF, with
+`__main__.cod` as the entry label and the CR shown in the
+source line. These include a failed child, competing providers,
+and a conflict alongside later diagnostics. The projects driver
+still stops in seed translation at its top-level binding on line
+11. A separate 88-source client built at packaged `-O0` read
+`Revision.cod` through `read_project`, checked the twelve
+Revision members and ten routines in order and returned 86.
+
+The [shortened reader](#supply-the-filename-array-to-discovery)
+retained both callback bodies and the procedure. Nine saves per
+entry passed 621 executions each. Four used intact discovery
+with a bounded service. Five private controls set the returned
+outcome directly, including dependency failure followed by
+availability and conflict. Across packaged `-O0` and `-O2`,
+10,756 checks on 32-bit owners covered all seven outcomes and
+absence, both flags, the request chain and moving storage.
+Thirty-six refused insertions retained a prior head. The
+[file service](Project.cod#L35-L53) and subsequent
+[formation call](Revision.cod#L216-L225) remain separate.
+
 ### Replace a captured pointer with a new record
 
-The [request callback](Revision.cod#L188-L211) prepends a
+The [request callback](https://github.com/e-wrks/cod/blob/42594548727e442f19ddf0672eb38ea3de84b741/compiler/Revision.cod#L188-L211) prepends a
 [failed request](formation/Requests.cod#L14-L15) to the list in
 `parse_source`. The initializer reads the old head. Even if the
 assignment is the first use of `failed` inside the callback, the
@@ -99,7 +148,7 @@ conflict link still named the project array after publication
 of the bundled candidate. Moving either field, reordering
 formals, clearing the head or growing D again kept that link.
 The returned route distinguished conflict, absence and a cycle
-to an entry still being read. The [request group](Revision.cod#L190-L207)
+to an entry still being read. The [request group](https://github.com/e-wrks/cod/blob/42594548727e442f19ddf0672eb38ea3de84b741/compiler/Revision.cod#L190-L207)
 was shortened. Consuming the conflict during delivery and the
 [real file service](Project.cod#L35-L53) remain separate.
 
@@ -574,7 +623,7 @@ and constructing the following resolution still stopped in preparation.
 
 ### Supply the filename array to discovery
 
-[Parsing a source](Revision.cod#L183-L193) first copies the path
+[Parsing a source](https://github.com/e-wrks/cod/blob/42594548727e442f19ddf0672eb38ea3de84b741/compiler/Revision.cod#L183-L193) first copies the path
 to an array in the module world W. The request callback needs this
 array along with the source bytes and the current request. Equal
 lengths do not make these inputs interchangeable. See CoD v0.13.1
@@ -623,7 +672,7 @@ output in separate controls.
 
 The [selection reader](grammar/Selections.cod#L358-L381) links
 each request before notifying the [declaration reader](Parser.cod#L5120-L5130).
-When the [next callback](Revision.cod#L190-L207) passes that request
+When the [next callback](https://github.com/e-wrks/cod/blob/42594548727e442f19ddf0672eb38ea3de84b741/compiler/Revision.cod#L190-L207) passes that request
 on, the original match belongs to a different invocation. See CoD
 v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access)
 and [Argument binding and defaults](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#argument-binding-and-defaults).
@@ -668,11 +717,11 @@ supplied body, [checking](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c916823
 now continue at a pointer declaration. The [ordinary step](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1305-L1316)
 still selects the exact declaration and checks its source.
 
-Each [misplacement report](Revision.cod#L207-L211) now has a full
+Each [misplacement report](https://github.com/e-wrks/cod/blob/42594548727e442f19ddf0672eb38ea3de84b741/compiler/Revision.cod#L207-L211) now has a full
 callback scope. It fills the same scratch diagnostic, registers it
 in the live session and marks the current module. There is no
 supplier return, loop transfer or cleanup to redirect. The
-[request callback](Revision.cod#L190-L207) still uses single braces.
+[request callback](https://github.com/e-wrks/cod/blob/42594548727e442f19ddf0672eb38ea3de84b741/compiler/Revision.cod#L190-L207) still uses single braces.
 See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
 
 A private 76-source seed client called the intact collector on
@@ -757,7 +806,7 @@ the callback. The intact reader and successor remain pending.
 
 ### Receive a nullable result beside an earlier pointer
 
-[parse_source](Revision.cod#L183-L211) declares `failed` before
+[parse_source](https://github.com/e-wrks/cod/blob/42594548727e442f19ddf0672eb38ea3de84b741/compiler/Revision.cod#L183-L211) declares `failed` before
 calling `collect` to initialize `cursor`. Previously checking
 stopped before the next consumer. Removing `failed` exposed a
 store to an undefined slot even when the answer was null. See
@@ -783,7 +832,7 @@ Twelve private 32-bit saves per entry passed 480 checks each.
 One cut kept [collection](Parser.cod#L5053-L5070) through pending
 state, the token and the return of `pending.latest`. It skipped
 `read_declarations`, so neither supplied body ran. In particular
-it did not exercise [the write to failed](Revision.cod#L201-L204).
+it did not exercise [the write to failed](https://github.com/e-wrks/cod/blob/42594548727e442f19ddf0672eb38ea3de84b741/compiler/Revision.cod#L201-L204).
 Another cut omitted just the callback from the misplacement loop
 after skipping the grammar. Restoring that call withheld output.
 
@@ -804,7 +853,7 @@ produced. Neither pointer in the real caller needs lexical storage.
 
 ### Pass the launch path through the progress group
 
-[parse_source](Revision.cod#L183-L190) receives the original
+[parse_source](https://github.com/e-wrks/cod/blob/42594548727e442f19ddf0672eb38ea3de84b741/compiler/Revision.cod#L183-L190) receives the original
 path. [text_bytes](Spelling.cod#L73-L78) copies it into the
 world. Substituting the joined name used to open the file would
 change the spelling. The launch vector and the image each keep
@@ -1301,7 +1350,7 @@ Both shortened protected saves passed at both widths.
 ### Return the diagnostic method result
 
 One reader [keeps the bundle](Revision.cod#L148) while another
-[returns the method result](Revision.cod#L257) from the supplied
+[returns the method result](https://github.com/e-wrks/cod/blob/42594548727e442f19ddf0672eb38ea3de84b741/compiler/Revision.cod#L257) from the supplied
 body. Both require the selected method’s actual receiver, argument
 and result owner. See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
 
@@ -1366,7 +1415,7 @@ to oldest, with the last link null. The original history and working
 issue were unchanged. A failed reserve withheld delivery.
 The explicit discard of a local pointer update and rebindable
 make results remain outside this path. The assignment of the sorted head and
-[direct method return](Revision.cod#L257) still withheld output.
+[direct method return](https://github.com/e-wrks/cod/blob/42594548727e442f19ddf0672eb38ea3de84b741/compiler/Revision.cod#L257) still withheld output.
 
 **Commands.** The same seed and packaged `-O2` built cfe `de940b46`
 and cod `4c1a1908`. Each read 137 files including 24 pcl through
@@ -1403,7 +1452,7 @@ and a failing helper before or after saving left the receiver intact.
 An inline assertion after the fixed loan still withheld output.
 
 Returning a [fixed bundle](Revision.cod#L145-L149) still stopped
-inside `finish_diagnostics`. A [direct method return](Revision.cod#L257)
+inside `finish_diagnostics`. A [direct method return](https://github.com/e-wrks/cod/blob/42594548727e442f19ddf0672eb38ea3de84b741/compiler/Revision.cod#L257)
 also lacked a checked call. Neither whole reader ran in this probe.
 
 The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
@@ -1521,7 +1570,7 @@ Each invocation still supplies its own argument.
 
 The private 129-source observer `bbced931` kept one declaration,
 the false factory answer and the forwarding call. It omitted
-`note_syntax` there and replaced the [discovery callback](Revision.cod#L190-L207)
+`note_syntax` there and replaced the [discovery callback](https://github.com/e-wrks/cod/blob/42594548727e442f19ddf0672eb38ea3de84b741/compiler/Revision.cod#L190-L207)
 with a bounded full scope. Empty, field and path reads, a write
 through the argument, a reordered `pending` before `unit`, a
 double-brace relay and a failing receiver passed 92,400 checks
