@@ -782,23 +782,129 @@ including 24 pcl files, 2,597,829 bytes for `cfe` and 2,597,811 for
 `cod`. Both reached pending program preparation on their own sources
 with status 1, empty stdout and no successor.
 
-For delivery, replace the single `BodyInvocation.argument` and
-`Computation.parameter` together. Keep one ordered correspondence
-from each checked actual through its formal to the literal's local
-slot. Preserve each target while substituting the owner's local
-role. [Nested captures](../compiler/checking/Locals.cod#L164-L184)
-must find the exact enclosing invocation and slot. The inner body
-still needs the outer `dest` and `request`, the live source and the
-diagnostic state. The Boolean comes from the selected answer.
-[Preparation](../compiler/Values.cod) needs those checked bindings.
+### Follow the ordered inputs through delivery
 
-First check a void group with ordinary fallthrough. The current
-[check for single braces](../compiler/checking/Sequence.cod#L2057-L2124)
-allows a narrow set of simple calls. The actual bodies also require
-a nested callback operand and a conditional. Keep their
-supplier's return and cleanup destinations. These steps, and the two
-branded offsets of [`group_chain`](../compiler/Grouping.cod#L694-L696),
-remain separate from signature copying.
+What happens if the first selection in a file can see a private name
+and the next cannot? The [third joint review](https://github.com/e-wrks/cod-lang/blob/main/design/CoDIR.md#third-joint-review-of-callable-signatures)
+follows the [current answer](https://github.com/e-wrks/cod-lang/issues/201#issuecomment-8308203632)
+through two nested calls. The same leaf can supply both selections.
+Reusing the first call's permission would admit the second.
+
+[Discovery](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/Discovery.cod#L338-L388) records one answer
+per file request. It computes `parent` for that edge from the relative
+path, package and selecting parent. In [`parse_source`](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/Revision.cod#L217-L226)
+follow these bindings through the two single-brace groups.
+
+| Invocation | Checked actual → supplied local | Use in the live invocation |
+| --- | --- | --- |
+| [`from_file`](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/Formation.cod#L8465-L8477) | `scope` → `dest`, `select` → `request` | Keep both writable targets and their respective W and N grants. Pass the current request to `deliver`. |
+| [`found`](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/Discovery.cod#L411-L435) | `entries` → `entries`, `answer.parent` → `parent`, `origin` → `origin` | Borrow this answer's bindings and file origin as distinct readonly targets under D. Save the Boolean by value between them. |
+| [`select_group`](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/Formation.cod#L3209-L3216) | Inner entries, outer destination, source, outer request, inner Boolean, origin package and path, run and scratch | Update the receiving scope. The request is read through a const owner here. The origin identifies the selected file. |
+
+`deliver` checks the path span and advances `pending.current` to
+`answer.next` exactly once before dispatch. A failed provider consumes
+the answer without calling `found`. An available provider calls `found`
+even for an [unresolved selector](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/Syntax.cod#L465-L473).
+Only then can the inner body skip selection. Moving the test ahead
+of `deliver` would leave the wrong answer for the next request.
+Reading the Boolean from the advanced cursor would use that next
+answer's permission or read past the end.
+
+#### Bind each actual to its own slot
+
+[Signature publication](#keep-every-input-of-a-synchronous-body) ends
+before any invocation. The production steps below start from
+[`fd8016db`](https://github.com/e-wrks/cod/tree/fd8016db90e0a5e2baaf29d709b5051c43ae423a).
+Keep the existing arity checks until each path can carry the whole
+list. Start with a void group that calls an ordinary helper and falls
+through. Retain the niladic and unary cases, including [recovery](#follow-a-producer-through-request-recovery).
+
+1. **Match the complete list.** Ordinary positional calls already keep
+   [ordered actuals](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/checking/Calls.cod#L39-L60).
+   [`applicable`](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/checking/Calls.cod#L1689-L1724) checks both
+   ends before `receive` links each actual to the selected formal.
+   Share the traversal and applicable value and loan checks. A body
+   invocation already has its selected `BodySignature`. Keep
+   [`BodyInvocation.input`](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/checking/Calls.cod#L302-L306)
+   for the supplied body. Extend [`supplied_call`](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/checking/Installations.cod#L509-L541)
+   from a single `argument` to this invocation's ordered arguments. Preserve each
+   expression site, its delivery and the exact formal. Check the whole
+   [literal head](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/Entry.cod#L97-L125) or both signatures
+   of a [relay](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/checking/Calls.cod#L1517-L1551), including
+   corresponding owner roles. Withhold a mismatch even after a valid
+   prefix. A relay keeps the [original supplier and captures](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/checking/Locals.cod#L747-L781).
+2. **Receive in the supplying scope.** In [`group_actions`](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/checking/Sequence.cod#L2163-L2225)
+   pair each checked argument with the corresponding literal binder
+   and a fresh `ValueSlot`. The formal label and local name may differ.
+   Evolve `Computation.parameter` with `BodyInvocation.argument`.
+   Retain this correspondence in invocation order even though
+   [local binding](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/checking/Scalars.cod#L57-L65) prepends
+   slots. Ordinary [`formal`](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/checking/Calls.cod#L134-L148)
+   already finds a slot by actual identity. For a [received loan](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/checking/Installations.cod#L417-L446)
+   pass the matched formal to `received_formal` instead of taking
+   `body.first`. Express its owner in the supplying activation while
+   preserving target, access and grant. Check the Boolean as a value.
+   A shared D role identifies neither target by itself.
+3. **Prepare the checked call.** Check [body admission](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/GroupCalls.cod#L244-L261)
+   and update [slot preparation](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/Values.cod#L371-L471)
+   and [`invoke_body`](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/Values.cod#L2799-L2842) together.
+   Share [ordinary operand ordering](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/Values.cod#L812-L861)
+   and check for leftover formals or arguments. Evaluate once in
+   written order. Preserve each loan's controller and offset through
+   movement. Keep explicit arguments separate from the [saved supply](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/Values.cod#L4890-L4949).
+   Check the helper's observed targets, Boolean and writes in emitted
+   code independently of the checked slot links.
+
+Next admit the nested callback operand, then the conditional in
+[`found`](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/Revision.cod#L218-L224). The [single-brace check](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/checking/Sequence.cod#L2108-L2159)
+currently admits only simple calls. A [captured parameter](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/checking/Locals.cod#L164-L184)
+must belong to the particular enclosing invocation and its supplier.
+In preparation [`supplied_here`](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/Values.cod#L4743-L4761)
+checks the active supply, supplier and computation together.
+Check membership by slot identity for both `dest` and `request`.
+Exercise a second invocation of the same literal with a different
+request. Preserve the live lexical source, pending answers and
+diagnostic state. [Effects](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/checking/Bodies.cod#L892-L934)
+follow the invocation path. Normal fallthrough resumes the invoker.
+Keep supplier-directed return, exception propagation and cleanup
+destinations through both groups. A full `{{ … }}` body has its own
+return and cleanup. See CoD v0.14.0 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Calls.md#direct-lexical-access).
+
+#### Compare successive permissions
+
+The [parent interface](../workloads/projects/graph/grammar/signatures/__modu__.cod)
+can select the private `identify` as `signature_id`. The [ordinary client](../workloads/projects/graph/Private.cod)
+can select the re-export through `./grammar` and still fails on its own
+direct path. See CoD v0.14.0 [Public selectors](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Modules.md#public-selectors).
+
+At `fd8016db` the [verified seed](../translator/README.md#replay-symbolic-bindings)
+built both commands at packaged `-O2`. With just the first line of
+`Private.cod` as the graph's `__main__.cod`, both reached pending
+program preparation. With both lines they required a published name
+at `2:39`. The [original graph entry](../workloads/projects/graph/__main__.cod)
+separately stopped at entry name resolution at `4:1`. The [project
+reader workload](../workloads/projects/__main__.cod#L45-L47) checks
+the read itself and uses the original filenames.
+
+A disposable seed-built `cfe` at `-O0` marked the advance, failed
+provider branch, entry to `found` with its Boolean and call to
+`select_group`. In one parent interface a relative private leaf and
+an ordinary public helper gave true then false. Reversing the lines
+reversed the bits. Each answer advanced once and selected once.
+A damaged provider advanced without entry. An available provider
+with `using "./Leaf.cod" unit(k)()` advanced and entered without
+selection. Both were followed by a successful selection. Removing
+the markers left the same diagnostics as both unmodified commands.
+These observations exercise the seed's execution of the reader.
+
+The [CoD¹ example](https://github.com/e-wrks/cod-lang/blob/3bd694bc833ecac67c7d5ebf86b2457d2cac2a0a/ir/Coverage.md#which-answer-reaches-the-nested-body)
+starts with selected signatures and prepared arguments. It checks the
+two handoffs up to the inputs of `select_group`. Actual private lookup,
+production checking and emitted delivery each need their own evidence.
+None of the reference work gates independent self-hosting.
+Later [`group_chain`](https://github.com/e-wrks/cod/blob/fd8016db90e0a5e2baaf29d709b5051c43ae423a/compiler/Grouping.cod#L694-L699)
+can distinguish `transfers` from `blocked` even with identical
+signatures, and `first` from `past` within each pair of byte offsets.
 
 ## What does the call still need?
 
