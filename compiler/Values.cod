@@ -110,7 +110,7 @@ func counted(target:const MethodType in N) -> bool ∀[const owner N] {
 # scalar consumer of bytes receives the current span at the call.
 func managed(target:const MethodType in N, edge:ByteLength) -> bool ∀[const owner N] {
     if (edge == 0:ByteLength) return false
-    return case target of { ProductType -> true; NullableProduct -> true; ArrayType -> true; _ -> false }
+    return case target of { ProductType -> true; NullableProduct -> true; ArrayType -> true; SumType -> true; _ -> false }
 }
 
 # Keep the record that supplied each fixed loan. Its target can
@@ -1038,7 +1038,7 @@ func discriminant(graph:Functions in G, facts:const Computation in N, child:cons
             case subject.target of { SumType -> {}; _ -> { return base } }
         }
     }
-    if (base.operation_kind != (ReadField:ValueAction)) return null in G
+    if (!managed_offset(base)) return null in G
     const ref tag = operation(graph, ReadField:ValueAction)
     tag.binder <- base.binder
     tag.first = base
@@ -3337,7 +3337,7 @@ func scalar_edge(inputs:const CallInputs in N, edge:ByteLength) -> ByteLength �
                 case input.formal of {
                     null -> {}
                     ref formal:const FormalInput in N -> {
-                        case formal.target of { ProductType -> { width <- edge }; _ -> {} }
+                        case formal.target of { ProductType -> { width <- edge }; SumType -> { width <- edge }; _ -> {} }
                     }
                 }
                 cursor = input.next

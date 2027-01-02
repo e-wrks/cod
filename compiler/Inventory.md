@@ -13,6 +13,58 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Pass the selected sum through a formal
+
+[copy_array](formation/Methods.cod#L126-L132) passes the axis and
+element separately to [copy_type](formation/Methods.cod#L172-L184).
+Its input is `ty:const MethodType in N` under a const owner. Under
+CoD v0.14.0 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#binding-access-and-placement),
+forwarding preserves the selected target. Equal offsets in two
+owners can lead to different tags. Two roles can also receive
+one owner.
+
+At [4e2a57c6](https://github.com/e-wrks/cod/commit/4e2a57c67be4f93e2e5ae3c5ba188911b5aef12b)
+the [formal](formation/Methods.cod#L624-L705) keeps the nominal
+`SumType`, binder and readonly grant. A [projected argument](checking/Scalars.cod#L500-L535)
+shares the product link path. [Matching](checking/Calls.cod#L849-L905)
+requires the field's own defining key and presence. The owner
+witness comes from the receiver or the intervening formal.
+[Preparation](Values.cod#L1031-L1050) keeps the controller and
+offset together through the call and loads the tag at use.
+[Direct choice](checking/Scalars.cod#L1426-L1444) consults the
+complete schema once. Stored reads leave the immediate result's
+payload receipt path alone.
+
+In the shortened reader, a disposable `is_byte` took that input
+and returned the [octets](#read-the-stored-element-tag) choice.
+All eight new inputs withheld output at #1488. At both `-O0`
+and `-O2` each ordinary projection, axis substitution, unary
+relay, explicit `ref` and second-head control gave 60 hits in
+1,800 comparisons. So did the original direct choice. Selecting
+either formal through a two-input relay added 3,600 comparisons
+per selection with distinct owners at equal and unequal offsets.
+Including the shared-owner calls each gave 180 hits in 5,400.
+Ordinal 255 gave 512 hits in 131,072 comparisons.
+
+Changing just the formal to the other sum with the same spelling
+and ordinal withheld output. So did a writable target, an
+allocating owner, a nullable formal or field, 257 alternatives
+or omission of the wildcard. The unchanged method table still
+reached the deliberate stop before copying a header. Constructing
+a placed sum, copying its payload and the wider continuation
+remain open.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `6b797f14` and cod `c83d2521` at packaged `-O2`.
+Each read 137 files including 24 pcl sources through EOF,
+2,615,929 and 2,615,911 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor.
+Both launch suites passed. Ten saved images matched the observed builds. Each shortened
+entry passed 3,210 diagnostic and 96 delivery checks. The cycle
+and failed-child comparisons passed 201 and 410 interruptions
+per level. The 44 project and 32 transfer checks agreed with
+#1488.
+
 ### Read the stored element tag
 
 [octets](formation/Methods.cod#L21-L27) asks whether the element
@@ -25,7 +77,7 @@ spelling with a different ordinal.
 
 At [1719eee7](https://github.com/e-wrks/cod/commit/1719eee790928d7807baa6813fc8eeceafb995b4)
 [direct arms](Entry.cod#L492-L518) retain visible enum and sum
-candidates after checking shadowing. The [required projection](checking/Scalars.cod#L1623-L1635)
+candidates after checking shadowing. The [required projection](https://github.com/e-wrks/cod/blob/1719eee790928d7807baa6813fc8eeceafb995b4/compiler/checking/Scalars.cod#L1623-L1635)
 keeps the sum schema. [Pattern selection](Formation.cod#L1023-L1053)
 uses its defining key and the written site. The comparison uses
 the [ordinal in the complete declaration](ResultSlots.cod#L30-L65).
@@ -69,8 +121,6 @@ preparation with status 1, empty stdout and no successor.
 The 44 project and 32 transfer comparisons agreed with #1487.
 Nine observed images matched cfe in nineteen shortened variants.
 Each shortened entry passed 2,889 diagnostic and 96 delivery checks.
-Two additional controls with an unused empty or ByteOffset arm
-in RuneRead passed 642 diagnostic checks per shortened entry.
 
 ### Return the selected method table
 
