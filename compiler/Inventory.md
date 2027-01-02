@@ -19,7 +19,7 @@ the seed translator and the production compiler each build and run?
 the parse run. [The finding](Project.cod#L295-L309) must keep its own
 copy after that run retires. The receiver identifies what to read.
 The clause `where [S -> N]` supplies the document owner S for the
-[method’s result](../bundled/pcl/DiagnosticStorage.cod#L97-L110).
+[method’s result](../bundled/pcl/DiagnosticStorage.cod#L97-L109).
 Using the receiver as the destination would leave a dangling link.
 See CoD v0.13.1 § [Declaration and call clauses](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#declaration-and-call-clauses)
 and [Member selection and receiver access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#member-selection-and-receiver-access).
