@@ -13,6 +13,61 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Append a client request
+
+[An existing row](Project.cod#L355-L387) already identifies the
+provider and declaration. [add_request](Project.cod#L341-L351)
+compares only the last request. A fresh access registration for
+the same client at the same site leaves the list alone. Another
+client can have identical contents and use exactly those offsets.
+See CoD v0.13.1 [Reference identity](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#reference-identity)
+and [Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#stored-fields).
+
+The [local copy](checking/Scalars.cod#L2364-L2377) of
+`conflict.last.access.site` uses the same inline pair check as an
+initializer. [Preparation](Values.cod#L3628-L3650) reads both words
+once. The [client comparison](checking/Scalars.cod#L394-L445)
+follows a checked required result supplied to a formal, retaining
+the [same owner and target checks](#identify-the-registered-diagnostic).
+A writable [required product link](checking/Scalars.cod#L1443-L1450)
+can receive the new request. Its required target rules still
+apply. Rebinding the fixed first link, clearing the last, supplying
+a nullable link or comparing clients in different owner roles
+withheld output.
+
+At [47d458b4](https://github.com/e-wrks/cod/tree/47d458b43699fc3bed847341924bde25feb4801f)
+the [shortened reader](#construct-the-declaration-note-in-the-selected-arm)
+saved without the call. Restoring the span copy, client comparison
+or tail replacement separately stopped preparation. At
+[e8818695](https://github.com/e-wrks/cod/tree/e8818695304a3fcaa810ace725ec17207520f3e8)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `01933e88` and cod `905d13fc`.
+Both read 137 files including 24 pcl through EOF, 2,562,025 and
+2,562,007 bytes respectively. Both stopped in preparation with
+status 1, empty stdout and no successor. The commands before and
+after matched eleven projects in 44 runs. Each entry saved ten
+32-bit variants and passed 690 runs.
+
+The shortened reader now uses the complete bodies of
+`keep_finding`, `link_declaration`, `record_conflict` and
+`add_request`. At packaged `-O0` and `-O2` the emitted update
+visited lists of one through twelve requests. Each level passed
+55,488 appends, their repeats after movement, 3,264 equal sites
+with a different registration and 55,488 interrupted reservations.
+Changing just the client, first offset or past offset appended.
+The same counts passed with reversed identity operands and a
+negated `is not`.
+
+Through [keep_finding](Project.cod#L295-L310) each level passed
+3,136 successes and 49,392 interruptions on existing rows. The
+2,352 failed request reservations left both old links unchanged.
+In 2,352 later note failures the append remained linked. Neither
+failure published a finding. The retained lists and bytes were
+read after releasing the input. Repeating the [insertion comparison](#insert-a-declaration-conflict)
+with the call present passed 17,472 insertions, 1,248 matches,
+34,944 interrupted reservations and 14,112 calls through
+`keep_finding`. Rendering remains separate.
+
 ### Insert a declaration conflict
 
 [The denial walk](Project.cod#L270-L293) has selected a provider.
