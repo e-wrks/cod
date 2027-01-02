@@ -1375,12 +1375,13 @@ func element(graph:Functions in G, entry:const ReachedText in N, source:const So
             }
         }
         ref buffer:const ArrayAllocation in N -> {
-            if (place.operation_kind != (BytePlace:ValueAction)) return null in G
             case buffer.site.declaration.binding of {
                 null -> { return null in G }
                 ref name:const ByteSpan in N -> { place.binder <- name.first }
             }
-            place.operation_kind <- FixedBytePlace:ValueAction
+            place.operation_kind <- if (place.operation_kind == (BytePlace:ValueAction)) {
+                FixedBytePlace:ValueAction
+            } else { FixedWordPlace:ValueAction }
         }
     }
     case dest.expression.arguments of {

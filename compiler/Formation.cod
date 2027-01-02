@@ -5573,13 +5573,25 @@ func mark_exports(ptr failed:const FailedRequest in N, unit:const Unit in N, sco
     }
 }
 
+func copy_roles(source:const Roles in O)
+    -> ref const Roles in W ∀[owner W, const owner O] {
+    const ref roles = make Roles(source.size, 0:OwnerIndex) in W
+    for (i in 0:ParameterIndex .. source.size) { roles[i] <- source[i] }
+    return roles
+}
+
+func copy_restrictions(source:const Restrictions in O)
+    -> ref const Restrictions in W ∀[owner W, const owner O] {
+    const ref readonly = make Restrictions(source.size, 0) in W
+    for (i in 0:OwnerIndex .. source.size) { readonly[i] <- source[i] }
+    return readonly
+}
+
 func copy_view(source:const ViewContract in O)
     -> ref ViewContract in W ∀[owner W, const owner O] {
     const ref original = copy_bytes(source.original) where [W -> S]
-    const ref roles = make Roles(source.roles.size, 0:OwnerIndex) in W
-    for (i in 0:ParameterIndex .. roles.size) { roles[i] <- source.roles[i] }
-    const ref readonly = make Restrictions(source.readonly.size, 0) in W
-    for (i in 0:OwnerIndex .. readonly.size) { readonly[i] <- source.readonly[i] }
+    const ref roles = copy_roles(source.roles) where [W -> W]
+    const ref readonly = copy_restrictions(source.readonly) where [W -> W]
     return make ViewContract in W {
         original = original; record_readonly <- source.record_readonly; roles = roles; readonly = readonly
     }

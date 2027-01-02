@@ -10,7 +10,7 @@ using "./../formation" { FormalInput, ArrayShape, octets, byte_cells, MethodType
 using "./Calls.cod" { copied_product, Computation, Application, RequiredLoan, ProductReceipt, ProductMatch, FieldMatch, ValueSlot, same_array, CallInput, ArrayAllocation, ArrayLoan, ResultOwner, selected_result, same_scalar, Projection, CheckedValue, ValueAction, Initializers, FieldWrite, RecordBuild, ResultBuild }
 using "./Locals.cod" { Environment, bound_slot, local_owner, reference_origin, loan_anchor, field_owner, bound_value, fixed_at, fixed_input, record_at }
 using "./Entries.cod" { Checking, allocator }
-using "./Scalars.cod" { Context, nullable_call, checked_operand, boolean_test, choice, pair_source, record, save_value, word_product, word_pair, cell_literal }
+using "./Scalars.cod" { Context, nullable_call, checked_operand, boolean_test, choice, pair_source, record, save_value, word_product, word_pair, word, cell_literal }
 using "./Definitions.cod" selected_product
 using "./Construction.cod" field_writes
 using "./Links.cod" { selected_link, expose_link, assign_source, shares_owner, placed_link, read_slot }
@@ -107,7 +107,9 @@ export func placed_array(ctx:Context in N, check:Checking in N, env:Environment 
     }
 }
 
-func placed_bytes(path:const ArrayLoan in N, expected:const ArrayShape in N, owner_input:const CallInput in N)
+# A required readonly field can retain a completed word array as
+# well as bytes. The call that filled it fixed the whole shape.
+func placed_array_receipt(path:const ArrayLoan in N, expected:const ArrayShape in N, owner_input:const CallInput in N)
     -> bool ∀[const owner N] {
     case path.source.destination of {
         null -> { return false }
@@ -115,7 +117,13 @@ func placed_bytes(path:const ArrayLoan in N, expected:const ArrayShape in N, own
     }
     case selected_result(path.source) of {
         null -> { return false }
-        ref output:const MethodType in N -> { return byte_result(output, expected) }
+        ref output:const MethodType in N -> {
+            if (!word(expected.element)) return byte_result(output, expected)
+            case output of {
+                ArrayReference { const ref shape = shape } -> { return same_array(shape, expected) }
+                _ -> { return false }
+            }
+        }
     }
 }
 
@@ -332,7 +340,7 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
                     }
                     ref path:const ArrayLoan in N -> {
                         if (bound_value(env, path.declaration, expr)) {
-                            if (!placed_bytes(path, expected, owner_input)) return false
+                            if (!placed_array_receipt(path, expected, owner_input)) return false
                             write.byte_slot = path.declaration
                             return true
                         }
