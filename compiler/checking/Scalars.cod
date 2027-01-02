@@ -350,6 +350,7 @@ func unsigned_context(use:const FreeUse in N, target:const MethodType in N, lead
     return case use.facility of {
         StandardAtMost -> true; StandardAtLeast -> true; StandardEquality -> true
         StandardAddition -> true; StandardSubtraction -> true; StandardProduct -> true
+        StandardQuotient -> true
         StandardLess -> true; StandardGreater -> true
         _ -> false
     }
