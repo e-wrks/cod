@@ -4225,24 +4225,29 @@ func construction(graph:Functions in G, entry:const ReachedText in N, source:con
             }
         }
     }
-    case actions.path of {
-        null -> {}
-        ref bytes:const ArrayLoan in N -> {
-            if (bytes.declaration is item) {
-                const ref call = bytes.source
-                case call.byte_copy of {
-                    null -> {}
-                    _ -> { return placed_copy(graph, actions.facts, storage_edge, call, item, fn) }
-                }
-                # The source can share the destination's owner. Pass the
-                # selected operands and save the producer's returned offset.
-                if (edge != storage_edge) return null in G
-                case call.destination of {
-                    null -> { return null in G }
-                    ref dest:const ResultOwner in N -> {
-                        return anchored_call(graph, entry, source, actions.facts, call, dest.allocator, edge)
+    ptr copies:const ArrayLoan in N = actions.path
+    more <- true
+    while (more) {
+        case copies of {
+            null -> { more <- false }
+            ref bytes:const ArrayLoan in N -> {
+                if (bytes.declaration is item) {
+                    const ref call = bytes.source
+                    case call.byte_copy of {
+                        null -> {}
+                        _ -> { return placed_copy(graph, actions.facts, storage_edge, call, item, fn) }
+                    }
+                    # The source can share the destination's owner. Pass the
+                    # selected operands and save the producer's returned offset.
+                    if (edge != storage_edge) return null in G
+                    case call.destination of {
+                        null -> { return null in G }
+                        ref dest:const ResultOwner in N -> {
+                            return anchored_call(graph, entry, source, actions.facts, call, dest.allocator, edge)
+                        }
                     }
                 }
+                copies = bytes.prior
             }
         }
     }

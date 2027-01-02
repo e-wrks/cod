@@ -171,21 +171,30 @@ func initialize(ctx:Context in N, check:Checking in N, env:Environment in N, nam
                     }
                 }
             }
-            case env.bytes of {
-                null -> {
-                    write.value = checked_operand(ctx, check, env, expr)
-                    return case write.value of {
-                        null -> false
-                        ref value:const CheckedValue in N -> case value.target of {
-                            ArrayType { const ref vector = shape } -> same_array(expected, vector) && (case matching_formal(ctx, value, owner_input) of { null -> false; _ -> true })
-                            _ -> false
+            # A formal spelling and two fixed copies can initialize
+            # different fields in the same record. Consume only the
+            # receipt selected by this use.
+            ptr copies:const ArrayLoan in N = env.bytes
+            while (true) {
+                case copies of {
+                    null -> {
+                        write.value = checked_operand(ctx, check, env, expr)
+                        return case write.value of {
+                            null -> false
+                            ref value:const CheckedValue in N -> case value.target of {
+                                ArrayType { const ref vector = shape } -> same_array(expected, vector) && (case matching_formal(ctx, value, owner_input) of { null -> false; _ -> true })
+                                _ -> false
+                            }
                         }
                     }
-                }
-                ref path:const ArrayLoan in N -> {
-                    if (!bound_value(env, path.declaration, expr) || !placed_bytes(path, expected, owner_input)) return false
-                    write.byte_slot = path.declaration
-                    return true
+                    ref path:const ArrayLoan in N -> {
+                        if (bound_value(env, path.declaration, expr)) {
+                            if (!placed_bytes(path, expected, owner_input)) return false
+                            write.byte_slot = path.declaration
+                            return true
+                        }
+                        copies = path.prior
+                    }
                 }
             }
         }

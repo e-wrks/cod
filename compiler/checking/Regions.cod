@@ -656,13 +656,22 @@ export func array_loan(check:Checking in N, item:const Statement in N, value:con
     case check.last_call of {
         null -> { return null in N }
         ref call:const Application in N -> {
-            return array_receipt(item, call)
+            return array_receipt(item, call, null in N)
         }
     }
 }
 
-export func array_receipt(item:const Statement in N, call:const Application in N)
+export func array_receipt(item:const Statement in N, call:const Application in N, ptr prior:const ArrayLoan in N)
     -> ptr const ArrayLoan in N ∀[owner N] {
+    # Only explicit destinations can contribute several fixed
+    # receipts. Keep a lexical copy on its own storage path.
+    case prior of {
+        null -> {}
+        ref earlier:const ArrayLoan in N -> {
+            case earlier.source.destination of { null -> { return null in N }; _ -> {} }
+            case call.destination of { null -> { return null in N }; _ -> {} }
+        }
+    }
     case call.placement of {
         null -> { case call.destination of { null -> { return null in N }; _ -> {} } }
         _ -> {}
@@ -671,7 +680,7 @@ export func array_receipt(item:const Statement in N, call:const Application in N
         null -> { return null in N }
         ref ty:const MethodType in N -> { case ty of { ArrayReference -> {}; _ -> { return null in N } } }
     }
-    return make ArrayLoan in N { declaration = item; source = call }
+    return make ArrayLoan in N { declaration = item; source = call; prior = prior }
 }
 
 # A fixed local retains the result in its selected owner.

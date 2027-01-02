@@ -526,8 +526,7 @@ func fixed(ctx:Context in N, check:Checking in N, env:Environment in N, names:co
                             return true
                         }
                         ArrayReference -> {
-                            case env.bytes of { null -> {}; _ -> { return false } }
-                            env.bytes = array_receipt(item, call)
+                            env.bytes = array_receipt(item, call, env.bytes)
                             return case env.bytes of { null -> false; _ -> true }
                         }
                         _ -> { return false }
@@ -562,7 +561,7 @@ func receive(check:Checking in N, env:Environment in N, slot:const ArraySlot in 
                 ref owner_site:const ResultOwner in N -> {
                     if (!same_word(check.source, slot.owner_name.first, slot.owner_name.past,
                         owner_site.written.value.first, owner_site.written.value.past)) return false
-                    env.received = make ArrayLoan in N { declaration = slot.declaration; source = call }
+                    env.received = make ArrayLoan in N { declaration = slot.declaration; source = call; prior = null }
                     return true
                 }
             }
