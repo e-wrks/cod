@@ -710,6 +710,14 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
         return
     }
     if (kind == (ReadRecord:ValueAction)) {
+        if (expr.counted) {
+            base(out, id, expr.binder)
+            tag(out, "  %offset", id)
+            numbered(out, " = add i64 0, %ref", expr.binder)
+            out.append("\n")
+            array_value(out, id)
+            return
+        }
         tag(out, "  %v", id)
         numbered(out, " = add i64 0, %ref", expr.binder)
         out.append("\n")

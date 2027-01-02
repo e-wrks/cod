@@ -825,6 +825,27 @@ export func root_input(ptr acquired:const Acquisition in N, source:const SourceB
     }
 }
 
+# A fixed array supplies either a loan or its current size. The
+# latter has the axis type of the selected array, even for zero.
+export func array_extent(env:const Environment in N, source:const SourceBytes in N, actuals:CallInputs in N,
+    value:const Expression in N, use:const LocalUse in N) -> bool ∀[owner N] {
+    case env.bytes of {
+        null -> { return false }
+        ref bytes:const ArrayLoan in N -> {
+            if (!bound_by(bytes.declaration, use.binder) || !direct_field(value, use)) return false
+            case value.label of {
+                null -> { return false }
+                ref field:const ByteSpan in N -> {
+                    if (!named(source, field.first, field.past, "size")) return false
+                    const ref length = supply(actuals, value, ArraySize:InputForm)
+                    length.bytes = bytes
+                    return true
+                }
+            }
+        }
+    }
+}
+
 export func local_input(env:Environment in N, source:const SourceBytes in N,
     actuals:CallInputs in N, value:const Expression in N) -> bool ∀[owner N] {
     case env.current of {
@@ -845,24 +866,8 @@ export func local_input(env:Environment in N, source:const SourceBytes in N,
                 }
                 return forward(env, actuals, value, use.binder)
             }
-            case env.bytes of {
-                null -> {}
-                ref bytes:const ArrayLoan in N -> {
-                    if (bound_by(bytes.declaration, use.binder)) {
-                        if (!direct_field(value, use)) return false
-                        case value.label of {
-                            null -> { return false }
-                            ref field:const ByteSpan in N -> {
-                                if (!named(source, field.first, field.past, "size")) return false
-                                const ref length = supply(actuals, value, ArraySize:InputForm)
-                                length.bytes = bytes
-                                return true
-                            }
-                        }
-                    }
-                }
-            }
-            return root_input(env.acquired, source, actuals, value, use) ||
+            return array_extent(env, source, actuals, value, use) ||
+                root_input(env.acquired, source, actuals, value, use) ||
                 root_input(env.enclosing, source, actuals, value, use)
         }
     }

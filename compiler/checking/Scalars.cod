@@ -14,7 +14,7 @@ using "./../Revision.cod" { Revision, ReachedText }
 using "./Definitions.cod" { declared_product, declared_sum, declared_body, member_body, selected_file, Active, entered }
 using "./Effects.cod" { effect_read, installing_scope, needs_value }
 using "./Views.cod" { view_input, formal_component }
-using "./Locals.cod" { bound_by, Environment, result_anchor, same_formal_owner, bound_value, matches_local_role, link_at, local_owner, matches_binding, reference_origin, visible_slot, field_owner, local_input, root_input, fixed_input, relay }
+using "./Locals.cod" { bound_by, Environment, result_anchor, same_formal_owner, bound_value, matches_local_role, link_at, local_owner, matches_binding, reference_origin, visible_slot, field_owner, local_input, array_extent, root_input, fixed_input, relay }
 using "./Entries.cod" { component_members, Checking, EntryChecks, check_invocation, supplied, trailing, member_invocation, selected_member, remember_call, magnitude, command_text, annotation_at }
 using "./Construction.cod" product_member
 using "./../Project.cod" reached_file
@@ -772,7 +772,7 @@ func actual(ctx:Context in N, inputs:CallInputs in N, expr:const Expression in N
                 case ctx.local of {
                     null -> {}
                     ref use:const LocalUse in N -> {
-                        if (root_input(env.acquired, ctx.source, inputs, expr, use)) {
+                        if (array_extent(env, ctx.source, inputs, expr, use) || root_input(env.acquired, ctx.source, inputs, expr, use)) {
                             ctx.local = use.next
                             return true
                         }
@@ -948,7 +948,7 @@ func invoke_slot(ctx:Context in N, expr:const Expression in N, slot:const ValueS
 
 # Follow the receiving routine with the actual closed selections
 # available to its statements, including a match in a loop.
-func needs_sequence(ctx:const Context in N, inputs:const CallInputs in N) -> bool ∀[const owner N] {
+func needs_sequence(ctx:const Context in N, inputs:const CallInputs in N, result:const MethodType in N) -> bool ∀[const owner N] {
     ptr cursor:const CallInput in N = inputs.first
     while (true) {
         case cursor of {
@@ -965,7 +965,13 @@ func needs_sequence(ctx:const Context in N, inputs:const CallInputs in N) -> boo
                         case arg.formal of {
                             null -> {}
                             ref slot:const FormalInput in N -> {
-                                case slot.target of { ProductType -> { return true }; ViewResult -> { return true }; _ -> {} }
+                                case slot.target of {
+                                    ProductType -> { return true }
+                                    ViewResult -> { return true }
+                                    # A predicate on text may own a lexical byte copy.
+                                    StringType -> { case result of { BoolType -> { return true }; _ -> {} } }
+                                    _ -> {}
+                                }
                             }
                         }
                     }
@@ -1090,7 +1096,7 @@ func invocation(ctx:Context in N, expr:const Expression in N, use:const FreeUse 
             case selected.header of {
                 null -> { return null in N }
                 ref header:const MethodHeader in N -> {
-                    if (header.procedure || needs_sequence(ctx, call.inputs)) return sequence_result(ctx, call, header)
+                    if (header.procedure || needs_sequence(ctx, call.inputs, header.result)) return sequence_result(ctx, call, header)
                     case header.result of {
                         EnumType -> {
                             case ctx.sequence_check of {
