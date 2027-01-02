@@ -13,6 +13,59 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Refresh the publication after requesting a file
+
+[The second lookup](Discovery.cod#L226-L247) runs after
+`request_file(query)`. The first result can be absent and the
+second present, or the callback can remove an earlier candidate.
+Keep the local pointer and evaluate the new call at the assignment.
+See CoD v0.13.1 § [Reference assignment and swap](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#reference-assignment-and-swap)
+and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
+
+[Bind the destination](checking/Sequence.cod#L1306-L1321) before
+checking the right operand. A [local call](checking/Locals.cod#L36-L50)
+still goes through the supplied producer. For a pointer initialized
+by a call, [check the new application](checking/Sequence.cod#L422-L461)
+against the slot’s target and access. For an ordinary nullable
+result follow the [selected argument](checking/Calls.cod#L1196-L1219)
+to its forwarded input and compare it with the
+[local owner](checking/Locals.cod#L249-L261), even for absence.
+This route excludes substitutions and placements. A placed result
+continues to use its allocator. The existing [store](ValueEmission.cod#L1234-L1236)
+runs only after successful delivery.
+
+At [4aaea280](https://github.com/e-wrks/cod/tree/4aaea28086a0fcf06a71bbb012d9e183503c51c1)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `b58bfed3` and cod `8228018c`.
+Both read all 137 sources including 24 pcl to EOF (2,516,591
+and 2,516,573 bytes), stopped in preparation with status 1 and
+wrote no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
+
+The [shortened reader](#supply-the-filename-array-to-discovery)
+saved nine variants per entry, six with the complete `obtain`
+and each with a bounded callback. Each set passed 621 executions.
+Private callbacks could [register a file](Discovery.cod#L68-L91)
+using the third launch argument as its name. To start with a
+candidate still needing a read, two variants also used that name
+for the initial notification and forced `Present` on success.
+One callback cleared the list and the other kept the same offset.
+
+At 32 bits, 15,888 checks across packaged `-O0` and `-O2` observed
+the first store, callback entry, second store and both returns.
+A miss could become a hit, a hit could become a miss, and
+a publication marked `Absent` gave a nonzero store followed by
+a null return. Changing just the second package changed the lookup.
+A separate second producer reserved space before calling `find`.
+Refusing that reserve skipped the second store and both returns.
+Moving storage and failing each allocation in turn left no live blocks.
+
+An earlier spare input in N left the D lookup intact. Redirecting
+the second lookup to that spare withheld output. A spare made
+in D with the redirected lookup also remains pending, as does the
+[actual file service](Project.cod#L35-L53). The shortened resolver
+directly selected a demand. Its [provider comparison](Discovery.cod#L301-L336)
+remains separate.
+
 ### Lend the current query to the file request callback
 
 [obtain](Discovery.cod#L226-L247) writes the demand, then invokes
@@ -113,9 +166,9 @@ permits zero. A nonzero offset needs the controller of the actual
 `sources` input. The query can have the same link width in a
 different owner. See CoD v0.13.1 § [Establishing a callable result](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/ResultsAndCleanup.md#establishing-a-callable-result).
 
-[Check the nullable recipient](checking/Sequence.cod#L1033-L1065)
-before comparing [product key and access](checking/Sequence.cod#L910-L931).
-For an [ordinary unplaced call](checking/Sequence.cod#L999-L1031),
+[Check the nullable recipient](https://github.com/e-wrks/cod/blob/f529744edefc2b7f57c6e4aa21db7ce23ea8898d/compiler/checking/Sequence.cod#L1033-L1065)
+before comparing [product key and access](https://github.com/e-wrks/cod/blob/f529744edefc2b7f57c6e4aa21db7ce23ea8898d/compiler/checking/Sequence.cod#L910-L931).
+For an [ordinary unplaced call](https://github.com/e-wrks/cod/blob/f529744edefc2b7f57c6e4aa21db7ce23ea8898d/compiler/checking/Sequence.cod#L999-L1031),
 find the [selected formal](checking/Calls.cod#L1196-L1219)
 by its result binder and follow the actual argument to the
 [caller’s owner](checking/Locals.cod#L621-L635). The specialized
@@ -203,7 +256,7 @@ publish a partial name. Aliasing the builder would change the path
 on the next append. See CoD v0.13.1 § [Building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/String.md#building-and-rendering).
 
 [Entry](Entry.cod#L368-L384) admits one such declaration.
-[Checking](checking/Sequence.cod#L471-L486) keeps the builder in
+[Checking](https://github.com/e-wrks/cod/blob/f529744edefc2b7f57c6e4aa21db7ce23ea8898d/compiler/checking/Sequence.cod#L471-L486) keeps the builder in
 the outer sequence and [matches its binding](checking/Locals.cod#L92-L107)
 when checking the copy. [A branch](https://github.com/e-wrks/cod/blob/542b21dc838025d857d41305bd31019fc1a4d835/compiler/checking/Sequence.cod#L1161-L1183)
 can introduce that copy. A loop must leave the same snapshot
@@ -1117,7 +1170,7 @@ body. Both require the selected method’s actual receiver, argument
 and result owner. See CoD v0.13.1 [Direct lexical access](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Calls.md#direct-lexical-access).
 
 At [c2081fef](https://github.com/e-wrks/cod/commit/c2081fefb3e0984232a8f5fbd9b358fc584438d4)
-both use [one selection](checking/Sequence.cod#L446-L462).
+both use [one selection](https://github.com/e-wrks/cod/blob/f529744edefc2b7f57c6e4aa21db7ce23ea8898d/compiler/checking/Sequence.cod#L446-L462).
 [Checking the return](https://github.com/e-wrks/cod/blob/fa1fb080e392224958e5e451ef092e4b31bb5e77/compiler/checking/Sequence.cod#L1027-L1059) records the
 application once and compares the result key, access and owner role.
 [Preparation](https://github.com/e-wrks/cod/blob/a0adf1e88d4a417d9d9e62531c0ccf9e8f68b25f/compiler/Values.cod#L2160-L2191) admits that required member
