@@ -1303,8 +1303,21 @@ func term(graph:Functions in G, entry:const ReachedText in N, source:const Sourc
     }
 }
 
-# The checked receiver is a direct array parameter. Keep its slot,
-# not a pointer into storage. The index is an independent computation.
+func array_parameter(facts:const Computation in N, dest:const CheckedValue in N)
+    -> ptr const ValueSlot in N ∀[const owner N] {
+    case dest.expression.child of {
+        null -> { return null in N }
+        ref receiver:const Expression in N -> {
+            case fact(facts, receiver) of {
+                null -> { return null in N }
+                ref array:const CheckedValue in N -> { return array.slot }
+            }
+        }
+    }
+}
+
+# Both receivers carry a controller and an offset. Only a parameter
+# loads that offset from a slot. The index is evaluated separately.
 func element(graph:Functions in G, entry:const ReachedText in N, source:const SourceBytes in N,
     facts:const Computation in N, edge:ByteLength, dest:const CheckedValue in N)
     -> ptr const Term in G ∀[owner G, const owner N] {
@@ -1316,18 +1329,20 @@ func element(graph:Functions in G, entry:const ReachedText in N, source:const So
         UInt8Type -> { place.operation_kind <- BytePlace:ValueAction }
         _ -> { return null in G }
     }
-    case dest.expression.child of {
-        null -> { return null in G }
-        ref receiver:const Expression in N -> {
-            case fact(facts, receiver) of {
+    case dest.buffer of {
+        null -> {
+            case array_parameter(facts, dest) of {
                 null -> { return null in G }
-                ref array:const CheckedValue in N -> {
-                    case array.slot of {
-                        null -> { return null in G }
-                        ref slot:const ValueSlot in N -> { place.binder <- slot.binder.first }
-                    }
-                }
+                ref slot:const ValueSlot in N -> { place.binder <- slot.binder.first }
             }
+        }
+        ref buffer:const ArrayAllocation in N -> {
+            if (place.operation_kind != (BytePlace:ValueAction)) return null in G
+            case buffer.site.declaration.binding of {
+                null -> { return null in G }
+                ref name:const ByteSpan in N -> { place.binder <- name.first }
+            }
+            place.operation_kind <- FixedBytePlace:ValueAction
         }
     }
     case dest.expression.arguments of {

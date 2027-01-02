@@ -891,7 +891,11 @@ func write_element(out:StringBuilder in O, dest:const Term in G, index:const Ter
     -> void ∀[owner O, const owner G] {
     val id <- dest.id
     tag(out, "  %offset", id)
-    numbered(out, " = load i64, ptr %slot", dest.binder)
+    if (dest.operation_kind == (FixedBytePlace:ValueAction)) {
+        numbered(out, " = add i64 0, %ref", dest.binder)
+    } else {
+        numbered(out, " = load i64, ptr %slot", dest.binder)
+    }
     out.append("\n")
     evaluate(out, index)
     base(out, id, dest.binder)
@@ -906,7 +910,7 @@ func write_element(out:StringBuilder in O, dest:const Term in G, index:const Ter
     tag(out, "\n  %items", id)
     tag(out, " = getelementptr i64, ptr %array", id)
     tag(out, ", i64 1\n  %at", id)
-    if (dest.operation_kind == (BytePlace:ValueAction)) {
+    if (dest.operation_kind == (BytePlace:ValueAction) || dest.operation_kind == (FixedBytePlace:ValueAction)) {
         tag(out, " = getelementptr i8, ptr %items", id)
         tag(out, ", i64 %v", index.id)
         tag(out, "\n  %octet", id)
@@ -948,7 +952,8 @@ func assign(out:StringBuilder in O, dest:const Term in G, value:const Term in G)
                 out.append("\n")
                 return
             }
-            if (dest.operation_kind == (ElementPlace:ValueAction) || dest.operation_kind == (BytePlace:ValueAction)) {
+            if (dest.operation_kind == (ElementPlace:ValueAction) || dest.operation_kind == (BytePlace:ValueAction) ||
+                dest.operation_kind == (FixedBytePlace:ValueAction)) {
                 write_element(out, dest, receiver, value)
                 return
             }
