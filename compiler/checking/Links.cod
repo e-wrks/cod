@@ -350,7 +350,6 @@ export func returned_link(ctx:const Context in N, env:const Environment in N)
 # A present result and the slot must trace to the same input.
 export func return_link(ctx:Context in N, env:Environment in N, expr:const Expression in N, link:const ProductReceipt in N)
     -> bool ∀[owner N] {
-    if (expr.kind == (PlacedNull:ExpressionKind)) return return_absence(ctx, env, expr)
     return case ctx.result of {
         NullableProduct { const ref key = product, const ref role = role, val readonly <-, } ->
             link_result(ctx, env, expr, link, key, role, readonly, true)
@@ -365,9 +364,16 @@ func link_result(ctx:Context in N, env:Environment in N, expr:const Expression i
     if (!same_key(key, link.slot.target)) return false
     case env.caller.substitution of {
         null -> {
-            case result_input(env.caller, role) of {
-                null -> { return false }
-                ref arg:const CallInput in N -> { if (arg is not local_owner(link)) return false }
+            case env.caller.destination of {
+                null -> {
+                    case result_input(env.caller, role) of {
+                        null -> { return false }
+                        ref arg:const CallInput in N -> { if (arg is not local_owner(link)) return false }
+                    }
+                }
+                ref dest:const ResultOwner in N -> {
+                    if (!nullable || dest.binder is not role || dest.allocator is not local_owner(link)) return false
+                }
             }
         }
         ref actual:const Substitution in N -> {

@@ -21,7 +21,7 @@ using "./Project.cod" reached_file
 using "./checking/Definitions.cod" { selected_file, declared_product, definition_body }
 using "./Entry.cod" { first_arm, grouped_write }
 using "./checking/Views.cod" view_schema
-using "./checking/Locals.cod" { loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_slot, borrowed_word, reference_origin }
+using "./checking/Locals.cod" { link_at, local_owner, loan_anchor, bound_by, fixed_at, record_at, bound_slot, visible_slot, live_slot, borrowed_word, reference_origin }
 using "./checking/Calls.cod" { same_array, local_record, InstalledValue, Acquisition, result_source, Substitution, ScalarArm, copied_product, ResultBuild, TextCopy, Workspace, FieldMatch, OwnerArgument, RequiredLoan, CapturedSlots, ViewReceipt, BodyInvocation, ExitUse, ExitHandler, ViewAccess { InstalledView, FormalView }, ViewLoan, ViewSelection, ViewReturn, SumMatch, ArmPattern, ReceivedField, SumBuild, Application, Actions, ResultOwner, RecordBuild, ArrayAllocation, ArrayLoan, ArrayMatch, departure, Initializers, FieldWrite, InputForm, ProductReceipt, ProductMatch, Projection, MemberCall, CallInput, CallInputs, result_input, selected_result, formal, fact, Computation, CheckedValue, ValueSlot, ValueAction }
 export ValueAction
 export StatementKind
@@ -3831,11 +3831,33 @@ func result_build(facts:const Computation in N, ptr item:const Statement in N)
     }
 }
 
+func placed_pointer(actions:const Actions in N, read:const CheckedValue in N)
+    -> bool ∀[const owner N] {
+    case actions.facts.supply of { null -> {}; _ -> { return false } }
+    case read.target of { NullableProduct -> {}; _ -> { return false } }
+    case read.slot of {
+        null -> { return false }
+        ref slot:const ValueSlot in N -> {
+            case slot.input of { null -> {}; _ -> { return false } }
+            case link_at(actions.link, slot.binder) of {
+                null -> { return false }
+                ref link:const ProductReceipt in N -> {
+                    return case actions.facts.destination of {
+                        null -> false
+                        ref dest:const ResultOwner in N -> local_owner(link) is dest.allocator
+                    }
+                }
+            }
+        }
+    }
+}
+
 func placed_receipt(actions:const Actions in N) -> bool ∀[const owner N] {
     case returned_value(actions.facts, actions.returned) of {
         null -> { return false }
         ref read:const CheckedValue in N -> {
             case read.result_build of { null -> {}; _ -> { return true } }
+            if (read.operation_kind == (ReadSlot:ValueAction)) return placed_pointer(actions, read)
             # An explicit absence already has the checked result role.
             # A forwarded call must place in this activation's destination.
             if (read.operation_kind == (NullLink:ValueAction)) {
