@@ -13,6 +13,62 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Return the table allocated beside its operator rows
+
+[read_module](Revision.cod#L138-L148) gives [public_bindings](Formation.cod#L1831-L1840)
+the destination D as B. Its [constructor](Formation.cod#L237-L247)
+makes operator rows in B and returns `bindings(rows)`. Both records
+belong to B. Returning the offset of the rows would lose the table.
+Selecting the most recent allocation as the argument would redirect
+the table's `operators` link if another allocation intervened.
+See CoD v0.14.0 [Binding, access and placement](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#binding-access-and-placement).
+
+At [c6bef037](https://github.com/e-wrks/cod/commit/c6bef037d78244feee1dbb0f1f20dea8876cabc5)
+the [selected actual](checking/Locals.cod#L293-L352) can supply
+the placement of a record made in this activation even when the
+incoming result allocator has no ordinary formal. For a direct
+required product call without a clause, [preparation](Values.cod#L3963-L4001)
+compares the controller for the result role with that allocator.
+The call still delivers its own offset. Explicit placements retain
+their existing checks. Moving the make in a direct return from B
+to the separate writable role P withheld output. A lexical make
+and a named intermediate receipt also withheld output.
+
+The [shortened reader](#recognize-the-command-in-a-module-read)
+now calls the actual `public_bindings` before registering local
+failure and reporting a dependency. The private scope remains
+empty. The comparison stopped [publication](Formation.cod#L1872-L1909)
+on a nonempty fresh, ordinary or forwarded list. The
+[default walk](Formation.cod#L5261-L5286) stopped at its first
+entry. With usability false, [has_defaults](Formation.cod#L5058-L5071)
+returned false for two empty groups and found a second-group entry
+when supplied. With usability true the call went straight to
+publication. Both branches ran with storage moving at every
+allocation, including a second allocation of operator rows before
+returning the table for either the first or the second rows.
+
+At each of `-O0` and `-O2` the three versions passed 1,152 direct
+calls including the explicit stops and 3,072 allocation interruptions.
+After the private world retired, each file in a three-file cycle
+kept a distinct table linked to the selected rows. The cycle and
+damaged dependency passed at four offsets each, including replay
+of the findings. The original passed all 201 and 410 interrupted
+allocations respectively. Each extra allocation version passed
+204 and 413. Retaining the second publication loop still needs
+the layout of [Binding](Formation.cod#L154-L175), including its
+[enum array](Formation.cod#L42-L43). Nonempty publication, default
+checking, formation and name resolution remain open.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `136c06c7` and cod `d9406ae0` at packaged `-O2`.
+Both launch suites passed. Each read 137 files including 24 pcl
+sources through EOF, 2,595,432 and 2,595,414 bytes respectively.
+Both stopped at preparation with status 1, empty stdout and no
+successor. Eleven projects matched across both commands here
+and at #1476 in 44 runs. Across eleven shortened variants five
+observed images matched cfe. Each entry passed 1,284 diagnostic
+and 96 delivery checks.
+
 ### Recognize the command in a module read
 
 A clean project command needs [entry resolution](Revision.cod#L151-L161).
