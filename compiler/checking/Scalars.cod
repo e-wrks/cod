@@ -538,7 +538,7 @@ export func argument(ctx:Context in N, inputs:CallInputs in N, value:const Check
     return relay_slot(null in N, inputs, value)
 }
 
-func positional(arg:const Argument in N) -> bool ∀[const owner N] {
+export func positional(arg:const Argument in N) -> bool ∀[const owner N] {
     case arg.marker of { null -> {}; _ -> { return false } }
     case arg.ellipsis of { null -> {}; _ -> { return false } }
     case arg.mode of { null -> {}; _ -> { return false } }
