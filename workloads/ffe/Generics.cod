@@ -12,7 +12,7 @@ using "compiler/Spelling.cod" { named, same, text_bytes }
 using "compiler/Syntax.cod" {
     Unit, Routine, Parameter, Binder, BinderKind, TypeUse, FunctionType,
     CallClause, Argument, Expression, ResultMarker, Block, Statement, StatementKind, HereInput,
-    TypeDeclaration, Member, ActionContract, Knowhow, KnowhowOperation,
+    TypeDeclaration, Member, ResultContract, ActionContract, ContractSet, Knowhow, KnowhowOperation,
 }
 using "ffe/Format.cod" { FormatResult { Replacement, Preview, TooWide }, format }
 
@@ -247,21 +247,27 @@ proc choice(first:const String in T, missing:bool) -> void ∀[const owner T] {
 }
 
 func action_element(ptr contract:const ActionContract in N, bytes:const SourceBytes in N,
-    missing:bool) -> void ∀[const owner N] {
+    missing:bool, cap_name:const String in T) -> void ∀[const owner N, const owner T] {
     case contract of {
         null -> { assert false }
         ref call:const ActionContract in N -> {
             assert named(bytes, call.owner_name.first, call.owner_name.past, "G")
-            case call.view_mode of {
+            case call.capability of {
+                null -> { assert false }
+                ref cap_site:const ByteSpan in N -> {
+                    assert named(bytes, cap_site.first, cap_site.past, cap_name)
+                }
+            }
+            case call.result.mode of {
                 null -> { assert false }
                 ref mode:const ByteSpan in N -> {
                     assert named(bytes, mode.first, mode.past, "view")
-                    assert call.arrow.past < mode.first && mode.past < call.output.first
+                    assert call.arrow.past < mode.first && mode.past < call.result.name.first
                 }
             }
-            assert named(bytes, call.output.past, call.signature.past, "]")
-            if (missing) { assert call.output.first == call.output.past }
-            else { assert named(bytes, call.output.first, call.output.past, "E") }
+            assert named(bytes, call.result.name.past, call.signature.past, "]")
+            if (missing) { assert call.result.name.first == call.result.name.past }
+            else { assert named(bytes, call.result.name.first, call.result.name.past, "E") }
         }
     }
 }
@@ -275,7 +281,7 @@ func actions(unit:const Unit in N, bytes:const SourceBytes in N, missing:bool)
                 null -> { assert false }
                 ref member:const Member in N -> {
                     case member.field_type of { null -> {}; _ -> { assert false } }
-                    action_element(member.contract, bytes, missing)
+                    action_element(member.contract, bytes, missing, "Parsing")
                 }
             }
         }
@@ -286,13 +292,13 @@ func actions(unit:const Unit in N, bytes:const SourceBytes in N, missing:bool)
             case head.operations of {
                 null -> { assert false }
                 ref op:const KnowhowOperation in N -> {
-                    case op.action_result of {
+                    case op.result.invocation of {
                         null -> { assert false }
                         ref outer:const ActionContract in N -> {
-                            case outer.view_mode of { null -> {}; _ -> { assert false } }
-                            assert named(bytes, outer.output.first, outer.output.past, "action")
+                            case outer.result.mode of { null -> {}; _ -> { assert false } }
+                            assert named(bytes, outer.result.name.first, outer.result.name.past, "action")
                             assert named(bytes, outer.owner_name.first, outer.owner_name.past, "S")
-                            action_element(outer.nested, bytes, false)
+                            action_element(outer.result.invocation, bytes, false, "M")
                         }
                     }
                 }
@@ -324,7 +330,111 @@ proc stored(element:const String in T, missing:bool) -> void ∀[const owner T] 
     }
 }
 
+# Distinguish the invocation owner from the enclosing routine's owner.
+func check_owner(ptr roles:const Binder in N, bytes:const SourceBytes in N, name:const String in T)
+    -> void ∀[const owner N, const owner T] {
+    case roles of {
+        null -> { assert false }
+        ref role:const Binder in N -> {
+            assert role.kind == (Owner:BinderKind)
+            assert named(bytes, role.name.first, role.name.past, name)
+            case role.next of { null -> {}; _ -> { assert false } }
+        }
+    }
+}
+
+func returned(unit:const Unit in N, bytes:const SourceBytes in N, missing:bool, owners:bool)
+    -> void ∀[const owner N] {
+    case unit.first of {
+        null -> { assert false }
+        ref routine:const Routine in N -> {
+            assert routine.marker_kind == (ResultArrow:ResultMarker)
+            case routine.result_type of { null -> {}; _ -> { assert false } }
+            check_owner(routine.binders, bytes, "S")
+            case routine.result_contract of {
+                null -> { assert false }
+                ref result:const ResultContract in N -> {
+                    assert result.name.first == routine.result.first
+                    assert named(bytes, result.name.first, result.name.past, "action")
+                    case result.invocation of {
+                        null -> { assert false }
+                        ref outer:const ActionContract in N -> {
+                            assert routine.result.past == outer.owner_name.past
+                            check_owner(outer.binders, bytes, "G")
+                            case outer.clause of {
+                                null -> { assert false }
+                                ref clause:const ByteSpan in N -> {
+                                    assert named(bytes, clause.first, clause.past, "∀[owner G]")
+                                    assert named(bytes, clause.past, outer.signature.past, "]")
+                                }
+                            }
+                            case outer.exits of {
+                                null -> { assert false }
+                                ref exits:const ContractSet in N -> {
+                                    assert named(bytes, exits.first.first, exits.first.past, "X")
+                                }
+                            }
+                            case outer.incoming of {
+                                null -> { assert false }
+                                ref terms:const ContractSet in N -> {
+                                    assert named(bytes, terms.first.first, terms.first.past, "F")
+                                }
+                            }
+                            if (owners) {
+                                assert outer.owner_name.first == outer.owner_name.past
+                                case outer.result.invocation of {
+                                    null -> { assert false }
+                                    ref inner:const ActionContract in N -> {
+                                        assert inner.owner_name.first == inner.owner_name.past
+                                    }
+                                }
+                            } else {
+                                assert named(bytes, outer.owner_name.first, outer.owner_name.past, "S")
+                                action_element(outer.result.invocation, bytes, missing, "Parsing")
+                            }
+                        }
+                    }
+                }
+            }
+            case routine.next of {
+                null -> { assert false }
+                ref later:const Routine in N -> {
+                    assert named(bytes, later.name.first, later.name.past, "later")
+                }
+            }
+        }
+    }
+}
+
+proc factory(element:const String in T, missing:bool, owners:bool) -> void ∀[const owner T] {
+    const ref out = make StringBuilder()
+    out.append("proc wrap() -> action[-> action[-> view ")
+    out.append(element)
+    out.append("] with Parsing in ")
+    if (!owners) { out.append("G ") }
+    out.append("∀[owner G]] with Shipping throwing X from F in ")
+    if (!owners) { out.append("S ") }
+    out.append("∀[owner S] { return job }\nproc later() -> void {}")
+    const ref text = make String(out)
+    const ref bytes = text_bytes(text) where [here -> W]
+    const ref read = read_revision(bytes, 7:RevisionId)
+    case read of {
+        Damaged { const ref part = partial } -> {
+            assert missing || owners
+            returned(part.syntax, bytes, missing, owners)
+        }
+        Complete { const ref item = tree } -> {
+            assert !missing && !owners
+            returned(item.syntax, bytes, false, false)
+        }
+        MisplacedItems {} -> { assert false }
+    }
+}
+
 export proc check_generics() -> void {
+    factory("E", false, false)
+    factory("", true, false)
+    factory("E", false, true)
     stored("E", false)
     stored("", true)
     choice("E", false)

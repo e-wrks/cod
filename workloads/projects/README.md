@@ -4531,9 +4531,9 @@ In the next operation, `join`, the incoming term and owner are both
 absent. The written `in` locates the term gap and `∀` locates the owner
 gap. The observer checks all four findings, both operations, their
 binders and the later return.
-In `throwing in in O`, the first `in` really does name a term.
-See CoD v0.8.8
-[Generic clause introducers](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#generic-clause-introducers).
+In `throwing incoming in O`, `incoming` names a term and `in`
+introduces O. See CoD v0.13.1
+[Reserved words](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Source.md#reserved-words).
 
 ## Locate a missing action owner
 
@@ -4545,12 +4545,11 @@ The second gap is on the right parenthesis of the formal list.
 The signature reader takes its boundary from its caller. A field ends
 at a comma or closing brace, a formal at a comma or closing parenthesis.
 A nested input can end at a comma or the complete outer arrow, a
-nested output at the outer closing bracket. An operation result can
-leave a quantifier followed by `[` for the operation. In
-`in forall ∀[owner forall]`, the first `forall` names the owner.
-A missing `in` still stops the rule. See CoD v0.8.8
-[Capability contracts for actions](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Calls.md#capability-contracts-for-actions)
-and [Generic clause introducers](https://github.com/e-wrks/cod-lang/blob/v0.8.8/spec/Source.md#generic-clause-introducers).
+nested output at the enclosing close or its binder clause. An
+operation or routine result can leave a quantifier followed by `[`
+for that declaration. In `in forallOwner ∀[owner forallOwner]` the
+first name is complete. A missing `in` still stops the rule. See
+[recursive results](../../design/Parsing.md#read-result-contracts-recursively).
 
 ## Locate a missing action input
 

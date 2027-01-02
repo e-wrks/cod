@@ -3,11 +3,14 @@ Nested inputs and results share the current reader and supply their own clause s
 """
 default {}
 
+using "cod/operators" (==)
 using "pcl" { ByteSpan, Expectation }
 using "pcl/Parsing.cod" FirstItem
 using "./../../../Lexer.cod" { scan, spells }
 using "./../../../TokenReader.cod" { new_lexeme, reject }
-using "./../../../Syntax.cod" { ActionInput, ActionContract, ContractSet }
+using "./../../../Syntax.cod" { ActionInput, ActionContract, ResultContract, ContractSet, Binder }
+using "./../../heads" owner_clause_start
+using "./../../binders" { BinderSite, binder_list }
 using "./../../reader" { Reader, saved }
 using "./../../types" { ClauseSite, contract_set, owner_boundary }
 using "./../../targets" { TypeSite, named_type, plain_type_use }
@@ -59,6 +62,22 @@ proc action_input(view r:Reader[I,P,L], inputs:ActionInputs in N)
     inputs.last = item
 }
 
+# Read one result. Leave the caller's clause and terminator in the reader.
+# Each action consumes a new bracket pair before descending to its result.
+proc result_contract(view r:Reader[I,P,L], site:ClauseSite)
+    -> ref const ResultContract in N ∀[owner N, const owner I, owner P, const owner L] {
+    if (r.at("action")) {
+        val keyword <- r.take()
+        const ref nested = action_contract(r, site) where [N -> N]
+        return make ResultContract in N { name <- keyword; mode = null; invocation = nested }
+    }
+    ptr mode:const ByteSpan in N = null
+    if (r.at("view")) { mode = saved(r.take()) where [N -> N] }
+    val gap <- (site == (NestedOutput:ClauseSite) && r.at("]")) || owner_clause_start(r.source, r.token)
+    val name <- if (gap) { r.missing("identifier") } else { r.name() }
+    return make ResultContract in N { name <- name; mode = mode; invocation = null }
+}
+
 proc action_contract(view r:Reader[I,P,L], site:ClauseSite)
     -> ref const ActionContract in N ∀[const owner I, owner P, const owner L, owner N] {
     val left <- r.expect("[")
@@ -67,13 +86,14 @@ proc action_contract(view r:Reader[I,P,L], site:ClauseSite)
         action_input(r, inputs)
     }}
     val arrow <- r.expect("->")
-    val possible_action <- r.at("action")
-    ptr view_mode:const ByteSpan in N = null
-    if (r.at("view")) { view_mode = saved(r.take()) where [N -> N] }
-    val output <- if (r.at("]")) { r.missing("identifier") } else { if (possible_action) { r.take() } else { r.name() } }
-    ptr nested:const ActionContract in N = null
-    if (possible_action && r.at("[")) {
-        nested = action_contract(r, NestedOutput:ClauseSite) where [N -> N]
+    const ref result = result_contract(r, NestedOutput:ClauseSite) where [N -> N]
+    ptr clause:const ByteSpan in N = null
+    ptr binders:const Binder in N = null
+    if (owner_clause_start(r.source, r.token)) {
+        val intro <- r.take()
+        const ref roles = binder_list(r, OwnerList:BinderSite) where [N -> N]
+        clause = make ByteSpan in N { first <- intro.first; past <- roles.past }
+        binders = roles.first
     }
     val right <- r.expect("]")
     ptr capability:const ByteSpan in N = null
@@ -90,9 +110,8 @@ proc action_contract(view r:Reader[I,P,L], site:ClauseSite)
     val role <- if (owner_boundary(site, r.source, r.token)) { r.missing("identifier") } else { r.name() }
     return make ActionContract in N {
         signature <- make ByteSpan { first <- left.first; past <- right.past }
-        inputs = inputs.first; arrow <- arrow; output <- output
-        nested = nested; capability = capability
-        exits = exits; incoming = incoming
-        owner_name <- role; view_mode = view_mode
+        inputs = inputs.first; arrow <- arrow; result = result
+        clause = clause; binders = binders; capability = capability
+        exits = exits; incoming = incoming; owner_name <- role
     }
 }

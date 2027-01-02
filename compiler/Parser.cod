@@ -23,7 +23,7 @@ using "./grammar/heads/bindings" { statement_head, HeadSite, alias_target, bindi
 using "./grammar/heads/publication" { declaration_head, type_start, starts_statement, following_item, standalone, public_selection, default_prefix, SelectionBoundary }
 using "./grammar/types" { ClauseSite, contract_set, function_type, ArgumentSite, type_argument, type_arguments, forward_name }
 using "./grammar/targets" { TypeSite, named_type, plain_type_use, bare_type, scalar_type, quantity }
-using "./grammar/signatures/actions" action_contract
+using "./grammar/signatures/actions" { action_contract, result_contract }
 using "./grammar/signatures" { Parameters, parameter, parameter_list, exit_inputs, method_inputs, named_throws }
 using "./grammar/qualifications" { QualificationSite, qualified_name }
 using "./grammar/binders/knowhow" { first_name, finish_names, knowhow_names }
@@ -31,7 +31,7 @@ using "./grammar/binders" { BinderSite, Binders, binder_list, three_modes }
 using "./Syntax.cod" {
     MethodArms, MethodArm, MethodPattern, PatternKind, ArmBody { BracedMethod, BareMethod },
 }
-using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, SliceField, SlicePattern, PatternStep, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
+using "./Syntax.cod" { Unit, Routine, MethodGroup, ResultMarker, OwnedHead, RulePrefix, Parameter, FormalDefault, CallerDefault, ActionContract, ResultContract, ContractSet, Knowhow, KnowhowOperation, KnowhowNames, KnowhowApplication, OperationMapping, KnowhowRelation, TypeUse, FunctionType, CaseGuard, IntegerAnnotation, IntegerPattern, TypeAnnotation, CaseItems, CaseArm, SliceField, SlicePattern, PatternStep, CatchClause, FinallyClause, HandlerList, CauseClause, FreshRegion, ExceptionMake, ActionPlacement, ReferenceSlot, ReferenceSlots, SlotOwner, PlaceAliasSite, RegionBorrow, ExceptionReceipt, output_head, Statement, StatementKind, InstallationInputs, InstallationSite, LocalMethod, Receipt, Receiver, ResultField, Binder, BinderKind, ModeChoices, Block, BlockForm, Transfer, Expression, ExpressionKind, CallbackHead, CallbackParameter, CallbackLiteral, Alternatives, Argument, CallClause, InfixDeclaration, VariableSymbol, SymbolForm, HandleResource, SymbolHead, SymbolKind, Request, Cap, Qualification, QualificationKind, RegionOptions, ManagerClause, ManagerField, AccessSite, NativeHead, ThrowsClause }
 using "./Syntax.cod" { DefaultGroup, EnumCode, TransferPolicy, TransferFieldKind, TransferField, ExportName, UnitDeclaration, TypeDeclaration, TypeForm, Variant, PositionalField, Member, RawMode, FieldMode }
 using "./Spelling.cod" { step_marker, swap_operator, same_word, named, starts_with, indexed_family }
 using "./Grouping.cod" { Chain, Edge, Arguments, leaf, prepend_write, append_operator, set_operand, last_operand, append_postfix, append_brackets, statement_suffix, grouped, operator_name, projection, array_value }
@@ -4039,13 +4039,7 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
     view r := current_reader(source, run, issue, token)
     val extent <- parameter_list(r, inputs)
     val arrow <- r.expect("->")
-    val is_action <- r.at("action")
-    val result <- if (is_action) { r.take() } else { r.name() }
-    ptr signature:const ActionContract in N = null
-    if (is_action && r.at("[")) {
-        const ref contract = action_contract(r, ActionOperation:ClauseSite) where [N -> N]
-        signature = contract
-    }
+    const ref result = result_contract(r, ActionOperation:ClauseSite) where [N -> N]
     val clause <- token.first
     if (!spells(source, token, "forall")) { require("∀", source, run, issue, token) }
     advance(source, run, token)
@@ -4056,8 +4050,7 @@ proc operation(head:Knowhow in N, draft:Draft in N, source:const SourceBytes in 
         sharing = sharing; operator_name <- symbolic; name <- make ByteSpan { first <- label.first; past <- label.past }
         inputs <- extent
         parameters = inputs.first
-        arrow <- arrow; result_name <- result
-        action_result = signature
+        arrow <- arrow; result = result
         clause <- make ByteSpan { first <- clause; past <- roles.past }
         binders = roles.first; uses = null; block = null; next = null
     }
@@ -4751,6 +4744,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
     val marker_kind <- NoMarker:ResultMarker
     val marker <- make ByteSpan { first <- extent.past; past <- extent.past }
     val result <- marker
+    ptr contract:const ResultContract in N = null
     if (candidate) {
         case inputs.first of {
             null -> {};
@@ -4784,7 +4778,16 @@ proc declaration(here committed(ref request:Request in N) -> void,
             draft.result_type = gap
         } else {
             if (exit_symbol) { require("⊥", r.source, r.run, r.issue, r.token) }
-            result <- result_type(draft, r.source, r.run, r.issue, r.token)
+            if (ordinary && r.at("action")) {
+                const ref written = result_contract(r, ActionRoutine:ClauseSite) where [N -> N]
+                contract = written
+                case written.invocation of {
+                    null -> { assert false }
+                    ref invocation:const ActionContract in N -> {
+                        result <- make ByteSpan { first <- written.name.first; past <- invocation.owner_name.past }
+                    }
+                }
+            } else { result <- result_type(draft, r.source, r.run, r.issue, r.token) }
         }
     }
     val named_failure <- !exit_symbol && r.at("throws")
@@ -4885,7 +4888,7 @@ proc declaration(here committed(ref request:Request in N) -> void,
         qualifier = qualifier; receiver = receiver_type; accessor = accessor_mark
         result_raw = draft.result_raw; result_mode = draft.result_mode; result_type = draft.result_type
         parameters = inputs.first; fields = draft.fields; binders = draft.binders
-        uses = draft.uses; block = body; methods = methods; arms = arms; next = null
+        uses = draft.uses; block = body; methods = methods; arms = arms; next = null; result_contract = contract
     }
     case unit.last of {
         null -> { unit.first = routine };
