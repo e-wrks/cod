@@ -13,6 +13,69 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Copy an established parent list
+
+When another spelling of a plain product reaches a table,
+[copy_binding](Formation.cod#L1723-L1728) may find the same
+definition already there. A second private list would leave
+the earlier spelling without later additions. A spelling in
+a different package must keep its own list. Compare the
+[receiving world](../design/ModuleWorlds.md#one-world-two-aliases)
+with the two independent parents of String and UInt64 in
+[Output.cod](../bundled/string/Output.cod#L19-L27).
+
+At [aaf8039d](https://github.com/e-wrks/cod/commit/aaf8039ded0c6b5aa762a6eaa9f4ad677dae23e4)
+both callers place [new_parent](Formation.cod#L1544-L1552)
+directly in W. The previous first argument supplied only that
+owner. It was the table itself in [add_parent](Formation.cod#L1554-L1577)
+and the required `group.rows` in [prepare_parent](Formation.cod#L2533-L2553).
+After reserving the parent, [copy_bytes](Spelling.cod#L101-L103)
+copies the complete filename and then the original name. Each
+successful result supplies its own offset. See CoD v0.14.0
+[Stored fields](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Storage.md#stored-fields)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Regions.md#graph-edges-and-backing-movement).
+
+The shortened binding copy kept the vector, region field,
+type slots and parents, omitting the contract and ceiling.
+At each of `-O0` and `-O2`, 224 copies and 1,680 interrupted
+reservations exercised existing aliases and a same-spelled
+other definition. The comparison checked the completed prefix
+on failure and copied again after retiring the separate donor.
+Repeating the same list gave the same counts. Exchanging the
+two source spellings changed the two stored strings in 112
+copies with 912 interruptions per level.
+
+A disposable caller reached [prepare_parent](Formation.cod#L2533-L2553)
+instead of adding immediately. The queue gained a Contribution
+only after the parent was complete. Each level passed 32 cases
+and 320 interruptions. A failure kept the previous queue and
+left the table alone. On success the [admission loop](Formation.cod#L2669-L2679)
+attached the prepared parents without allocating, including
+after separate donor retirement. Applying the empty queue
+again left the same bytes. This comparison stopped the separate
+visibility branch at `share_operations`. The complete
+`apply_changes` still withheld output.
+
+These cases cover established order, repeats and independent
+trailing additions. [A type in the receiving module world](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Modules.md#a-type-in-the-receiving-module-world)
+also requires `[A, B]` and `[C, A]` to give `[C, A, B]`, and
+`[A, B]` and `[B, A]` to report a conflict. [Appending unseen
+parents](Formation.cod#L3111-L3145) cannot decide these cases.
+Combining overlapping orders remains open.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `d86431ec` and cod `50906305` at packaged `-O2`.
+Each read 137 sources including 24 pcl files through EOF,
+2,652,253 and 2,652,235 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor.
+Both launch suites passed. The 44 project and 32 transfer
+comparisons matched #1499.
+Six of 11 shortened variants saved and matched the cfe
+observer. Each shortened entry passed 1,926 diagnostic and
+96 delivery checks. The cycle and failed-child runs passed
+201 and 410 interruptions per level. Full publication and
+wider continuation remain open.
+
 ### Copy type slots in parameter order
 
 [copy_binding](Formation.cod#L1715-L1722) must retain a role
