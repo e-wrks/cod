@@ -8076,7 +8076,22 @@ func array_shape(scope:Bindings in W, aliases:Synonyms in W, source:const Source
                 case synonym_named(aliases, source, element.first, element.past) of { null -> {}; _ -> { return } }
                 cell = make UInt8Type in W {}
             } else {
-                cell = method_type(scope, aliases, source, element)
+                const ref value = method_type(scope, aliases, source, element)
+                case value of {
+                    UInt64Brand -> {}
+                    EnumType -> {
+                        # The domain key identifies the selected type. Its
+                        # complete implicit byte table establishes the width.
+                        case lookup(scope, source, element.first, element.past) of {
+                            null -> { return }
+                            ref domain:const Binding in W -> {
+                                if (enum_size(domain) == 0:EnumSize) return
+                            }
+                        }
+                    }
+                    _ -> { return }
+                }
+                cell = value
             }
         }
     }
@@ -8092,7 +8107,6 @@ func array_shape(scope:Bindings in W, aliases:Synonyms in W, source:const Source
                     case cell of {
                         null -> {}
                         ref value:const MethodType in W -> {
-                            case value of { UInt8Type -> {}; UInt64Brand -> {}; _ -> { return } }
                             const ref key = identity(head)
                             head.vector = make ArrayShape in W { head = key; axis = index; element = value }
                             head.receiver_methods = make ReceiverMethods in W { storage = null; first = null; last = null }
