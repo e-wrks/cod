@@ -13,6 +13,70 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Receive the line and byte column by label
+
+[Source position](../bundled/pcl/SourceStorage.cod#L9-L12) returns
+two words. At [reception](../bundled/pcl/SourceStorage.cod#L37-L39),
+writing the first computed word into the first receiving slot would
+exchange line 2 and byte column 3 if either side changed order.
+See CoD v0.14.0 [Structural results and receiving lists](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/ResultsAndCleanup.md#structural-results-and-receiving-lists)
+and [Receiving destinations and overlap](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/ResultsAndCleanup.md#receiving-destinations-and-overlap).
+
+At [8398ea8a](https://github.com/e-wrks/cod/tree/8398ea8a174ef796f519f77727cabcc66dae4bc7)
+the [selected header](formation/Methods.cod#L835-L869) keeps one or
+two UInt64 fields in declaration order. [Copying](formation/Methods.cod#L159-L178)
+recreates the labels and targets in the receiving world. [Checking](checking/Results.cod)
+matches each written return operand once and requires every field.
+It selects existing writable local slots before checking the producer.
+Fresh names enter scope afterward. The source label can differ from
+the receiver name. The list can omit or repeat a source field.
+
+[Preparation](Values.cod) reuses the immediate result and slot
+operations. In the emitted `%Plain` body, reversing just the operands
+called `byte_distance` before reading `line_index`, filling words
+3 then 2. Reversing only the receipt to
+`{ val y <- byte_column, val x <- line }` extracted 3 then 2.
+The caller evaluated the producer once and [stored the selected words](ValueEmission.cod#L1071-L1088)
+only on the normal edge after its return. A discarded call followed
+by a second receipt made two calls.
+
+The [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` produced cfe `2c6181e9` and cod `8f99e2fe`.
+Both read 138 sources including 24 pcl to EOF, 2,583,750 and
+2,583,732 bytes respectively. Both stopped at program preparation
+with status 1 and empty stdout. Neither produced a successor.
+Both commands before and after matched eleven project cases in
+44 runs. Each shortened entry passed 897 ordinary runs and 56
+interruption controls with 28 expected terminations. All twenty
+binaries saved with an observer matched those saved by cfe.
+
+In the [shortened reader](#read-the-line-starts-for-a-diagnostic),
+the search, named return, reception and both point writes now run
+unchanged. At packaged `-O0` and `-O2`, a linear walk predicted
+50,704 successes, 2,640 early refusals and 512 late refusals per
+level. For offset 9 in 18 bytes with starts `[0, 7, 18]` the result
+was 2, 3 and past 17. Moving the last start to 19 kept the point
+and left past untouched. Offset 19 changed neither output.
+The same checks passed with the producer in a separate file under
+a renamed selection, with reversed operands or receivers, and
+with existing writable destinations.
+
+Twenty saved variants each passed 53,856 calls per level. They
+include a single field, repeated and partial selection, discard
+and [try_line_past](../bundled/pcl/IndexedSource.cod#L37-L41).
+An out-of-bounds argument and a failed first or second operand
+each interrupted 51,216 calls per level without publishing the
+point. Discard still evaluated the failing operand. Eight unsupported
+or damaged variants withheld output, including a fixed destination,
+duplicate fields, a missing component and a wrong brand.
+The single-field discard isolates delivery. The [Spelling caller](../workloads/predicates/Spelling.cod#L18-L23)
+also needs the anonymous array input and actual byte copy.
+
+Next run [decimal rendering](../bundled/pcl/Diagnostics.cod#L25-L29)
+through the visitor. Replacing the slice with a fixed string saved
+the recursive call and remainder. The actual slice still stops
+preparation even with constant endpoints and no recursion.
+
 ### Read the line starts for a diagnostic
 
 [Line lookup](../bundled/pcl/IndexedSource.cod#L20-L34) must read
@@ -69,7 +133,7 @@ in one controller. Two moved the backing in the index call. Each
 observed one call and 10,032 moves. A wrong index brand or reading
 the result directly as an unbranded word withheld output.
 
-The [named pair](../bundled/pcl/SourceStorage.cod#L37) still stops
+At 69a89105 the [named pair](../bundled/pcl/SourceStorage.cod#L37) stopped
 preparation. With its two coordinates computed inline, the original
 search loop and `try_locate_line` passed 50,704 successes, 2,640
 early refusals and 512 late refusals at each level. A linear walk
@@ -79,9 +143,8 @@ supplied the expected results. For 18 bytes and offset 9, starts
 both untouched. The same counts passed with the renamed selection,
 a chain of synonyms, inline difference arithmetic and through
 `try_line_past` for the past offset. A zero divisor interrupted
-49,632 loop entries per level. The original pair delivery and the
-[visitor comparison](../design/CoDIR.md#follow-a-diagnostic-through-a-visitor)
-remain separate.
+49,632 loop entries per level. See the [subsequent named delivery](#receive-the-line-and-byte-column-by-label)
+and the separate [visitor comparison](../design/CoDIR.md#follow-a-diagnostic-through-a-visitor).
 
 ### Lend the local source position and past offset
 
