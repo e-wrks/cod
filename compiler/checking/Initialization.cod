@@ -63,6 +63,12 @@ func prior_link(ctx:const Context in N, env:const Environment in N, field:const 
             }
             return case field.target of {
                 ProductType { const ref key = product } -> links_to(source.field, key)
+                ArrayType { const ref expected = shape } ->
+                    source.field.declaration.mode == (Required:FieldMode) && octets(expected) &&
+                        case source.field.target of {
+                            ArrayType { const ref actual = shape } -> same_array(expected, actual)
+                            _ -> false
+                        }
                 _ -> false
             }
         }

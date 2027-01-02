@@ -13,6 +13,50 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Retain the project path on a provider conflict
+
+[Discovery](Discovery.cod#L317-L335) has two providers with the
+same requested path. After probing the bundled package, the
+project publication may no longer head the list. Store its path
+in the queued resolution for [later reporting](Discovery.cod#L436-L442).
+The byte count cannot identify that array. See CoD v0.13.1
+§ [Reference assignment and swap](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#reference-assignment-and-swap)
+and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#relocation-and-publication).
+
+[Check the projection](checking/Initialization.cod#L53-L76)
+against the nullable field, including owner and access. The
+source must be a required byte array field of the
+[same shape](checking/Calls.cod#L1045-L1047). [Prepare the
+field read once](Values.cod#L1544-L1569) and use its
+[managed offset](Values.cod#L688-L696) for the store.
+Clearing the link retains its separate zero value.
+
+At [194fade2](https://github.com/e-wrks/cod/tree/194fade22e331ae9010c566bea7bf4b925b62017)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `c9ac146e` and cod `628958c1`.
+Each read 137 sources including 24 pcl to EOF (2,518,368 and
+2,518,350 bytes), stopped in preparation with status 1 and
+wrote no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
+
+The [shortened reader](#supply-the-filename-array-to-discovery)
+saved nine variants per entry. Each set passed 621 executions.
+The four combinations of project and bundled availability used
+the complete `Discovery.cod` and a bounded notification callback.
+A path from the query in N instead of the publication in D,
+a writable destination for a readonly path and a line array
+destination each withheld output.
+
+On 32-bit owners, 5,470 observations across packaged `-O0`
+and `-O2` covered both returns, relocation and refusal at each
+allocation. With equal path bytes at different offsets, the
+conflict link still named the project array after publication
+of the bundled candidate. Moving either field, reordering
+formals, clearing the head or growing D again kept that link.
+The returned route distinguished conflict, absence and a cycle
+to an entry still being read. The [request group](Revision.cod#L190-L207)
+was shortened. Consuming the conflict during delivery and the
+[real file service](Project.cod#L35-L53) remain separate.
+
 ### Match a nullable provider probe without a binding
 
 The [second probe](Discovery.cod#L314-L335) needs only presence.
@@ -29,7 +73,7 @@ restricts the second arm and excludes guards on this path.
 The wildcard introduces no loan. A sum keeps its
 [constructor patterns](checking/Patterns.cod#L126-L144)
 on the checked subject. The typed project arm still binds the
-publication. [Preparation](Values.cod#L2219-L2238) uses the
+publication. [Preparation](https://github.com/e-wrks/cod/blob/47f02223e8c1d22612b81242ac1b3211650ef59e/compiler/Values.cod#L2219-L2238) uses the
 delivered offset for the two branches.
 
 At [adadc9a5](https://github.com/e-wrks/cod/tree/adadc9a5d2f1ede0a466d78a97449ad606dcb522)
@@ -130,7 +174,7 @@ one. The request’s owner leads to the unit in
 must select an actual allocator in that supplier. The
 [callback](Project.cod#L78-L82) comes from `analyze`, a different
 activation. Keep the [callback’s own access](checking/Installations.cod#L319-L370)
-and [pass the checked argument](Values.cod#L2484-L2526) at each invocation.
+and [pass the checked argument](https://github.com/e-wrks/cod/blob/47f02223e8c1d22612b81242ac1b3211650ef59e/compiler/Values.cod#L2484-L2526) at each invocation.
 
 At [6cca1584](https://github.com/e-wrks/cod/tree/6cca1584b05f7e4880964076bc7ce7382da920ad)
 the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
@@ -169,11 +213,11 @@ and [Relocation and publication](https://github.com/e-wrks/cod-lang/blob/v0.13.1
 
 [Checking](checking/Links.cod#L255-L298) already records the
 selected input at the [declaration](checking/Links.cod#L199-L211).
-[Nullable result preparation](Values.cod#L3051-L3113) accepts the
+[Nullable result preparation](https://github.com/e-wrks/cod/blob/47f02223e8c1d22612b81242ac1b3211650ef59e/compiler/Values.cod#L3051-L3113) accepts the
 ordinary call beside the existing field initialization. It matches
 the exact initializer, requires the input’s forwarded formal in
 this activation and keeps the single pointer limit. The existing
-[declaration step](Values.cod#L4826-L4873) evaluates the call
+[declaration step](https://github.com/e-wrks/cod/blob/47f02223e8c1d22612b81242ac1b3211650ef59e/compiler/Values.cod#L4826-L4873) evaluates the call
 once and [prepares its operands](Values.cod#L783-L841) in order.
 
 At [f9063267](https://github.com/e-wrks/cod/tree/f9063267b0df50ba1b4f4b133bffd48895f5a28d)
@@ -310,7 +354,7 @@ declaration recorded for preparation as on entry. Otherwise a
 second iteration could append to the previous copy. This also
 excludes a declaration inside a branch in the loop.
 
-[Preparation](Values.cod#L2049-L2061) retains the copy at its
+[Preparation](https://github.com/e-wrks/cod/blob/47f02223e8c1d22612b81242ac1b3211650ef59e/compiler/Values.cod#L2049-L2061) retains the copy at its
 declaration. [Publish the counted text](ValueEmission.cod#L644-L658)
 only after copying all bytes. The [initially empty storage](ValueEmission.cod#L1518-L1532)
 permits the same [cleanup](ValueEmission.cod#L1439-L1449) on normal
@@ -448,7 +492,7 @@ from `request.path`. The route needs both byte offsets even when
 the request belongs to another owner. See CoD v0.13.1
 [Bits payloads](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/Storage.md#bits-payloads).
 
-[Checking](checking/Initialization.cod#L80-L109) accepts a plain
+[Checking](https://github.com/e-wrks/cod/blob/47f02223e8c1d22612b81242ac1b3211650ef59e/compiler/checking/Initialization.cod#L80-L109) accepts a plain
 projection with the same product key and two inline words. A stored
 link does not qualify. [Field initialization](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/Values.cod#L3319-L3356)
 and [argument preparation](https://github.com/e-wrks/cod/blob/0e1073f7fdd0c9168238c0194e8f691c78e4781c/compiler/Values.cod#L4572-L4579) use the same
@@ -5747,7 +5791,7 @@ caller's document. In `make Link[T(界), W]`, the unit covers 界 alone.
 of both parentheses and their contents to type_operand. The Expression
 ends just after the close even with trivia between 界 and the close.
 
-The [store](checking/Initialization.cod#L79) and
+The [store](https://github.com/e-wrks/cod/blob/47f02223e8c1d22612b81242ac1b3211650ef59e/compiler/checking/Initialization.cod#L91-L107) and
 [argument](checking/Scalars.cod#L486) check the selected product.
 For a plain pair of word fields the [copy](https://github.com/e-wrks/cod/blob/78cdc74874cfbda61a4449280d30f582c24bfcbb/compiler/ValueEmission.cod#L475)
 uses both declaration positions. The [projected argument](Values.cod)
