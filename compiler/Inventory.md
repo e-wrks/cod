@@ -13,6 +13,58 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Complete the selected source row
+
+In [record_source](Discovery.cod#L129-L167), `file.entries = visible`
+updates a row selected by package and path. The match supplies
+the saved offset. The owner of that offset comes from the argument
+to [find](Discovery.cod#L50-L64). Comparing the callee's input
+directly with the local owner of `visible` loses this connection.
+See CoD v0.14.0 [Establishing a callable result](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/ResultsAndCleanup.md#establishing-a-callable-result)
+and [Graph edges and backing movement](https://github.com/e-wrks/cod-lang/blob/v0.14.0/spec/Regions.md#graph-edges-and-backing-movement).
+
+At [0e093ba4](https://github.com/e-wrks/cod/commit/0e093ba48093556940ae39c62504858dda36fca2)
+the [projection](checking/Scalars.cod#L1928-L1946) follows
+[the local owner](checking/Locals.cod#L247-L262) while keeping the
+matched binding for [field access](Values.cod#L566-L664).
+Both `visible` and `via` already have slots when the lookup runs.
+[Preparation](Values.cod#L5213-L5265) checks each preceding pointer
+for an input owner. The existing limits on suppliers, lexical
+storage and substitutions still apply.
+
+The [verified seed](../translator/README.md#replay-symbolic-bindings)
+built cfe `0533665f` and cod `52e1e253` at packaged `-O2`.
+Each read 137 sources including 24 pcl files through EOF,
+2,590,282 and 2,590,264 bytes respectively. Both stopped at
+preparation with status 1, empty stdout and no successor.
+Both commands here and at #1470 matched eleven projects in 44 runs.
+Four observed images matched cfe across eight variants per entry.
+Each shortened entry passed 963 diagnostic and 96 delivery checks.
+
+At each of `-O0` and `-O2`, with storage moving on every growth,
+[record_source](Discovery.cod#L129-L167) and a version with one
+extra preceding pointer each passed 2,304 calls and 4,608 allocation
+interruptions. A matching Reading row became Complete in place.
+A miss added one row. The other package's row with the same
+path stayed unchanged. Null entries still retained the first
+request. A local failure cut the chain to the child. Interrupted
+growth left the original list intact.
+
+The [shortened reader](#continue-the-read-after-load) still uses
+an empty binding table in the source owner and the bundle count
+for the clean decision. It calls `reported_here()`. Three versions
+each passed 48 root calls per level with 178, 178 and 180 allocation
+interruptions. A fourth entered [file_requests](Discovery.cod#L105-L125)
+with an empty visitor. Immediately before lexical release, B's
+request for A still recorded Cycle with A's origin and no entries
+in A → B → A. The root's requests for A, B and A all recorded
+Available. With a damaged B, the references to B recorded
+FailedProvider and the finding rendered again after retirement.
+The two traversals passed 186 and 221 interruptions per level.
+These observations precede [FileUse construction](Project.cod#L213-L234),
+which still withheld output. Full formation, conflict reporting
+and mixed layouts remain open.
+
 ### Continue the read after load
 
 A missing entry and a damaged entry can both give false. Only
