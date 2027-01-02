@@ -501,10 +501,9 @@ func base(out:StringBuilder in O, id:ValueId, binder:ByteOffset) -> void ∀[own
     out.append("\n")
 }
 
-func field_read(out:StringBuilder in O, expr:const Term in G, source:ValueId, cell:const FieldLocation in G)
+func field_read(out:StringBuilder in O, id:ValueId, binder:ByteOffset, counted:bool, source:ValueId, cell:const FieldLocation in G)
     -> void ∀[owner O, const owner G] {
-    val id <- expr.id
-    base(out, id, expr.binder)
+    base(out, id, binder)
     tag(out, "  %origin", id)
     tag(out, " = getelementptr i8, ptr %base", id)
     tag(out, ", i64 %v", source)
@@ -519,7 +518,7 @@ func field_read(out:StringBuilder in O, expr:const Term in G, source:ValueId, ce
         else { out.append(" = load i64") }
     }
     tag(out, ", ptr %address", id)
-    if (expr.counted) { tag(out, "\n  %offset", id) }
+    if (counted) { tag(out, "\n  %offset", id) }
     else { tag(out, "\n  %v", id) }
     if (cell.width == 8:ByteLength) { tag(out, " = add i64 0, %cell", id) }
     else {
@@ -528,7 +527,7 @@ func field_read(out:StringBuilder in O, expr:const Term in G, source:ValueId, ce
         out.append(" to i64")
     }
     out.append("\n")
-    if (expr.counted) { array_value(out, id) }
+    if (counted) { array_value(out, id) }
 }
 
 # Save the receiver offset before the operand. A nested reservation
@@ -833,7 +832,7 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
             }
             case expr.field of {
                 null -> {}
-                ref cell:const FieldLocation in G -> { field_read(out, expr, left.id, cell) return }
+                ref cell:const FieldLocation in G -> { field_read(out, expr.id, expr.binder, expr.counted, left.id, cell) return }
             }
             case left.next of {
                 null -> {
@@ -1108,23 +1107,38 @@ func assemble(out:StringBuilder in O, id:ValueId, answer:const PlainResult in G)
     }
 }
 
-func receive(out:StringBuilder in O, answer:ValueId, ptr cursor:const ReceiptSlot in G)
+func receive(out:StringBuilder in O, answer:const Term in G, ptr cursor:const ReceiptSlot in G)
     -> void ∀[owner O, const owner G] {
     while (true) {
         case cursor of {
             null -> { return }
             ref slot:const ReceiptSlot in G -> {
-                tag(out, "  %v", slot.id)
-                tag(out, " = extractvalue %Plain %answer", answer)
-                if (slot.second) { out.append(", 3\n") } else { out.append(", 2\n") }
-                store(out, slot.id, slot.binder)
+                case slot.payload of {
+                    null -> {
+                        tag(out, "  %v", slot.id)
+                        tag(out, " = extractvalue %Plain %answer", answer.id)
+                        if (slot.second) { out.append(", 3\n") } else { out.append(", 2\n") }
+                        store(out, slot.id, slot.binder)
+                    }
+                    ref cell:const FieldLocation in G -> {
+                        # The tag read already evaluated the subject. Only
+                        # this arm needs its payload at the saved offset.
+                        case answer.first of {
+                            null -> { assert false }
+                            ref subject:const Term in G -> {
+                                field_read(out, slot.id, subject.binder, false, subject.id, cell)
+                                bind_target(out, slot.binder, subject.binder, slot.id)
+                            }
+                        }
+                    }
+                }
                 cursor = slot.next
             }
         }
     }
 }
 
-func dispatch(out:StringBuilder in O, id:ValueId, answer:ValueId, ptr cursor:const ChoiceArm in G, hold:bool)
+func dispatch(out:StringBuilder in O, id:ValueId, answer:const Term in G, ptr cursor:const ChoiceArm in G, hold:bool)
     -> bool ∀[owner O, const owner G] {
     val terminal <- true
     val more <- true
@@ -1134,7 +1148,7 @@ func dispatch(out:StringBuilder in O, id:ValueId, answer:ValueId, ptr cursor:con
             ref arm:const ChoiceArm in G -> {
                 if (!arm.fallback) {
                     tag(out, "  %selected", arm.id)
-                    tag(out, " = icmp eq i64 %v", answer)
+                    tag(out, " = icmp eq i64 %v", answer.id)
                     out.append(", ")
                     decimal(out, arm.variant:UInt64)
                     tag(out, "\n  br i1 %selected", arm.id)
@@ -1296,7 +1310,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                             Match -> {
                                 case step.arms of {
                                     null -> { if (branch(out, step, value.id, hold)) return true }
-                                    ref cases:const ChoiceArm in G -> { if (dispatch(out, step.id, value.id, cases, hold)) return true }
+                                    ref cases:const ChoiceArm in G -> { if (dispatch(out, step.id, value, cases, hold)) return true }
                                 }
                             }
                             PointerBinding -> {
@@ -1335,7 +1349,7 @@ func steps(out:StringBuilder in O, ptr first:const Step in G, hold:bool) -> bool
                                 case step.destination of { null -> { store(out, value.id, step.binder) }; _ -> {} }
                             }
                             Assertion -> { branch(out, step, value.id, hold):void }
-                            Reception -> { receive(out, value.id, step.received) }
+                            Reception -> { receive(out, value, step.received) }
                             ValueBinding -> { store_value(out, step.binder, value) }
                             ValueTransfer -> {
                                 case step.destination of { null -> { store_value(out, step.binder, value) }; _ -> {} }

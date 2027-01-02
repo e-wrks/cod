@@ -21,7 +21,7 @@ using "./Calls.cod" { local_record, InstalledValue, FieldMatch, copied_product, 
 using "./Entries.cod" { Checking, EntryChecks, annotation_at, body_check, check_invocation, positional_inputs, argument, supplied_call, invocation, void_call, member_invocation, selected_member }
 using "./Substitution.cod" { local_sites, group_result }
 using "./Locals.cod" { Environment, local_call, local_owner, matches_binding, borrow_owner, destination_input, clause_owner, matches_local_role, actual, bound_slot, visible_slot, fixed_at, loan_anchor, argument_anchor, result_anchor, field_owner, record_at, anchor, environment, materialize, bound_value }
-using "./Scalars.cod" { positional, nullable_field, alias_increment, remember_site, record, Context, slot, product_result, receiver_input, bind_component, value_context, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
+using "./Scalars.cod" { positional, nullable_field, alias_increment, remember_site, record, Context, slot, payload_slot, product_result, receiver_input, bind_component, value_context, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
 using "./Links.cod" { placed_link, return_absence, returned_link, return_link, receive_product, rebind, shares_owner, bind_subject, bind_target, selected_link, expose_link, read_slot }
@@ -603,17 +603,30 @@ func absent(ctx:Context in N, caller:const Application in N, expr:const Expressi
 
 # As for loop variables, lookups use the binder selected by Entry.
 # Keep every slot for preparation, even after leaving its body.
-func receive_fields(ctx:Context in N, pattern:const ArmPattern in N) -> void ∀[owner N] {
+func receive_fields(ctx:Context in N, pattern:const ArmPattern in N, subject:const CheckedValue in N) -> bool ∀[owner N] {
     ptr cursor:const ReceivedField in N = pattern.first
     while (true) {
         case cursor of {
-            null -> { return }
+            null -> { return true }
             ref received:const ReceivedField in N -> {
-                slot(ctx.facts, received.site.name, received.field.target, null in N, true)
+                if (subject.operation_kind == (ReadSlot:ValueAction)) {
+                    case subject.slot of {
+                        null -> { return false }
+                        ref base:const ValueSlot in N -> {
+                            case base.input of {
+                                null -> { return false }
+                                ref origin:const CallInput in N -> {
+                                    payload_slot(ctx.facts, received.site.name, received.field.target, origin)
+                                }
+                            }
+                        }
+                    }
+                } else { slot(ctx.facts, received.site.name, received.field.target, null in N, true) }
                 cursor = received.next
             }
         }
     }
+    return false
 }
 
 # Select the call once. A nullable product can be tested without
@@ -650,14 +663,13 @@ func match_sum(ctx:Context in N, check:Checking in N, env:Environment in N,
                     null -> { return true }
                     ref pattern:const ArmPattern in N -> {
                         if (terminal) {
-                            case pattern.arm.receipt of { null -> {}; _ -> { return false } }
                             # Until complete coverage is established, the final
                             # arm must cover every remaining alternative.
                             val final_arm <- case pattern.next of { null -> true; _ -> false }
                             val fallback <- case pattern.selected of { null -> true; _ -> false }
                             if (final_arm != fallback) return false
                         }
-                        receive_fields(ctx, pattern)
+                        if (!receive_fields(ctx, pattern, value)) return false
                         env.slots = ctx.facts.slots
                         if (!arm(ctx, check, env, env.names, pattern.arm.body, terminal)) {
                             env.pending = item

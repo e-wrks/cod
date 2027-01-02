@@ -30,7 +30,12 @@ export data Context {
 
 export func slot(facts:Computation in N, binder:ByteSpan, target:const MethodType in N,
     ptr input:const CallInput in N, writable:bool) -> void ∀[owner N] {
-    bind_slot(facts, binder, target, input, writable, null in N, null in N, null in N)
+    bind_slot(facts, binder, target, input, writable, null in N, null in N, null in N, null in N)
+}
+
+export func payload_slot(facts:Computation in N, binder:ByteSpan, target:const MethodType in N,
+    owner_input:const CallInput in N) -> void ∀[owner N] {
+    bind_slot(facts, binder, target, null in N, false, null in N, null in N, null in N, owner_input)
 }
 
 export func matched_slot(facts:Computation in N, binding:const PresenceBinding in N,
@@ -38,28 +43,29 @@ export func matched_slot(facts:Computation in N, binding:const PresenceBinding i
     const ref match = make FieldMatch in N { subject = value; binding = binding; owner_input = owner_input }
     case value.target of {
         ArrayType -> {
-            bind_slot(facts, binding.name, value.target, null in N, false, null in N, null in N, match)
+            bind_slot(facts, binding.name, value.target, null in N, false, null in N, null in N, match, null in N)
             return
         }
         _ -> {}
     }
     const ref target = make ProductType in N { product = binding.target }
-    bind_slot(facts, binding.name, target, null in N, false, null in N, null in N, match)
+    bind_slot(facts, binding.name, target, null in N, false, null in N, null in N, match, null in N)
 }
 
 # A copied product and a present target can have the same nominal
 # type. Only the former takes its bits from a value initializer.
 func bind_slot(facts:Computation in N, binder:ByteSpan, target:const MethodType in N,
     ptr input:const CallInput in N, writable:bool, ptr initializer:const CheckedValue in N,
-    ptr component:const ViewLoan in N, ptr matched_field:const FieldMatch in N) -> void ∀[owner N] {
+    ptr component:const ViewLoan in N, ptr matched_field:const FieldMatch in N,
+    ptr payload_owner:const CallInput in N) -> void ∀[owner N] {
     facts.slots = make ValueSlot in N {
-        matched_field = matched_field;
+        payload_owner = payload_owner; matched_field = matched_field;
         component = component; initializer = initializer; binder <- binder; target = target; input = input; writable <- writable; next = facts.slots
     }
 }
 
 export func save_value(ctx:Context in N, site:ByteSpan, value:const CheckedValue in N, writable:bool) -> void ∀[owner N] {
-    bind_slot(ctx.facts, site, value.target, null in N, writable, value, null in N, null in N)
+    bind_slot(ctx.facts, site, value.target, null in N, writable, value, null in N, null in N, null in N)
 }
 
 func parameters(facts:Computation in N, routine:const Routine in N, inputs:const CallInputs in N)
@@ -539,6 +545,15 @@ func relay_slot(ptr caller:const Application in N, inputs:CallInputs in N, value
     case value.slot of {
         null -> { return false }
         ref slot:const ValueSlot in N -> {
+            case slot.payload_owner of {
+                null -> {}
+                ref origin:const CallInput in N -> {
+                    const ref arg = supply(inputs, value.expression, LinkInput:InputForm)
+                    arg.computed = value
+                    arg.link_owner = origin
+                    return true
+                }
+            }
             if (pass_match(inputs, value.expression, slot)) return true
             case slot.input of {
                 null -> { return false }
@@ -1817,7 +1832,7 @@ func receiver_rows(ctx:const Context in N, param:const ValueSlot in N)
 export func bind_component(ctx:Context in N, origin:const CallInput in N, loan:const ViewLoan in N) -> void ∀[owner N] {
     const ref site = origin.expression
     bind_slot(ctx.facts, make ByteSpan { first <- site.first; past <- site.past },
-        loan.selected.field.target, origin, false, null in N, loan, null in N)
+        loan.selected.field.target, origin, false, null in N, loan, null in N, null in N)
 }
 
 func installed_field(ctx:Context in N, env:const Environment in N, expr:const Expression in N,
