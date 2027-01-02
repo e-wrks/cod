@@ -26,11 +26,17 @@ export func literal(out:StringBuilder in O, source:const SourceBytes in N, value
         if (source[i] == 92) {
             if (!try_append_utf8_span(out, source, first, i)) return false
             i <- i + 1:ByteLength
-            if (i == past || !text_escape(source[i])) return false
+            if (i == past) return false
             first <- i
-            if (source[i] == 110) {
-                out.append("\n")
+            if (source[i] == 48) {
+                out.append("\0")
                 first <- i + 1:ByteLength
+            } else {
+                if (!text_escape(source[i])) return false
+                if (source[i] == 110) {
+                    out.append("\n")
+                    first <- i + 1:ByteLength
+                }
             }
         }
         i <- i + 1:ByteLength

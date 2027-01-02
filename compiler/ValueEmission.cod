@@ -14,7 +14,7 @@ using "./TreeEmission.cod" { decimal, numbered, header, initialize }
 using "./ResultSlots.cod" ComponentIndex
 using "./Values.cod" { ValueSupply, StorageUse, immediate, Handler, LoanSlot, LoanSource, ChoiceArm, ReceiptSlot, ResultForm, Component, PlainResult, Functions, Function, Passing, Slot, Store, Step, Term, ValueId, ValueAction, StatementKind, LiteralData }
 using "./Predicate.cod" Predicate
-using "./RuneEmission.cod" { decoder, span_append }
+using "./RuneEmission.cod" { decoder, span_append, slice_bounds }
 using "./Launch.cod" ArgumentLoad
 
 export func tag(out:StringBuilder in O, prefix:const String in T, id:ValueId)
@@ -661,6 +661,37 @@ func new_array(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O
     }
 }
 
+func slice(out:StringBuilder in O, id:ValueId, text:const Term in G)
+    -> void ∀[owner O, const owner G] {
+    case text.next of {
+        null -> { assert false }
+        ref first:const Term in G -> {
+            case first.next of {
+                null -> { assert false }
+                ref past:const Term in G -> {
+                    evaluate(out, text)
+                    evaluate(out, first)
+                    evaluate(out, past)
+                    tag(out, "  %ok", id)
+                    tag(out, " = call i1 @slice_bounds(ptr %p", text.id)
+                    tag(out, ", i64 %v", text.id)
+                    tag(out, ", i64 %v", first.id)
+                    tag(out, ", i64 %v", past.id)
+                    out.append(")\n")
+                    succeed(out, id)
+                    tag(out, "  %p", id)
+                    tag(out, " = getelementptr i8, ptr %p", text.id)
+                    tag(out, ", i64 %v", first.id)
+                    tag(out, "\n  %v", id)
+                    tag(out, " = sub i64 %v", past.id)
+                    tag(out, ", %v", first.id)
+                    out.append("\n")
+                }
+            }
+        }
+    }
+}
+
 func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O, const owner G] {
     val id <- expr.id
     val kind <- expr.operation_kind
@@ -777,6 +808,7 @@ func evaluate(out:StringBuilder in O, expr:const Term in G) -> void ∀[owner O,
             out.append("\n")
         }
         ref left:const Term in G -> {
+            if (kind == (SliceText:ValueAction)) { slice(out, id, left) return }
             if (kind == (LoadWord:ValueAction)) {
                 case left.next of {
                     null -> { assert false }
@@ -1533,6 +1565,7 @@ export func functions(out:StringBuilder in O, graph:const Functions in G) -> voi
     out.append("%Scalar = type { i1, i64 }\n")
     out.append("%Plain = type { i1, i64, i64, i64 }\n")
     decoder(out)
+    slice_bounds(out)
     out.append("declare { i64, i1 } @llvm.uadd.with.overflow.i64(i64, i64)\n")
     out.append("declare { i64, i1 } @llvm.usub.with.overflow.i64(i64, i64)\n")
     out.append("declare { i64, i1 } @llvm.umul.with.overflow.i64(i64, i64)\n")
