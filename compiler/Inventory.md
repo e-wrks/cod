@@ -13,6 +13,44 @@ production parser read? What can a project publish in its receiving
 module world? Which operations inside the parser and its libraries can
 the seed translator and the production compiler each build and run?
 
+### Release the private path on leaving a void service
+
+Even the empty builder at [request entry](Project.cod#L35-L40)
+stopped preparation. [Activation](Values.cod#L2837-L2873)
+required lexical record storage for a void result. A void
+procedure already has a [normal answer](ValueEmission.cod#L1521-L1533)
+and a [common cleanup path](ValueEmission.cod#L1401-L1452)
+on fallthrough, return and failure. It can own a builder and
+its snapshot under the same restrictions as a scalar producer.
+The snapshot and current backing are released there. The
+[borrowed message builder](#pass-the-message-builder-through-the-request-callback)
+stays with the caller. See CoD v0.13.1
+§ [Building and rendering](https://github.com/e-wrks/cod-lang/blob/v0.13.1/spec/libraries/String.md#building-and-rendering).
+
+At [c714b3ca](https://github.com/e-wrks/cod/tree/c714b3ca8516136d01cd5c8a9394a3b0cc51d888)
+the [verified seed](../translator/README.md#read-boolean-slots-at-cleanup)
+and packaged `-O2` built cfe `f1097f56` and cod `fc2cc5ee`.
+Both read 137 files including 24 pcl to EOF (2,520,108 and
+2,520,090 bytes), stopped in preparation with status 1 and
+wrote no successor. Both [protected saves](../design/Building.md#run-the-protected-project-read) passed.
+
+Thirteen shortened saves per entry passed 897 executions
+each. The service used [append_path](Project.cod#L20-L24)
+on the actual query. A private notification supplied
+`true` for presence. After appending `:after` to the builder,
+the notification still received the original snapshot,
+including the normalized `名.cod`. A conditional return took
+the early exit on a probe and appended on a read.
+
+At packaged `-O0` and `-O2`, 8,354 observations on 32-bit
+owners checked storage before and after cleanup with forced
+movement and refusals. They included 572 interrupted calls,
+64 with a partial message still in the caller's builder.
+Both orders of private and borrowed appends kept distinct
+contents. A second private builder and the complete service
+still withheld output. The [file probe](Files.cod#L20-L23)
+and checked I/O failure remain separate.
+
 ### Pass the message builder through the request callback
 
 [Analysis](Project.cod#L74-L81) borrows the caller's message
