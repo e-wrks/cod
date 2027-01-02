@@ -24,7 +24,7 @@ using "./Locals.cod" { Environment, local_call, local_owner, matches_binding, bo
 using "./Scalars.cod" { positional, nullable_field, alias_increment, remember_site, record, Context, slot, product_result, receiver_input, bind_component, value_context, scalar_statement, bind_call, argument as scalar_argument, checked_operand, cell_literal }
 using "./NativeCalls.cod" { acquire, native }
 using "./Regions.cod" { builder_local, array_receipt, result_input, enter }
-using "./Links.cod" { return_absence, returned_link, return_link, receive_product, rebind, shares_owner, bind_subject, bind_target, selected_link, expose_link, read_slot }
+using "./Links.cod" { placed_link, return_absence, returned_link, return_link, receive_product, rebind, shares_owner, bind_subject, bind_target, selected_link, expose_link, read_slot }
 
 # Choose the scalar operand path before consuming the local. A local
 # array or acquisition still supplies its loan through argument.
@@ -1396,6 +1396,24 @@ func step(ctx:Context in N, check:Checking in N, env:Environment in N, names:con
                     if (expr.kind == (Name:ExpressionKind)) return return_record(ctx, check, env, expr, key, role, readonly)
                     case expr.literal of { null -> {}; _ -> { return return_group(ctx, check, env, expr) } }
                     return forwarded_return(ctx, check, env, expr)
+                }
+                ArrayReference { const ref expected = shape } -> {
+                    # A forwarding call must write into this result's
+                    # destination. A named buffer is checked below.
+                    if (expr.kind == (Call:ExpressionKind)) {
+                        case ctx.facts.destination of {
+                            null -> { return false }
+                            ref grant:const ResultOwner in N -> {
+                                return case placed_link(ctx, check, env, grant.allocator, expr) of {
+                                    null -> false
+                                    ref read:const CheckedValue in N -> case read.target of {
+                                        ArrayReference { const ref actual = shape } -> same_array(expected, actual)
+                                        _ -> false
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 NullableProduct { const ref key = product, const ref role = role, val readonly <-, } -> {
                     if (expr.kind == (Name:ExpressionKind)) {
